@@ -1,0 +1,32 @@
+import type { ComponentType } from 'react'
+import type { PhotoDetailDTO } from '@shared/types'
+import type { View } from '../stores/app'
+
+export interface InspectorProps {
+  /** Detail of the focused photo (null while loading or when nothing is focused). */
+  detail: PhotoDetailDTO | null
+  /** Number of selected photos (≥ 2 → multi-selection editing). */
+  count: number
+  /** Re-fetch detail after an edit. */
+  refresh(): void
+}
+
+/**
+ * A renderer feature module. The shell (sidebar, center views, inspector, settings, menus) is assembled
+ * from these registrations so features stay in their own folders.
+ */
+export interface FeatureModule {
+  id: string
+  /** Sidebar sections, sorted by `order` (Library = 0, Folders = 100). */
+  sidebar?: { order: number; Component: ComponentType }[]
+  /** Center-panel views by key. */
+  views?: Partial<Record<View, ComponentType>>
+  /** Inspector panels, sorted by `order` (Rating = 10, Description = 30, Camera = 70, File = 80). */
+  inspector?: { order: number; Component: ComponentType<InspectorProps> }[]
+  /** Settings sections, sorted by `order`. */
+  settings?: { order: number; title: string; Component: ComponentType }[]
+  /** Handlers for main-menu commands (see MenuCommand in shared/native.ts). */
+  commands?: Record<string, () => void>
+  /** One-time setup: context-menu items, event listeners. */
+  init?(): void
+}

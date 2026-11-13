@@ -1,0 +1,164 @@
+import { ArrowDownUp, ChevronLeft, ChevronRight, Filter, Globe, LayoutGrid, List, PanelLeft, PanelRight, Rows3, Settings } from 'lucide-react'
+import type { RuleNode, SortKey } from '@shared/query'
+import { native } from '../lib/rpc'
+import { isMac } from '../lib/rpc'
+import { useApp } from '../stores/app'
+import { SearchBox } from './SearchBox'
+import { IconButton, LABEL_COLORS, cx } from './ui'
+
+/** Toolbar (UI_UX §2): navigation, breadcrumb, search, filter/sort, layouts, panels. */
+
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: 'taken', label: 'Date Taken' },
+  { key: 'imported', label: 'Date Added' },
+  { key: 'modified', label: 'Date Modified' },
+  { key: 'name', label: 'File Name' },
+  { key: 'rating', label: 'Rating' },
+  { key: 'size', label: 'File Size' },
+  { key: 'manual', label: 'Album Order' },
+  { key: 'random', label: 'Shuffle' }
+]
+
+async function sortMenu() {
+  const st = useApp.getState()
+  const cur = st.sort
+  const r = await native('menu.popup', {
+    items: [
+      { id: 'default', label: 'Default', type: 'checkbox', checked: !cur },
+      { type: 'separator' },
+      ...SORTS.map((s) => ({ id: s.key, label: s.label, type: 'checkbox' as const, checked: cur?.key === s.key })),
+      { type: 'separator' },
+      { id: 'asc', label: 'Ascending', type: 'checkbox', checked: cur?.dir === 'asc' },
+      { id: 'desc', label: 'Descending', type: 'checkbox', checked: !cur || cur.dir === 'desc' }
+    ]
+  })
+  if (!r) return
+  if (r === 'default') st.setSort(null)
+  else if (r === 'asc' || r === 'desc') st.setSort({ key: cur?.key ?? 'taken', dir: r })
+  else st.setSort({ key: r as SortKey, dir: cur?.dir ?? (r === 'name' ? 'asc' : 'desc') })
+}
+
+export function Toolbar() {
+  const s = useApp()
+  const browse = s.nav.view === 'browse'
+  return (
+    <header className={cx('drag flex h-10 shrink-0 items-center gap-1 border-b border-line bg-panel px-2', isMac && 'pl-[78px]')}>
+      <IconButton label="Toggle sidebar" active={s.sidebar} onClick={() => s.set('sidebar', !s.sidebar)}>
+        <PanelLeft size={16} />
+      </IconButton>
+      <IconButton label="Back" onClick={s.goBack} disabled={!s.back.length}>
+        <ChevronLeft size={16} />
+      </IconButton>
+      <IconButton label="Forward" onClick={s.goForward} disabled={!s.forward.length}>
+        <ChevronRight size={16} />
+      </IconButton>
+      <div className="mx-2 min-w-0 flex-1 truncate text-[13px] font-semibold" title={s.queryLabel ?? s.nav.label}>
+        {s.queryLabel ?? s.nav.label}
+        {browse && <span className="ml-2 font-normal text-faint tabular">{s.total.toLocaleString()}</span>}
+      </div>
+      <SearchBox />
+      <IconButton label="Filter (⌘F)" active={s.filterBar || !!s.filters} onClick={() => s.set('filterBar', !s.filterBar)}>
+        <Filter size={15} />
+      </IconButton>
+      <IconButton label="Sort" active={!!s.sort} onClick={() => void sortMenu()}>
+        <ArrowDownUp size={15} />
+      </IconButton>
+      <div className="mx-1 h-5 w-px bg-line" />
+      <IconButton label="Grid (⌘1)" active={browse && s.layout === 'grid'} onClick={() => s.setLayout('grid')}>
+        <LayoutGrid size={15} />
+      </IconButton>
+      <IconButton label="List (⌘2)" active={browse && s.layout === 'list'} onClick={() => s.setLayout('list')}>
+        <List size={15} />
+      </IconButton>
+      <IconButton label="Timeline (⌘3)" active={browse && s.layout === 'timeline'} onClick={() => s.setLayout('timeline')}>
+        <Rows3 size={15} />
+      </IconButton>
+      <IconButton label="Map (⌘4)" active={s.nav.view === 'map'} onClick={() => s.go({ view: 'map', label: 'Map' })}>
+        <Globe size={15} />
+      </IconButton>
+      <div className="mx-1 h-5 w-px bg-line" />
+      <IconButton label="Settings (⌘,)" active={s.nav.view === 'settings'} onClick={() => s.go({ view: 'settings', label: 'Settings' })}>
+        <Settings size={15} />
+      </IconButton>
+      <IconButton label="Toggle inspector" active={s.inspector} onClick={() => s.set('inspector', !s.inspector)}>
+        <PanelRight size={16} />
+      </IconButton>
+    </header>
+  )
+}
+
+type Leaf = Extract<RuleNode, { field: string }>
+
+function leaves(n: RuleNode | null): Leaf[] {
+  if (!n) return []
+  if ('field' in n) return [n]
+  if (n.op === 'and') return n.rules.flatMap(leaves)
+  return []
+}
+
+/** Filter bar (BRW-10): quick refinements combined with AND. */
+export function FilterBar() {
+  const filters = useApp((s) => s.filters)
+  const setFilters = useApp((s) => s.setFilters)
+  const ls = leaves(filters)
+  const get = (field: string) => ls.find((l) => l.field === field)
+  const put = (field: string, leaf: Leaf | null) => {
+    const rest = ls.filter((l) => l.field !== field)
+    const next = leaf ? [...rest, leaf] : rest
+    setFilters(next.length ? { op: 'and', rules: next } : null)
+  }
+  const rating = get('rating')
+  const label = get('label')
+  const flag = get('flag')
+  const type = get('media_type')
+  const chip = (on: boolean) => cx('h-6 rounded-md px-2 text-xs', on ? 'bg-accent/30 text-fg' : 'text-muted hover:bg-elev hover:text-fg')
+  return (
+    <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line bg-panel px-3 text-xs">
+      <span className="mr-1 text-faint">Rating ≥</span>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} className={chip(rating?.value === n)} onClick={() => put('rating', rating?.value === n ? null : { field: 'rating', cmp: '>=', value: n })}>
+          {n}★
+        </button>
+      ))}
+      <div className="mx-2 h-4 w-px bg-line" />
+      {(Object.keys(LABEL_COLORS) as (keyof typeof LABEL_COLORS)[]).map((l) => (
+        <button
+          key={l}
+          aria-label={`${l} label`}
+          onClick={() => put('label', label?.value === l ? null : { field: 'label', cmp: '=', value: l })}
+          className={cx('h-4 w-4 rounded-full border-2', label?.value === l ? 'border-fg' : 'border-transparent')}
+          style={{ background: LABEL_COLORS[l] }}
+        />
+      ))}
+      <div className="mx-2 h-4 w-px bg-line" />
+      <button className={chip(flag?.value === 'pick')} onClick={() => put('flag', flag?.value === 'pick' ? null : { field: 'flag', cmp: '=', value: 'pick' })}>
+        Picks
+      </button>
+      <button className={chip(flag?.cmp === '!=')} onClick={() => put('flag', flag?.cmp === '!=' ? null : { field: 'flag', cmp: '!=', value: 'reject' })}>
+        Hide rejects
+      </button>
+      <div className="mx-2 h-4 w-px bg-line" />
+      {(['image', 'raw', 'video'] as const).map((t) => (
+        <button key={t} className={chip(type?.value === t)} onClick={() => put('media_type', type?.value === t ? null : { field: 'media_type', cmp: '=', value: t })}>
+          {t === 'image' ? 'Photos' : t === 'raw' ? 'RAW' : 'Videos'}
+        </button>
+      ))}
+      <div className="mx-2 h-4 w-px bg-line" />
+      <button className={chip(!!get('has_gps'))} onClick={() => put('has_gps', get('has_gps') ? null : { field: 'has_gps', cmp: '=', value: true })}>
+        Has location
+      </button>
+      <button className={chip(!!get('has_faces'))} onClick={() => put('has_faces', get('has_faces') ? null : { field: 'has_faces', cmp: '=', value: true })}>
+        Has faces
+      </button>
+      <button className={chip(!!get('favorite'))} onClick={() => put('favorite', get('favorite') ? null : { field: 'favorite', cmp: '=', value: true })}>
+        Favorites
+      </button>
+      <div className="flex-1" />
+      {filters && (
+        <button className="text-accent hover:underline" onClick={() => setFilters(null)}>
+          Clear filters
+        </button>
+      )}
+    </div>
+  )
+}

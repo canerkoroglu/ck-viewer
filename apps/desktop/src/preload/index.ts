@@ -1,0 +1,63 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { RpcPeer, RpcError } from '@shared/rpc'
+import type { CkApi } from './api'
+
+/**
+ * Preload bridge (no logic beyond transport): Core RPC over a MessagePort handed over by main,
+ * privileged ops via the ipcRenderer.invoke allowlist, menu commands.
+ */
+
+let peer: RpcPeer | null = null
+let waiters: (() => void)[] = []
+const listeners = new Map<string, Set<(p: unknown) => void>>()
+let connectedOnce = false
+
+ipcRenderer.on('ck:port', (e) => {
+  const port = e.ports[0]
+  if (!port) return
+  peer?.failAll('UNAVAILABLE', 'core reconnected')
+  peer = new RpcPeer({ post: (m) => port.postMessage(m), listen: (cb) => (port.onmessage = (ev) => cb(ev.data)) })
+  peer.onAny((event, payload) => listeners.get(event)?.forEach((cb) => cb(payload)))
+  port.start()
+  for (const w of waiters.splice(0)) w()
+  if (connectedOnce) listeners.get('core.reconnected')?.forEach((cb) => cb(null))
+  connectedOnce = true
+})
+
+function ready(): Promise<void> {
+  if (peer) return Promise.resolve()
+  const { promise, resolve } = Promise.withResolvers<void>()
+  waiters.push(resolve)
+  return promise
+}
+
+const api: CkApi = {
+  async rpc(method, params) {
+    await ready()
+    try {
+      return await peer!.call(method, params)
+    } catch (err) {
+      if (err instanceof RpcError && err.code === 'UNAVAILABLE') {
+        await ready()
+        return peer!.call(method, params)
+      }
+      throw err instanceof RpcError ? { code: err.code, message: err.message, details: err.details } : err
+    }
+  },
+  on(event, cb) {
+    let s = listeners.get(event)
+    if (!s) listeners.set(event, (s = new Set()))
+    s.add(cb)
+    return () => void s.delete(cb)
+  },
+  native: (op, args) => ipcRenderer.invoke('ck:invoke', op, args ?? {}),
+  onCommand(cb) {
+    const fn = (_e: unknown, cmd: string) => cb(cmd)
+    ipcRenderer.on('ck:command', fn)
+    return () => void ipcRenderer.removeListener('ck:command', fn)
+  },
+  pathForFile: (file) => webUtils.getPathForFile(file),
+  platform: process.platform
+}
+
+contextBridge.exposeInMainWorld('ck', api)

@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["ESNext"], "types": ["node", "electron-vite/node"] },
+  "include": ["electron.vite.config.ts", "src/main/**/*", "src/preload/**/*", "src/core/**/*", "src/media/**/*", "src/ai/**/*", "src/shared/**/*", "src/node/**/*", "tests/**/*", "vitest.config.ts"]
+}

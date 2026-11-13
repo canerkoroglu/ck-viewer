@@ -1,0 +1,12 @@
+{
+  "name": "ck-viewer",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "dev": "pnpm --filter @ck/desktop dev",
+    "build": "pnpm --filter @ck/desktop build",
+    "typecheck": "pnpm --filter @ck/desktop typecheck",
+    "test": "pnpm --filter @ck/desktop test",
+    "dist:mac": "pnpm --filter @ck/desktop dist:mac"
+  }
+}

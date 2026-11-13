@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+allowBuilds:
+  '@parcel/watcher': true
+  electron: true
+  electron-winstaller: false
+  onnxruntime-node: true
+minimumReleaseAgeExclude:
+  - electron@45.3.2

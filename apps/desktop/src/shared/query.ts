@@ -1,0 +1,186 @@
+import { z } from 'zod'
+
+/**
+ * Rule AST shared by smart albums, filter bar, and structured search syntax.
+ * Compiled to parameterised SQL by core/rules-sql.ts (whitelist of fields; no user string is interpolated).
+ */
+
+export const RULE_FIELDS = [
+  'rating',
+  'label',
+  'flag',
+  'favorite',
+  'hidden',
+  'media_type',
+  'format',
+  'taken',
+  'imported',
+  'viewed',
+  'camera',
+  'lens',
+  'iso',
+  'focal',
+  'aperture',
+  'exposure',
+  'tag',
+  'person',
+  'album',
+  'folder',
+  'root',
+  'has_gps',
+  'has_faces',
+  'face_count',
+  'unnamed_faces',
+  'country',
+  'admin1',
+  'city',
+  'bbox',
+  'event',
+  'text',
+  'filename',
+  'size',
+  'width',
+  'height',
+  'megapixels',
+  'blur',
+  'duplicate',
+  'ai_label',
+  'missing',
+  'ids'
+] as const
+export type RuleField = (typeof RULE_FIELDS)[number]
+
+export const RULE_CMPS = [
+  '=',
+  '!=',
+  '>',
+  '>=',
+  '<',
+  '<=',
+  'between',
+  'contains',
+  'starts',
+  'in',
+  'not_in',
+  'has',
+  'has_exact',
+  'not_has',
+  'is_null',
+  'not_null',
+  'year',
+  'month',
+  'day',
+  'within_days'
+] as const
+export type RuleCmp = (typeof RULE_CMPS)[number]
+
+const RuleValue = z.union([
+  z.number(),
+  z.string(),
+  z.boolean(),
+  z.null(),
+  z.array(z.union([z.number(), z.string()]))
+])
+export type RuleValue = z.infer<typeof RuleValue>
+
+export interface RuleLeaf {
+  field: RuleField
+  cmp: RuleCmp
+  value: RuleValue
+}
+export interface RuleGroup {
+  op: 'and' | 'or'
+  rules: RuleNode[]
+}
+export interface RuleNot {
+  op: 'not'
+  rule: RuleNode
+}
+export type RuleNode = RuleLeaf | RuleGroup | RuleNot
+
+export const RuleLeafSchema = z
+  .object({ field: z.enum(RULE_FIELDS), cmp: z.enum(RULE_CMPS), value: RuleValue })
+  .strict()
+
+export const RuleNodeSchema: z.ZodType<RuleNode> = z.lazy(() =>
+  z.union([
+    RuleLeafSchema,
+    z.object({ op: z.enum(['and', 'or']), rules: z.array(RuleNodeSchema).max(200) }).strict(),
+    z.object({ op: z.literal('not'), rule: RuleNodeSchema }).strict()
+  ])
+)
+
+export const isLeaf = (n: RuleNode): n is RuleLeaf => 'field' in n
+export const and = (...rules: RuleNode[]): RuleGroup => ({ op: 'and', rules })
+
+export const BUILTIN_KEYS = [
+  'all',
+  'favorites',
+  'recent_imported',
+  'recent_viewed',
+  'unrated',
+  'picks',
+  'rejected',
+  'hidden',
+  'missing',
+  'no_gps',
+  'has_gps',
+  'videos',
+  'raw',
+  'unidentified_faces',
+  'blurry'
+] as const
+export type BuiltinKey = (typeof BUILTIN_KEYS)[number]
+
+/** Where the grid's base set comes from. Every sidebar node maps to one Source. */
+export const SourceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('builtin'), key: z.enum(BUILTIN_KEYS) }).strict(),
+  z.object({ kind: z.literal('folder'), id: z.number().int(), recursive: z.boolean().default(true) }).strict(),
+  z.object({ kind: z.literal('root'), id: z.number().int() }).strict(),
+  z.object({ kind: z.literal('album'), id: z.number().int() }).strict(),
+  z.object({ kind: z.literal('smart'), id: z.number().int() }).strict(),
+  z.object({ kind: z.literal('tag'), id: z.number().int() }).strict(),
+  z.object({ kind: z.literal('person'), id: z.number().int() }).strict(),
+  z.object({ kind: z.literal('cluster'), id: z.number().int() }).strict(),
+  z
+    .object({
+      kind: z.literal('place'),
+      cc: z.string().max(3),
+      admin1: z.string().max(200).optional(),
+      city: z.string().max(200).optional()
+    })
+    .strict(),
+  z.object({ kind: z.literal('event'), id: z.number().int() }).strict(),
+  z.object({ kind: z.literal('year'), year: z.number().int(), month: z.number().int().min(1).max(12).optional() }).strict(),
+  z
+    .object({
+      kind: z.literal('bbox'),
+      minLat: z.number(),
+      minLon: z.number(),
+      maxLat: z.number(),
+      maxLon: z.number()
+    })
+    .strict(),
+  z.object({ kind: z.literal('dupgroup'), id: z.number().int() }).strict(),
+  z.object({ kind: z.literal('similar'), photoId: z.number().int(), minScore: z.number().optional() }).strict(),
+  z.object({ kind: z.literal('semantic'), text: z.string().min(1).max(500), minScore: z.number().optional() }).strict(),
+  z.object({ kind: z.literal('ids'), ids: z.array(z.number().int()).max(100000), label: z.string().max(200).optional() }).strict()
+])
+export type Source = z.infer<typeof SourceSchema>
+
+export const SORT_KEYS = ['taken', 'imported', 'name', 'rating', 'size', 'modified', 'score', 'manual', 'random'] as const
+export type SortKey = (typeof SORT_KEYS)[number]
+
+export const QuerySpecSchema = z
+  .object({
+    source: SourceSchema,
+    rules: RuleNodeSchema.optional(),
+    text: z.string().max(1000).optional(),
+    sort: z
+      .object({ key: z.enum(SORT_KEYS), dir: z.enum(['asc', 'desc']) })
+      .strict()
+      .optional(),
+    includeHidden: z.boolean().optional()
+  })
+  .strict()
+export type QuerySpec = z.infer<typeof QuerySpecSchema>

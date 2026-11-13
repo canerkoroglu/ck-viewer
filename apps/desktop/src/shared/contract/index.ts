@@ -1,0 +1,70 @@
+import type { z } from 'zod'
+import type { MethodDef } from './def'
+import type { CoreStatusDTO, JobDTO } from '../types'
+import { libraryMethods } from './library'
+import { queryMethods } from './query'
+import { photoMethods } from './photo'
+import { jobsMethods } from './jobs'
+import { settingsMethods } from './settings'
+import { tagsMethods } from './tags'
+import { peopleMethods } from './people'
+import { geoMethods } from './geo'
+import { eventsMethods } from './events'
+import { searchMethods } from './search'
+import { dupesMethods } from './dupes'
+import { aiMethods } from './ai'
+import { importersMethods } from './importers'
+
+export const contract = {
+  ...libraryMethods,
+  ...queryMethods,
+  ...photoMethods,
+  ...jobsMethods,
+  ...settingsMethods,
+  ...tagsMethods,
+  ...peopleMethods,
+  ...geoMethods,
+  ...eventsMethods,
+  ...searchMethods,
+  ...dupesMethods,
+  ...aiMethods,
+  ...importersMethods
+}
+
+export type Contract = typeof contract
+export type Method = keyof Contract
+export type ParamsIn<M extends Method> = z.input<Contract[M]['params']>
+export type ParamsOut<M extends Method> = z.output<Contract[M]['params']>
+export type ResultOf<M extends Method> = Contract[M] extends MethodDef<z.ZodType, infer R> ? R : never
+
+export interface Ctx {
+  signal: AbortSignal
+}
+/** Core-side handler map; each feature module exports a Partial of this. */
+export type Handlers = { [M in Method]: (p: ParamsOut<M>, ctx: Ctx) => ResultOf<M> | Promise<ResultOf<M>> }
+export type HandlerModule = Partial<Handlers>
+
+/** Core → renderer events. Payload types per event. Feature owners add entries. */
+export interface EventMap {
+  'jobs.progress': JobDTO[]
+  'query.invalidated': { reason: string }
+  'photo.changed': { ids: number[] }
+  'library.changed': Record<string, never>
+  'core.status': CoreStatusDTO
+  'people.changed': Record<string, never>
+  'tags.changed': Record<string, never>
+  'albums.changed': Record<string, never>
+  'events.changed': Record<string, never>
+  'dupes.changed': Record<string, never>
+  'ai.models.changed': Record<string, never>
+  'import.progress': { kind: string; done: number; total: number; message: string }
+  toast: { message: string; kind?: 'info' | 'error' | 'success' }
+}
+export type EventName = keyof EventMap
+
+export * from './library'
+export * from './query'
+export * from './photo'
+export * from './jobs'
+export * from './settings'
+export * from './common'

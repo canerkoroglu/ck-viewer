@@ -1,0 +1,27 @@
+import { join } from 'node:path'
+
+/** Paths handed from main to utility processes via environment variables. */
+export interface ProcEnv {
+  userData: string
+  resources: string
+  catalogDir: string
+  cacheDir: string
+  modelsDir: string
+  logsDir: string
+  dev: boolean
+}
+
+export function procEnv(): ProcEnv {
+  const userData = process.env.CK_USER_DATA
+  const resources = process.env.CK_RESOURCES
+  if (!userData || !resources) throw new Error('CK_USER_DATA / CK_RESOURCES not set')
+  return {
+    userData,
+    resources,
+    catalogDir: join(userData, 'catalog'),
+    cacheDir: join(userData, 'cache'),
+    modelsDir: join(userData, 'models'),
+    logsDir: join(userData, 'logs'),
+    dev: !!process.env.CK_DEV
+  }
+}

@@ -1,0 +1,226 @@
+import { deflateSync } from 'node:zlib'
+import { core } from '../ctx'
+import { THUMB_TIERS } from '../db'
+import { registerTask, enqueue } from '../scheduler'
+import { decodeInput, locateMany, putAnalysis } from '../photos'
+import type { MetadataRecord } from '../../media/metadata'
+import type { RenderResult } from '../../media'
+import { log } from '../../node/log'
+
+/** Core tasks backed by the Media process: metadata extraction and thumbnail rendering. */
+
+export const METADATA_VERSION = '1'
+export const THUMB_VERSION = '1'
+
+const changedIds = new Set<number>()
+let changedTimer: ReturnType<typeof setTimeout> | null = null
+/** Batches photo.changed events so the grid refreshes tiles at most ~3×/s. */
+export function notifyChanged(ids: number[]): void {
+  for (const id of ids) changedIds.add(id)
+  if (changedTimer) return
+  changedTimer = setTimeout(() => {
+    changedTimer = null
+    const list = [...changedIds]
+    changedIds.clear()
+    core.emit('photo.changed', { ids: list })
+  }, 300)
+}
+
+function writeMetadata(photoId: number, r: MetadataRecord): boolean {
+  const now = Date.now()
+  const prev = core.sql.q('SELECT user_rev, taken_source FROM photos WHERE id = ?').get(photoId) as
+    | { user_rev: number; taken_source: string | null }
+    | undefined
+  if (!prev) return false
+  const first = !(core.sql.q('SELECT 1 FROM photo_metadata WHERE photo_id = ?').get(photoId) as unknown)
+  core.sql
+    .q(
+      `INSERT INTO photo_metadata(photo_id, camera_make, camera_model, lens_model, serial, exposure_s, f_number, iso, focal_mm, focal_35mm,
+        flash, exposure_bias, metering, white_balance, color_space, icc_desc, bit_depth, gps_lat, gps_lon, gps_alt, gps_dir,
+        creator, copyright, headline, iptc_city, iptc_state, iptc_country, software, extracted_with, extracted_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+       ON CONFLICT(photo_id) DO UPDATE SET camera_make=excluded.camera_make, camera_model=excluded.camera_model, lens_model=excluded.lens_model,
+        serial=excluded.serial, exposure_s=excluded.exposure_s, f_number=excluded.f_number, iso=excluded.iso, focal_mm=excluded.focal_mm,
+        focal_35mm=excluded.focal_35mm, flash=excluded.flash, exposure_bias=excluded.exposure_bias, metering=excluded.metering,
+        white_balance=excluded.white_balance, color_space=excluded.color_space, icc_desc=excluded.icc_desc, bit_depth=excluded.bit_depth,
+        gps_lat=excluded.gps_lat, gps_lon=excluded.gps_lon, gps_alt=excluded.gps_alt, gps_dir=excluded.gps_dir, creator=excluded.creator,
+        copyright=excluded.copyright, headline=excluded.headline, iptc_city=excluded.iptc_city, iptc_state=excluded.iptc_state,
+        iptc_country=excluded.iptc_country, software=excluded.software, extracted_with=excluded.extracted_with, extracted_at=excluded.extracted_at`
+    )
+    .run(
+      photoId, r.make, r.model, r.lens, r.serial, r.exposure, r.fNumber, r.iso, r.focal, r.focal35, r.flash, r.bias, r.metering,
+      r.whiteBalance, r.colorSpace, r.icc, r.bitDepth, r.gps?.lat ?? null, r.gps?.lon ?? null, r.gps?.alt ?? null, r.gps?.dir ?? null,
+      r.creator, r.copyright, r.headline, r.iptcCity, r.iptcState, r.iptcCountry, r.software, r.extractedWith, now
+    )
+  const keepTaken = prev.taken_source === 'user'
+  core.sql
+    .q(
+      `UPDATE photos SET width = coalesce(?, width), height = coalesce(?, height), orientation = ?, duration_ms = ?,
+        taken_local = CASE WHEN ? THEN taken_local ELSE coalesce(?, taken_local) END,
+        taken_offset_min = CASE WHEN ? THEN taken_offset_min ELSE ? END,
+        taken_source = CASE WHEN ? THEN taken_source ELSE coalesce(?, taken_source) END,
+        updated_at = ? WHERE id = ?`
+    )
+    .run(
+      r.width, r.height, r.orientation, r.durationMs, keepTaken ? 1 : 0, r.takenLocal, keepTaken ? 1 : 0, r.takenOffsetMin,
+      keepTaken ? 1 : 0, r.takenSource, now, photoId
+    )
+  // XMP user state (rating/label/pick/title/caption) is imported only while the catalog holds no user edits (META-06).
+  if (prev.user_rev === 0) {
+    const reject = r.rating === -1 || r.pick === -1
+    const label = r.label ? mapLabel(r.label) : null
+    core.sql
+      .q(
+        `UPDATE photos SET rating = ?, color_label = coalesce(?, color_label), flag = ?, title = coalesce(?, title), caption = coalesce(?, caption) WHERE id = ?`
+      )
+      .run(r.rating && r.rating > 0 ? r.rating : 0, label, reject ? 'reject' : r.pick === 1 ? 'pick' : null, r.title, r.description, photoId)
+  }
+  // Effective location: never overrides a manual/GPX location.
+  const loc = core.sql.q('SELECT source FROM photo_location WHERE photo_id = ?').get(photoId) as { source: string } | undefined
+  if (r.gps && (!loc || loc.source === 'exif' || loc.source === 'xmp')) {
+    core.sql
+      .q(
+        `INSERT INTO photo_location(photo_id, lat, lon, alt, source, geocoded) VALUES (?,?,?,?, 'exif', 0)
+         ON CONFLICT(photo_id) DO UPDATE SET lat = excluded.lat, lon = excluded.lon, alt = excluded.alt, source = 'exif',
+           geocoded = CASE WHEN photo_location.lat = excluded.lat AND photo_location.lon = excluded.lon THEN photo_location.geocoded ELSE 0 END`
+      )
+      .run(photoId, r.gps.lat, r.gps.lon, r.gps.alt)
+    core.sql.q('DELETE FROM photo_geo WHERE photo_id = ?').run(photoId)
+    core.sql.q('INSERT INTO photo_geo(photo_id, min_lat, max_lat, min_lon, max_lon) VALUES (?,?,?,?,?)').run(photoId, r.gps.lat, r.gps.lat, r.gps.lon, r.gps.lon)
+    core.sql.q('UPDATE photos SET has_gps = 1 WHERE id = ?').run(photoId)
+  } else if (!r.gps && loc && (loc.source === 'exif' || loc.source === 'xmp')) {
+    core.sql.q('DELETE FROM photo_location WHERE photo_id = ?').run(photoId)
+    core.sql.q('DELETE FROM photo_geo WHERE photo_id = ?').run(photoId)
+    core.sql.q('UPDATE photos SET has_gps = 0 WHERE id = ?').run(photoId)
+  }
+  core.sql
+    .q(`INSERT INTO metadata_raw(photo_id, format, data) VALUES (?, 'json+deflate', ?) ON CONFLICT(photo_id) DO UPDATE SET data = excluded.data`)
+    .run(photoId, deflateSync(Buffer.from(JSON.stringify(r.raw))))
+  core.sql.q('INSERT OR IGNORE INTO fts_dirty(photo_id) VALUES (?)').run(photoId)
+  return first
+}
+
+/** Lightroom/Bridge label names and digiKam numeric color labels → our label set. */
+export function mapLabel(v: string): string | null {
+  const s = v.trim().toLowerCase()
+  const byName: Record<string, string> = {
+    red: 'red', rot: 'red', rouge: 'red', '1': 'red',
+    yellow: 'yellow', gelb: 'yellow', jaune: 'yellow', '3': 'yellow',
+    green: 'green', grün: 'green', vert: 'green', '4': 'green',
+    blue: 'blue', blau: 'blue', bleu: 'blue', '5': 'blue',
+    purple: 'purple', lila: 'purple', violet: 'purple', magenta: 'purple', '6': 'purple'
+  }
+  return byName[s] ?? null
+}
+
+registerTask({
+  name: 'metadata',
+  version: METADATA_VERSION,
+  label: 'Reading metadata',
+  resource: 'exif',
+  priority: 10,
+  batch: 24,
+  enabled: () => true,
+  async run(ids) {
+    const locs = locateMany(ids).filter((l) => l.rootStatus === 'online' && l.fileStatus === 'present')
+    const errors = new Map<number, string | null>()
+    const offline = new Set(ids)
+    for (const l of locs) offline.delete(l.photoId)
+    for (const id of offline) errors.set(id, 'offline')
+    if (!locs.length) return errors
+    const res = await core.media.call<(MetadataRecord | { error: string })[]>('metadata', {
+      items: locs.map((l) => ({ path: l.path, sidecar: l.sidecar }))
+    })
+    const written: { photoId: number; record: MetadataRecord; first: boolean }[] = []
+    core.sql.tx(() => {
+      res.forEach((r, i) => {
+        const id = locs[i].photoId
+        if ('error' in r) errors.set(id, r.error)
+        else written.push({ photoId: id, record: r, first: writeMetadata(id, r) })
+      })
+    })
+    for (const w of written) await core.hooks.emit('metadata.written', w)
+    notifyChanged(written.map((w) => w.photoId))
+    return errors
+  }
+})
+
+const ANALYSIS_TASKS = ['faces', 'embed']
+
+registerTask({
+  name: 'thumb',
+  version: THUMB_VERSION,
+  label: 'Generating thumbnails',
+  resource: 'cpu',
+  priority: 5,
+  batch: 3,
+  enabled: () => true,
+  async run(ids) {
+    const errors = new Map<number, string | null>()
+    const locs = locateMany(ids)
+    const found = new Set(locs.map((l) => l.photoId))
+    for (const id of ids) if (!found.has(id)) errors.set(id, 'not found')
+    const wantAnalysisQ = core.sql.q(
+      `SELECT 1 FROM processing_state WHERE photo_id = ? AND status = 'pending' AND task IN (${ANALYSIS_TASKS.map(() => '?').join(',')}) LIMIT 1`
+    )
+    await Promise.all(
+      locs.map(async (l) => {
+        if (l.rootStatus !== 'online' || l.fileStatus !== 'present') {
+          errors.set(l.photoId, 'offline')
+          return
+        }
+        try {
+          const wantAnalysis = !!wantAnalysisQ.get(l.photoId, ...ANALYSIS_TASKS)
+          const r = await core.media.call<RenderResult>('render', {
+            input: decodeInput(l),
+            tiers: [THUMB_TIERS.SMALL, THUMB_TIERS.MEDIUM],
+            wantAnalysis
+          })
+          if (r.analysis) putAnalysis(l.photoId, r.analysis)
+          storeRender(l.photoId, r)
+        } catch (err) {
+          errors.set(l.photoId, err instanceof Error ? err.message : String(err))
+        }
+      })
+    )
+    notifyChanged(locs.map((l) => l.photoId))
+    return errors
+  }
+})
+
+export function storeRender(photoId: number, r: RenderResult): void {
+  const now = Date.now()
+  const ins = core.thumbs.q(
+    `INSERT INTO thumbnails(photo_id, tier, version, mime, width, height, data, last_access) VALUES (?,?,?,?,?,?,?,?)
+     ON CONFLICT(photo_id, tier) DO UPDATE SET version = excluded.version, mime = excluded.mime, width = excluded.width,
+       height = excluded.height, data = excluded.data, last_access = excluded.last_access`
+  )
+  core.thumbs.tx(() => {
+    for (const t of r.tiers) ins.run(photoId, t.tier, Number(THUMB_VERSION), t.mime, t.w, t.h, Buffer.from(t.data), now)
+  })
+  core.sql
+    .q(
+      `UPDATE photos SET dominant_rgb = ?, thumbhash = ?, phash = ?, blur_score = ?, thumb_rev = 2,
+        width = coalesce(width, ?), height = coalesce(height, ?) WHERE id = ?`
+    )
+    .run(r.dominant, Buffer.from(r.thumbhash), BigInt(r.phash), r.blur, r.w, r.h, photoId)
+}
+
+/** Render a specific photo right now (thumbnail cache miss on a visible tile). */
+const urgent = new Map<number, Promise<void>>()
+export function renderNow(photoId: number): Promise<void> {
+  let p = urgent.get(photoId)
+  if (p) return p
+  p = (async () => {
+    const [l] = locateMany([photoId])
+    if (!l || l.rootStatus !== 'online' || l.fileStatus !== 'present') throw new Error('offline')
+    const r = await core.media.call<RenderResult>('render', { input: decodeInput(l), tiers: [THUMB_TIERS.SMALL, THUMB_TIERS.MEDIUM] })
+    storeRender(photoId, r)
+    core.sql.q(`UPDATE processing_state SET status = 'done', updated_at = ? WHERE task = 'thumb' AND photo_id = ?`).run(Date.now(), photoId)
+    notifyChanged([photoId])
+  })().finally(() => urgent.delete(photoId))
+  urgent.set(photoId, p)
+  return p
+}
+
+log.debug('media tasks registered')

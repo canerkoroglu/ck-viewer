@@ -1,0 +1,11 @@
+node_modules/
+out/
+dist/
+*.log
+.DS_Store
+apps/desktop/resources/models/*.onnx
+apps/desktop/resources/geo/*.sqlite
+.cache/
+coverage/
+*.tsbuildinfo
+apps/desktop/.cache/

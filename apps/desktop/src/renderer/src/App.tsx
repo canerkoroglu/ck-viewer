@@ -1,0 +1,331 @@
+import { useEffect, useRef, type DragEvent } from 'react'
+import type { QuerySpec } from '@shared/query'
+import { onEvent, rpc } from './lib/rpc'
+import { tiles } from './lib/tiles'
+import {
+  addDroppedFolder,
+  addFolder,
+  redoAction,
+  revealFocused,
+  setFlag,
+  setHidden,
+  setLabel,
+  setRating,
+  toggleFavorite,
+  trashSelection,
+  undoAction
+} from './lib/actions'
+import { useApp, type AppState } from './stores/app'
+import { initFeatures, runCommand, viewFor } from './features'
+import { Toolbar, FilterBar } from './components/Toolbar'
+import { Sidebar } from './components/Sidebar'
+import { Grid, gridMetrics } from './components/Grid'
+import { Inspector } from './components/Inspector'
+import { StatusBar, Toasts } from './components/StatusBar'
+import { Viewer } from './components/Viewer'
+import { FirstRun } from './components/FirstRun'
+import { Empty, Button } from './components/ui'
+
+initFeatures()
+
+const STABLE_SOURCES = new Set(['folder', 'root', 'year', 'event', 'place', 'bbox', 'album', 'person', 'tag', 'cluster', 'ids', 'dupgroup'])
+
+function specOf(s: AppState): QuerySpec {
+  return {
+    source: s.nav.source,
+    rules: s.filters ?? undefined,
+    text: s.search.trim() || undefined,
+    sort: s.sort ?? undefined
+  }
+}
+
+/** Keeps the open Core query in sync with navigation, filters, search, sort; reacts to invalidations. */
+function useQuerySync() {
+  const nav = useApp((s) => s.nav)
+  const filters = useApp((s) => s.filters)
+  const search = useApp((s) => s.search)
+  const sort = useApp((s) => s.sort)
+  const seq = useRef(0)
+  const lastSpec = useRef('')
+
+  const open = async (keepFocus: boolean) => {
+    const st = useApp.getState()
+    const spec = specOf(st)
+    const n = ++seq.current
+    try {
+      const r = await rpc('query.open', { spec })
+      if (n !== seq.current) return
+      const prevQuery = st.queryId
+      tiles.reset(r.queryId)
+      useApp.getState().setQuery(r.queryId, r.total, r.label ?? null)
+      if (prevQuery && prevQuery !== r.queryId) void rpc('query.close', { queryId: prevQuery }).catch(() => undefined)
+      if (keepFocus && st.focusId !== null) {
+        const pos = await rpc('query.positionOf', { queryId: r.queryId, photoId: st.focusId })
+        if (pos >= 0) useApp.getState().setFocus(pos, st.focusId)
+      }
+      tiles.ensure(0, 400)
+      lastSpec.current = JSON.stringify(spec)
+    } catch (e) {
+      if (n === seq.current) {
+        useApp.getState().setQuery(null, 0)
+        useApp.getState().toast(e && typeof e === 'object' && 'message' in e ? String(e.message) : 'Query failed', 'error')
+      }
+    }
+  }
+
+  useEffect(() => {
+    void open(false)
+  }, [nav.source, filters, search, sort]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const reopen = () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => void open(true), 500)
+    }
+    const offs = [
+      onEvent('query.invalidated', ({ reason }) => {
+        const st = useApp.getState()
+        const userDependent = !!st.filters || !!st.search.trim() || !STABLE_SOURCES.has(st.nav.source.kind) && !(st.nav.source.kind === 'builtin' && st.nav.source.key === 'all')
+        if (reason === 'edit' && !userDependent) tiles.refreshAll()
+        else reopen()
+      }),
+      onEvent('photo.changed', ({ ids }) => tiles.refreshIds(ids)),
+      window.ck.on('core.reconnected', () => void open(true))
+    ]
+    return () => {
+      offs.forEach((o) => o())
+      if (timer) clearTimeout(timer)
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+function moveFocus(delta: number, extend: boolean) {
+  const st = useApp.getState()
+  if (!st.total) return
+  const i = Math.max(0, Math.min(st.total - 1, st.focusIndex + delta))
+  tiles.ensure(i - 50, i + 50)
+  const t = tiles.get(i)
+  if (!t) return
+  if (extend && st.sel.anchor !== null) {
+    const a = Math.min(st.sel.anchor, i)
+    const b = Math.max(st.sel.anchor, i)
+    const ids: number[] = []
+    for (let k = a; k <= b; k++) {
+      const x = tiles.get(k)
+      if (x) ids.push(x.id)
+    }
+    st.select(t.id, i, 'range', ids)
+  } else st.select(t.id, i, 'single')
+}
+
+function command(cmd: string) {
+  const st = useApp.getState()
+  if (runCommand(cmd)) return
+  switch (cmd) {
+    case 'add-folder':
+      return void addFolder()
+    case 'settings':
+      return st.go({ view: 'settings', label: 'Settings' })
+    case 'find':
+      return window.dispatchEvent(new Event('ck:focus-search'))
+    case 'select-all':
+      return st.selectAll()
+    case 'select-none':
+      return st.selectNone()
+    case 'undo':
+      return void undoAction()
+    case 'redo':
+      return void redoAction()
+    case 'view-grid':
+      return st.setLayout('grid')
+    case 'view-list':
+      return st.setLayout('list')
+    case 'view-timeline':
+      return st.setLayout('timeline')
+    case 'view-map':
+      return st.go({ view: 'map', label: 'Map' })
+    case 'toggle-sidebar':
+      return st.set('sidebar', !st.sidebar)
+    case 'toggle-inspector':
+      return st.set('inspector', !st.inspector)
+    case 'job-center':
+      return st.set('jobCenter', !st.jobCenter)
+    case 'zoom-in':
+      return st.set('thumbSize', Math.min(420, st.thumbSize + 40))
+    case 'zoom-out':
+      return st.set('thumbSize', Math.max(96, st.thumbSize - 40))
+    case 'shortcuts':
+      return st.set('shortcuts', !st.shortcuts)
+    case 'command-palette':
+      return st.set('palette', !st.palette)
+  }
+}
+
+function useKeyboard() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement
+      if (target?.closest('input, textarea, select, [contenteditable]')) return
+      const st = useApp.getState()
+      const mod = e.metaKey || e.ctrlKey
+      if (st.palette || st.shortcuts) return
+      // Shortcuts valid in grid and viewer.
+      if (!mod && !e.altKey) {
+        if (/^[0-5]$/.test(e.key)) return void (setRating(Number(e.key)), e.preventDefault())
+        if (e.key === '6' || e.code === 'Digit6') return void setLabel(e.shiftKey ? 'purple' : 'red')
+        if (e.key === '7') return void setLabel('yellow')
+        if (e.key === '8') return void setLabel('green')
+        if (e.key === '9') return void setLabel('blue')
+        if (e.key === '^' && e.shiftKey) return void setLabel('purple')
+        if (e.key === 'p' || e.key === 'P') return void setFlag('pick')
+        if (e.key === 'x' || e.key === 'X') return void setFlag('reject')
+        if (e.key === 'u' || e.key === 'U') return void setFlag(null)
+        if (e.key === '.') return void toggleFavorite()
+        if (e.key === '?') return command('shortcuts')
+      }
+      if (st.viewerOpen) return
+      if (st.nav.view !== 'browse') return
+      const cols = st.layout === 'grid' ? gridMetrics.cols : 1
+      if (mod && (e.key === 'Backspace' || e.key === 'Delete')) return void (e.preventDefault(), trashSelection())
+      if (e.key === 'Delete') return void (e.preventDefault(), trashSelection())
+      if (mod && e.key === 'r') return void (e.preventDefault(), revealFocused())
+      if (mod && e.key === 'f') return void (e.preventDefault(), st.set('filterBar', !st.filterBar))
+      if (mod && e.key === '[') return st.goBack()
+      if (mod && e.key === ']') return st.goForward()
+      if (mod) return
+      switch (e.key) {
+        case 'ArrowRight':
+          e.preventDefault()
+          return moveFocus(1, e.shiftKey)
+        case 'ArrowLeft':
+          e.preventDefault()
+          return moveFocus(-1, e.shiftKey)
+        case 'ArrowDown':
+          e.preventDefault()
+          return moveFocus(cols, e.shiftKey)
+        case 'ArrowUp':
+          e.preventDefault()
+          return moveFocus(-cols, e.shiftKey)
+        case 'PageDown':
+          e.preventDefault()
+          return moveFocus(cols * gridMetrics.rowsVisible, e.shiftKey)
+        case 'PageUp':
+          e.preventDefault()
+          return moveFocus(-cols * gridMetrics.rowsVisible, e.shiftKey)
+        case 'Home':
+          return moveFocus(-1e9, e.shiftKey)
+        case 'End':
+          return moveFocus(1e9, e.shiftKey)
+        case 'Enter':
+        case ' ':
+          e.preventDefault()
+          if (st.focusId === null) moveFocus(0, false)
+          return st.set('viewerOpen', true)
+        case 'h':
+        case 'H':
+          return setHidden(!(st.nav.source.kind === 'builtin' && st.nav.source.key === 'hidden'))
+        case 'J':
+          return st.set('square', !st.square)
+        case 'Escape':
+          return st.selectNone()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    const offCmd = window.ck.onCommand(command)
+    const onMouse = (e: MouseEvent) => {
+      if (e.button === 3) useApp.getState().goBack()
+      if (e.button === 4) useApp.getState().goForward()
+    }
+    window.addEventListener('mouseup', onMouse)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('mouseup', onMouse)
+      offCmd()
+    }
+  }, [])
+}
+
+function Center() {
+  const view = useApp((s) => s.nav.view)
+  const layout = useApp((s) => s.layout)
+  const total = useApp((s) => s.total)
+  const queryId = useApp((s) => s.queryId)
+  const filterBar = useApp((s) => s.filterBar)
+  if (view !== 'browse') {
+    const V = viewFor(view)
+    return V ? <V /> : <Empty title="Not available">This view is not available.</Empty>
+  }
+  const Layout = layout === 'grid' ? null : viewFor(layout)
+  return (
+    <div className="flex h-full flex-col">
+      {filterBar && <FilterBar />}
+      <div className="min-h-0 flex-1">
+        {queryId && total === 0 ? (
+          <EmptyLibrary />
+        ) : Layout ? (
+          <Layout />
+        ) : (
+          <Grid />
+        )}
+      </div>
+    </div>
+  )
+}
+
+function EmptyLibrary() {
+  const search = useApp((s) => s.search)
+  const filters = useApp((s) => s.filters)
+  const nav = useApp((s) => s.nav)
+  if (search || filters) return <Empty title="No matches">Try a different search or clear the filters.</Empty>
+  if (nav.source.kind === 'builtin' && nav.source.key === 'all')
+    return (
+      <Empty title="Your library is empty" action={<Button variant="primary" onClick={() => void addFolder()}>Add a folder…</Button>}>
+        Photos stay where they are. CK Viewer catalogs them in place, entirely on this Mac.
+      </Empty>
+    )
+  return <Empty title="Nothing here yet" />
+}
+
+export function App() {
+  useQuerySync()
+  useKeyboard()
+  const sidebar = useApp((s) => s.sidebar)
+  const inspector = useApp((s) => s.inspector)
+  const viewerOpen = useApp((s) => s.viewerOpen)
+  const view = useApp((s) => s.nav.view)
+
+  const onDrop = (e: DragEvent) => {
+    if (!e.dataTransfer.files.length) return
+    e.preventDefault()
+    for (const f of Array.from(e.dataTransfer.files)) {
+      const path = window.ck.pathForFile(f)
+      if (path) void addDroppedFolder(path)
+    }
+  }
+
+  return (
+    <div className="flex h-full flex-col" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onDrop}>
+      <Toolbar />
+      <div className="flex min-h-0 flex-1">
+        {sidebar && (
+          <div className="w-[230px] shrink-0 border-r border-line bg-panel">
+            <Sidebar />
+          </div>
+        )}
+        <main className="min-w-0 flex-1 bg-bg">
+          <Center />
+        </main>
+        {inspector && view === 'browse' && (
+          <div className="w-[300px] shrink-0 border-l border-line bg-panel">
+            <Inspector />
+          </div>
+        )}
+      </div>
+      <StatusBar />
+      {viewerOpen && <Viewer />}
+      <Toasts />
+      <FirstRun />
+    </div>
+  )
+}

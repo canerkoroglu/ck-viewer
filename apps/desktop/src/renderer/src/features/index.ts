@@ -1,0 +1,35 @@
+import type { FeatureModule } from './types'
+import { feature as people } from './people'
+import { feature as map } from './map'
+import { feature as events } from './events'
+import { feature as search } from './search'
+import { feature as dupes } from './dupes'
+import { feature as organize } from './organize'
+import { feature as importers } from './importers'
+import { feature as settings } from './settings'
+import { feature as viewer } from './viewer'
+
+/** All renderer feature modules. Order here only affects init order. */
+export const features: FeatureModule[] = [viewer, organize, people, map, events, search, dupes, importers, settings]
+
+let initialised = false
+export function initFeatures(): void {
+  if (initialised) return
+  initialised = true
+  for (const f of features) f.init?.()
+}
+
+export const sidebarSections = () => features.flatMap((f) => f.sidebar ?? []).sort((a, b) => a.order - b.order)
+export const inspectorSections = () => features.flatMap((f) => f.inspector ?? []).sort((a, b) => a.order - b.order)
+export const settingsSections = () => features.flatMap((f) => f.settings ?? []).sort((a, b) => a.order - b.order)
+export const viewFor = (key: string) => features.map((f) => f.views?.[key as keyof NonNullable<FeatureModule['views']>]).find(Boolean)
+export function runCommand(cmd: string): boolean {
+  for (const f of features) {
+    const h = f.commands?.[cmd]
+    if (h) {
+      h()
+      return true
+    }
+  }
+  return false
+}
