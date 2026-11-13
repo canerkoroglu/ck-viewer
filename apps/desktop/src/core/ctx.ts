@@ -9,10 +9,22 @@ import { log } from '../node/log'
 class LazyPeer {
   private peer: RpcPeer | null = null
   private waiters: ((p: RpcPeer) => void)[] = []
+  /** Event subscriptions survive peer restarts (re-attached on set). */
+  private subs = new Set<{ event: string; cb: (p: unknown) => void; off?: () => void }>()
   constructor(public name: string) {}
   set(p: RpcPeer): void {
     this.peer = p
+    for (const s of this.subs) s.off = p.on(s.event, s.cb)
     for (const w of this.waiters.splice(0)) w(p)
+  }
+  on<T = unknown>(event: string, cb: (payload: T) => void): () => void {
+    const s = { event, cb: cb as (p: unknown) => void, off: undefined as (() => void) | undefined } // payload type is the caller's event contract
+    s.off = this.peer?.on(event, s.cb)
+    this.subs.add(s)
+    return () => {
+      s.off?.()
+      this.subs.delete(s)
+    }
   }
   clear(): void {
     this.peer?.failAll('UNAVAILABLE', `${this.name} restarting`)

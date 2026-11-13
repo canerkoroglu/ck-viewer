@@ -57,8 +57,10 @@ export interface EventMap {
   'events.changed': Record<string, never>
   'dupes.changed': Record<string, never>
   'ai.models.changed': Record<string, never>
+  'ai.models.progress': { id: string; done: number; total: number }
   'import.progress': { kind: string; done: number; total: number; message: string }
   toast: { message: string; kind?: 'info' | 'error' | 'success' }
+  'settings.changed': { key: string; value: unknown }
 }
 export type EventName = keyof EventMap
 

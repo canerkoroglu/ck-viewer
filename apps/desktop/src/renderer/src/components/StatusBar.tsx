@@ -14,9 +14,13 @@ export function StatusBar() {
   const [offline, setOffline] = useState(false)
   useEffect(() => {
     void rpc('settings.getAll', {}).then((x) => setOffline(x['privacy.offline']))
-    const off1 = onEvent('jobs.progress', (j) => useApp.getState().set('jobs', j))
+    const offs = [
+      onEvent('jobs.progress', (j) => useApp.getState().set('jobs', j)),
+      onEvent('toast', (t) => useApp.getState().toast(t.message, t.kind ?? 'info')),
+      onEvent('settings.changed', (p) => p.key === 'privacy.offline' && setOffline(p.value === true))
+    ]
     void rpc('jobs.list', {}).then((j) => useApp.getState().set('jobs', j))
-    return off1
+    return () => offs.forEach((o) => o())
   }, [])
   const active = s.jobs.filter((j) => j.total > j.done)
   const main = active[0]

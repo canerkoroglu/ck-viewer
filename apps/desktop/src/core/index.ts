@@ -80,6 +80,8 @@ const mainPeer = new RpcPeer(
   { onInternalError: onInternal, name: 'core<-main' }
 )
 core.main.set(mainPeer)
+// Main mirrors some catalog settings (offline switch) into the NetGateway.
+core.hooks.on('settings.changed', (p) => mainPeer.emit('settings.changed', p))
 
 onPortHandoff((h, port) => {
   if (h.name === 'renderer') {

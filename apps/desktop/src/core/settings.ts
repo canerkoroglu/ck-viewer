@@ -42,5 +42,6 @@ export async function setSetting(key: string, value: unknown): Promise<Settings>
     .run(key, JSON.stringify(r.data), Date.now())
   cache = null
   await core.hooks.emit('settings.changed', { key, value: r.data })
+  core.emit('settings.changed', { key, value: r.data })
   return allSettings()
 }
