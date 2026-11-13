@@ -14,6 +14,8 @@ import { searchMethods } from './search'
 import { dupesMethods } from './dupes'
 import { aiMethods } from './ai'
 import { importersMethods } from './importers'
+import { fileopsMethods } from './fileops'
+import { llmMethods } from './llm'
 
 export const contract = {
   ...libraryMethods,
@@ -28,7 +30,9 @@ export const contract = {
   ...searchMethods,
   ...dupesMethods,
   ...aiMethods,
-  ...importersMethods
+  ...importersMethods,
+  ...fileopsMethods,
+  ...llmMethods
 }
 
 export type Contract = typeof contract
