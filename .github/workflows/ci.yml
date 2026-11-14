@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # Apple Silicon runner: the app targets macOS arm64 and the media helper links macOS frameworks.
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        working-directory: .
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache models, GeoNames and fixtures
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/desktop/resources/models
+            apps/desktop/resources/geo
+            apps/desktop/.cache/geonames
+            apps/desktop/.cache/fixtures
+          key: ck-data-${{ hashFiles('apps/desktop/scripts/fetch-models.mjs', 'apps/desktop/scripts/build-geonames.mjs', 'apps/desktop/scripts/make-fixtures.mjs', 'apps/desktop/scripts/make-media-fixtures.mjs') }}
+
+      - name: Data (models, GeoNames, media helper, fixtures)
+        run: |
+          pnpm fetch:models
+          pnpm build:geonames
+          pnpm build:imageio
+          pnpm fixtures
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format
+        run: pnpm format:check
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Package (unsigned) and smoke-test the bundle
+        run: |
+          CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --arm64 --dir -c.mac.identity=null
+          APP="dist/mac-arm64/CK Viewer.app"
+          test -x "$APP/Contents/Resources/resources/bin/ck-imageio"
+          echo '{"id":1,"op":"ping"}' | "$APP/Contents/Resources/resources/bin/ck-imageio" | grep -q '"ok":true'
