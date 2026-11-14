@@ -72,7 +72,10 @@ export interface SourceCatalog {
 
 /** Path key used for matching: Unicode NFC, case-folded (macOS volumes are case-insensitive by default), no trailing slash, `//` collapsed. */
 export function pathKey(p: string): string {
-  let s = p.normalize('NFC').replace(/\\/g, '/').replace(/\/{2,}/g, '/')
+  let s = p
+    .normalize('NFC')
+    .replace(/\\/g, '/')
+    .replace(/\/{2,}/g, '/')
   if (s.length > 1 && s.endsWith('/')) s = s.slice(0, -1)
   return s.toLowerCase()
 }

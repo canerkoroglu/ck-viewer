@@ -72,7 +72,17 @@ export interface PeopleSummaryDTO {
   faces: number
   unassigned: number
   activeModel: string
-  hq: { enabled: boolean; installed: boolean; installing: boolean; progress: number | null; bytes: number; license: string; licenseUrl: string; done: number; total: number }
+  hq: {
+    enabled: boolean
+    installed: boolean
+    installing: boolean
+    progress: number | null
+    bytes: number
+    license: string
+    licenseUrl: string
+    done: number
+    total: number
+  }
   encryption: { enabled: boolean; keyAvailable: boolean; encrypted: number; plain: number }
   /** Review-confidence threshold of the current preset (Shift+Y default). */
   acceptThreshold: number
@@ -132,9 +142,7 @@ export const peopleMethods = {
       .strict()
   ),
   'people.suggestions': def<{ total: number; items: FaceItemDTO[] }>()(
-    z
-      .object({ personId: Id, offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(2000).default(200) })
-      .strict()
+    z.object({ personId: Id, offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(2000).default(200) }).strict()
   ),
   'people.reviewQueue': def<ReviewItemDTO[]>()(z.object({}).strict()),
   'people.photoFaces': def<FaceItemDTO[]>()(z.object({ photoId: Id }).strict()),

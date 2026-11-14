@@ -32,7 +32,17 @@ import { PHOTO_DRAG_TYPE } from './Grid'
 
 /** Left sidebar (UI_UX §2–3): every node is a source for the grid. */
 
-export function SidebarSection({ title, children, actions, defaultOpen = true }: { title: string; children: ReactNode; actions?: ReactNode; defaultOpen?: boolean }) {
+export function SidebarSection({
+  title,
+  children,
+  actions,
+  defaultOpen = true
+}: {
+  title: string
+  children: ReactNode
+  actions?: ReactNode
+  defaultOpen?: boolean
+}) {
   const key = `ck.sb.${title}`
   const [open, setOpen] = useState(() => (localStorage.getItem(key) ?? (defaultOpen ? '1' : '0')) === '1')
   return (
@@ -180,7 +190,13 @@ const LIBRARY: { key: Extract<Source, { kind: 'builtin' }>['key']; label: string
 
 function LibrarySection() {
   const [counts, setCounts] = useState<Record<string, number>>({})
-  const load = useCallback(() => void rpc('library.counts', {}).then(setCounts).catch(() => undefined), [])
+  const load = useCallback(
+    () =>
+      void rpc('library.counts', {})
+        .then(setCounts)
+        .catch(() => undefined),
+    []
+  )
   useEffect(() => {
     load()
     const offs = [onEvent('library.changed', load), onEvent('query.invalidated', load)]
@@ -278,7 +294,13 @@ function RootNode({ root, reload }: { root: RootDTO; reload: () => void }) {
 
 function FoldersSection() {
   const [roots, setRoots] = useState<RootDTO[]>([])
-  const load = useCallback(() => void rpc('library.listRoots', {}).then(setRoots).catch(() => undefined), [])
+  const load = useCallback(
+    () =>
+      void rpc('library.listRoots', {})
+        .then(setRoots)
+        .catch(() => undefined),
+    []
+  )
   useEffect(() => {
     load()
     return onEvent('library.changed', load)
@@ -396,11 +418,23 @@ export function Sidebar() {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) follow.current.pushed = false
       }}
     >
-      {sections.filter((s) => s.order < 0).map((s, i) => <s.Component key={`p${i}`} />)}
+      {sections
+        .filter((s) => s.order < 0)
+        .map((s, i) => (
+          <s.Component key={`p${i}`} />
+        ))}
       <LibrarySection />
-      {sections.filter((s) => s.order >= 0 && s.order < 100).map((s, i) => <s.Component key={`a${i}`} />)}
+      {sections
+        .filter((s) => s.order >= 0 && s.order < 100)
+        .map((s, i) => (
+          <s.Component key={`a${i}`} />
+        ))}
       <FoldersSection />
-      {sections.filter((s) => s.order >= 100).map((s, i) => <s.Component key={`b${i}`} />)}
+      {sections
+        .filter((s) => s.order >= 100)
+        .map((s, i) => (
+          <s.Component key={`b${i}`} />
+        ))}
     </nav>
   )
 }

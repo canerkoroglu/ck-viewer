@@ -116,8 +116,7 @@ const albumDto = (a: AlbumListRow): AlbumDTO => ({
 })
 function albumById(id: number): AlbumDTO {
   const a = core.sql.q('SELECT a.*, (SELECT count(*) FROM album_photos ap WHERE ap.album_id = a.id) AS count FROM albums a WHERE a.id = ?').get(id) as
-    | AlbumListRow
-    | undefined
+    AlbumListRow | undefined
   if (!a) throw new RpcError('NOT_FOUND', 'Album not found')
   return albumDto(a)
 }
@@ -228,7 +227,10 @@ function sourceAsRule(src: Source): { rule: RuleNode | null; note: string | null
     case 'bbox':
       return { rule: { field: 'bbox', cmp: 'in', value: [src.minLat, src.minLon, src.maxLat, src.maxLon] }, note: null }
     default:
-      return { rule: null, note: 'The current view (similar / semantic / cluster / duplicate group / selection) cannot be expressed as rules; only filters and search terms were kept.' }
+      return {
+        rule: null,
+        note: 'The current view (similar / semantic / cluster / duplicate group / selection) cannot be expressed as rules; only filters and search terms were kept.'
+      }
   }
 }
 
@@ -268,7 +270,11 @@ export const handlers: HandlerModule = {
   },
 
   'tags.search'({ text, limit }) {
-    const f = text.normalize('NFC').toLowerCase().trim().replace(/\s*[/>]\s*/g, '|')
+    const f = text
+      .normalize('NFC')
+      .toLowerCase()
+      .trim()
+      .replace(/\s*[/>]\s*/g, '|')
     const n = limit ?? 20
     if (!f) return (core.sql.q('SELECT * FROM tags ORDER BY photo_count DESC, path LIMIT ?').all(n) as T.TagRow[]).map(tagDto)
     const contains = `%${likeEscape(f)}%`
@@ -713,7 +719,11 @@ export const handlers: HandlerModule = {
     if (setLocal !== undefined) what = 'Set date of'
     else {
       const m = Math.abs(deltaMinutes!)
-      const parts = [Math.floor(m / 1440) && `${Math.floor(m / 1440)}d`, Math.floor((m % 1440) / 60) && `${Math.floor((m % 1440) / 60)}h`, m % 60 && `${m % 60}m`]
+      const parts = [
+        Math.floor(m / 1440) && `${Math.floor(m / 1440)}d`,
+        Math.floor((m % 1440) / 60) && `${Math.floor((m % 1440) / 60)}h`,
+        m % 60 && `${m % 60}m`
+      ]
       what = `Shifted ${deltaMinutes! < 0 ? '−' : '+'}${parts.filter(Boolean).join(' ') || '0m'}:`
     }
     return { count: changed.length, undoable: true, label: `${what} ${plural(changed.length)}` }

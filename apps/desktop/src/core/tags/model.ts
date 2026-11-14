@@ -50,9 +50,7 @@ function mustTag(db: Database, id: number): TagRow {
 }
 
 export function findChild(db: Database, parentId: number | null, name: string): TagRow | undefined {
-  return db.prepare('SELECT * FROM tags WHERE ifnull(parent_id, 0) = ? AND name_fold = ?').get(parentId ?? 0, fold(cleanSegment(name))) as
-    | TagRow
-    | undefined
+  return db.prepare('SELECT * FROM tags WHERE ifnull(parent_id, 0) = ? AND name_fold = ?').get(parentId ?? 0, fold(cleanSegment(name))) as TagRow | undefined
 }
 
 /** Ids of the tag and all its descendants. */
@@ -105,7 +103,8 @@ export function refreshPaths(db: Database, id: number): void {
   const paths = new Map<number, string>()
   const root = rows[0]
   if (!root) return
-  const parentPath = root.parent_id === null ? null : (db.prepare('SELECT path FROM tags WHERE id = ?').get(root.parent_id) as { path: string } | undefined)?.path
+  const parentPath =
+    root.parent_id === null ? null : (db.prepare('SELECT path FROM tags WHERE id = ?').get(root.parent_id) as { path: string } | undefined)?.path
   const up = db.prepare('UPDATE tags SET path = ? WHERE id = ?')
   for (const r of rows) {
     const base = r.id === root.id ? parentPath : r.parent_id !== null ? paths.get(r.parent_id) : null
@@ -258,9 +257,7 @@ export function restoreTags(db: Database, snap: TagSnapshot): void {
   const ids = JSON.stringify(snap.tags.map((t) => t.id))
   // Free sibling names first so swapped names can be restored without hitting the unique index.
   db.prepare(`UPDATE tags SET name_fold = name_fold || char(1) || id WHERE id IN (SELECT value FROM json_each(?))`).run(ids)
-  const upd = db.prepare(
-    'UPDATE tags SET parent_id = ?, name = ?, name_fold = ?, path = ?, kind = ?, color = ?, synonyms = ?, exportable = ? WHERE id = ?'
-  )
+  const upd = db.prepare('UPDATE tags SET parent_id = ?, name = ?, name_fold = ?, path = ?, kind = ?, color = ?, synonyms = ?, exportable = ? WHERE id = ?')
   const ins = db.prepare(
     `INSERT INTO tags(id, uuid, parent_id, name, name_fold, path, kind, color, synonyms, exportable, photo_count, created_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,0,?)`
@@ -273,11 +270,12 @@ export function restoreTags(db: Database, snap: TagSnapshot): void {
   const insC = db.prepare('INSERT OR IGNORE INTO tag_closure(ancestor_id, descendant_id, depth) VALUES (?,?,?)')
   for (const c of snap.closure) insC.run(c.ancestor_id, c.descendant_id, c.depth)
   db.prepare('DELETE FROM photo_tags WHERE tag_id IN (SELECT value FROM json_each(?))').run(ids)
-  const insP = db.prepare(
-    'INSERT OR REPLACE INTO photo_tags(photo_id, tag_id, status, source, confidence, model_id, created_at) VALUES (?,?,?,?,?,?,?)'
-  )
+  const insP = db.prepare('INSERT OR REPLACE INTO photo_tags(photo_id, tag_id, status, source, confidence, model_id, created_at) VALUES (?,?,?,?,?,?,?)')
   for (const p of snap.photoTags) insP.run(p.photo_id, p.tag_id, p.status, p.source, p.confidence, p.model_id, p.created_at)
-  recountTags(db, snap.tags.map((t) => t.id))
+  recountTags(
+    db,
+    snap.tags.map((t) => t.id)
+  )
 }
 
 export function recountTags(db: Database, ids: number[]): void {
@@ -310,9 +308,7 @@ export function snapshotPairs(db: Database, photoIds: number[], tagIds: number[]
 
 export function restorePairs(db: Database, snap: PairSnapshot): void {
   const del = db.prepare('DELETE FROM photo_tags WHERE photo_id = ? AND tag_id = ?')
-  const ins = db.prepare(
-    'INSERT OR REPLACE INTO photo_tags(photo_id, tag_id, status, source, confidence, model_id, created_at) VALUES (?,?,?,?,?,?,?)'
-  )
+  const ins = db.prepare('INSERT OR REPLACE INTO photo_tags(photo_id, tag_id, status, source, confidence, model_id, created_at) VALUES (?,?,?,?,?,?,?)')
   for (const s of snap) {
     if (!s.row) del.run(s.photo_id, s.tag_id)
     else ins.run(s.row.photo_id, s.row.tag_id, s.row.status, s.row.source, s.row.confidence, s.row.model_id, s.row.created_at)

@@ -44,7 +44,13 @@ function embedModels(): { id: string; path: string }[] {
 }
 
 /** faces.embed with the image cached by faces.detect; resends the pixels if the AI process lost it. */
-async function embedCall(photoId: number, img: RgbImage, faces: EmbedFaceIn[], models: { id: string; path: string }[], withImage = false): Promise<EmbedFaceOut[]> {
+async function embedCall(
+  photoId: number,
+  img: RgbImage,
+  faces: EmbedFaceIn[],
+  models: { id: string; path: string }[],
+  withImage = false
+): Promise<EmbedFaceOut[]> {
   const params = {
     photoId,
     faces,
@@ -91,7 +97,11 @@ export function planMerge(existing: FaceRow[], dets: DetectedFace[]): MergePlan 
   const used = new Set<number>()
   const take = (rows: FaceRow[], boxes: Box[], min: number, cb: (row: FaceRow, det: DetectedFace) => void) => {
     const freeIdx = dets.map((_, i) => i).filter((i) => !used.has(i))
-    for (const [a, b] of matchBoxes(boxes, freeIdx.map((i) => dets[i]), min)) {
+    for (const [a, b] of matchBoxes(
+      boxes,
+      freeIdx.map((i) => dets[i]),
+      min
+    )) {
       used.add(freeIdx[b])
       cb(rows[a], dets[freeIdx[b]])
     }

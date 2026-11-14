@@ -11,7 +11,13 @@ import { useApp } from '../../stores/app'
 
 function useLive<T>(load: () => Promise<T>, events: ('tags.changed' | 'albums.changed' | 'query.invalidated' | 'settings.changed')[], initial: T) {
   const [data, setData] = useState<T>(initial)
-  const reload = useCallback(() => void load().then(setData).catch(() => undefined), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const reload = useCallback(
+    () =>
+      void load()
+        .then(setData)
+        .catch(() => undefined),
+    []
+  ) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     reload()
     const offs = events.map((e) => onEvent(e, reload))
@@ -23,8 +29,7 @@ function useLive<T>(load: () => Promise<T>, events: ('tags.changed' | 'albums.ch
 export const useTags = () => useLive<TagDTO[]>(() => rpc('tags.list', {}), ['tags.changed'], [])
 export const useAlbums = () => useLive<AlbumDTO[]>(() => rpc('albums.list', {}), ['albums.changed'], [])
 export const useSmartAlbums = () => useLive<SmartAlbumDTO[]>(() => rpc('smart.list', {}), ['albums.changed', 'query.invalidated'], [])
-export const useQuickSlots = () =>
-  useLive<(number | null)[]>(() => rpc('settings.getAll', {}).then((s) => s['tags.quickSlots']), ['settings.changed'], [])
+export const useQuickSlots = () => useLive<(number | null)[]>(() => rpc('settings.getAll', {}).then((s) => s['tags.quickSlots']), ['settings.changed'], [])
 
 /** Children by parent id (null = roots), preserving list order. */
 export function childrenOf<T extends { parentId: number | null }>(items: T[]): Map<number | null, T[]> {

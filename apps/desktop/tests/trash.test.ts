@@ -16,18 +16,25 @@ function catalog(): Database.Database {
 const addPhoto = (db: Database.Database, uuid: string) =>
   Number(db.prepare(`INSERT INTO photos(uuid, media_type, format, imported_at, updated_at) VALUES (?, 'image', 'jpg', 0, 0)`).run(uuid).lastInsertRowid)
 const addTag = (db: Database.Database, name: string, path = name) =>
-  Number(db.prepare(`INSERT INTO tags(uuid, name, name_fold, path, created_at) VALUES (?,?,?,?,0)`).run(`t-${name}-${Math.random()}`, name, name.toLowerCase(), path).lastInsertRowid)
+  Number(
+    db.prepare(`INSERT INTO tags(uuid, name, name_fold, path, created_at) VALUES (?,?,?,?,0)`).run(`t-${name}-${Math.random()}`, name, name.toLowerCase(), path)
+      .lastInsertRowid
+  )
 const addAlbum = (db: Database.Database, uuid: string, name: string) =>
   Number(db.prepare(`INSERT INTO albums(uuid, kind, name, created_at, updated_at) VALUES (?, 'album', ?, 0, 0)`).run(uuid, name).lastInsertRowid)
 const tagPhoto = (db: Database.Database, photo: number, tag: number, status: string, source: string, confidence: number | null = null) =>
-  db.prepare(`INSERT INTO photo_tags(photo_id, tag_id, status, source, confidence, created_at) VALUES (?,?,?,?,?,0)`).run(photo, tag, status, source, confidence)
+  db
+    .prepare(`INSERT INTO photo_tags(photo_id, tag_id, status, source, confidence, created_at) VALUES (?,?,?,?,?,0)`)
+    .run(photo, tag, status, source, confidence)
 
 describe('trash snapshot → restore mapping', () => {
   it('captures user state and re-applies it to the re-registered photo', () => {
     const db = catalog()
     const p = addPhoto(db, 'old')
-    db.prepare(`UPDATE photos SET rating = 4, color_label = 'green', flag = 'pick', favorite = 1, title = 'Colosseum', caption = 'At dusk',
-      taken_local = 1700000000000, taken_offset_min = 120, taken_source = 'user' WHERE id = ?`).run(p)
+    db.prepare(
+      `UPDATE photos SET rating = 4, color_label = 'green', flag = 'pick', favorite = 1, title = 'Colosseum', caption = 'At dusk',
+      taken_local = 1700000000000, taken_offset_min = 120, taken_source = 'user' WHERE id = ?`
+    ).run(p)
     const rome = addTag(db, 'Rome', 'Places|Italy|Rome')
     const sunset = addTag(db, 'Sunset')
     const cat = addTag(db, 'cat')
@@ -58,7 +65,11 @@ describe('trash snapshot → restore mapping', () => {
 
     const r = applySnapshot(db, q, stored, 42)
     expect(r).toEqual({ tags: 2, albums: 1, missing: 1 })
-    const row = db.prepare('SELECT rating, color_label, flag, favorite, hidden, title, caption, taken_local, taken_offset_min, taken_source, user_rev FROM photos WHERE id = ?').get(q)
+    const row = db
+      .prepare(
+        'SELECT rating, color_label, flag, favorite, hidden, title, caption, taken_local, taken_offset_min, taken_source, user_rev FROM photos WHERE id = ?'
+      )
+      .get(q)
     expect(row).toEqual({
       rating: 4,
       color_label: 'green',

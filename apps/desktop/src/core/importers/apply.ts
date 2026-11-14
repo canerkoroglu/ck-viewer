@@ -76,7 +76,19 @@ export function emptyRecord(): AppliedRecord {
     changedFaces: [],
     createdPeople: [],
     touched: new Set(),
-    stats: { photosUpdated: 0, ratings: 0, labels: 0, flags: 0, text: 0, tagsCreated: 0, tagsAssigned: 0, albumsCreated: 0, albumItems: 0, faces: 0, peopleCreated: 0 }
+    stats: {
+      photosUpdated: 0,
+      ratings: 0,
+      labels: 0,
+      flags: 0,
+      text: 0,
+      tagsCreated: 0,
+      tagsAssigned: 0,
+      albumsCreated: 0,
+      albumItems: 0,
+      faces: 0,
+      peopleCreated: 0
+    }
   }
 }
 
@@ -84,8 +96,7 @@ export type Progress = (done: number, total: number, message: string) => void
 
 const CHUNK = 400
 const LIBRARY_FOLDER: Record<'lightroom' | 'digikam', string> = { lightroom: 'Imported from Lightroom', digikam: 'Imported from digiKam' }
-const maxId = (table: 'tags' | 'faces' | 'people' | 'albums'): number =>
-  (core.sql.q(`SELECT coalesce(max(id), 0) AS m FROM ${table}`).get() as { m: number }).m
+const maxId = (table: 'tags' | 'faces' | 'people' | 'albums'): number => (core.sql.q(`SELECT coalesce(max(id), 0) AS m FROM ${table}`).get() as { m: number }).m
 
 /** Apply a plan to the catalog in batches. `rec` accumulates what changed (also on failure). */
 export async function applyPlan(plan: ImportPlan, opts: ImportOptions, sinks: ImportSinks, rec: AppliedRecord, progress: Progress): Promise<void> {
@@ -135,7 +146,12 @@ function applyUserFields(batch: PlanItem[], overwrite: boolean, rec: AppliedReco
     const cur = current.get(photo.id)
     if (!cur) continue
     const next = { ...cur }
-    const take = <K extends 'rating' | 'color_label' | 'flag' | 'title' | 'caption'>(k: K, v: UserRow[K] | null, empty: boolean, stat: 'ratings' | 'labels' | 'flags' | 'text') => {
+    const take = <K extends 'rating' | 'color_label' | 'flag' | 'title' | 'caption'>(
+      k: K,
+      v: UserRow[K] | null,
+      empty: boolean,
+      stat: 'ratings' | 'labels' | 'flags' | 'text'
+    ) => {
       if (v === null || v === cur[k] || !(empty || overwrite)) return
       next[k] = v
       rec.stats[stat]++
@@ -145,7 +161,13 @@ function applyUserFields(batch: PlanItem[], overwrite: boolean, rec: AppliedReco
     take('flag', src.flag, cur.flag === null, 'flags')
     take('title', src.title, !cur.title, 'text')
     take('caption', src.caption, !cur.caption, 'text')
-    if (next.rating === cur.rating && next.color_label === cur.color_label && next.flag === cur.flag && next.title === cur.title && next.caption === cur.caption)
+    if (
+      next.rating === cur.rating &&
+      next.color_label === cur.color_label &&
+      next.flag === cur.flag &&
+      next.title === cur.title &&
+      next.caption === cur.caption
+    )
       continue
     rec.prevUser.push(cur)
     upd.run(next.rating, next.color_label, next.flag, next.title, next.caption, now, photo.id)
@@ -191,7 +213,11 @@ function applyKeywords(batch: PlanItem[], tagOf: Map<number, number>, sinks: Imp
       if (prev?.status === 'accepted') continue
       if (prev) rec.replacedTags.push(prev)
       else rec.addedTags.push([photo.id, tag])
-      existing.set(`${photo.id}:${tag}`, { ...(prev ?? { photo_id: photo.id, tag_id: tag, confidence: null, model_id: null, created_at: 0 }), status: 'accepted', source: 'import' })
+      existing.set(`${photo.id}:${tag}`, {
+        ...(prev ?? { photo_id: photo.id, tag_id: tag, confidence: null, model_id: null, created_at: 0 }),
+        status: 'accepted',
+        source: 'import'
+      })
       const list = byTag.get(tag)
       if (list) list.push(photo.id)
       else byTag.set(tag, [photo.id])

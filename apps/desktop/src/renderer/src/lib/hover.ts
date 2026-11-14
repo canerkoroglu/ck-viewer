@@ -17,4 +17,3 @@ export function setHoverPhoto(photoId: number | null, origin: HoverState['origin
   if (cur.photoId === photoId && cur.origin === origin) return
   useHover.setState({ photoId, origin: photoId === null ? null : origin })
 }
-

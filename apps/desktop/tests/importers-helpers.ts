@@ -53,7 +53,9 @@ export function registerPhotos(db: DB, specs: PhotoSpec[], rootPath = FIXTURES):
   const folderOf = (rel: string): number => {
     const known = folders.get(rel)
     if (known !== undefined) return known
-    const id = Number(db.prepare(`INSERT INTO folders(root_id, rel_path, name) VALUES (?, ?, ?)`).run(root, rel, rel.split('/').pop() || 'library').lastInsertRowid)
+    const id = Number(
+      db.prepare(`INSERT INTO folders(root_id, rel_path, name) VALUES (?, ?, ?)`).run(root, rel, rel.split('/').pop() || 'library').lastInsertRowid
+    )
     folders.set(rel, id)
     return id
   }
@@ -162,7 +164,8 @@ export function testSinks(db: DB): { sinks: ImportSinks; log: SinkLog } {
       const path: string[] = []
       for (const seg of segments) {
         path.push(seg)
-        const hit = db.prepare(`SELECT id FROM tags WHERE ifnull(parent_id, 0) = ? AND name_fold = ?`).get(parent ?? 0, seg.toLowerCase()) as { id: number } | undefined
+        const hit = db.prepare(`SELECT id FROM tags WHERE ifnull(parent_id, 0) = ? AND name_fold = ?`).get(parent ?? 0, seg.toLowerCase()) as
+          { id: number } | undefined
         if (hit) {
           parent = hit.id
           continue
@@ -174,7 +177,9 @@ export function testSinks(db: DB): { sinks: ImportSinks; log: SinkLog } {
         )
         db.prepare(`INSERT INTO tag_closure(ancestor_id, descendant_id, depth) VALUES (?, ?, 0)`).run(id, id)
         if (parent !== null)
-          db.prepare(`INSERT INTO tag_closure(ancestor_id, descendant_id, depth) SELECT ancestor_id, ?, depth + 1 FROM tag_closure WHERE descendant_id = ?`).run(id, parent)
+          db.prepare(
+            `INSERT INTO tag_closure(ancestor_id, descendant_id, depth) SELECT ancestor_id, ?, depth + 1 FROM tag_closure WHERE descendant_id = ?`
+          ).run(id, parent)
         parent = id
       }
       return parent!
@@ -208,7 +213,12 @@ export function testSinks(db: DB): { sinks: ImportSinks; log: SinkLog } {
         const hit = existing.find((f) => iou(f, r) >= 0.5)
         if (hit) {
           if (hit.person_id === null && person !== null)
-            db.prepare(`UPDATE faces SET person_id = ?, assignment = 'confirmed', imported_name = ?, updated_at = ? WHERE id = ?`).run(person, r.name, now(), hit.id)
+            db.prepare(`UPDATE faces SET person_id = ?, assignment = 'confirmed', imported_name = ?, updated_at = ? WHERE id = ?`).run(
+              person,
+              r.name,
+              now(),
+              hit.id
+            )
           continue
         }
         db.prepare(

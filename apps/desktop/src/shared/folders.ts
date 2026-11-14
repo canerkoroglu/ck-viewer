@@ -6,7 +6,10 @@
 
 /** Case- and diacritics-insensitive key ("Café Ñandú" → "cafe nandu"). */
 export function foldKey(s: string): string {
-  return s.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase()
+  return s
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
 }
 
 /** Match tiers: exact > prefix > word start > substring > path segment > fuzzy subsequence. */
@@ -71,7 +74,11 @@ export interface PreparedQuery {
 }
 
 export function prepareQuery(text: string): PreparedQuery {
-  return { tokens: foldKey(text).split(/[\s/\\]+/).filter(Boolean) }
+  return {
+    tokens: foldKey(text)
+      .split(/[\s/\\]+/)
+      .filter(Boolean)
+  }
 }
 
 /**
@@ -126,7 +133,13 @@ export interface RankedFolder {
  * lifts them within and one sub-tier above their match tier without beating a better tier. Ties: shallower first,
  * then name.
  */
-export function rankFolders(folders: FolderEntry[], roots: Map<number, RootEntry>, text: string, limit: number, boost: ReadonlySet<number> = new Set()): RankedFolder[] {
+export function rankFolders(
+  folders: FolderEntry[],
+  roots: Map<number, RootEntry>,
+  text: string,
+  limit: number,
+  boost: ReadonlySet<number> = new Set()
+): RankedFolder[] {
   const q = prepareQuery(text)
   if (!q.tokens.length) return []
   const out: { id: number; score: number; depth: number; name: string }[] = []

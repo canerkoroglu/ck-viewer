@@ -35,10 +35,10 @@ export function useLive<T>(load: () => Promise<T>, events: EventName[], initial:
   return { data, reload, loading }
 }
 
-export const usePeople = (includeHidden = false) =>
-  useLive<PersonDTO[]>(() => rpc('people.list', { includeHidden }), ['people.changed'], [], [includeHidden])
+export const usePeople = (includeHidden = false) => useLive<PersonDTO[]>(() => rpc('people.list', { includeHidden }), ['people.changed'], [], [includeHidden])
 
-export const useSummary = () => useLive<PeopleSummaryDTO | null>(() => rpc('people.summary', {}), ['people.changed', 'settings.changed', 'ai.models.changed'], null)
+export const useSummary = () =>
+  useLive<PeopleSummaryDTO | null>(() => rpc('people.summary', {}), ['people.changed', 'settings.changed', 'ai.models.changed'], null)
 
 const toast = (m: string, kind: 'info' | 'error' | 'success' = 'success', undoable = true) =>
   useApp.getState().toast(m, kind, undoable ? { label: 'Undo', run: () => void undoAction() } : undefined)

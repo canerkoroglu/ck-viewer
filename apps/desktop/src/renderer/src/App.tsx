@@ -145,7 +145,16 @@ function useSessionPersistence() {
       if (!s.booted || s.pendingRestore) return
       const first = s.focusId === null ? firstVisibleIndex() : null
       const anchorId = first !== null ? (tiles.get(first)?.id ?? null) : null
-      const snap = serializeSession({ nav: s.nav, layout: s.layout, sort: s.sort, filters: s.filters, search: s.search, focusId: s.focusId, sel: s.sel, anchorId })
+      const snap = serializeSession({
+        nav: s.nav,
+        layout: s.layout,
+        sort: s.sort,
+        filters: s.filters,
+        search: s.search,
+        focusId: s.focusId,
+        sel: s.sel,
+        anchorId
+      })
       try {
         localStorage.setItem(SESSION_KEY, JSON.stringify(snap))
       } catch {
@@ -157,7 +166,16 @@ function useSessionPersistence() {
       timer = window.setTimeout(save, 500)
     }
     const off = useApp.subscribe((s, p) => {
-      if (s.nav !== p.nav || s.layout !== p.layout || s.sort !== p.sort || s.filters !== p.filters || s.search !== p.search || s.focusId !== p.focusId || s.sel !== p.sel) soon()
+      if (
+        s.nav !== p.nav ||
+        s.layout !== p.layout ||
+        s.sort !== p.sort ||
+        s.filters !== p.filters ||
+        s.search !== p.search ||
+        s.focusId !== p.focusId ||
+        s.sel !== p.sel
+      )
+        soon()
     })
     const onScroll = (e: Event) => {
       if (e.target instanceof Element && e.target.closest('[data-zone="center"]')) soon()
@@ -222,7 +240,8 @@ function useQuerySync() {
     const offs = [
       onEvent('query.invalidated', ({ reason }) => {
         const st = useApp.getState()
-        const userDependent = !!st.filters || !!st.search.trim() || !STABLE_SOURCES.has(st.nav.source.kind) && !(st.nav.source.kind === 'builtin' && st.nav.source.key === 'all')
+        const userDependent =
+          !!st.filters || !!st.search.trim() || (!STABLE_SOURCES.has(st.nav.source.kind) && !(st.nav.source.kind === 'builtin' && st.nav.source.key === 'all'))
         if (reason === 'edit' && !userDependent) tiles.refreshAll()
         else reopen()
       }),
@@ -496,7 +515,14 @@ function EmptyLibrary() {
   if (search || filters) return <Empty title="No matches">Try a different search or clear the filters.</Empty>
   if (nav.source.kind === 'builtin' && nav.source.key === 'all')
     return (
-      <Empty title="Your library is empty" action={<Button variant="primary" onClick={() => void addFolder()}>Add a folder…</Button>}>
+      <Empty
+        title="Your library is empty"
+        action={
+          <Button variant="primary" onClick={() => void addFolder()}>
+            Add a folder…
+          </Button>
+        }
+      >
         Photos stay where they are. CK Viewer catalogs them in place, entirely on this Mac.
       </Empty>
     )

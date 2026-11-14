@@ -118,4 +118,3 @@ export function heuristicLandmarks(box: { x: number; y: number; w: number; h: nu
 const TEMPLATE_CENTRED = [38.2946, 51.6963, 73.5318, 51.5014, 56.0252, 71.7366, 41.5493, 92.3655, 70.7299, 92.2041].map((v, i) =>
   i % 2 === 0 ? (v - 56) * 0.9 : (v - 62) * 0.9
 )
-

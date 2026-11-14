@@ -39,7 +39,13 @@ function checkParent(db: Database, parentId: number | null): void {
   if (p.kind !== 'folder') throw new RpcError('VALIDATION', 'Albums can only be nested inside album folders')
 }
 
-export function createAlbum(db: Database, name: string, parentId: number | null = null, kind: 'album' | 'folder' = 'album', source: string | null = null): number {
+export function createAlbum(
+  db: Database,
+  name: string,
+  parentId: number | null = null,
+  kind: 'album' | 'folder' = 'album',
+  source: string | null = null
+): number {
   const n = name.normalize('NFC').trim().slice(0, 300)
   if (!n) throw new RpcError('VALIDATION', 'Album name is empty')
   checkParent(db, parentId)
@@ -61,11 +67,9 @@ export function renameAlbum(db: Database, id: number, name: string): void {
 /** Ids of an album and every album nested below it. */
 export function albumSubtree(db: Database, id: number): number[] {
   return (
-    db
-      .prepare(
-        `WITH RECURSIVE t(id) AS (SELECT ? UNION ALL SELECT a.id FROM albums a JOIN t ON a.parent_id = t.id) SELECT id FROM t`
-      )
-      .all(id) as { id: number }[]
+    db.prepare(`WITH RECURSIVE t(id) AS (SELECT ? UNION ALL SELECT a.id FROM albums a JOIN t ON a.parent_id = t.id) SELECT id FROM t`).all(id) as {
+      id: number
+    }[]
   ).map((r) => r.id)
 }
 
@@ -89,9 +93,10 @@ export function moveAlbum(db: Database, id: number, parentId: number | null, bef
   checkParent(db, parentId)
   if (parentId !== null && albumSubtree(db, id).includes(parentId)) throw new RpcError('VALIDATION', 'A folder cannot be moved into itself')
   const sibs = () =>
-    db
-      .prepare('SELECT id, position FROM albums WHERE ifnull(parent_id, 0) = ? AND id <> ? ORDER BY position, id')
-      .all(parentId ?? 0, id) as { id: number; position: number }[]
+    db.prepare('SELECT id, position FROM albums WHERE ifnull(parent_id, 0) = ? AND id <> ? ORDER BY position, id').all(parentId ?? 0, id) as {
+      id: number
+      position: number
+    }[]
   let rows = sibs()
   let s = slot(rows, beforeId, 1)
   if (!s) {
@@ -162,10 +167,12 @@ export function reorderAlbum(db: Database, albumId: number, photoIds: number[], 
   const moving = new Set(photoIds)
   if (beforeId !== null && moving.has(beforeId)) return
   const others = () =>
-    (db.prepare('SELECT photo_id AS id, position FROM album_photos WHERE album_id = ? ORDER BY position, photo_id').all(albumId) as {
-      id: number
-      position: number
-    }[]).filter((r) => !moving.has(r.id))
+    (
+      db.prepare('SELECT photo_id AS id, position FROM album_photos WHERE album_id = ? ORDER BY position, photo_id').all(albumId) as {
+        id: number
+        position: number
+      }[]
+    ).filter((r) => !moving.has(r.id))
   let rows = others()
   let s = slot(rows, beforeId, photoIds.length)
   if (!s) {

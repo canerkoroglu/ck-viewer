@@ -141,12 +141,16 @@ export function saveProvider(p: SaveProvider): LlmProviderDTO {
   let id = p.id
   if (id) {
     core.sql
-      .q(`UPDATE llm_providers SET kind = ?, name = ?, base_url = ?, model = ?, locality = ?, params_json = ?, secret_blob = ?, enabled = ?, updated_at = ? WHERE id = ?`)
+      .q(
+        `UPDATE llm_providers SET kind = ?, name = ?, base_url = ?, model = ?, locality = ?, params_json = ?, secret_blob = ?, enabled = ?, updated_at = ? WHERE id = ?`
+      )
       .run(p.kind, p.name.trim(), c.baseUrl, p.model.trim(), locality, JSON.stringify(stored), secret, p.enabled ? 1 : 0, now, id)
   } else {
     id = Number(
       core.sql
-        .q(`INSERT INTO llm_providers(kind, name, base_url, model, locality, params_json, secret_blob, enabled, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`)
+        .q(
+          `INSERT INTO llm_providers(kind, name, base_url, model, locality, params_json, secret_blob, enabled, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`
+        )
         .run(p.kind, p.name.trim(), c.baseUrl, p.model.trim(), locality, JSON.stringify(stored), secret, p.enabled ? 1 : 0, now, now).lastInsertRowid
     )
   }
@@ -343,7 +347,15 @@ async function photoBatch(r: PhotoRun): Promise<LlmRunResultDTO> {
   const progress = (msg: string) => {
     const n = out.done + out.failed
     const rate = n / Math.max(1, (Date.now() - started) / 1000)
-    setExternalJob('llm', { label: r.label, done: n, total: online.length, failed: out.failed, rate, etaSec: rate > 0 ? Math.round((online.length - n) / rate) : null, state: 'running' })
+    setExternalJob('llm', {
+      label: r.label,
+      done: n,
+      total: online.length,
+      failed: out.failed,
+      rate,
+      etaSec: rate > 0 ? Math.round((online.length - n) / rate) : null,
+      state: 'running'
+    })
     core.emit('llm.progress', { purpose: r.purpose, done: n, total: online.length, message: msg })
   }
   try {
@@ -415,9 +427,10 @@ export function describe(ids: number[], providerId: number, kind: 'caption' | 'd
 
 /** Existing vocabulary (names only), most used first; folded name → tag id with the most photos. */
 function vocabulary(limit: number): { names: string[]; byFold: Map<string, number> } {
-  const rows = core.sql
-    .q(`SELECT id, name FROM tags WHERE kind IN ('user','imported','ai_vocab') ORDER BY photo_count DESC, name LIMIT ?`)
-    .all(limit * 2) as { id: number; name: string }[]
+  const rows = core.sql.q(`SELECT id, name FROM tags WHERE kind IN ('user','imported','ai_vocab') ORDER BY photo_count DESC, name LIMIT ?`).all(limit * 2) as {
+    id: number
+    name: string
+  }[]
   const byFold = new Map<string, number>()
   const names: string[] = []
   for (const r of rows) {
@@ -464,7 +477,14 @@ export function suggestTags(ids: number[], providerId: number, fields: PayloadFi
 // ---------------------------------------------------------------------------------------------
 // Text-only use cases.
 
-async function textRequest(p: Provider, purpose: LlmPurpose, label: string, chat: ChatRequest, extra: string[], logFields: string[]): Promise<LlmCallResult | null> {
+async function textRequest(
+  p: Provider,
+  purpose: LlmPurpose,
+  label: string,
+  chat: ChatRequest,
+  extra: string[],
+  logFields: string[]
+): Promise<LlmCallResult | null> {
   await ensureOnline()
   const consent = await askConsent(p, purpose, label, { requests: 1, photos: 0, images: false }, [], extra)
   if (!consent.granted || !consent.token) return null
@@ -634,8 +654,12 @@ export async function exportEgressLog(destToken: string): Promise<{ path: string
   if (!dest) throw new RpcError('PERMISSION', 'The folder selection expired; choose the destination again')
   const rows = (core.sql.q('SELECT * FROM ai_egress_log ORDER BY created_at, id').all() as EgressRow[]).map(egressDto)
   const path = join(dest, `ck-viewer-ai-egress-${stamp()}.json`)
-  writeFileSync(path, JSON.stringify({ exportedAt: new Date().toISOString(), rows: rows.map((r) => ({ ...r, time: new Date(r.createdAt).toISOString() })) }, null, 2), {
-    flag: 'wx'
-  })
+  writeFileSync(
+    path,
+    JSON.stringify({ exportedAt: new Date().toISOString(), rows: rows.map((r) => ({ ...r, time: new Date(r.createdAt).toISOString() })) }, null, 2),
+    {
+      flag: 'wx'
+    }
+  )
   return { path, count: rows.length }
 }

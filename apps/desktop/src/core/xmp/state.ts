@@ -36,8 +36,7 @@ export function loadXmpState(db: Database, photoId: number): { state: XmpState; 
       .all(photoId) as { path: string }[]
   ).map((r) => r.path.split(SEP))
   const loc = db.prepare(`SELECT lat, lon, alt, source FROM photo_location WHERE photo_id = ?`).get(photoId) as
-    | { lat: number; lon: number; alt: number | null; source: string }
-    | undefined
+    { lat: number; lon: number; alt: number | null; source: string } | undefined
   return {
     state: {
       rating: p.rating,

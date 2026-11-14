@@ -52,7 +52,13 @@ export const feature: FeatureModule = {
       const { list, defaultId } = useProviders.getState()
       const p = usable(list, defaultId, false)[0]
       if (!p || !looksNatural(text)) return []
-      return [{ label: `✦ Rewrite with AI: “${text.trim()}”`, hint: p.locality === 'cloud' ? `Cloud: ${p.name}` : `Local: ${p.name}`, run: () => openRewriteSheet(text.trim()) }]
+      return [
+        {
+          label: `✦ Rewrite with AI: “${text.trim()}”`,
+          hint: p.locality === 'cloud' ? `Cloud: ${p.name}` : `Local: ${p.name}`,
+          run: () => openRewriteSheet(text.trim())
+        }
+      ]
     })
   }
 }

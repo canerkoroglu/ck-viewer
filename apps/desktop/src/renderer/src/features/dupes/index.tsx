@@ -15,7 +15,10 @@ import { findDuplicates } from './actions'
 function DupesSidebar() {
   const [count, setCount] = useState<number | null>(null)
   useEffect(() => {
-    const load = () => void rpc('dupes.summary', {}).then((s) => setCount(s.groups)).catch(() => undefined)
+    const load = () =>
+      void rpc('dupes.summary', {})
+        .then((s) => setCount(s.groups))
+        .catch(() => undefined)
     load()
     const offs = [onEvent('dupes.changed', load), onEvent('library.changed', load)]
     return () => offs.forEach((o) => o())
@@ -33,7 +36,12 @@ function DupInspector({ detail }: InspectorProps) {
     <div className="flex items-center gap-2 border-b border-line px-3 py-2 text-[12px]">
       <Copy size={12} className="text-warn" />
       <span className="text-muted">Has possible duplicates</span>
-      <Button size="sm" variant="ghost" className="ml-auto" onClick={() => useApp.getState().go({ view: 'duplicates', label: 'Duplicates', params: { photoIds: [detail.id] } })}>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="ml-auto"
+        onClick={() => useApp.getState().go({ view: 'duplicates', label: 'Duplicates', params: { photoIds: [detail.id] } })}
+      >
         Review
       </Button>
     </div>

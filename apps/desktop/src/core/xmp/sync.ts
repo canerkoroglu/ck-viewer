@@ -37,9 +37,7 @@ export function sidecarEnabled(): boolean {
 /** Mark photos as needing a sidecar write without counting it as a user edit. */
 export function markXmpDirty(ids: number[]): void {
   if (!ids.length) return
-  core.sql
-    .q(`UPDATE photos SET xmp_synced_rev = min(xmp_synced_rev, user_rev - 1) WHERE id IN (SELECT value FROM json_each(?))`)
-    .run(JSON.stringify(ids))
+  core.sql.q(`UPDATE photos SET xmp_synced_rev = min(xmp_synced_rev, user_rev - 1) WHERE id IN (SELECT value FROM json_each(?))`).run(JSON.stringify(ids))
   enqueue(XMP_TASK, ids, true)
 }
 
@@ -115,7 +113,17 @@ async function syncOne(l: PhotoLocator, batchId: number): Promise<boolean> {
          ON CONFLICT(folder_id, name) DO UPDATE SET photo_id = excluded.photo_id, role = 'sidecar_xmp', size = excluded.size,
            mtime_ms = excluded.mtime_ms, ctime_ms = excluded.ctime_ms, inode = excluded.inode, status = 'present', missing_since = NULL`
       )
-      .run(file.folder_id, l.photoId, name, name.toLowerCase(), Number(st.size), Number(st.mtimeNs / 1000000n), Number(st.ctimeNs / 1000000n), st.ino.toString(), now)
+      .run(
+        file.folder_id,
+        l.photoId,
+        name,
+        name.toLowerCase(),
+        Number(st.size),
+        Number(st.mtimeNs / 1000000n),
+        Number(st.ctimeNs / 1000000n),
+        st.ino.toString(),
+        now
+      )
     if (before === null) {
       core.sql
         .q(`INSERT INTO file_ops_journal(batch_id, op, file_id, from_path, to_path, status, applied_at) VALUES (?, 'sidecar_create', ?, ?, NULL, 'applied', ?)`)

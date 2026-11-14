@@ -6,7 +6,10 @@ import { RuleNodeSchema, SORT_KEYS, SourceSchema } from '../query'
 export const ViewPrefsSchema = z
   .object({
     layout: z.enum(['grid', 'list', 'timeline']),
-    sort: z.object({ key: z.enum(SORT_KEYS), dir: z.enum(['asc', 'desc']) }).strict().nullable(),
+    sort: z
+      .object({ key: z.enum(SORT_KEYS), dir: z.enum(['asc', 'desc']) })
+      .strict()
+      .nullable(),
     tileStyle: z.enum(['square', 'fit', 'justified', 'masonry']),
     thumbSize: z.number().int().min(64).max(480)
   })

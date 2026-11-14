@@ -86,7 +86,10 @@ export function TimelineView() {
   useEffect(() => tiles.ensure(firstIdx - cols * 2, lastIdx + cols * 4), [firstIdx, lastIdx, cols, queryId])
   useEffect(() => {
     if (!queryId || !total) return
-    const t = setTimeout(() => void rpc('query.visible', { queryId, start: firstIdx, count: Math.min(2000, lastIdx - firstIdx + 1) }).catch(() => undefined), 120)
+    const t = setTimeout(
+      () => void rpc('query.visible', { queryId, start: firstIdx, count: Math.min(2000, lastIdx - firstIdx + 1) }).catch(() => undefined),
+      120
+    )
     return () => clearTimeout(t)
   }, [firstIdx, lastIdx, queryId, total])
 
@@ -99,7 +102,7 @@ export function TimelineView() {
   }, [focusIndex, layout]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [scrollTop, setScrollTop] = useState(0)
-  const stickyBucket = layout.rows.length ? layout.rows[lastAtOrBefore(rowTops, scrollTop)]?.bucket ?? 0 : -1
+  const stickyBucket = layout.rows.length ? (layout.rows[lastAtOrBefore(rowTops, scrollTop)]?.bucket ?? 0) : -1
   const stickyKey = stickyBucket >= 0 ? buckets[stickyBucket]?.key : undefined
   const stickyMajor = stickyKey ? (density === 'day' ? stickyKey.slice(0, 7) : density === 'month' ? stickyKey.slice(0, 4) : stickyKey) : undefined
 
@@ -141,14 +144,24 @@ export function TimelineView() {
               if (!row) return null
               if (row.kind === 'major')
                 return (
-                  <div key={it.key} role="row" className="absolute flex items-end pb-1.5 text-[17px] font-semibold" style={{ top: row.top, height: row.height, left: PAD, right: PAD }}>
+                  <div
+                    key={it.key}
+                    role="row"
+                    className="absolute flex items-end pb-1.5 text-[17px] font-semibold"
+                    style={{ top: row.top, height: row.height, left: PAD, right: PAD }}
+                  >
                     <h2 role="rowheader">{bucketLabel(row.key, 'major', density)}</h2>
                   </div>
                 )
               if (row.kind === 'minor') {
                 const big = density === 'year' || (density === 'month' && row.key === 'unknown')
                 return (
-                  <div key={it.key} role="row" className="absolute flex items-end gap-2 pb-1" style={{ top: row.top, height: row.height, left: PAD, right: PAD }}>
+                  <div
+                    key={it.key}
+                    role="row"
+                    className="absolute flex items-end gap-2 pb-1"
+                    style={{ top: row.top, height: row.height, left: PAD, right: PAD }}
+                  >
                     <h3 role="rowheader" className={cx(big ? 'text-[15px] font-semibold' : 'text-[12px] font-medium text-muted')}>
                       {bucketLabel(row.key, 'minor', density)}
                     </h3>
@@ -167,7 +180,11 @@ export function TimelineView() {
           </div>
         </div>
         {stickyMajor && scrollTop > PAD + 8 && (
-          <div className="pointer-events-none absolute left-0 top-0 flex h-9 items-center border-b border-line bg-bg/90 px-[10px] text-[14px] font-semibold backdrop-blur" style={{ right: SCRUB_W }} aria-hidden>
+          <div
+            className="pointer-events-none absolute left-0 top-0 flex h-9 items-center border-b border-line bg-bg/90 px-[10px] text-[14px] font-semibold backdrop-blur"
+            style={{ right: SCRUB_W }}
+            aria-hidden
+          >
             {bucketLabel(stickyMajor, density === 'year' ? 'minor' : 'major', density)}
           </div>
         )}
@@ -285,12 +302,19 @@ function Scrubber({
         <div key={t.label} className="absolute right-[6px] h-px w-[5px] bg-faint" style={{ top: t.y }} />
       ))}
       {ticks.years.map((t) => (
-        <div key={t.label} className="absolute right-[14px] -translate-y-1/2 text-[10px] font-medium text-muted tabular" style={{ top: Math.max(6, Math.min(trackH - 6, t.y)) }}>
+        <div
+          key={t.label}
+          className="absolute right-[14px] -translate-y-1/2 text-[10px] font-medium text-muted tabular"
+          style={{ top: Math.max(6, Math.min(trackH - 6, t.y)) }}
+        >
           {t.label}
         </div>
       ))}
       {hover && (
-        <div className="pointer-events-none absolute right-[48px] z-20 -translate-y-1/2 whitespace-nowrap rounded-md border border-line bg-elev px-2 py-0.5 text-[12px] shadow-lg" style={{ top: hover.y }}>
+        <div
+          className="pointer-events-none absolute right-[48px] z-20 -translate-y-1/2 whitespace-nowrap rounded-md border border-line bg-elev px-2 py-0.5 text-[12px] shadow-lg"
+          style={{ top: hover.y }}
+        >
           {hover.label}
         </div>
       )}

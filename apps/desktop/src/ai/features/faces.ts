@@ -106,7 +106,12 @@ const kpsToPx = (k: number[], img: RgbImage) => k.map((v, i) => (i % 2 === 0 ? v
 const kpsToNorm = (k: number[], img: RgbImage) => k.map((v, i) => (i % 2 === 0 ? v / img.w : v / img.h))
 
 /** Landmarks for a box that has none: YuNet on the enlarged crop, else the template heuristic. */
-async function landmarksFor(img: RgbImage, box: Box, detector: string, threshold: number): Promise<{ kps: number[]; how: 'refined' | 'heuristic'; score: number | null }> {
+async function landmarksFor(
+  img: RgbImage,
+  box: Box,
+  detector: string,
+  threshold: number
+): Promise<{ kps: number[]; how: 'refined' | 'heuristic'; score: number | null }> {
   const cx = box.x + box.w / 2
   const cy = box.y + box.h / 2
   const side = Math.max(box.w, box.h) * 1.8
@@ -125,7 +130,7 @@ async function landmarksFor(img: RgbImage, box: Box, detector: string, threshold
     for (const d of dets) {
       const shifted = { x: d.x + x0, y: d.y + y0, w: d.w, h: d.h }
       const o = iou(shifted, box)
-      if (o > bestIou) (bestIou = o), (best = d)
+      if (o > bestIou) ((bestIou = o), (best = d))
     }
     if (best) return { kps: best.kps.map((v, i) => v + (i % 2 === 0 ? x0 : y0)), how: 'refined', score: best.score }
   }
@@ -187,7 +192,11 @@ export const handlers: Record<string, Handler> = {
       const crops = prepared.map((x) => alignFace(img, x.kps, spec.size))
       let vecs = await embedCrops(m.id, m.path, crops)
       if (p.flip) {
-        const flipped = await embedCrops(m.id, m.path, crops.map((c) => flipRgb(c, spec.size)))
+        const flipped = await embedCrops(
+          m.id,
+          m.path,
+          crops.map((c) => flipRgb(c, spec.size))
+        )
         vecs = vecs.map((v, i) => l2normalize(v.map((x, k) => x + flipped[i][k])))
       }
       await store.putFaces(

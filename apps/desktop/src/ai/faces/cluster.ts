@@ -33,7 +33,7 @@ export function computePrototypes(vecs: Float32Array[], maxMedoids = MAX_MEDOIDS
   let best = -Infinity
   vecs.forEach((v, i) => {
     const s = cosine(v, centroid)
-    if (s > best) (best = s), (first = i)
+    if (s > best) ((best = s), (first = i))
   })
   const med = [first]
   const near = vecs.map((v) => cosine(v, vecs[first]))
@@ -41,7 +41,7 @@ export function computePrototypes(vecs: Float32Array[], maxMedoids = MAX_MEDOIDS
     let pick = -1
     let low = Infinity
     near.forEach((s, i) => {
-      if (s < low && !med.includes(i)) (low = s), (pick = i)
+      if (s < low && !med.includes(i)) ((low = s), (pick = i))
     })
     if (pick < 0 || low > 0.95) break
     med.push(pick)
@@ -55,7 +55,7 @@ export function computePrototypes(vecs: Float32Array[], maxMedoids = MAX_MEDOIDS
       let s = -Infinity
       med.forEach((m, k) => {
         const c = cosine(v, vecs[m])
-        if (c > s) (s = c), (g = k)
+        if (c > s) ((s = c), (g = k))
       })
       groups[g].push(i)
     })
@@ -70,9 +70,9 @@ export function computePrototypes(vecs: Float32Array[], maxMedoids = MAX_MEDOIDS
       for (const a of sample) {
         let s = 0
         for (const b of sample) s += cosine(vecs[a], vecs[b])
-        if (s > bestS) (bestS = s), (bestM = a)
+        if (s > bestS) ((bestS = s), (bestM = a))
       }
-      if (bestM !== med[k]) (med[k] = bestM), (changed = true)
+      if (bestM !== med[k]) ((med[k] = bestM), (changed = true))
     })
     if (!changed) break
   }
@@ -261,9 +261,7 @@ export function incrementalCluster(
       else {
         // Seed a cluster from the face and its unclustered neighbours, one face per photo.
         const seen = new Set([fresh.photos[fi]])
-        const members = near
-          .sort((a, b) => b.s - a.s || ids[a.idx] - ids[b.idx])
-          .filter((x) => !seen.has(photos[x.idx]) && (seen.add(photos[x.idx]), true))
+        const members = near.sort((a, b) => b.s - a.s || ids[a.idx] - ids[b.idx]).filter((x) => !seen.has(photos[x.idx]) && (seen.add(photos[x.idx]), true))
         if (members.length + 1 >= minFaces) {
           label = provisional--
           for (const x of members) {

@@ -50,7 +50,10 @@ export function SettingsView() {
               aria-controls="ck-settings-panel"
               tabIndex={s === active ? 0 : -1}
               onClick={() => setCurrent(s.title)}
-              className={cx('mx-2 flex h-7 w-[calc(100%-16px)] items-center rounded-md px-2.5 text-left text-[13px]', s === active ? 'bg-accent text-white' : 'text-fg hover:bg-elev')}
+              className={cx(
+                'mx-2 flex h-7 w-[calc(100%-16px)] items-center rounded-md px-2.5 text-left text-[13px]',
+                s === active ? 'bg-accent text-white' : 'text-fg hover:bg-elev'
+              )}
             >
               {s.title}
             </button>

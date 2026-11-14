@@ -22,7 +22,12 @@ function zoom(dir: 1 | -1): void {
 }
 
 const STYLE_LABEL: Record<TileStyle, string> = { square: 'Square tiles', fit: 'Fit tiles', justified: 'Justified rows', masonry: 'Masonry' }
-const PANE_LABEL: Record<PreviewPane, string> = { off: 'Preview pane off', right: 'Preview pane: right', bottom: 'Preview pane: bottom', filmstrip: 'Filmstrip mode' }
+const PANE_LABEL: Record<PreviewPane, string> = {
+  off: 'Preview pane off',
+  right: 'Preview pane: right',
+  bottom: 'Preview pane: bottom',
+  filmstrip: 'Filmstrip mode'
+}
 
 /** Shift+J / View menu: next grid tile style (switches to the grid layout first). */
 export function cycleTileStyle(): void {
@@ -85,8 +90,8 @@ export const feature: FeatureModule = {
         ]
       },
       run: (id) => {
-        if (id === 'ux:compare') return void openCompare(), true
-        if (id === 'ux:slideshow') return void startSlideshow(), true
+        if (id === 'ux:compare') return (void openCompare(), true)
+        if (id === 'ux:slideshow') return (void startSlideshow(), true)
         return false
       }
     })

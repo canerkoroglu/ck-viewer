@@ -74,13 +74,7 @@ export const RULE_CMPS = [
 ] as const
 export type RuleCmp = (typeof RULE_CMPS)[number]
 
-const RuleValue = z.union([
-  z.number(),
-  z.string(),
-  z.boolean(),
-  z.null(),
-  z.array(z.union([z.number(), z.string()]))
-])
+const RuleValue = z.union([z.number(), z.string(), z.boolean(), z.null(), z.array(z.union([z.number(), z.string()]))])
 export type RuleValue = z.infer<typeof RuleValue>
 
 export interface RuleLeaf {
@@ -98,9 +92,7 @@ export interface RuleNot {
 }
 export type RuleNode = RuleLeaf | RuleGroup | RuleNot
 
-export const RuleLeafSchema = z
-  .object({ field: z.enum(RULE_FIELDS), cmp: z.enum(RULE_CMPS), value: RuleValue })
-  .strict()
+export const RuleLeafSchema = z.object({ field: z.enum(RULE_FIELDS), cmp: z.enum(RULE_CMPS), value: RuleValue }).strict()
 
 export const RuleNodeSchema: z.ZodType<RuleNode> = z.lazy(() =>
   z.union([

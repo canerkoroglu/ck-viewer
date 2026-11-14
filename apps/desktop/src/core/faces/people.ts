@@ -16,9 +16,8 @@ export function ensurePerson(name: string): number {
   if (hit) return hit.id
   const now = Date.now()
   return Number(
-    core.sql
-      .q('INSERT INTO people(uuid, name, name_fold, created_at, updated_at) VALUES (?,?,?,?,?)')
-      .run(randomUUID(), clean, fold(clean), now, now).lastInsertRowid
+    core.sql.q('INSERT INTO people(uuid, name, name_fold, created_at, updated_at) VALUES (?,?,?,?,?)').run(randomUUID(), clean, fold(clean), now, now)
+      .lastInsertRowid
   )
 }
 
@@ -54,9 +53,9 @@ export function refreshFaceCounts(photoIds: number[], personIds: number[]): void
 export function peopleOfPhotos(photoIds: number[]): number[] {
   const out = new Set<number>()
   for (const c of chunks(photoIds)) {
-    const rows = core.sql.db
-      .prepare(`SELECT DISTINCT person_id AS id FROM faces WHERE photo_id IN (${qs(c.length)}) AND person_id IS NOT NULL`)
-      .all(...c) as { id: number }[]
+    const rows = core.sql.db.prepare(`SELECT DISTINCT person_id AS id FROM faces WHERE photo_id IN (${qs(c.length)}) AND person_id IS NOT NULL`).all(...c) as {
+      id: number
+    }[]
     for (const r of rows) out.add(r.id)
   }
   return [...out]

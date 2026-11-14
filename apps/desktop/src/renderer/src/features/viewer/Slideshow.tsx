@@ -167,7 +167,8 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [close, step, ended, poke, setOpts])
   const d = top?.detail
-  const caption = d && [d.title || d.file?.name, fmtTaken(d.taken), d.location && [d.location.city, d.location.country].filter(Boolean).join(', ')].filter(Boolean)
+  const caption =
+    d && [d.title || d.file?.name, fmtTaken(d.taken), d.location && [d.location.city, d.location.country].filter(Boolean).join(', ')].filter(Boolean)
 
   return (
     <div
@@ -220,7 +221,10 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
 
       {ended && (
         <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[15px] text-white/80">
-          End of slideshow · <button className="underline" onClick={() => (setEnded(false), setPos(0), setPlaying(true))}>Play again</button>
+          End of slideshow ·{' '}
+          <button className="underline" onClick={() => (setEnded(false), setPos(0), setPlaying(true))}>
+            Play again
+          </button>
         </div>
       )}
 
@@ -295,7 +299,10 @@ function CtlButton({ label, active, onClick, children }: { label: string; active
       aria-pressed={active}
       title={label}
       onClick={onClick}
-      className={cx('flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/15', active === undefined ? 'text-white' : active ? 'bg-white/20 text-white' : 'text-white/50')}
+      className={cx(
+        'flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/15',
+        active === undefined ? 'text-white' : active ? 'bg-white/20 text-white' : 'text-white/50'
+      )}
     >
       {children}
     </button>

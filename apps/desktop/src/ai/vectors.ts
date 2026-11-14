@@ -28,6 +28,5 @@ export function openVectors(catalogDir: string): Database.Database {
   return db
 }
 
-export const f32 = (b: Buffer | Uint8Array): Float32Array =>
-  new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))
+export const f32 = (b: Buffer | Uint8Array): Float32Array => new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))
 export const f32buf = (v: Float32Array): Buffer => Buffer.from(v.buffer, v.byteOffset, v.byteLength)

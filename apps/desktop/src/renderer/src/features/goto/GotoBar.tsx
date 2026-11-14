@@ -91,7 +91,17 @@ function loadRecent(): Dest[] {
 }
 
 function pushRecent(d: Dest): void {
-  const keep: Dest = { key: d.key, group: d.group, label: d.label, sub: d.sub, count: d.count, view: d.view, source: d.source, folder: d.folder, saved: d.saved }
+  const keep: Dest = {
+    key: d.key,
+    group: d.group,
+    label: d.label,
+    sub: d.sub,
+    count: d.count,
+    view: d.view,
+    source: d.source,
+    folder: d.folder,
+    saved: d.saved
+  }
   localStorage.setItem(RECENT_KEY, JSON.stringify([keep, ...loadRecent().filter((r) => r.key !== d.key)].slice(0, MAX_RECENT)))
 }
 
@@ -157,7 +167,16 @@ async function loadCandidates(): Promise<Loaded> {
     const backing = s.smartId === null ? undefined : smartById.get(s.smartId)
     const ref: SavedRef = { kind: 'user', id: s.id }
     searches.push({
-      ...cand({ key: refKey(ref), group: 'Search', label: s.name, sub: describeSaved(s, !!backing), count: backing?.count, view: 'browse', source: s.source, saved: ref }),
+      ...cand({
+        key: refKey(ref),
+        group: 'Search',
+        label: s.name,
+        sub: describeSaved(s, !!backing),
+        count: backing?.count,
+        view: 'browse',
+        source: s.source,
+        saved: ref
+      }),
       entry: s
     })
   }
@@ -171,19 +190,33 @@ async function loadCandidates(): Promise<Loaded> {
   list.push(...searches)
   if (albums.status === 'fulfilled')
     for (const a of albums.value)
-      if (a.kind === 'album') list.push(cand({ key: `album:${a.id}`, group: 'Album', label: a.name, count: a.count, view: 'browse', source: { kind: 'album', id: a.id } }))
+      if (a.kind === 'album')
+        list.push(cand({ key: `album:${a.id}`, group: 'Album', label: a.name, count: a.count, view: 'browse', source: { kind: 'album', id: a.id } }))
   // Smart albums that back a saved search are listed once, as the saved search.
   const backed = new Set(saved.flatMap((s) => (s.smartId === null ? [] : [s.smartId])))
   for (const s of smartById.values())
-    if (!backed.has(s.id)) list.push(cand({ key: `smart:${s.id}`, group: 'Smart Album', label: s.name, count: s.count, view: 'browse', source: { kind: 'smart', id: s.id } }))
-  for (const p of named) list.push(cand({ key: `person:${p.id}`, group: 'Person', label: p.name, count: p.photoCount, view: 'browse', source: { kind: 'person', id: p.id } }))
+    if (!backed.has(s.id))
+      list.push(cand({ key: `smart:${s.id}`, group: 'Smart Album', label: s.name, count: s.count, view: 'browse', source: { kind: 'smart', id: s.id } }))
+  for (const p of named)
+    list.push(cand({ key: `person:${p.id}`, group: 'Person', label: p.name, count: p.photoCount, view: 'browse', source: { kind: 'person', id: p.id } }))
   if (places.status === 'fulfilled')
     for (const c of places.value) {
       list.push(cand({ key: `place:${c.cc}`, group: 'Place', label: c.name, count: c.count, view: 'browse', source: { kind: 'place', cc: c.cc } }))
       for (const r of c.regions) {
         if (r.admin1)
           list.push(
-            cand({ key: `place:${c.cc}:${r.admin1}`, group: 'Place', label: r.admin1, sub: c.name, count: r.count, view: 'browse', source: { kind: 'place', cc: c.cc, admin1: r.admin1 } }, [c.name])
+            cand(
+              {
+                key: `place:${c.cc}:${r.admin1}`,
+                group: 'Place',
+                label: r.admin1,
+                sub: c.name,
+                count: r.count,
+                view: 'browse',
+                source: { kind: 'place', cc: c.cc, admin1: r.admin1 }
+              },
+              [c.name]
+            )
           )
         for (const city of r.cities)
           list.push(
@@ -220,10 +253,18 @@ async function loadCandidates(): Promise<Loaded> {
     for (const t of tags.value) {
       const segs = t.path.split('|')
       list.push(
-        cand({ key: `tag:${t.id}`, group: 'Tag', label: t.name, sub: segs.length > 1 ? segs.slice(0, -1).join(' › ') : undefined, count: t.count, view: 'browse', source: { kind: 'tag', id: t.id } }, [
-          ...segs.slice(0, -1),
-          ...t.synonyms
-        ])
+        cand(
+          {
+            key: `tag:${t.id}`,
+            group: 'Tag',
+            label: t.name,
+            sub: segs.length > 1 ? segs.slice(0, -1).join(' › ') : undefined,
+            count: t.count,
+            view: 'browse',
+            source: { kind: 'tag', id: t.id }
+          },
+          [...segs.slice(0, -1), ...t.synonyms]
+        )
       )
     }
   return { list, roots: roots.status === 'fulfilled' ? roots.value.filter((r) => r.status !== 'removed') : [], searches }
@@ -356,16 +397,33 @@ export function GotoBar() {
             run: () => void addDroppedFolder(r.path)
           }
         ]
-      return [{ key: 'missing', group: 'Path', label: r.exists ? 'Not a folder' : 'No such folder', sub: r.path, view: 'browse', source: { kind: 'builtin', key: 'all' }, score: 3000, run: () => undefined }]
+      return [
+        {
+          key: 'missing',
+          group: 'Path',
+          label: r.exists ? 'Not a folder' : 'No such folder',
+          sub: r.path,
+          view: 'browse',
+          source: { kind: 'builtin', key: 'all' },
+          score: 3000,
+          run: () => undefined
+        }
+      ]
     }
     const out: Item[] = []
     const ym = parseYearQuery(text)
     if (ym) {
       const label = ym.month ? MONTH_FMT.format(new Date(Date.UTC(ym.year, ym.month - 1, 1))) : String(ym.year)
-      out.push({ key: `year:${ym.year}-${ym.month ?? ''}`, group: 'Date', label, view: 'browse', source: { kind: 'year', year: ym.year, ...(ym.month ? { month: ym.month } : {}) }, score: 2000 })
+      out.push({
+        key: `year:${ym.year}-${ym.month ?? ''}`,
+        group: 'Date',
+        label,
+        view: 'browse',
+        source: { kind: 'year', year: ym.year, ...(ym.month ? { month: ym.month } : {}) },
+        score: 2000
+      })
     }
-    if (folders.q === text)
-      for (const h of folders.hits) out.push({ ...folderDest(h), score: h.score, icon: h.relPath ? undefined : <HardDrive size={14} /> })
+    if (folders.q === text) for (const h of folders.hits) out.push({ ...folderDest(h), score: h.score, icon: h.relPath ? undefined : <HardDrive size={14} /> })
     const pq = prepareQuery(text)
     const recentKeys = new Set(liveRecent.map((r) => r.key))
     for (const c of data.list) {
@@ -392,7 +450,13 @@ export function GotoBar() {
     pushRecent(it)
     setTimeout(() => {
       if (it.saved) void openSaved(it.saved)
-      else if (it.folder) goFolderTarget({ source: it.source as Extract<Source, { kind: 'folder' | 'root' }>, label: it.label, rootId: it.folder.rootId, ancestors: it.folder.ancestors })
+      else if (it.folder)
+        goFolderTarget({
+          source: it.source as Extract<Source, { kind: 'folder' | 'root' }>,
+          label: it.label,
+          rootId: it.folder.rootId,
+          ancestors: it.folder.ancestors
+        })
       else useApp.getState().go({ view: it.view, source: it.source, label: it.label })
     }, 0)
   }
@@ -402,12 +466,7 @@ export function GotoBar() {
     const entry = it.entry
     if (!entry) return
     const r = await native('menu.popup', {
-      items: [
-        { id: 'open', label: 'Open' },
-        { type: 'separator' },
-        { id: 'rename', label: 'Rename…', accelerator: 'F2' },
-        { id: 'delete', label: 'Delete…' }
-      ]
+      items: [{ id: 'open', label: 'Open' }, { type: 'separator' }, { id: 'rename', label: 'Rename…', accelerator: 'F2' }, { id: 'delete', label: 'Delete…' }]
     })
     if (r === 'open') choose(it)
     else if (r === 'rename') setRenaming(entry.id)
@@ -459,7 +518,13 @@ export function GotoBar() {
             }}
           />
         </div>
-        <div ref={listRef} id="ck-goto-list" role="listbox" aria-label={empty ? 'Recent destinations and saved searches' : 'Destinations'} className="max-h-[55vh] overflow-y-auto py-1">
+        <div
+          ref={listRef}
+          id="ck-goto-list"
+          role="listbox"
+          aria-label={empty ? 'Recent destinations and saved searches' : 'Destinations'}
+          className="max-h-[55vh] overflow-y-auto py-1"
+        >
           {!items.length && <div className="px-4 py-6 text-center text-muted">{empty ? 'Type to search the library' : 'No matches'}</div>}
           {items.map((it, i) => (
             <div key={it.key} role="presentation">
@@ -477,18 +542,26 @@ export function GotoBar() {
                   setActive(i)
                   void manage(it)
                 }}
-                className={cx('flex min-h-10 cursor-default items-center gap-3 px-3 py-1.5 text-[13px] leading-tight', i === active ? 'bg-accent text-white' : '')}
+                className={cx(
+                  'flex min-h-10 cursor-default items-center gap-3 px-3 py-1.5 text-[13px] leading-tight',
+                  i === active ? 'bg-accent text-white' : ''
+                )}
               >
                 <span className={cx('flex w-4 shrink-0 justify-center', i === active ? 'text-white' : 'text-muted')}>{it.icon ?? ICONS[it.group]}</span>
                 <span className="min-w-0 flex-1">
                   {it.entry && renaming === it.entry.id ? (
-                    <RenameInput entry={it.entry} onDone={(name) => (name === null ? (setRenaming(null), inputRef.current?.focus()) : void commitRename(it.entry!, name))} />
+                    <RenameInput
+                      entry={it.entry}
+                      onDone={(name) => (name === null ? (setRenaming(null), inputRef.current?.focus()) : void commitRename(it.entry!, name))}
+                    />
                   ) : (
                     <span className="block truncate">{it.label}</span>
                   )}
                   {it.sub && <span className={cx('block truncate text-[11px]', i === active ? 'text-white/75' : 'text-faint')}>{it.sub}</span>}
                 </span>
-                {it.count !== undefined && it.count !== null && <span className={cx('tabular text-[11px]', i === active ? 'text-white/80' : 'text-faint')}>{fmtCount(it.count)}</span>}
+                {it.count !== undefined && it.count !== null && (
+                  <span className={cx('tabular text-[11px]', i === active ? 'text-white/80' : 'text-faint')}>{fmtCount(it.count)}</span>
+                )}
                 <span className={cx('w-20 shrink-0 text-right text-[11px]', i === active ? 'text-white/80' : 'text-faint')}>{it.group}</span>
                 {i === active && <CornerDownLeft size={12} className="shrink-0 text-white/80" />}
               </div>

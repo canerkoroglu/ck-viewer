@@ -54,7 +54,9 @@ const ROWS_SQL = `
 export function recordBurstTags(photoId: number, raw: Record<string, unknown>): void {
   const { key, seq } = burstTagsOf(raw)
   core.sql
-    .q(`INSERT INTO photo_burst(photo_id, burst_key, seq) VALUES (?,?,?) ON CONFLICT(photo_id) DO UPDATE SET burst_key = excluded.burst_key, seq = excluded.seq`)
+    .q(
+      `INSERT INTO photo_burst(photo_id, burst_key, seq) VALUES (?,?,?) ON CONFLICT(photo_id) DO UPDATE SET burst_key = excluded.burst_key, seq = excluded.seq`
+    )
     .run(photoId, key, seq)
 }
 
@@ -219,7 +221,10 @@ async function runPass(showJob: boolean): Promise<void> {
     const autoBursts = setting('stacks.autoBursts')
     let similar: ((a: number, b: number) => boolean) | undefined
     if (autoBursts) {
-      const near = await embeddingPairs(rows.filter((r) => r.mt !== 'video'), gapMs)
+      const near = await embeddingPairs(
+        rows.filter((r) => r.mt !== 'video'),
+        gapMs
+      )
       if (near.size) similar = (a, b) => near.has(a < b ? `${a}:${b}` : `${b}:${a}`)
     }
     job(2)
@@ -235,7 +240,15 @@ async function runPass(showJob: boolean): Promise<void> {
     const res = reconcileAuto(desired)
     lastSignature = sig
     lastPassAt = Date.now()
-    log.info('stack pass', { photos: rows.length, stacks: desired.length, tags, added: res.added, removed: res.removed, updated: res.updated, ms: Date.now() - t0 })
+    log.info('stack pass', {
+      photos: rows.length,
+      stacks: desired.length,
+      tags,
+      added: res.added,
+      removed: res.removed,
+      updated: res.updated,
+      ms: Date.now() - t0
+    })
     if (res.added || res.removed || res.updated) stacksChanged(res.touched)
   } finally {
     if (showJob) setExternalJob(JOB, null)

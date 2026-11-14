@@ -34,7 +34,12 @@ export function TileStyleButton() {
         { type: 'separator' },
         {
           label: 'Show Overlays',
-          submenu: (Object.keys(OVERLAYS) as OverlayMode[]).map((k) => ({ id: `ov:${k}`, label: OVERLAYS[k], type: 'checkbox' as const, checked: st.tileOverlays === k }))
+          submenu: (Object.keys(OVERLAYS) as OverlayMode[]).map((k) => ({
+            id: `ov:${k}`,
+            label: OVERLAYS[k],
+            type: 'checkbox' as const,
+            checked: st.tileOverlays === k
+          }))
         },
         { id: 'names', label: 'Show File Names', type: 'checkbox', checked: st.showNames },
         { id: 'scrub', label: 'Play Videos and Live Photos on Hover', type: 'checkbox', checked: st.hoverScrub }

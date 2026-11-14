@@ -54,7 +54,18 @@ const isKind = (v: string): v is ProviderKind => (PROVIDER_KINDS as readonly str
 
 function draftOf(p: LlmProviderDTO | null, preset?: Partial<Draft>): Draft {
   if (p)
-    return { id: p.id, kind: p.kind, name: p.name, baseUrl: p.baseUrl, model: p.model, params: p.params, enabled: p.enabled, apiKey: '', clearKey: false, hasKey: p.hasKey }
+    return {
+      id: p.id,
+      kind: p.kind,
+      name: p.name,
+      baseUrl: p.baseUrl,
+      model: p.model,
+      params: p.params,
+      enabled: p.enabled,
+      apiKey: '',
+      clearKey: false,
+      hasKey: p.hasKey
+    }
   return {
     kind: 'openai_compatible',
     name: 'Ollama',
@@ -94,7 +105,7 @@ function ProviderEditor({ initial, onClose }: { initial: Draft; onClose: () => v
       ...x,
       kind: k,
       name: x.id ? x.name : k === 'openai_compatible' ? 'Ollama' : KIND_LABEL[k].split(' (')[0],
-      baseUrl: k === 'openai_compatible' ? (x.baseUrl || PRESETS[0].baseUrl) : k === 'custom' ? x.baseUrl : '',
+      baseUrl: k === 'openai_compatible' ? x.baseUrl || PRESETS[0].baseUrl : k === 'custom' ? x.baseUrl : '',
       model: x.id ? x.model : (DEFAULT_MODEL[k] ?? x.model)
     }))
 
@@ -185,7 +196,13 @@ function ProviderEditor({ initial, onClose }: { initial: Draft; onClose: () => v
         label={needsUrl ? 'Endpoint URL' : 'Endpoint URL (optional)'}
         hint={scope ? <span className={scope.error ? 'text-err' : undefined}>{scope.error ?? SCOPE_TEXT[scope.scope]}</span> : undefined}
       >
-        <Input className="w-full font-mono" value={d.baseUrl} onChange={(e) => set('baseUrl', e.target.value)} spellCheck={false} placeholder={needsUrl ? 'http://localhost:11434/v1' : 'default endpoint'} />
+        <Input
+          className="w-full font-mono"
+          value={d.baseUrl}
+          onChange={(e) => set('baseUrl', e.target.value)}
+          spellCheck={false}
+          placeholder={needsUrl ? 'http://localhost:11434/v1' : 'default endpoint'}
+        />
       </Field>
       <Field label="API key" hint="Encrypted with the macOS Keychain; never shown again, never logged or exported.">
         <div className="flex gap-2">
@@ -206,7 +223,11 @@ function ProviderEditor({ initial, onClose }: { initial: Draft; onClose: () => v
       </Field>
       {d.kind === 'custom' && (
         <Field label="Key header" hint="“Authorization” sends “Bearer <key>”; any other header sends the key as is (e.g. api-key).">
-          <Input className="w-full font-mono" value={d.params.authHeader} onChange={(e) => setParam('authHeader', e.target.value.replace(/[^A-Za-z0-9-]/g, ''))} />
+          <Input
+            className="w-full font-mono"
+            value={d.params.authHeader}
+            onChange={(e) => setParam('authHeader', e.target.value.replace(/[^A-Za-z0-9-]/g, ''))}
+          />
         </Field>
       )}
       <div className="grid grid-cols-4 gap-3">
@@ -222,7 +243,12 @@ function ProviderEditor({ initial, onClose }: { initial: Draft; onClose: () => v
           />
         </Field>
         <Field label="Max tokens">
-          <Input type="number" className="w-full" value={d.params.maxTokens} onChange={(e) => setParam('maxTokens', Math.max(16, Math.min(65536, Math.floor(Number(e.target.value) || 16))))} />
+          <Input
+            type="number"
+            className="w-full"
+            value={d.params.maxTokens}
+            onChange={(e) => setParam('maxTokens', Math.max(16, Math.min(65536, Math.floor(Number(e.target.value) || 16))))}
+          />
         </Field>
         <Field label="Context length">
           <Input
@@ -236,10 +262,20 @@ function ProviderEditor({ initial, onClose }: { initial: Draft; onClose: () => v
           />
         </Field>
         <Field label="Timeout (s)">
-          <Input type="number" className="w-full" value={d.params.timeoutSec} onChange={(e) => setParam('timeoutSec', Math.max(5, Math.min(600, Math.floor(Number(e.target.value) || 5))))} />
+          <Input
+            type="number"
+            className="w-full"
+            value={d.params.timeoutSec}
+            onChange={(e) => setParam('timeoutSec', Math.max(5, Math.min(600, Math.floor(Number(e.target.value) || 5))))}
+          />
         </Field>
       </div>
-      <ToggleRow label="Vision" hint="The model accepts images (needed for describing photos and suggesting tags)." checked={d.params.vision} onChange={(v) => setParam('vision', v)} />
+      <ToggleRow
+        label="Vision"
+        hint="The model accepts images (needed for describing photos and suggesting tags)."
+        checked={d.params.vision}
+        onChange={(v) => setParam('vision', v)}
+      />
       <ToggleRow label="Enabled" checked={d.enabled} onChange={(v) => set('enabled', v)} />
     </Sheet>
   )
@@ -286,7 +322,9 @@ function EgressLog() {
           Export…
         </Button>
       </div>
-      <p className="mb-2 text-xs text-muted">Every request to an AI provider — what was sent, how much, and under which consent. Nothing is sent without appearing here.</p>
+      <p className="mb-2 text-xs text-muted">
+        Every request to an AI provider — what was sent, how much, and under which consent. Nothing is sent without appearing here.
+      </p>
       <div className="max-h-80 overflow-auto rounded-md border border-line text-[11px]">
         {data.rows.length === 0 && <div className="px-3 py-2 text-faint">No requests yet.</div>}
         {data.rows.map((r) => (
@@ -302,7 +340,10 @@ function EgressLog() {
             </span>
             <span className="w-14 shrink-0 text-right text-muted">{fmtBytes(r.bytesSent)}</span>
             <span className="w-20 shrink-0 text-muted">{CONSENT[r.consent] ?? r.consent}</span>
-            <span className={cx('w-24 shrink-0 truncate', r.status === 'ok' ? 'text-ok' : r.status.startsWith('ok') ? 'text-muted' : 'text-err')} title={r.status}>
+            <span
+              className={cx('w-24 shrink-0 truncate', r.status === 'ok' ? 'text-ok' : r.status.startsWith('ok') ? 'text-muted' : 'text-err')}
+              title={r.status}
+            >
               {r.status}
             </span>
           </div>
@@ -339,7 +380,12 @@ export function ProvidersSettings() {
     }
   }
   const remove = async (p: LlmProviderDTO) => {
-    const ok = await native('dialog.confirm', { message: `Remove ${p.name}?`, detail: 'Its saved API key is deleted. Past entries stay in the egress log.', buttons: ['Remove', 'Cancel'], destructive: true })
+    const ok = await native('dialog.confirm', {
+      message: `Remove ${p.name}?`,
+      detail: 'Its saved API key is deleted. Past entries stay in the egress log.',
+      buttons: ['Remove', 'Cancel'],
+      destructive: true
+    })
     if (ok !== 0) return
     await rpc('llm.deleteProvider', { id: p.id })
     await refreshProviders()
@@ -366,8 +412,8 @@ export function ProvidersSettings() {
           </Button>
         </div>
         <p className="mb-2 text-xs text-muted">
-          Optional. CK Viewer works fully offline; providers add photo descriptions, tag suggestions and natural-language search. Local servers (Ollama, LM Studio, llama.cpp,
-          vLLM) keep everything on your machine.
+          Optional. CK Viewer works fully offline; providers add photo descriptions, tag suggestions and natural-language search. Local servers (Ollama, LM
+          Studio, llama.cpp, vLLM) keep everything on your machine.
         </p>
         {found && (
           <div className="mb-2 rounded-md border border-line px-3 py-2 text-xs">

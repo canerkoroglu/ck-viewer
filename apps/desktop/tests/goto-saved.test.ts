@@ -78,7 +78,15 @@ describe('built-in relative searches', () => {
   it('lists the offered searches with the person template expanded', () => {
     const names = (c: RelativeContext) => builtinSearches(c).map((b) => b.name)
     expect(names(ctx())).toEqual(['Rated 4★+ from last month', 'Picks this week', 'Videos this year'])
-    const full = builtinSearches(ctx({ lastImport: { start: 1, end: 2, count: 12 }, people: [{ id: 1, name: 'Anna' }, { id: 2, name: 'Ben' }] }))
+    const full = builtinSearches(
+      ctx({
+        lastImport: { start: 1, end: 2, count: 12 },
+        people: [
+          { id: 1, name: 'Anna' },
+          { id: 2, name: 'Ben' }
+        ]
+      })
+    )
     expect(full.map((b) => b.name)).toEqual([
       'Rated 4★+ from last month',
       'Picks this week',
@@ -94,7 +102,10 @@ describe('built-in relative searches', () => {
   it('selects the right photos when compiled against a catalog', () => {
     const db = new Database(':memory:')
     db.pragma('foreign_keys = ON')
-    migrate(db, loadMigrations().filter((m) => m.version < 9000))
+    migrate(
+      db,
+      loadMigrations().filter((m) => m.version < 9000)
+    )
     core.sql = new Sql(db)
     let n = 0
     const add = (taken: number, o: { rating?: number; flag?: 'pick' | 'reject'; video?: boolean; imported?: number } = {}) =>
@@ -103,7 +114,8 @@ describe('built-in relative searches', () => {
           .prepare(`INSERT INTO photos(uuid, media_type, format, imported_at, updated_at, taken_local, rating, flag) VALUES (?, ?, 'jpeg', ?, 0, ?, ?, ?)`)
           .run(`u${++n}`, o.video ? 'video' : 'image', o.imported ?? 0, taken, o.rating ?? 0, o.flag ?? null).lastInsertRowid
       )
-    const sourceRule = (s: Source): RuleNode | null => (s.kind === 'builtin' ? builtinRule(s.key) : s.kind === 'person' ? { field: 'person', cmp: 'has', value: [s.id] } : null)
+    const sourceRule = (s: Source): RuleNode | null =>
+      s.kind === 'builtin' ? builtinRule(s.key) : s.kind === 'person' ? { field: 'person', cmp: 'has', value: [s.id] } : null
     const run = (t: SearchTarget | null): number[] => {
       const parts = [sourceRule(t!.source), t!.rules].filter((r): r is RuleNode => r !== null)
       const c = compileRule(and(...parts))

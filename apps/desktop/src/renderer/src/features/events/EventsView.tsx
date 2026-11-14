@@ -31,7 +31,11 @@ export function EventsSection() {
           onContextMenu={() => void menu(e)}
         />
       ))}
-      <SidebarItem icon={<CalendarDays size={14} />} label={data.total > data.items.length ? `All Events (${fmtCount(data.total)})` : 'All Events'} view="events" />
+      <SidebarItem
+        icon={<CalendarDays size={14} />}
+        label={data.total > data.items.length ? `All Events (${fmtCount(data.total)})` : 'All Events'}
+        view="events"
+      />
     </SidebarSection>
   )
 }
@@ -102,7 +106,9 @@ function Card({ e, renaming, setRenaming }: { e: EventDTO; renaming: boolean; se
       )}
     >
       <div className="relative aspect-[3/2] bg-panel-2">
-        {e.coverPhotoId !== null && <img src={thumbUrl(e.coverPhotoId, 320, e.coverTv)} alt="" loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover" />}
+        {e.coverPhotoId !== null && (
+          <img src={thumbUrl(e.coverPhotoId, 320, e.coverTv)} alt="" loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+        )}
         {trip && (
           <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white shadow">
             <Plane size={11} /> Trip · {e.dayCount} {e.dayCount === 1 ? 'day' : 'days'}
@@ -110,7 +116,10 @@ function Card({ e, renaming, setRenaming }: { e: EventDTO; renaming: boolean; se
         )}
         <span className="absolute bottom-2 right-2 rounded bg-black/60 px-1.5 text-[11px] text-white tabular">{fmtCount(e.photoCount)}</span>
         {!e.userTitle && (
-          <span className="absolute right-2 top-2 rounded-full border border-dashed border-white/60 bg-black/40 p-1 text-white/90" title="Title generated automatically">
+          <span
+            className="absolute right-2 top-2 rounded-full border border-dashed border-white/60 bg-black/40 p-1 text-white/90"
+            title="Title generated automatically"
+          >
             <Sparkles size={10} />
           </span>
         )}
@@ -191,7 +200,8 @@ export function EventsView() {
             </Button>
           }
         >
-          Photos are grouped into events by time gaps and into trips when taken far from home. Titles come from the places in your photos — rename any of them, your names stay.
+          Photos are grouped into events by time gaps and into trips when taken far from home. Titles come from the places in your photos — rename any of them,
+          your names stay.
         </Empty>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">

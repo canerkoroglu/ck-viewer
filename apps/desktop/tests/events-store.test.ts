@@ -61,14 +61,15 @@ describe.skipIf(!HAS_DB)('events & locations on a catalog', () => {
 
     const r = recomputeEvents()
     expect(r).toMatchObject({ events: 1, trips: 2, changed: true })
-    const list = () => core.sql.q('SELECT id, kind, title, user_title, photo_count, place_name FROM events ORDER BY start_local').all() as {
-      id: number
-      kind: string
-      title: string
-      user_title: number
-      photo_count: number
-      place_name: string
-    }[]
+    const list = () =>
+      core.sql.q('SELECT id, kind, title, user_title, photo_count, place_name FROM events ORDER BY start_local').all() as {
+        id: number
+        kind: string
+        title: string
+        user_title: number
+        photo_count: number
+        place_name: string
+      }[]
     const first = list()
     expect(first.map((e) => [e.kind, e.title, e.photo_count])).toEqual([
       ['event', 'Berlin, 24 Dec 2023', 3],

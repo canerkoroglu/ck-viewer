@@ -25,9 +25,7 @@ function setup(names: string[]): Map<string, { fileId: number; photoId: number }
       )
     const fileId = Number(
       db
-        .prepare(
-          `INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (?,?,?,?,?,?,?,?,1)`
-        )
+        .prepare(`INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (?,?,?,?,?,?,?,?,1)`)
         .run(folderId, photoId, sidecar ? 'sidecar_xmp' : 'primary', name, name.toLowerCase(), name.split('.').pop(), name.length, now).lastInsertRowid
     )
     out.set(name, { fileId, photoId })
@@ -43,10 +41,14 @@ const op = (files: Map<string, { fileId: number; photoId: number }>, from: strin
   to: join(dir, to)
 })
 
-const onDisk = () => readdirSync(dir).filter((n) => !n.startsWith('.')).sort()
+const onDisk = () =>
+  readdirSync(dir)
+    .filter((n) => !n.startsWith('.'))
+    .sort()
 const catalogNames = () => (db.prepare('SELECT name FROM files ORDER BY name').all() as { name: string }[]).map((r) => r.name)
 const state = (id: number) => (db.prepare('SELECT state FROM file_ops_batches WHERE id = ?').get(id) as { state: string }).state
-const rowStatus = (id: number) => (db.prepare('SELECT status FROM file_ops_journal WHERE batch_id = ? ORDER BY id').all(id) as { status: string }[]).map((r) => r.status)
+const rowStatus = (id: number) =>
+  (db.prepare('SELECT status FROM file_ops_journal WHERE batch_id = ? ORDER BY id').all(id) as { status: string }[]).map((r) => r.status)
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'ck-journal-'))
@@ -64,7 +66,11 @@ describe('journaled rename', () => {
   it('applies a swap with sidecars, keeps catalog rows, and undoes from the journal', () => {
     const f = setup(['a.jpg', 'a.xmp', 'b.jpg'])
     const ids = catalogNames().map((n) => f.get(n)!.fileId)
-    const batch = createBatch(db, { label: 'Rename 2 files', template: '{name}', ops: [op(f, 'a.jpg', 'b.jpg'), op(f, 'a.xmp', 'b.xmp', 'sidecar_xmp'), op(f, 'b.jpg', 'a.jpg')] })
+    const batch = createBatch(db, {
+      label: 'Rename 2 files',
+      template: '{name}',
+      ops: [op(f, 'a.jpg', 'b.jpg'), op(f, 'a.xmp', 'b.xmp', 'sidecar_xmp'), op(f, 'b.jpg', 'a.jpg')]
+    })
     const r = runBatch(db, batch, 'forward')
     expect(r).toMatchObject({ done: 3, failed: 0, state: 'applied' })
     expect(onDisk()).toEqual(['a.jpg', 'b.jpg', 'b.xmp'])
@@ -82,7 +88,11 @@ describe('journaled rename', () => {
 
   it('fails a row whose target appeared meanwhile and keeps its sidecar with it', () => {
     const f = setup(['a.jpg', 'a.xmp', 'c.jpg'])
-    const batch = createBatch(db, { label: 'r', template: null, ops: [op(f, 'a.jpg', 'x.jpg'), op(f, 'a.xmp', 'x.xmp', 'sidecar_xmp'), op(f, 'c.jpg', 'y.jpg')] })
+    const batch = createBatch(db, {
+      label: 'r',
+      template: null,
+      ops: [op(f, 'a.jpg', 'x.jpg'), op(f, 'a.xmp', 'x.xmp', 'sidecar_xmp'), op(f, 'c.jpg', 'y.jpg')]
+    })
     writeFileSync(join(dir, 'x.jpg'), 'someone else')
     const r = runBatch(db, batch, 'forward')
     expect(r).toMatchObject({ done: 1, failed: 2, state: 'partial' })

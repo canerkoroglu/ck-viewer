@@ -53,7 +53,10 @@ export const SessionSchema = z
     search: z.string().max(2000),
     focusId: z.number().int().nullable(),
     /** Selection: explicit ids, or all-of-query minus `exclude`. */
-    sel: z.object({ all: z.boolean(), ids: z.array(z.number().int()).max(SESSION_MAX_SELECTION), exclude: z.array(z.number().int()).max(SESSION_MAX_SELECTION) }).strict().nullable(),
+    sel: z
+      .object({ all: z.boolean(), ids: z.array(z.number().int()).max(SESSION_MAX_SELECTION), exclude: z.array(z.number().int()).max(SESSION_MAX_SELECTION) })
+      .strict()
+      .nullable(),
     /** Photo to scroll back to: the focused one, else the first visible. */
     anchorId: z.number().int().nullable(),
     savedAt: z.number()

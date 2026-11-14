@@ -123,7 +123,8 @@ export function builtinSearches(ctx: RelativeContext): BuiltinEntry[] {
       sub: `${ctx.lastImport.count} added ${IMPORT_FMT.format(new Date(ctx.lastImport.end))}`
     })
   out.push({ ref: { kind: 'builtin', key: 'videos_year' }, name: 'Videos this year', sub: String(y) })
-  for (const p of ctx.people) out.push({ ref: { kind: 'builtin', key: 'person_year', person: { id: p.id, name: p.name } }, name: `Photos of ${p.name} this year`, sub: String(y) })
+  for (const p of ctx.people)
+    out.push({ ref: { kind: 'builtin', key: 'person_year', person: { id: p.id, name: p.name } }, name: `Photos of ${p.name} this year`, sub: String(y) })
   return out
 }
 

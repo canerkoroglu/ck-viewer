@@ -46,23 +46,35 @@ let seq = 0
 function photo(p: { size: number; w: number; h: number; hash?: string; phash?: bigint; rgb?: number; taken?: number; rating?: number }): number {
   const id = Number(
     core.sql
-      .q(`INSERT INTO photos(uuid, media_type, format, width, height, imported_at, updated_at, phash, dominant_rgb, taken_local, rating) VALUES (?, 'image', 'jpeg', ?, ?, 0, 0, ?, ?, ?, ?)`)
+      .q(
+        `INSERT INTO photos(uuid, media_type, format, width, height, imported_at, updated_at, phash, dominant_rgb, taken_local, rating) VALUES (?, 'image', 'jpeg', ?, ?, 0, 0, ?, ?, ?, ?)`
+      )
       .run(`u${++seq}`, p.w, p.h, p.phash ?? null, p.rgb ?? null, p.taken ?? null, p.rating ?? 0).lastInsertRowid
   )
   core.sql
-    .q(`INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id, content_hash) VALUES (1, ?, 'primary', ?, ?, 'jpg', ?, ?, 0, ?)`)
+    .q(
+      `INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id, content_hash) VALUES (1, ?, 'primary', ?, ?, 'jpg', ?, ?, 0, ?)`
+    )
     .run(id, `p${id}.jpg`, `p${id}.jpg`, p.size, 1000 + id, p.hash ? Buffer.from(p.hash, 'hex') : null)
   return id
 }
 
 function embed(id: number, v: number[]): void {
   const n = Math.hypot(...v)
-  ai.vectors.prepare('INSERT INTO image_embeddings(model_id, photo_id, dim, vec, created_at) VALUES (?,?,?,?,0)').run('siglip2-base-224', id, v.length, f32buf(Float32Array.from(v, (x) => x / n)))
+  ai.vectors
+    .prepare('INSERT INTO image_embeddings(model_id, photo_id, dim, vec, created_at) VALUES (?,?,?,?,0)')
+    .run('siglip2-base-224', id, v.length, f32buf(Float32Array.from(v, (x) => x / n)))
 }
 
 const kinds = () =>
   listGroups({ offset: 0, limit: 50 })
-    .groups.map((g) => `${g.kind}:${g.members.map((m) => m.id).sort((a, b) => a - b).join('+')}`)
+    .groups.map(
+      (g) =>
+        `${g.kind}:${g.members
+          .map((m) => m.id)
+          .sort((a, b) => a - b)
+          .join('+')}`
+    )
     .sort()
     .join(' ')
 
@@ -93,10 +105,19 @@ describe('duplicate groups on a catalog', () => {
     expect(s.groups === 4 && s.kinds.exact.reclaimable === 5000, 'summary').toBe(true)
 
     // Stable ids across rescans; manual keeper sticks.
-    const before = listGroups({ offset: 0, limit: 50 }).groups.map((x) => x.id).sort().join(',')
+    const before = listGroups({ offset: 0, limit: 50 })
+      .groups.map((x) => x.id)
+      .sort()
+      .join(',')
     setKeeper(exactGroup.id, b)
     await scanNow()
-    expect(listGroups({ offset: 0, limit: 50 }).groups.map((x) => x.id).sort().join(',') === before, 'ids stable').toBe(true)
+    expect(
+      listGroups({ offset: 0, limit: 50 })
+        .groups.map((x) => x.id)
+        .sort()
+        .join(',') === before,
+      'ids stable'
+    ).toBe(true)
     expect(listGroups({ kind: 'exact', offset: 0, limit: 5 }).groups[0].keeperId === b, 'manual keeper kept').toBe(true)
 
     // Not duplicates suppresses re-proposal; undo reopens.

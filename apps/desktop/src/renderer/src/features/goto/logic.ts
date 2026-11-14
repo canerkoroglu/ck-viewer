@@ -56,14 +56,24 @@ export function treeKey(items: TreeItem[], index: number, key: string): TreeActi
 export function typeahead(labels: string[], from: number, buffer: string): number {
   const n = labels.length
   if (!n || !buffer) return -1
-  const b = buffer.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase()
+  const b = buffer
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
   const repeated = b.length > 1 && [...b].every((c) => c === b[0])
   const needle = repeated ? b[0] : b
   // Fresh single letter (or repeat) starts after the current item; a refining buffer may stay on it.
   const offset = needle.length === 1 ? 1 : 0
   for (let k = 0; k < n; k++) {
     const i = (Math.max(0, from) + offset + k) % n
-    if (labels[i].normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().startsWith(needle)) return i
+    if (
+      labels[i]
+        .normalize('NFD')
+        .replace(/\p{M}+/gu, '')
+        .toLowerCase()
+        .startsWith(needle)
+    )
+      return i
   }
   return -1
 }

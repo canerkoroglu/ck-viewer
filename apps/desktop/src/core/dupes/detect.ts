@@ -115,7 +115,10 @@ export function detect(rows: DupRow[], opts: DetectOptions): Candidate[] {
 
   // content: dHash radius search with colour / aspect guards
   const hashed = rows.filter((r) => r.hi !== null && r.lo !== null && !weakHash(r.hi, r.lo))
-  const idx = new HashIndex(Uint32Array.from(hashed, (r) => r.hi!), Uint32Array.from(hashed, (r) => r.lo!))
+  const idx = new HashIndex(
+    Uint32Array.from(hashed, (r) => r.hi!),
+    Uint32Array.from(hashed, (r) => r.lo!)
+  )
   const pairs = idx.pairsWithin(opts.contentDistance, (i, j) => {
     const a = hashed[i]
     const b = hashed[j]
@@ -186,7 +189,5 @@ export interface KeeperFacts {
 /** Best copy to keep: highest resolution → largest file → most metadata/rating → oldest → lowest id. */
 export function pickKeeper(facts: KeeperFacts[]): number {
   const px = (f: KeeperFacts) => (f.w ?? 0) * (f.h ?? 0)
-  return [...facts].sort(
-    (a, b) => px(b) - px(a) || b.size - a.size || b.meta - a.meta || (a.age ?? Infinity) - (b.age ?? Infinity) || a.id - b.id
-  )[0].id
+  return [...facts].sort((a, b) => px(b) - px(a) || b.size - a.size || b.meta - a.meta || (a.age ?? Infinity) - (b.age ?? Infinity) || a.id - b.id)[0].id
 }

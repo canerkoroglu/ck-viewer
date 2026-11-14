@@ -62,7 +62,10 @@ function selectIn<T>(sql: (ph: string) => string, ids: number[]): T[] {
 }
 
 function snap(faceIds: number[], personIds: number[]): Snap {
-  const faces = selectIn<FaceState>((p) => `SELECT id, person_id, suggested_person_id, assignment, match_score, cluster_id FROM faces WHERE id IN (${p})`, faceIds)
+  const faces = selectIn<FaceState>(
+    (p) => `SELECT id, person_id, suggested_person_id, assignment, match_score, cluster_id FROM faces WHERE id IN (${p})`,
+    faceIds
+  )
   const rejections = [
     ...selectIn<Rej>((p) => `SELECT face_id, person_id, created_at FROM face_rejections WHERE face_id IN (${p})`, faceIds),
     ...selectIn<Rej>((p) => `SELECT face_id, person_id, created_at FROM face_rejections WHERE person_id IN (${p})`, personIds)
@@ -126,12 +129,7 @@ function personsOf(faces: FaceState[], into: Set<number>): Set<number> {
 }
 
 /** Run a correction with undo/redo; `fn` returns people it created/touched and faces it re-opened. */
-async function correction(
-  label: string,
-  faceIds: number[],
-  personIds: number[],
-  fn: () => { persons?: number[]; reopened?: number[] } | void
-): Promise<void> {
+async function correction(label: string, faceIds: number[], personIds: number[], fn: () => { persons?: number[]; reopened?: number[] } | void): Promise<void> {
   const covered = [...personsOf(faceRows(faceIds), new Set(personIds))]
   const before = snap(faceIds, covered)
   const maxPerson = (core.sql.q('SELECT coalesce(max(id), 0) AS m FROM people').get() as { m: number }).m
@@ -254,9 +252,10 @@ export async function ignoreFaces(faceIds: number[], ignored: boolean): Promise<
 }
 
 export async function acceptAbove(personId: number, minConfidence: number): Promise<number> {
-  const rows = core.sql
-    .q(`SELECT id, match_score FROM faces WHERE suggested_person_id = ? AND assignment = 'suggested'`)
-    .all(personId) as { id: number; match_score: number | null }[]
+  const rows = core.sql.q(`SELECT id, match_score FROM faces WHERE suggested_person_id = ? AND assignment = 'suggested'`).all(personId) as {
+    id: number
+    match_score: number | null
+  }[]
   const ids = rows.filter((r) => (confidence(r.match_score) ?? 0) >= minConfidence).map((r) => r.id)
   if (!ids.length) return 0
   await correction('Accept suggestions', ids, [personId], () => {
@@ -288,9 +287,11 @@ export async function mergePeople(ids: number[], into: number): Promise<void> {
   const from = [...new Set(ids)].filter((id) => id !== into)
   if (!from.length) return
   if (!core.sql.q('SELECT 1 FROM people WHERE id = ?').get(into)) throw new RpcError('NOT_FOUND', 'person not found')
-  const all = (core.sql.db
-    .prepare(`SELECT id FROM faces WHERE person_id IN (${qs(from.length)}) OR suggested_person_id IN (${qs(from.length)})`)
-    .all(...from, ...from) as { id: number }[]).map((r) => r.id)
+  const all = (
+    core.sql.db
+      .prepare(`SELECT id FROM faces WHERE person_id IN (${qs(from.length)}) OR suggested_person_id IN (${qs(from.length)})`)
+      .all(...from, ...from) as { id: number }[]
+  ).map((r) => r.id)
   const name = (core.sql.q('SELECT name FROM people WHERE id = ?').get(into) as { name: string }).name
   await correction(`Merge into “${name}”`, all, [into, ...from], () => {
     const t = now()
@@ -299,12 +300,16 @@ export async function mergePeople(ids: number[], into: number): Promise<void> {
       core.sql.db.prepare(`UPDATE faces SET person_id = ?, updated_at = ? WHERE person_id IN (${ph})`).run(into, t, ...c)
       core.sql.db.prepare(`UPDATE faces SET suggested_person_id = ?, updated_at = ? WHERE suggested_person_id IN (${ph})`).run(into, t, ...c)
       core.sql.db
-        .prepare(`INSERT OR IGNORE INTO face_rejections(face_id, person_id, created_at) SELECT face_id, ?, created_at FROM face_rejections WHERE person_id IN (${ph})`)
+        .prepare(
+          `INSERT OR IGNORE INTO face_rejections(face_id, person_id, created_at) SELECT face_id, ?, created_at FROM face_rejections WHERE person_id IN (${ph})`
+        )
         .run(into, ...c)
       core.sql.db.prepare(`DELETE FROM people WHERE id IN (${ph})`).run(...c)
     }
     // A rejection can't stand against a face now confirmed for the merged person.
-    core.sql.q(`DELETE FROM face_rejections WHERE person_id = ? AND face_id IN (SELECT id FROM faces WHERE person_id = ? AND assignment = 'confirmed')`).run(into, into)
+    core.sql
+      .q(`DELETE FROM face_rejections WHERE person_id = ? AND face_id IN (SELECT id FROM faces WHERE person_id = ? AND assignment = 'confirmed')`)
+      .run(into, into)
   })
 }
 
@@ -315,7 +320,9 @@ export async function deletePerson(id: number): Promise<void> {
   await correction(`Delete “${name}”`, faceIds, [id], () => {
     const t = now()
     core.sql
-      .q(`UPDATE faces SET person_id = NULL, suggested_person_id = NULL, assignment = 'none', match_score = NULL, updated_at = ? WHERE person_id = ? OR suggested_person_id = ?`)
+      .q(
+        `UPDATE faces SET person_id = NULL, suggested_person_id = NULL, assignment = 'none', match_score = NULL, updated_at = ? WHERE person_id = ? OR suggested_person_id = ?`
+      )
       .run(t, id, id)
     core.sql.q('DELETE FROM people WHERE id = ?').run(id)
     return { reopened: faceIds }

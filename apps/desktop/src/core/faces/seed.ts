@@ -37,18 +37,14 @@ const DEDUPE_IOU = 0.3
  * Synchronous; joins the caller's transaction if one is open. Re-runs the face task for the photo afterwards.
  */
 export function seedNamedFaces(photoId: number, regions: SeedRegion[]): void {
-  const clean = regions
-    .map((r) => ({ ...clampBox(r), name: r.name?.normalize('NFC').trim() || null }))
-    .filter((r) => r.w > 0.002 && r.h > 0.002)
+  const clean = regions.map((r) => ({ ...clampBox(r), name: r.name?.normalize('NFC').trim() || null })).filter((r) => r.w > 0.002 && r.h > 0.002)
   if (!clean.length) return
   const photo = core.sql.q('SELECT orientation FROM photos WHERE id = ?').get(photoId) as { orientation: number | null } | undefined
   if (!photo) return
   const persons = new Set<number>()
   let changed = false
   inTx(() => {
-    const existing = core.sql
-      .q('SELECT id, x, y, w, h, alt_box, assignment, person_id, imported_name FROM faces WHERE photo_id = ?')
-      .all(photoId) as FaceRow[]
+    const existing = core.sql.q('SELECT id, x, y, w, h, alt_box, assignment, person_id, imported_name FROM faces WHERE photo_id = ?').all(photoId) as FaceRow[]
     const now = Date.now()
     const rejected = core.sql.q('SELECT 1 FROM face_rejections WHERE face_id = ? AND person_id = ?')
     for (const r of clean) {
@@ -59,7 +55,7 @@ export function seedNamedFaces(photoId: number, regions: SeedRegion[]): void {
         const altF = f.alt_box ? (JSON.parse(f.alt_box) as number[]) : null
         const cands: Box[] = [f, ...(altF ? [{ x: altF[0], y: altF[1], w: altF[2], h: altF[3] }] : [])]
         const o = Math.max(...cands.flatMap((c) => [iou(c, r), alt ? iou(c, alt) : 0]))
-        if (o > bestIou) (bestIou = o), (best = f)
+        if (o > bestIou) ((bestIou = o), (best = f))
       }
       const personId = r.name ? ensurePerson(r.name) : null
       if (best) {
@@ -88,11 +84,30 @@ export function seedNamedFaces(photoId: number, regions: SeedRegion[]): void {
              VALUES (?,?,?,?,?, 'xmp_mwg', ?, ?, ?, ?, ?, ?)`
           )
           .run(
-            photoId, r.x, r.y, r.w, r.h, personId, personId ? 'confirmed' : 'none', r.name,
-            alt ? JSON.stringify([alt.x, alt.y, alt.w, alt.h]) : null, now, now
+            photoId,
+            r.x,
+            r.y,
+            r.w,
+            r.h,
+            personId,
+            personId ? 'confirmed' : 'none',
+            r.name,
+            alt ? JSON.stringify([alt.x, alt.y, alt.w, alt.h]) : null,
+            now,
+            now
           ).lastInsertRowid
       )
-      existing.push({ id, x: r.x, y: r.y, w: r.w, h: r.h, alt_box: null, assignment: personId ? 'confirmed' : 'none', person_id: personId, imported_name: r.name })
+      existing.push({
+        id,
+        x: r.x,
+        y: r.y,
+        w: r.w,
+        h: r.h,
+        alt_box: null,
+        assignment: personId ? 'confirmed' : 'none',
+        person_id: personId,
+        imported_name: r.name
+      })
       if (personId) persons.add(personId)
       changed = true
     }

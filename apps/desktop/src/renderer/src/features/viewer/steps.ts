@@ -80,7 +80,6 @@ export function stepFocus(delta: number): void {
   else st.select(t.id, i, 'single')
 }
 
-
 /** Query indices the next two steps in direction `dir` (and one behind) will show, following the stepping mode. */
 export function stepNeighbors(dir: 1 | -1): number[] {
   const st = useApp.getState()

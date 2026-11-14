@@ -35,7 +35,12 @@ function filterSql(f: { kind?: DupKind; photoIds?: number[] }): { sql: string; p
 function targetGroups(t: DupTarget): number[] {
   if (t.groupIds) return [...new Set(t.groupIds)]
   const w = filterSql(t.filter ?? {})
-  return (core.sql.db.prepare(`SELECT g.id FROM duplicate_groups g WHERE ${w.sql}`).raw(true).all(...w.params) as [number][]).map((r) => r[0])
+  return (
+    core.sql.db
+      .prepare(`SELECT g.id FROM duplicate_groups g WHERE ${w.sql}`)
+      .raw(true)
+      .all(...w.params) as [number][]
+  ).map((r) => r[0])
 }
 
 interface GroupRow {
@@ -135,7 +140,9 @@ export function listGroups(p: { kind?: DupKind; photoIds?: number[]; offset: num
   }
   const px = (m: DupMemberDTO) => (m.w ?? 0) * (m.h ?? 0)
   const groups = rows.map((g): DupGroupDTO => {
-    const ms = (members.get(g.id) ?? []).sort((a, b) => Number(b.id === g.keeper_photo_id) - Number(a.id === g.keeper_photo_id) || px(b) - px(a) || b.size - a.size || a.id - b.id)
+    const ms = (members.get(g.id) ?? []).sort(
+      (a, b) => Number(b.id === g.keeper_photo_id) - Number(a.id === g.keeper_photo_id) || px(b) - px(a) || b.size - a.size || a.id - b.id
+    )
     return { id: g.id, kind: g.kind, score: g.score, keeperId: g.keeper_photo_id, keeperManual: !!g.keeper_manual, totalBytes: g.total_bytes, members: ms }
   })
   return { total, groups }

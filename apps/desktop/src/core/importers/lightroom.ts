@@ -226,9 +226,13 @@ function readFaces(db: DB, images: Map<number, SourceImage>, imageOrientation: M
 
 function readCollections(db: DB, images: Map<number, SourceImage>, notes: string[]): SourceCollection[] {
   const cc = columnsOf(db, 'AgLibraryCollection')
-  const rows = db
-    .prepare(`SELECT id_local AS id, creationId, name, parent, ${col(cc, 'c', 'systemOnly')} FROM AgLibraryCollection c`)
-    .all() as { id: number; creationId: string | null; name: string | null; parent: number | null; systemOnly: number | string | null }[]
+  const rows = db.prepare(`SELECT id_local AS id, creationId, name, parent, ${col(cc, 'c', 'systemOnly')} FROM AgLibraryCollection c`).all() as {
+    id: number
+    creationId: string | null
+    name: string | null
+    parent: number | null
+    systemOnly: number | string | null
+  }[]
   const out = new Map<number, SourceCollection>()
   let smart = 0
   for (const r of rows) {

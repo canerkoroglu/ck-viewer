@@ -93,7 +93,11 @@ function keyed(key: string, raw: string): RuleLeaf | RuleNode | null {
       return Number.isFinite(Number(rest.replace(/mm$/i, ''))) ? { field: 'focal', cmp, value: Number(rest.replace(/mm$/i, '')) } : null
     case 'label':
     case 'color':
-      return LABELS.includes(v.toLowerCase()) ? { field: 'label', cmp: '=', value: v.toLowerCase() } : v === 'none' ? { field: 'label', cmp: 'is_null', value: null } : null
+      return LABELS.includes(v.toLowerCase())
+        ? { field: 'label', cmp: '=', value: v.toLowerCase() }
+        : v === 'none'
+          ? { field: 'label', cmp: 'is_null', value: null }
+          : null
     case 'flag':
       return v === 'pick' || v === 'reject' ? { field: 'flag', cmp: '=', value: v } : v === 'none' ? { field: 'flag', cmp: 'is_null', value: null } : null
     case 'type':
@@ -183,12 +187,7 @@ export function parseSearch(input: string): ParsedSearch {
     if (m) {
       const r = keyed(m[1].toLowerCase(), m[2])
       if (r) {
-        const node: RuleNode =
-          neg && 'field' in r && (r.field === 'tag' || r.field === 'person')
-            ? { ...r, cmp: 'not_has' }
-            : neg
-              ? { op: 'not', rule: r }
-              : r
+        const node: RuleNode = neg && 'field' in r && (r.field === 'tag' || r.field === 'person') ? { ...r, cmp: 'not_has' } : neg ? { op: 'not', rule: r } : r
         rules.push(node)
         chips.push({ token: tok, label: describe(r, body), negated: neg })
         continue

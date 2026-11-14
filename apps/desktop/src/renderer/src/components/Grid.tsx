@@ -238,9 +238,19 @@ function PositionedGrid({ kind }: { kind: 'justified' | 'masonry' }) {
 
   const cells = []
   for (let i = first; i < end; i++)
-    cells.push(<TileSlot key={i} index={i} size={layout.w[i]} height={layout.h[i]} square style={{ position: 'absolute', left: layout.x[i], top: layout.y[i] }} />)
+    cells.push(
+      <TileSlot key={i} index={i} size={layout.w[i]} height={layout.h[i]} square style={{ position: 'absolute', left: layout.x[i], top: layout.y[i] }} />
+    )
   return (
-    <div ref={scrollRef} className="h-full overflow-y-auto overflow-x-hidden outline-none" role="grid" aria-rowcount={total} tabIndex={0} id="ck-grid" {...hoverHandlers}>
+    <div
+      ref={scrollRef}
+      className="h-full overflow-y-auto overflow-x-hidden outline-none"
+      role="grid"
+      aria-rowcount={total}
+      tabIndex={0}
+      id="ck-grid"
+      {...hoverHandlers}
+    >
       <div style={{ height: layout.height, position: 'relative' }}>{cells}</div>
     </div>
   )

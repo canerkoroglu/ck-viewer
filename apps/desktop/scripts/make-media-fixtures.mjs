@@ -26,16 +26,36 @@ const PIXLS = 'https://raw.pixls.us/data'
 
 /** CC0 samples from raw.pixls.us (each < 40 MB). */
 export const RAW_SAMPLES = [
-  { name: 'fuji-xt20.RAF', url: `${PIXLS}/Fujifilm/X-T20/DSCF0527.RAF`, sha256: 'a23045101b2912e64f154100d646c228c0d16585d21e95e0d1a006e537f7784c', sensor: [6000, 4000] },
+  {
+    name: 'fuji-xt20.RAF',
+    url: `${PIXLS}/Fujifilm/X-T20/DSCF0527.RAF`,
+    sha256: 'a23045101b2912e64f154100d646c228c0d16585d21e95e0d1a006e537f7784c',
+    sensor: [6000, 4000]
+  },
   {
     name: 'canon-eosrp.CR3',
     url: `${PIXLS}/Canon/EOS%20RP/Canon_EOS_RP_CRAW_ISO_100_nocrop_nodual.CR3`,
     sha256: 'bd3270610593d37ff8a399908bb9406a4e32f9151d55bf19ac1cf8f10d787b46',
     sensor: [6240, 4160]
   },
-  { name: 'canon-200d.CR2', url: `${PIXLS}/Canon/EOS%20200D/IMG_1813.CR2`, sha256: 'ffed1191fc4d832f847274a4ec1c5e34e50083a5aeedee3d5dd8a24f707e9ede', sensor: [6000, 4000] },
-  { name: 'nikon-d3500.NEF', url: `${PIXLS}/Nikon/D3500/DSC_0043.NEF`, sha256: 'b53395f74674588a63f6b667325c5a2b400f26cba72ff402a65ddd02c5f841d5', sensor: [6000, 4000] },
-  { name: 'pentax-kx.DNG', url: `${PIXLS}/Pentax/K-x/IMGP6431.DNG`, sha256: '7a594b66b54f99bb5aba4627c78abfc41213d6911ea54e4f5d2dd6c8505f6968', sensor: [4288, 2848] }
+  {
+    name: 'canon-200d.CR2',
+    url: `${PIXLS}/Canon/EOS%20200D/IMG_1813.CR2`,
+    sha256: 'ffed1191fc4d832f847274a4ec1c5e34e50083a5aeedee3d5dd8a24f707e9ede',
+    sensor: [6000, 4000]
+  },
+  {
+    name: 'nikon-d3500.NEF',
+    url: `${PIXLS}/Nikon/D3500/DSC_0043.NEF`,
+    sha256: 'b53395f74674588a63f6b667325c5a2b400f26cba72ff402a65ddd02c5f841d5',
+    sensor: [6000, 4000]
+  },
+  {
+    name: 'pentax-kx.DNG',
+    url: `${PIXLS}/Pentax/K-x/IMGP6431.DNG`,
+    sha256: '7a594b66b54f99bb5aba4627c78abfc41213d6911ea54e4f5d2dd6c8505f6968',
+    sensor: [4288, 2848]
+  }
 ]
 
 const TOOL_SRC = String.raw`

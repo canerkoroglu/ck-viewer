@@ -76,13 +76,56 @@ export const FIELDS: FieldDef[] = [
     group: 'Rating & labels'
   },
   { field: 'favorite', label: 'Favorite', kind: 'bool', cmps: BOOL, group: 'Rating & labels' },
-  { field: 'tag', label: 'Tag', kind: 'tag', cmps: [{ cmp: 'has', label: 'includes (with children)' }, { cmp: 'has_exact', label: 'is exactly' }, { cmp: 'not_has', label: 'does not include' }], group: 'Organize' },
-  { field: 'person', label: 'Person', kind: 'text', cmps: [{ cmp: 'has', label: 'includes' }, { cmp: 'not_has', label: 'does not include' }], group: 'Organize' },
-  { field: 'album', label: 'Album', kind: 'album', cmps: [{ cmp: 'in', label: 'is in' }, { cmp: 'not_in', label: 'is not in' }], group: 'Organize' },
-  { field: 'folder', label: 'Folder', kind: 'folder', cmps: [{ cmp: 'in', label: 'is inside' }, { cmp: 'has_exact', label: 'is directly in' }], group: 'Organize' },
+  {
+    field: 'tag',
+    label: 'Tag',
+    kind: 'tag',
+    cmps: [
+      { cmp: 'has', label: 'includes (with children)' },
+      { cmp: 'has_exact', label: 'is exactly' },
+      { cmp: 'not_has', label: 'does not include' }
+    ],
+    group: 'Organize'
+  },
+  {
+    field: 'person',
+    label: 'Person',
+    kind: 'text',
+    cmps: [
+      { cmp: 'has', label: 'includes' },
+      { cmp: 'not_has', label: 'does not include' }
+    ],
+    group: 'Organize'
+  },
+  {
+    field: 'album',
+    label: 'Album',
+    kind: 'album',
+    cmps: [
+      { cmp: 'in', label: 'is in' },
+      { cmp: 'not_in', label: 'is not in' }
+    ],
+    group: 'Organize'
+  },
+  {
+    field: 'folder',
+    label: 'Folder',
+    kind: 'folder',
+    cmps: [
+      { cmp: 'in', label: 'is inside' },
+      { cmp: 'has_exact', label: 'is directly in' }
+    ],
+    group: 'Organize'
+  },
   { field: 'event', label: 'Event #', kind: 'number', cmps: [{ cmp: '=', label: 'is' }], group: 'Organize' },
   { field: 'taken', label: 'Date taken', kind: 'date', cmps: DATE, group: 'Date' },
-  { field: 'imported', label: 'Date added', kind: 'date', cmps: DATE.filter((c) => c.cmp === 'within_days' || c.cmp === 'between' || c.cmp === 'year'), group: 'Date' },
+  {
+    field: 'imported',
+    label: 'Date added',
+    kind: 'date',
+    cmps: DATE.filter((c) => c.cmp === 'within_days' || c.cmp === 'between' || c.cmp === 'year'),
+    group: 'Date'
+  },
   { field: 'camera', label: 'Camera', kind: 'text', cmps: TEXT, group: 'Camera' },
   { field: 'lens', label: 'Lens', kind: 'text', cmps: TEXT, group: 'Camera' },
   { field: 'iso', label: 'ISO', kind: 'number', cmps: NUM, group: 'Camera' },
@@ -129,7 +172,16 @@ export const FIELDS: FieldDef[] = [
   { field: 'face_count', label: 'Number of faces', kind: 'number', cmps: NUM, group: 'Places & people' },
   { field: 'unnamed_faces', label: 'Has unnamed faces', kind: 'bool', cmps: BOOL, group: 'Places & people' },
   { field: 'ai_label', label: 'AI label', kind: 'text', cmps: [{ cmp: '=', label: 'is' }], group: 'Other' },
-  { field: 'text', label: 'Any text', kind: 'text', cmps: [{ cmp: 'has', label: 'matches' }, { cmp: 'not_has', label: 'does not match' }], group: 'Other' }
+  {
+    field: 'text',
+    label: 'Any text',
+    kind: 'text',
+    cmps: [
+      { cmp: 'has', label: 'matches' },
+      { cmp: 'not_has', label: 'does not match' }
+    ],
+    group: 'Other'
+  }
 ]
 const byField = new Map(FIELDS.map((f) => [f.field, f]))
 const MB = 1024 * 1024
@@ -333,14 +385,22 @@ function ValueEditor({ leaf, onChange, tags, albums }: { leaf: RuleLeaf; onChang
       )
     case 'bool':
       return (
-        <select value={v === false ? 'no' : 'yes'} onChange={(e) => onChange(e.target.value === 'yes')} className="h-7 flex-1 rounded-md border border-line bg-bg px-1 text-[13px]">
+        <select
+          value={v === false ? 'no' : 'yes'}
+          onChange={(e) => onChange(e.target.value === 'yes')}
+          className="h-7 flex-1 rounded-md border border-line bg-bg px-1 text-[13px]"
+        >
           <option value="yes">Yes</option>
           <option value="no">No</option>
         </select>
       )
     case 'enum':
       return (
-        <select value={v === null ? 'none' : String(v)} onChange={(e) => onChange(e.target.value)} className="h-7 flex-1 rounded-md border border-line bg-bg px-1 text-[13px]">
+        <select
+          value={v === null ? 'none' : String(v)}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-7 flex-1 rounded-md border border-line bg-bg px-1 text-[13px]"
+        >
           {def.options!.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -394,7 +454,19 @@ function ValueEditor({ leaf, onChange, tags, albums }: { leaf: RuleLeaf; onChang
 
 const GROUPS = [...new Set(FIELDS.map((f) => f.group))]
 
-function LeafEditor({ leaf, onChange, onRemove, tags, albums }: { leaf: RuleLeaf; onChange: (l: RuleLeaf) => void; onRemove: () => void; tags: TagDTO[]; albums: AlbumDTO[] }) {
+function LeafEditor({
+  leaf,
+  onChange,
+  onRemove,
+  tags,
+  albums
+}: {
+  leaf: RuleLeaf
+  onChange: (l: RuleLeaf) => void
+  onRemove: () => void
+  tags: TagDTO[]
+  albums: AlbumDTO[]
+}) {
   const def = byField.get(leaf.field)
   return (
     <div className="flex items-center gap-1.5">
@@ -454,14 +526,33 @@ function fromGroup(mode: Mode, rules: RuleNode[]): RuleNode {
   return mode === 'none' ? { op: 'not', rule: { op: 'or', rules } } : { op: mode, rules }
 }
 
-function GroupEditor({ node, onChange, onRemove, depth, tags, albums }: { node: RuleNode; onChange: (n: RuleNode) => void; onRemove?: () => void; depth: number; tags: TagDTO[]; albums: AlbumDTO[] }) {
+function GroupEditor({
+  node,
+  onChange,
+  onRemove,
+  depth,
+  tags,
+  albums
+}: {
+  node: RuleNode
+  onChange: (n: RuleNode) => void
+  onRemove?: () => void
+  depth: number
+  tags: TagDTO[]
+  albums: AlbumDTO[]
+}) {
   const g = asGroup(node)
   const set = (rules: RuleNode[]) => onChange(fromGroup(g.mode, rules))
   return (
     <div className={cx('flex flex-col gap-1.5', depth > 0 && 'rounded-lg border border-line bg-bg/40 p-2')}>
       <div className="flex items-center gap-1.5 text-[13px]">
         <span>Match</span>
-        <select value={g.mode} onChange={(e) => onChange(fromGroup(e.target.value as Mode, g.rules))} className="h-7 rounded-md border border-line bg-bg px-1" aria-label="Match mode">
+        <select
+          value={g.mode}
+          onChange={(e) => onChange(fromGroup(e.target.value as Mode, g.rules))}
+          className="h-7 rounded-md border border-line bg-bg px-1"
+          aria-label="Match mode"
+        >
           <option value="and">all</option>
           <option value="or">any</option>
           <option value="none">none</option>
@@ -488,7 +579,10 @@ function GroupEditor({ node, onChange, onRemove, depth, tags, albums }: { node: 
           <PlusCircle size={13} /> Add rule
         </button>
         {depth < 4 && (
-          <button className="flex items-center gap-1 text-accent hover:underline" onClick={() => set([...g.rules, { op: 'or', rules: [defaultLeaf('tag')] } satisfies RuleGroup])}>
+          <button
+            className="flex items-center gap-1 text-accent hover:underline"
+            onClick={() => set([...g.rules, { op: 'or', rules: [defaultLeaf('tag')] } satisfies RuleGroup])}
+          >
             <PlusCircle size={13} /> Add group
           </button>
         )}
@@ -579,7 +673,13 @@ export function SmartEditor({ draft }: { draft: SmartDraft }) {
       footer={
         <>
           <div className="mr-auto self-center text-[13px] text-muted" aria-live="polite">
-            {error ? <span className="text-err">{error}</span> : count === null ? 'Counting…' : `Live preview: ${fmtCount(count)} photo${count === 1 ? '' : 's'}`}
+            {error ? (
+              <span className="text-err">{error}</span>
+            ) : count === null ? (
+              'Counting…'
+            ) : (
+              `Live preview: ${fmtCount(count)} photo${count === 1 ? '' : 's'}`
+            )}
           </div>
           <Button onClick={close}>Cancel</Button>
           <Button variant="primary" disabled={saving || !!error} onClick={() => void save()}>

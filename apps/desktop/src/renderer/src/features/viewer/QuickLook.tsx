@@ -35,8 +35,15 @@ export function QuickLook() {
   }
   if (!total) return null
   return (
-    <div className="fixed inset-x-0 bottom-6 top-10 z-30 flex items-center justify-center bg-black/55 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div role="dialog" aria-label="Quick Look" className="flex h-[88%] w-[86%] flex-col overflow-hidden rounded-xl border border-white/10 bg-black shadow-2xl">
+    <div
+      className="fixed inset-x-0 bottom-6 top-10 z-30 flex items-center justify-center bg-black/55 backdrop-blur-[2px]"
+      onMouseDown={(e) => e.target === e.currentTarget && close()}
+    >
+      <div
+        role="dialog"
+        aria-label="Quick Look"
+        className="flex h-[88%] w-[86%] flex-col overflow-hidden rounded-xl border border-white/10 bg-black shadow-2xl"
+      >
         <div className="flex h-9 shrink-0 items-center gap-2 border-b border-white/10 px-3 text-[13px] text-white">
           <div className="min-w-0 flex-1 truncate">
             {tile?.name ?? ''}

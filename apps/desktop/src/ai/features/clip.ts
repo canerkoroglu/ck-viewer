@@ -114,7 +114,13 @@ export const handlers: Record<string, Handler> = {
   },
 
   /** Near-duplicate candidate pairs [a, b, cosine] among time-sorted items (see VectorIndex.nearPairs). */
-  'clip.nearPairs'(p: { modelId: string; items: { id: number; t: number }[]; windowMs: number; maxNeighbors: number; threshold: number }): [number, number, number][] {
+  'clip.nearPairs'(p: {
+    modelId: string
+    items: { id: number; t: number }[]
+    windowMs: number
+    maxNeighbors: number
+    threshold: number
+  }): [number, number, number][] {
     const idx = indexFor(p.modelId)
     return idx ? idx.nearPairs(p.items, p.windowMs, p.maxNeighbors, p.threshold) : []
   },

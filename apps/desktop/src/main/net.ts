@@ -45,7 +45,16 @@ export const MAP_SOURCES: Record<string, string> = {
 }
 
 /** Hosts allowed for non-map traffic (model downloads); extended by feature modules. */
-const allowedHosts = new Set(['huggingface.co', 'cdn-lfs.huggingface.co', 'cdn-lfs-us-1.hf.co', 'cas-bridge.xethub.hf.co', 'media.githubusercontent.com', 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'])
+const allowedHosts = new Set([
+  'huggingface.co',
+  'cdn-lfs.huggingface.co',
+  'cdn-lfs-us-1.hf.co',
+  'cas-bridge.xethub.hf.co',
+  'media.githubusercontent.com',
+  'github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com'
+])
 export function allowHost(host: string): void {
   allowedHosts.add(host)
 }
@@ -65,7 +74,10 @@ async function logEgress(rec: { host: string; purpose: string; bytes: number; st
 export async function readEgressLog(limit = 500): Promise<unknown[]> {
   try {
     const lines = (await readFile(egressFile, 'utf8')).trim().split('\n')
-    return lines.slice(-limit).reverse().map((l) => JSON.parse(l) as unknown)
+    return lines
+      .slice(-limit)
+      .reverse()
+      .map((l) => JSON.parse(l) as unknown)
   } catch {
     return []
   }

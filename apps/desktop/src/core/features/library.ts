@@ -48,9 +48,14 @@ function getFolderIndex(): FolderIndex {
     current_path: string
   }[]
   const roots = new Map(rootRows.map((r) => [r.id, { id: r.id, name: r.display_name, path: r.current_path }]))
-  const rows = core.sql
-    .q(`SELECT id, root_id, parent_id, name, rel_path, photo_count FROM folders WHERE status = 'present'`)
-    .all() as { id: number; root_id: number; parent_id: number | null; name: string; rel_path: string; photo_count: number }[]
+  const rows = core.sql.q(`SELECT id, root_id, parent_id, name, rel_path, photo_count FROM folders WHERE status = 'present'`).all() as {
+    id: number
+    root_id: number
+    parent_id: number | null
+    name: string
+    rel_path: string
+    photo_count: number
+  }[]
   const folders: FolderEntry[] = []
   const depth = new Map<number, number>()
   const byId = new Map<number, FolderEntry>()
@@ -124,11 +129,8 @@ interface RootRow {
 }
 
 function rootDto(id: number): RootDTO {
-  const r = core.sql
-    .q(
-      `SELECT r.*, (SELECT coalesce(sum(photo_count),0) FROM folders WHERE root_id = r.id) AS n FROM roots r WHERE r.id = ?`
-    )
-    .get(id) as RootRow | undefined
+  const r = core.sql.q(`SELECT r.*, (SELECT coalesce(sum(photo_count),0) FROM folders WHERE root_id = r.id) AS n FROM roots r WHERE r.id = ?`).get(id) as
+    RootRow | undefined
   if (!r) throw new RpcError('NOT_FOUND', 'root not found')
   return {
     id: r.id,
@@ -183,17 +185,14 @@ export const handlers: HandlerModule = {
 
   async 'library.addRoot'({ pathToken }) {
     const path = await resolveToken(pathToken)
-    const overlap = core.sql
-      .q(`SELECT id, current_path FROM roots WHERE status <> 'removed'`)
-      .all() as { id: number; current_path: string }[]
+    const overlap = core.sql.q(`SELECT id, current_path FROM roots WHERE status <> 'removed'`).all() as { id: number; current_path: string }[]
     for (const o of overlap) {
       if (o.current_path === path) return rootDto(o.id)
       if (path.startsWith(o.current_path + '/')) throw new RpcError('CONFLICT', `Already inside library folder ${o.current_path}`)
     }
     const id = Number(
-      core.sql
-        .q(`INSERT INTO roots(current_path, display_name, status, created_at) VALUES (?,?, 'online', ?)`)
-        .run(path, basename(path) || path, Date.now()).lastInsertRowid
+      core.sql.q(`INSERT INTO roots(current_path, display_name, status, created_at) VALUES (?,?, 'online', ?)`).run(path, basename(path) || path, Date.now())
+        .lastInsertRowid
     )
     // Nested roots added earlier get merged into the new parent root on its scan: remove them (their photos are re-linked by move detection).
     for (const o of overlap) if (o.current_path.startsWith(path + '/')) core.sql.q(`UPDATE roots SET status = 'removed' WHERE id = ?`).run(o.id)
@@ -205,9 +204,11 @@ export const handlers: HandlerModule = {
 
   async 'library.removeRoot'({ id }) {
     await unwatchRoot(id)
-    const ids = (core.sql
-      .q(`SELECT f.photo_id AS id FROM files f JOIN folders d ON d.id = f.folder_id WHERE d.root_id = ? AND f.role = 'primary' AND f.photo_id IS NOT NULL`)
-      .all(id) as { id: number }[]).map((r) => r.id)
+    const ids = (
+      core.sql
+        .q(`SELECT f.photo_id AS id FROM files f JOIN folders d ON d.id = f.folder_id WHERE d.root_id = ? AND f.role = 'primary' AND f.photo_id IS NOT NULL`)
+        .all(id) as { id: number }[]
+    ).map((r) => r.id)
     core.sql.tx(() => {
       for (const c of chunks(ids)) core.sql.db.prepare(`DELETE FROM photos WHERE id IN (${qs(c.length)})`).run(...c)
       core.sql.q('DELETE FROM roots WHERE id = ?').run(id)
@@ -249,23 +250,19 @@ export const handlers: HandlerModule = {
       total: number
       has_children: number
     }[]
-    return rows.map(
-      (r): FolderDTO => ({
-        id: r.id,
-        rootId: r.root_id,
-        parentId: r.parent_id,
-        name: r.name,
-        relPath: r.rel_path,
-        photoCount: r.total,
-        hasChildren: !!r.has_children
-      })
-    )
+    return rows.map((r): FolderDTO => ({
+      id: r.id,
+      rootId: r.root_id,
+      parentId: r.parent_id,
+      name: r.name,
+      relPath: r.rel_path,
+      photoCount: r.total,
+      hasChildren: !!r.has_children
+    }))
   },
 
   async 'library.rescan'({ rootId }) {
-    const ids = rootId
-      ? [rootId]
-      : (core.sql.q(`SELECT id FROM roots WHERE status <> 'removed'`).all() as { id: number }[]).map((r) => r.id)
+    const ids = rootId ? [rootId] : (core.sql.q(`SELECT id FROM roots WHERE status <> 'removed'`).all() as { id: number }[]).map((r) => r.id)
     for (const id of ids) startScan(id)
   },
 
@@ -302,9 +299,11 @@ export const handlers: HandlerModule = {
   async 'library.purgeMissing'({ ids }) {
     const target = ids?.length
       ? ids
-      : (core.sql.q(`SELECT DISTINCT photo_id AS id FROM files WHERE role = 'primary' AND status = 'missing' AND photo_id IS NOT NULL`).all() as {
-          id: number
-        }[]).map((r) => r.id)
+      : (
+          core.sql.q(`SELECT DISTINCT photo_id AS id FROM files WHERE role = 'primary' AND status = 'missing' AND photo_id IS NOT NULL`).all() as {
+            id: number
+          }[]
+        ).map((r) => r.id)
     let removed = 0
     core.sql.tx(() => {
       for (const c of chunks(target)) {
@@ -365,9 +364,11 @@ export const handlers: HandlerModule = {
     const ids = idsOf(queryId)
     const aspect = new Map<number, number>()
     for (const c of chunks(ids, 20000)) {
-      const rows = core.sql
-        .q(`SELECT id, width, height FROM photos WHERE id IN (SELECT value FROM json_each(?))`)
-        .all(JSON.stringify(c)) as { id: number; width: number | null; height: number | null }[]
+      const rows = core.sql.q(`SELECT id, width, height FROM photos WHERE id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(c)) as {
+        id: number
+        width: number | null
+        height: number | null
+      }[]
       for (const r of rows) if (r.width && r.height) aspect.set(r.id, Math.round((r.width / r.height) * 1000))
     }
     return ids.map((id) => aspect.get(id) ?? 0)

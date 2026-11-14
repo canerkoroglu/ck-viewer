@@ -68,7 +68,14 @@ function TagInput({ onApply }: { onApply: (t: { tagId?: number; path?: string })
     setQ('')
     setSugs([])
   }
-  const exact = sugs.find((s) => s.path.toLowerCase() === q.trim().toLowerCase().replace(/\s*[>/]\s*/g, '|') || s.name.toLowerCase() === q.trim().toLowerCase())
+  const exact = sugs.find(
+    (s) =>
+      s.path.toLowerCase() ===
+        q
+          .trim()
+          .toLowerCase()
+          .replace(/\s*[>/]\s*/g, '|') || s.name.toLowerCase() === q.trim().toLowerCase()
+  )
   return (
     <div className="relative mt-2">
       <input
@@ -196,10 +203,17 @@ export function TagsPanel({ detail, count, refresh }: InspectorProps) {
         {chips.map((c) => (
           <span key={c.id} className="group flex max-w-full items-center gap-1 rounded-md bg-elev px-1.5 py-0.5 text-[12px]" title={prettyPath(c.path)}>
             {colors.get(c.id) && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colors.get(c.id) ?? undefined }} />}
-            <button className="truncate hover:underline" onClick={() => useApp.getState().go({ view: 'browse', source: { kind: 'tag', id: c.id }, label: c.name })}>
+            <button
+              className="truncate hover:underline"
+              onClick={() => useApp.getState().go({ view: 'browse', source: { kind: 'tag', id: c.id }, label: c.name })}
+            >
               {c.name}
             </button>
-            {multi && <span className="text-faint">{c.count}/{count}</span>}
+            {multi && (
+              <span className="text-faint">
+                {c.count}/{count}
+              </span>
+            )}
             {slotOf.has(c.id) && <span className="text-[10px] text-faint">⌥{slotOf.get(c.id)}</span>}
             <button aria-label={`Remove ${c.name}`} className="text-faint hover:text-fg" onClick={() => void remove(c.id)}>
               <X size={11} />
@@ -212,7 +226,12 @@ export function TagsPanel({ detail, count, refresh }: InspectorProps) {
       {recent.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {recent.map((t) => (
-            <button key={t.id} onClick={() => void apply({ tagId: t.id })} className="rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-elev hover:text-fg" title={`Add ${prettyPath(t.path)}`}>
+            <button
+              key={t.id}
+              onClick={() => void apply({ tagId: t.id })}
+              className="rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-elev hover:text-fg"
+              title={`Add ${prettyPath(t.path)}`}
+            >
               + {t.name}
             </button>
           ))}

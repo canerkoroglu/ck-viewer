@@ -22,7 +22,19 @@ export function Select({ className, ...p }: SelectHTMLAttributes<HTMLSelectEleme
   )
 }
 
-export function ToggleRow({ label, hint, checked, onChange, disabled }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+export function ToggleRow({
+  label,
+  hint,
+  checked,
+  onChange,
+  disabled
+}: {
+  label: string
+  hint?: string
+  checked: boolean
+  onChange: (v: boolean) => void
+  disabled?: boolean
+}) {
   return (
     <div className="flex items-start gap-3 py-1.5">
       <div className="min-w-0 flex-1">

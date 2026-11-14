@@ -229,7 +229,12 @@ function Pane({
           </div>
         )}
         {view.k !== 1 && <div className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 text-[11px] tabular">{Math.round(scale * 100)}%</div>}
-        <button aria-label="Remove from compare" title="Remove from compare" onClick={onRemove} className="absolute right-2 top-2 rounded-full bg-black/60 p-1 text-white/70 hover:text-white">
+        <button
+          aria-label="Remove from compare"
+          title="Remove from compare"
+          onClick={onRemove}
+          className="absolute right-2 top-2 rounded-full bg-black/60 p-1 text-white/70 hover:text-white"
+        >
           <X size={13} />
         </button>
       </div>
@@ -238,7 +243,13 @@ function Pane({
           <div className="min-w-0 flex-1">
             <div className="truncate">{detail.file?.name}</div>
             <div className="truncate text-white/60 tabular">
-              {[fmtTaken(detail.taken), ex?.fNumber && `ƒ/${ex.fNumber}`, ex?.exposure && fmtExposure(ex.exposure), ex?.iso && `ISO ${ex.iso}`, detail.w && `${detail.w}×${detail.h}`]
+              {[
+                fmtTaken(detail.taken),
+                ex?.fNumber && `ƒ/${ex.fNumber}`,
+                ex?.exposure && fmtExposure(ex.exposure),
+                ex?.iso && `ISO ${ex.iso}`,
+                detail.w && `${detail.w}×${detail.h}`
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             </div>
@@ -250,7 +261,11 @@ function Pane({
             </span>
           )}
           {detail.flag && <span className={cx('text-[11px] uppercase', detail.flag === 'reject' ? 'text-err' : 'text-white/80')}>{detail.flag}</span>}
-          <Stars value={detail.rating} onChange={(rating) => void rpc('photo.setRating', { sel: { include: [id] }, rating }).catch(() => undefined)} size={13} />
+          <Stars
+            value={detail.rating}
+            onChange={(rating) => void rpc('photo.setRating', { sel: { include: [id] }, rating }).catch(() => undefined)}
+            size={13}
+          />
         </div>
       )}
     </div>

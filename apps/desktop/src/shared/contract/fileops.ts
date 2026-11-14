@@ -107,7 +107,10 @@ export interface RestoreStatusDTO {
   last: { ok: boolean; file: string; at: number; savedAs: string | null; error?: string } | null
 }
 
-const BackupName = z.string().regex(/^catalog-[A-Za-z0-9._-]+\.sqlite$/).max(200)
+const BackupName = z
+  .string()
+  .regex(/^catalog-[A-Za-z0-9._-]+\.sqlite$/)
+  .max(200)
 
 export const fileopsMethods = {
   'fileops.renamePreview': def<RenamePreviewDTO>()(
@@ -117,9 +120,7 @@ export const fileopsMethods = {
   'fileops.batches': def<FileOpsBatchDTO[]>()(z.object({ limit: z.number().int().min(1).max(200).optional() }).strict()),
   'fileops.undoBatch': def<FileOpResultDTO>()(z.object({ batchId: Id }).strict()),
   'fileops.exportInfo': def<ExportInfoDTO>()(z.object({ sel: SelectionSchema }).strict()),
-  'fileops.export': def<ExportResultDTO>()(
-    z.object({ sel: SelectionSchema, destToken: z.string().min(1).max(64), options: ExportOptionsSchema }).strict()
-  ),
+  'fileops.export': def<ExportResultDTO>()(z.object({ sel: SelectionSchema, destToken: z.string().min(1).max(64), options: ExportOptionsSchema }).strict()),
   'fileops.cancelExport': def<void>()(z.object({}).strict()),
   'fileops.backups': def<BackupDTO[]>()(z.object({}).strict()),
   'fileops.backupNow': def<BackupDTO>()(z.object({}).strict()),

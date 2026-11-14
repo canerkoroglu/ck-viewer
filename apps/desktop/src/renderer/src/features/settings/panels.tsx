@@ -52,8 +52,7 @@ export function GeneralPanel() {
                 }}
                 className={cx('h-5 w-5 rounded-full border border-line', accent === p.id && 'ring-2 ring-fg/70 ring-offset-1 ring-offset-panel')}
                 style={{
-                  background:
-                    p.id === 'system' ? `conic-gradient(${currentSystemAccent() ?? '#0a84ff'} 0 50%, #8e8e93 50% 100%)` : p.id
+                  background: p.id === 'system' ? `conic-gradient(${currentSystemAccent() ?? '#0a84ff'} 0 50%, #8e8e93 50% 100%)` : p.id
                 }}
               />
             ))}
@@ -109,7 +108,12 @@ export function GeneralPanel() {
           label="Auto-advance after rating"
           description="Move to the next photo after setting stars, a label or a flag in the viewer (Lightroom-style). Holding Caps Lock does the same temporarily."
         >
-          <Toggle label="Auto-advance after rating" checked={s?.['viewer.autoAdvance'] ?? false} disabled={!s} onChange={(v) => void setSetting('viewer.autoAdvance', v)} />
+          <Toggle
+            label="Auto-advance after rating"
+            checked={s?.['viewer.autoAdvance'] ?? false}
+            disabled={!s}
+            onChange={(v) => void setSetting('viewer.autoAdvance', v)}
+          />
         </Field>
       </Group>
       <Group title="Drag to other apps">
@@ -159,7 +163,13 @@ const STATUS_TONE: Record<RootDTO['status'], 'ok' | 'warn' | 'err' | 'muted'> = 
 export function LibraryPanel() {
   const s = useSettings()
   const [roots, setRoots] = useState<RootDTO[] | null>(null)
-  const load = useCallback(() => void rpc('library.listRoots', {}).then((r) => setRoots(r.filter((x) => x.status !== 'removed'))).catch(() => setRoots([])), [])
+  const load = useCallback(
+    () =>
+      void rpc('library.listRoots', {})
+        .then((r) => setRoots(r.filter((x) => x.status !== 'removed')))
+        .catch(() => setRoots([])),
+    []
+  )
   useEffect(() => {
     load()
     return onEvent('library.changed', load)
@@ -218,15 +228,27 @@ export function LibraryPanel() {
             <div className="mt-0.5 pl-[22px] text-[11px] text-faint">Last scan: {fmtWhen(r.lastScanAt)}</div>
             <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 pl-[22px]">
               <label className="flex items-center gap-2 text-[12px]">
-                <Toggle label={`Watch ${r.name} for changes`} checked={r.watch} onChange={(v) => void run(() => rpc('library.setRootOptions', { id: r.id, watch: v }))} />
+                <Toggle
+                  label={`Watch ${r.name} for changes`}
+                  checked={r.watch}
+                  onChange={(v) => void run(() => rpc('library.setRootOptions', { id: r.id, watch: v }))}
+                />
                 Watch for changes
               </label>
               <label className="flex items-center gap-2 text-[12px]" title={s && !s['faces.enabled'] ? 'Face recognition is off globally' : undefined}>
-                <Toggle label={`Face recognition in ${r.name}`} checked={r.facesEnabled} onChange={(v) => void run(() => rpc('library.setRootOptions', { id: r.id, facesEnabled: v }))} />
+                <Toggle
+                  label={`Face recognition in ${r.name}`}
+                  checked={r.facesEnabled}
+                  onChange={(v) => void run(() => rpc('library.setRootOptions', { id: r.id, facesEnabled: v }))}
+                />
                 Faces{s && !s['faces.enabled'] && <span className="text-faint">(off globally)</span>}
               </label>
               <span className="flex-1" />
-              <Button size="sm" onClick={() => void run(() => rpc('library.rescan', { rootId: r.id }), `Rescanning “${r.name}”…`)} disabled={r.status !== 'online'}>
+              <Button
+                size="sm"
+                onClick={() => void run(() => rpc('library.rescan', { rootId: r.id }), `Rescanning “${r.name}”…`)}
+                disabled={r.status !== 'online'}
+              >
                 Rescan
               </Button>
               <Button size="sm" onClick={() => void locate(r)} title="Point this folder at its new location (moved or renamed drive)">
@@ -280,7 +302,11 @@ export function MetadataPanel() {
           disabled={policy === 'catalog'}
           options={[
             { id: 'basename', title: 'IMG_0001.xmp', description: 'Replaces the extension — the Adobe convention used by Lightroom, Bridge and Capture One.' },
-            { id: 'fullname', title: 'IMG_0001.CR3.xmp', description: 'Appends .xmp — used by darktable and digiKam; keeps RAW+JPEG pairs from sharing one sidecar.' }
+            {
+              id: 'fullname',
+              title: 'IMG_0001.CR3.xmp',
+              description: 'Appends .xmp — used by darktable and digiKam; keeps RAW+JPEG pairs from sharing one sidecar.'
+            }
           ]}
         />
       </Group>

@@ -115,7 +115,10 @@ export function PersonPage() {
           <Button
             size="sm"
             onClick={() =>
-              void act(() => rpc('people.acceptAbove', { personId: p.id, minConfidence: summary.acceptThreshold }), (n) => `Accepted ${n} suggestions`)
+              void act(
+                () => rpc('people.acceptAbove', { personId: p.id, minConfidence: summary.acceptThreshold }),
+                (n) => `Accepted ${n} suggestions`
+              )
             }
           >
             Accept all ≥ {Math.round(summary.acceptThreshold * 100)}%

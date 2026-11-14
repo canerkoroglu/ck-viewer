@@ -49,7 +49,12 @@ const CHECKER: CSSProperties = {
   backgroundImage: 'conic-gradient(#888 25%, transparent 0 50%, #888 0 75%, transparent 0)',
   backgroundSize: '16px 16px'
 }
-const STAGE_BG: Record<Background, CSSProperties> = { black: { background: '#000' }, dark: { background: '#2a2a2a' }, light: { background: '#cfcfcf' }, checker: { background: '#2a2a2a' } }
+const STAGE_BG: Record<Background, CSSProperties> = {
+  black: { background: '#000' },
+  dark: { background: '#2a2a2a' },
+  light: { background: '#cfcfcf' },
+  checker: { background: '#2a2a2a' }
+}
 
 const INFO_KEY = 'ck.viewer.info'
 const BG_KEY = 'ck.viewer.bg'
@@ -375,7 +380,12 @@ export function Viewer() {
             >
               {zoom === 'fit' ? 'Fit' : `${Math.round(scale * 100)}%`}
             </button>
-            <IconButton label={`Loupe ${Math.round(loupeZoom * 100)}% (hold L, ⇧L toggles, wheel to zoom)`} active={loupeOn} onClick={() => setLoupeOn((v) => !v)} className="text-white/70">
+            <IconButton
+              label={`Loupe ${Math.round(loupeZoom * 100)}% (hold L, ⇧L toggles, wheel to zoom)`}
+              active={loupeOn}
+              onClick={() => setLoupeOn((v) => !v)}
+              className="text-white/70"
+            >
               <Search size={15} />
             </IconButton>
             <IconButton label={`Background: ${BG_LABEL[bg]} (B)`} onClick={() => setBg((b) => nextBackground(b, 1))} className="text-white/70">
@@ -478,13 +488,29 @@ export function Viewer() {
               imageRendering: loupeZoom >= 2 ? 'pixelated' : 'auto'
             }}
           >
-            <span className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded bg-black/60 px-1.5 text-[10px] tabular text-white">{Math.round(loupeZoom * 100)}%</span>
+            <span className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded bg-black/60 px-1.5 text-[10px] tabular text-white">
+              {Math.round(loupeZoom * 100)}%
+            </span>
           </div>
         )}
-        <button aria-label="Previous" onClick={() => stepFocus(-1)} className={cx('absolute left-0 top-0 flex w-16 items-center justify-center text-white/0 hover:text-white/80', isVideo ? 'h-[calc(100%-56px)]' : 'h-full')}>
+        <button
+          aria-label="Previous"
+          onClick={() => stepFocus(-1)}
+          className={cx(
+            'absolute left-0 top-0 flex w-16 items-center justify-center text-white/0 hover:text-white/80',
+            isVideo ? 'h-[calc(100%-56px)]' : 'h-full'
+          )}
+        >
           <ChevronLeft size={32} />
         </button>
-        <button aria-label="Next" onClick={() => stepFocus(1)} className={cx('absolute right-0 top-0 flex w-16 items-center justify-center text-white/0 hover:text-white/80', isVideo ? 'h-[calc(100%-56px)]' : 'h-full')}>
+        <button
+          aria-label="Next"
+          onClick={() => stepFocus(1)}
+          className={cx(
+            'absolute right-0 top-0 flex w-16 items-center justify-center text-white/0 hover:text-white/80',
+            isVideo ? 'h-[calc(100%-56px)]' : 'h-full'
+          )}
+        >
           <ChevronRight size={32} />
         </button>
         {!isVideo && live.live && (
@@ -504,10 +530,17 @@ export function Viewer() {
 function InfoOverlay({ detail, mode, raised }: { detail: PhotoDetailDTO; mode: Exclude<InfoMode, 'none'>; raised: boolean }) {
   const ex = detail.exif
   const place = detail.location && [detail.location.city, detail.location.admin1, detail.location.country].filter(Boolean).join(', ')
-  const exposure = ex && [ex.fNumber && `ƒ/${ex.fNumber}`, ex.exposure && fmtExposure(ex.exposure), ex.iso && `ISO ${ex.iso}`, ex.focal && `${ex.focal}mm`].filter(Boolean).join('  ')
+  const exposure =
+    ex &&
+    [ex.fNumber && `ƒ/${ex.fNumber}`, ex.exposure && fmtExposure(ex.exposure), ex.iso && `ISO ${ex.iso}`, ex.focal && `${ex.focal}mm`]
+      .filter(Boolean)
+      .join('  ')
   return (
     <div
-      className={cx('pointer-events-none absolute right-3 max-w-sm rounded-lg bg-black/60 px-3 py-2 text-xs leading-5 backdrop-blur', raised ? 'bottom-16' : 'bottom-3')}
+      className={cx(
+        'pointer-events-none absolute right-3 max-w-sm rounded-lg bg-black/60 px-3 py-2 text-xs leading-5 backdrop-blur',
+        raised ? 'bottom-16' : 'bottom-3'
+      )}
       aria-live="polite"
     >
       {detail.title && <div className="font-medium">{detail.title}</div>}
@@ -534,7 +567,11 @@ function InfoOverlay({ detail, mode, raised }: { detail: PhotoDetailDTO; mode: E
               {exposure && <div>{exposure}</div>}
               {(ex.focal35 || ex.bias !== null || ex.flash !== null) && (
                 <div>
-                  {[ex.focal35 && `${ex.focal35}mm (35mm eq.)`, ex.bias !== null && ex.bias !== 0 && `${ex.bias > 0 ? '+' : ''}${ex.bias} EV`, ex.flash !== null && (ex.flash & 1 ? 'Flash fired' : 'No flash')]
+                  {[
+                    ex.focal35 && `${ex.focal35}mm (35mm eq.)`,
+                    ex.bias !== null && ex.bias !== 0 && `${ex.bias > 0 ? '+' : ''}${ex.bias} EV`,
+                    ex.flash !== null && (ex.flash & 1 ? 'Flash fired' : 'No flash')
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </div>

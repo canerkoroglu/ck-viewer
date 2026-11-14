@@ -44,7 +44,12 @@ function Row({ index, data, focused }: { index: number; data: FocusPhotoDTO | un
       <div className="relative h-[150px] w-[200px] shrink-0 overflow-hidden rounded bg-panel">
         <img src={thumbUrl(t.id, 320, t.tv)} alt={t.name} className="h-full w-full object-contain" draggable={false} />
         {t.flag && (
-          <span className={cx('absolute left-1 top-1 rounded px-1 text-[10px] font-semibold uppercase', t.flag === 'pick' ? 'bg-ok text-white' : 'bg-err text-white')}>
+          <span
+            className={cx(
+              'absolute left-1 top-1 rounded px-1 text-[10px] font-semibold uppercase',
+              t.flag === 'pick' ? 'bg-ok text-white' : 'bg-err text-white'
+            )}
+          >
             {t.flag}
           </span>
         )}
@@ -177,9 +182,7 @@ export function CullingView() {
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-4 text-[12px] text-muted">
         <Focus size={13} />
         <span className="flex-1">Focus check · {useApp.getState().queryLabel ?? useApp.getState().nav.label}</span>
-        <span>
-          ←/→ move · 0–5 rate · P pick · X reject · Enter view
-        </span>
+        <span>←/→ move · 0–5 rate · P pick · X reject · Enter view</span>
       </div>
       <div ref={ref} className="min-h-0 flex-1 overflow-y-auto" role="list" aria-label="Focus check">
         <div style={{ height: virt.getTotalSize(), position: 'relative' }}>

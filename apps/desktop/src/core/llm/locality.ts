@@ -37,7 +37,10 @@ function scopeV4([a, b]: number[]): HostScope {
 
 /** Scope of a URL hostname (as produced by `new URL().hostname`). */
 export function hostScope(hostname: string): HostScope {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  const h = hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '')
   if (h === 'localhost' || h.endsWith('.localhost')) return 'loopback'
   const v4 = ipv4(h)
   if (v4) return scopeV4(v4)
@@ -75,7 +78,8 @@ export function classifyEndpoint(kind: ProviderKind, baseUrl: string | null): Cl
   } catch {
     return { scope: 'cloud', host: '', baseUrl: url, error: 'Invalid URL' }
   }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return { scope: 'cloud', host: u.hostname, baseUrl: url, error: 'Only http(s) endpoints are supported' }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:')
+    return { scope: 'cloud', host: u.hostname, baseUrl: url, error: 'Only http(s) endpoints are supported' }
   if (u.username || u.password) return { scope: 'cloud', host: u.hostname, baseUrl: url, error: 'Put credentials in the API key field, not the URL' }
   const scope = hostScope(u.hostname)
   if (scope === 'cloud' && u.protocol !== 'https:') return { scope, host: u.hostname, baseUrl: url, error: 'Cloud endpoints must use HTTPS' }

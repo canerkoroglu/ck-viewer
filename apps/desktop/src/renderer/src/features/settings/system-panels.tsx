@@ -72,8 +72,8 @@ export function PrivacyPanel() {
           </ul>
         </div>
         <div className="px-4 py-3 text-[12px] leading-[1.55] text-muted">
-          The only network traffic is map tiles you look at (OpenFreeMap, OpenStreetMap, terrain and imagery tiles, cached for 30 days), model files you choose to download, and
-          AI providers you configure yourself. Each request is listed below. There is no telemetry, analytics or account.
+          The only network traffic is map tiles you look at (OpenFreeMap, OpenStreetMap, terrain and imagery tiles, cached for 30 days), model files you choose
+          to download, and AI providers you configure yourself. Each request is listed below. There is no telemetry, analytics or account.
         </div>
       </Group>
       <Group
@@ -135,13 +135,23 @@ export function PrivacyPanel() {
   )
 }
 
-const TASK_LABEL: Record<ModelStatusDTO['task'], string> = { face_detect: 'Face detection', face_embed: 'Face recognition', image_text_embed: 'Semantic search' }
+const TASK_LABEL: Record<ModelStatusDTO['task'], string> = {
+  face_detect: 'Face detection',
+  face_embed: 'Face recognition',
+  image_text_embed: 'Semantic search'
+}
 
 export function ModelsPanel() {
   const s = useSettings()
   const [models, setModels] = useState<ModelStatusDTO[] | null>(null)
   const [progress, setProgress] = useState<Record<string, number>>({})
-  const load = useCallback(() => void rpc('ai.models.list', {}).then(setModels).catch(() => setModels([])), [])
+  const load = useCallback(
+    () =>
+      void rpc('ai.models.list', {})
+        .then(setModels)
+        .catch(() => setModels([])),
+    []
+  )
   useEffect(() => {
     load()
     const offs = [
@@ -183,8 +193,8 @@ export function ModelsPanel() {
   return (
     <>
       <div className="mb-4 text-[12px] leading-[1.5] text-muted">
-        All models run on this Mac (Core ML / CPU via ONNX Runtime). Only open-source models licensed for commercial use are offered. Downloads go through the network gateway and are
-        listed in Privacy → Network activity.
+        All models run on this Mac (Core ML / CPU via ONNX Runtime). Only open-source models licensed for commercial use are offered. Downloads go through the
+        network gateway and are listed in Privacy → Network activity.
       </div>
       <Group title="Models">
         {!models && <Field label="Loading…" />}
@@ -235,11 +245,25 @@ export function MaintenancePanel() {
   const jobs = useApp((s) => s.jobs)
   const [failed, setFailed] = useState<FailedItemDTO[]>([])
   const [missing, setMissing] = useState<number | null>(null)
-  const loadFailed = useCallback(() => void rpc('jobs.failed', { limit: 200 }).then(setFailed).catch(() => setFailed([])), [])
-  const loadCounts = useCallback(() => void rpc('library.counts', {}).then((c) => setMissing(c.missing ?? 0)).catch(() => undefined), [])
+  const loadFailed = useCallback(
+    () =>
+      void rpc('jobs.failed', { limit: 200 })
+        .then(setFailed)
+        .catch(() => setFailed([])),
+    []
+  )
+  const loadCounts = useCallback(
+    () =>
+      void rpc('library.counts', {})
+        .then((c) => setMissing(c.missing ?? 0))
+        .catch(() => undefined),
+    []
+  )
   useEffect(() => {
     loadCounts()
-    void rpc('jobs.list', {}).then((j) => useApp.getState().set('jobs', j)).catch(() => undefined)
+    void rpc('jobs.list', {})
+      .then((j) => useApp.getState().set('jobs', j))
+      .catch(() => undefined)
     return onEvent('library.changed', loadCounts)
   }, [loadCounts])
   // Reload the failure list when the failed counters move, not on every progress tick.
@@ -259,7 +283,8 @@ export function MaintenancePanel() {
     if (!missing) return
     const c = await native('dialog.confirm', {
       message: `Remove ${fmtCount(missing)} missing photos from the catalog?`,
-      detail: 'These files no longer exist at their recorded location. Their ratings, tags, faces and album memberships are removed. Photos on disconnected drives are not affected.',
+      detail:
+        'These files no longer exist at their recorded location. Their ratings, tags, faces and album memberships are removed. Photos on disconnected drives are not affected.',
       buttons: ['Remove from Catalog', 'Cancel'],
       destructive: true
     })
@@ -296,7 +321,11 @@ export function MaintenancePanel() {
                 {fmtCount(j.done)} / {fmtCount(j.total)}
                 {j.rate > 0 && ` · ${fmtEta(j.etaSec)}`}
               </span>
-              <IconButton label={j.state === 'paused' ? `Resume ${j.label}` : `Pause ${j.label}`} className="h-6 w-6" onClick={() => void rpc(j.state === 'paused' ? 'jobs.resume' : 'jobs.pause', { kind: j.kind })}>
+              <IconButton
+                label={j.state === 'paused' ? `Resume ${j.label}` : `Pause ${j.label}`}
+                className="h-6 w-6"
+                onClick={() => void rpc(j.state === 'paused' ? 'jobs.resume' : 'jobs.pause', { kind: j.kind })}
+              >
                 {j.state === 'paused' ? <Play size={11} /> : <Pause size={11} />}
               </IconButton>
             </div>
@@ -349,14 +378,34 @@ const ACKS: { name: string; note: string; href: string }[] = [
   { name: 'OpenStreetMap', note: '© OpenStreetMap contributors — map data (ODbL 1.0)', href: 'https://www.openstreetmap.org/copyright' },
   { name: 'OpenFreeMap', note: 'Vector tiles and styles (MIT; data © OpenStreetMap contributors)', href: 'https://openfreemap.org' },
   { name: 'GeoNames', note: 'Contains data from GeoNames (geonames.org), CC BY 4.0 — offline place names', href: 'https://www.geonames.org' },
-  { name: 'Terrain Tiles', note: 'Elevation (Terrarium) via AWS Open Data — SRTM, GMTED, ETOPO1 and others', href: 'https://registry.opendata.aws/terrain-tiles/' },
-  { name: 'Sentinel-2 cloudless by EOX', note: 'Satellite imagery: Sentinel-2 cloudless 2016 (s2maps.eu) by EOX IT Services GmbH, contains modified Copernicus Sentinel data 2016 — CC BY 4.0', href: 'https://s2maps.eu' },
-  { name: 'YuNet (OpenCV Zoo)', note: 'Face detection — MIT, © 2020 Shiqi Yu', href: 'https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet' },
+  {
+    name: 'Terrain Tiles',
+    note: 'Elevation (Terrarium) via AWS Open Data — SRTM, GMTED, ETOPO1 and others',
+    href: 'https://registry.opendata.aws/terrain-tiles/'
+  },
+  {
+    name: 'Sentinel-2 cloudless by EOX',
+    note: 'Satellite imagery: Sentinel-2 cloudless 2016 (s2maps.eu) by EOX IT Services GmbH, contains modified Copernicus Sentinel data 2016 — CC BY 4.0',
+    href: 'https://s2maps.eu'
+  },
+  {
+    name: 'YuNet (OpenCV Zoo)',
+    note: 'Face detection — MIT, © 2020 Shiqi Yu',
+    href: 'https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet'
+  },
   { name: 'SFace (OpenCV Zoo)', note: 'Face recognition — Apache-2.0', href: 'https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface' },
-  { name: 'AuraFace-v1 by fal', note: 'High-accuracy face recognition (when installed) — Apache-2.0; cites ArcFace', href: 'https://huggingface.co/fal/AuraFace-v1' },
+  {
+    name: 'AuraFace-v1 by fal',
+    note: 'High-accuracy face recognition (when installed) — Apache-2.0; cites ArcFace',
+    href: 'https://huggingface.co/fal/AuraFace-v1'
+  },
   { name: 'SigLIP 2 by Google', note: 'Semantic search (when installed) — Apache-2.0', href: 'https://huggingface.co/google/siglip2-base-patch16-224' },
   { name: 'ONNX Runtime', note: 'On-device inference — MIT', href: 'https://onnxruntime.ai' },
-  { name: 'libvips via sharp', note: 'Image processing — Apache-2.0 (sharp), LGPL-3.0-or-later (libvips, dynamically linked)', href: 'https://sharp.pixelplumbing.com' },
+  {
+    name: 'libvips via sharp',
+    note: 'Image processing — Apache-2.0 (sharp), LGPL-3.0-or-later (libvips, dynamically linked)',
+    href: 'https://sharp.pixelplumbing.com'
+  },
   { name: 'ExifTool by Phil Harvey', note: 'Metadata — Artistic License, run unmodified as a separate process', href: 'https://exiftool.org' },
   { name: 'Electron / Chromium / Node.js', note: 'Application runtime — MIT and Chromium’s bundled licenses', href: 'https://www.electronjs.org' },
   { name: 'MapLibre GL JS', note: 'Map rendering — BSD-3-Clause', href: 'https://maplibre.org' },
@@ -366,7 +415,13 @@ const ACKS: { name: string; note: string; href: string }[] = [
 
 export function AboutPanel() {
   const [info, setInfo] = useState<AppInfo | null>(null)
-  useEffect(() => void native('app.info', {}).then(setInfo).catch(() => undefined), [])
+  useEffect(
+    () =>
+      void native('app.info', {})
+        .then(setInfo)
+        .catch(() => undefined),
+    []
+  )
   return (
     <>
       <div className="mb-6 flex items-center gap-4">
@@ -406,8 +461,8 @@ export function AboutPanel() {
           </div>
         ))}
         <div className="px-4 py-2 text-[11px] leading-[1.5] text-faint">
-          LGPL components (libvips and its dependencies) are shipped as separate, replaceable shared libraries; source is available from the corresponding upstream release tags. The
-          complete generated THIRD_PARTY_NOTICES file ships inside the application bundle.
+          LGPL components (libvips and its dependencies) are shipped as separate, replaceable shared libraries; source is available from the corresponding
+          upstream release tags. The complete generated THIRD_PARTY_NOTICES file ships inside the application bundle.
         </div>
       </Group>
     </>

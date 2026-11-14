@@ -65,8 +65,16 @@ export function radiusBoxes(lat: number, lon: number, km: number): [number, numb
   if (dLon >= 180) return [[minLat, maxLat, -180, 180]]
   const a = lon - dLon
   const b = lon + dLon
-  if (a < -180) return [[minLat, maxLat, a + 360, 180], [minLat, maxLat, -180, b]]
-  if (b > 180) return [[minLat, maxLat, a, 180], [minLat, maxLat, -180, b - 360]]
+  if (a < -180)
+    return [
+      [minLat, maxLat, a + 360, 180],
+      [minLat, maxLat, -180, b]
+    ]
+  if (b > 180)
+    return [
+      [minLat, maxLat, a, 180],
+      [minLat, maxLat, -180, b - 360]
+    ]
   return [[minLat, maxLat, a, b]]
 }
 
@@ -108,7 +116,17 @@ export class Geocoder {
   }
 
   private place(r: Row, km?: number): Place {
-    return { id: r.geoname_id, name: r.name, lat: r.lat, lon: r.lon, cc: r.country_cc, country: r.country ?? r.country_cc, admin1: r.admin1, population: r.population, km }
+    return {
+      id: r.geoname_id,
+      name: r.name,
+      lat: r.lat,
+      lon: r.lon,
+      cc: r.country_cc,
+      country: r.country ?? r.country_cc,
+      admin1: r.admin1,
+      population: r.population,
+      km
+    }
   }
 
   private candidates(lat: number, lon: number, km: number): { r: Row; d: number }[] {

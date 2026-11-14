@@ -233,16 +233,34 @@ export class ImageIOHelper {
   info(path: string): Promise<HelperInfo> {
     return this.call('info', { path })
   }
-  render(a: { path: string; out: string; maxPixel: number | null; format: HelperFormat; quality?: number; raw?: RawOptions; embedded?: boolean }): Promise<HelperRender> {
+  render(a: {
+    path: string
+    out: string
+    maxPixel: number | null
+    format: HelperFormat
+    quality?: number
+    raw?: RawOptions
+    embedded?: boolean
+  }): Promise<HelperRender> {
     return this.call('render', a)
   }
-  thumb(a: { path: string; out: string; maxPixel: number; format?: HelperFormat; quality?: number }): Promise<HelperInfo & { path: string; outWidth: number; outHeight: number }> {
+  thumb(a: {
+    path: string
+    out: string
+    maxPixel: number
+    format?: HelperFormat
+    quality?: number
+  }): Promise<HelperInfo & { path: string; outWidth: number; outHeight: number }> {
     return this.call('thumb', a)
   }
   video(a: { path: string; out?: string; maxPixel?: number; atSeconds?: number; format?: HelperFormat }): Promise<HelperVideo> {
     return this.call('video', a)
   }
-  transcode(a: { path: string; out: string; preset?: '720p' | '1080p' | '4k' }, onProgress?: (p: number) => void, signal?: AbortSignal): Promise<HelperTranscode> {
+  transcode(
+    a: { path: string; out: string; preset?: '720p' | '1080p' | '4k' },
+    onProgress?: (p: number) => void,
+    signal?: AbortSignal
+  ): Promise<HelperTranscode> {
     return this.call('transcode', a, { onProgress, signal })
   }
   liveIds(paths: string[]): Promise<{ ids: (string | null)[] }> {

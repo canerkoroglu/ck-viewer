@@ -3,7 +3,19 @@ import type { HandlerModule } from '@shared/contract'
 import type { StacksSummaryDTO } from '@shared/contract/stacks'
 import { core } from '../ctx'
 import { isCollapsed, resolveSelection, recollapse, stacksInQuery } from '../query'
-import { createManual, expandedStacks, partners, removeFromStack, repairStacks, setCover, stackDto, stackForPhoto, stacksChanged, summaryCounts, unstack } from '../stacks/store'
+import {
+  createManual,
+  expandedStacks,
+  partners,
+  removeFromStack,
+  repairStacks,
+  setCover,
+  stackDto,
+  stackForPhoto,
+  stacksChanged,
+  summaryCounts,
+  unstack
+} from '../stacks/store'
 import { passIfChanged, passNow, passState, recordBurstTags, requestPass } from '../stacks/scan'
 
 /** Stacks — feature module: RAW+JPEG pairs, bursts, manual stacks; inline expansion of collapsed queries. */

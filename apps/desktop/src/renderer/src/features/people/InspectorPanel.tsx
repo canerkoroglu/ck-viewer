@@ -59,7 +59,12 @@ function FaceRow({ f }: { f: FaceItemDTO }) {
       {!naming && (
         <div className={cx('flex items-center gap-0.5', !open && 'opacity-0 group-hover:opacity-100')}>
           {open && (
-            <button title="Confirm" aria-label="Confirm" className="rounded p-0.5 text-ok hover:bg-elev" onClick={() => void act(() => rpc('people.confirmFaces', { faceIds: [f.id] }), `Confirmed “${name}”`)}>
+            <button
+              title="Confirm"
+              aria-label="Confirm"
+              className="rounded p-0.5 text-ok hover:bg-elev"
+              onClick={() => void act(() => rpc('people.confirmFaces', { faceIds: [f.id] }), `Confirmed “${name}”`)}
+            >
               <Check size={13} />
             </button>
           )}
@@ -78,7 +83,12 @@ function FaceRow({ f }: { f: FaceItemDTO }) {
               <ScanFace size={13} />
             </button>
           )}
-          <button title="Ignore face" aria-label="Ignore" className="rounded p-0.5 text-muted hover:bg-elev" onClick={() => void act(() => rpc('people.ignoreFaces', { faceIds: [f.id], ignored: true }), 'Face ignored')}>
+          <button
+            title="Ignore face"
+            aria-label="Ignore"
+            className="rounded p-0.5 text-muted hover:bg-elev"
+            onClick={() => void act(() => rpc('people.ignoreFaces', { faceIds: [f.id], ignored: true }), 'Face ignored')}
+          >
             <EyeOff size={13} />
           </button>
         </div>
@@ -97,7 +107,11 @@ export function PeoplePanel({ detail, count }: InspectorProps) {
     <Section
       title={`People${faces.length ? ` · ${faces.length}` : ''}`}
       right={
-        <button className={cx('text-[11px]', boxes ? 'text-accent' : 'text-faint hover:text-fg')} title="Show face boxes in the viewer (⇧F)" onClick={() => setUi({ boxes: !boxes })}>
+        <button
+          className={cx('text-[11px]', boxes ? 'text-accent' : 'text-faint hover:text-fg')}
+          title="Show face boxes in the viewer (⇧F)"
+          onClick={() => setUi({ boxes: !boxes })}
+        >
           Boxes
         </button>
       }
@@ -105,7 +119,9 @@ export function PeoplePanel({ detail, count }: InspectorProps) {
       {faces.length ? (
         faces.map((f) => <FaceRow key={f.id} f={f} />)
       ) : (
-        <div className="text-[12px] text-faint">{detail.faceCount === null ? 'Not indexed yet.' : 'No faces found.'} Draw one in the viewer (⇧F, then Add face).</div>
+        <div className="text-[12px] text-faint">
+          {detail.faceCount === null ? 'Not indexed yet.' : 'No faces found.'} Draw one in the viewer (⇧F, then Add face).
+        </div>
       )}
     </Section>
   )

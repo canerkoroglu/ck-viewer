@@ -54,9 +54,11 @@ export function ClusterPage() {
         <Button
           variant="ghost"
           onClick={() =>
-            void act(() => rpc('people.ignoreCluster', { clusterId: cluster.id, ignored: !cluster.ignored }), cluster.ignored ? 'Showing group' : 'Group hidden', false).then(
-              () => go({ view: 'people', label: 'People' })
-            )
+            void act(
+              () => rpc('people.ignoreCluster', { clusterId: cluster.id, ignored: !cluster.ignored }),
+              cluster.ignored ? 'Showing group' : 'Group hidden',
+              false
+            ).then(() => go({ view: 'people', label: 'People' }))
           }
         >
           <EyeOff size={13} /> {cluster.ignored ? 'Show' : 'Hide'}

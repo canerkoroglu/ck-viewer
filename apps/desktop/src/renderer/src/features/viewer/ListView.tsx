@@ -19,7 +19,8 @@ import { usePhotoHandlers } from './PhotoTile'
 const ROW_H = 28
 const HEADER_H = 28
 
-type ColId = 'thumb' | 'name' | 'taken' | 'rating' | 'label' | 'flag' | 'dims' | 'size' | 'type' | 'camera' | 'lens' | 'iso' | 'aperture' | 'shutter' | 'focal' | 'folder'
+type ColId =
+  'thumb' | 'name' | 'taken' | 'rating' | 'label' | 'flag' | 'dims' | 'size' | 'type' | 'camera' | 'lens' | 'iso' | 'aperture' | 'shutter' | 'focal' | 'folder'
 
 interface Col {
   id: ColId
@@ -91,7 +92,15 @@ function typeOf(t: TileDTO): string {
 function cell(col: ColId, t: TileDTO, d: RowDetailDTO | undefined) {
   switch (col) {
     case 'thumb':
-      return <img src={thumbUrl(t.id, 160, t.tv)} alt="" draggable={false} loading="lazy" className={cx('h-6 w-8 rounded-[2px] object-cover', t.off && 'grayscale opacity-60')} />
+      return (
+        <img
+          src={thumbUrl(t.id, 160, t.tv)}
+          alt=""
+          draggable={false}
+          loading="lazy"
+          className={cx('h-6 w-8 rounded-[2px] object-cover', t.off && 'grayscale opacity-60')}
+        />
+      )
     case 'name':
       return (
         <span className="flex min-w-0 items-center gap-1">
@@ -266,7 +275,12 @@ export function ListView() {
       id="ck-grid"
     >
       <div style={{ height: virt.getTotalSize(), minWidth: totalWidth, position: 'relative' }}>
-        <div role="row" aria-rowindex={1} className="sticky top-0 z-10 flex border-b border-line bg-panel text-[11px] font-medium text-muted" style={{ height: HEADER_H, minWidth: totalWidth }}>
+        <div
+          role="row"
+          aria-rowindex={1}
+          className="sticky top-0 z-10 flex border-b border-line bg-panel text-[11px] font-medium text-muted"
+          style={{ height: HEADER_H, minWidth: totalWidth }}
+        >
           {cols.map((c) => {
             const active = sort?.key === c.sort && !!c.sort
             return (
@@ -279,7 +293,11 @@ export function ListView() {
               >
                 {c.sort ? (
                   <button
-                    className={cx('flex h-full min-w-0 flex-1 items-center gap-1 px-2 hover:text-fg', c.align === 'right' && 'justify-end', active && 'text-fg')}
+                    className={cx(
+                      'flex h-full min-w-0 flex-1 items-center gap-1 px-2 hover:text-fg',
+                      c.align === 'right' && 'justify-end',
+                      active && 'text-fg'
+                    )}
                     onClick={() => onSort(c)}
                     title={`Sort by ${c.label}`}
                   >

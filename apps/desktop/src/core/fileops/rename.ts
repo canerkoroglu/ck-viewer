@@ -145,7 +145,14 @@ export function previewRename(ids: number[], opts: RenameOptions, limit = 50): R
   const notable: RenameItemDTO[] = []
   for (const o of plan.outputs) {
     out[o.status]++
-    const dto: RenameItemDTO = { photoId: plan.items.get(o.key)!.photo_id, from: o.from, to: o.to, status: o.status, reason: o.reason, sidecars: o.sidecars.length }
+    const dto: RenameItemDTO = {
+      photoId: plan.items.get(o.key)!.photo_id,
+      from: o.from,
+      to: o.to,
+      status: o.status,
+      reason: o.reason,
+      sidecars: o.sidecars.length
+    }
     if (items.length < limit) items.push(dto)
     else if (o.status !== 'rename' && o.status !== 'unchanged' && notable.length < 200) notable.push(dto)
   }
@@ -270,9 +277,7 @@ export function listBatches(limit = 50): FileOpsBatchDTO[] {
     undone_at: number | null
     applied: number
   }[]
-  const samples = core.sql.q(
-    `SELECT from_path, to_path FROM file_ops_journal WHERE batch_id = ? AND op = 'rename' AND role = 'primary' ORDER BY id LIMIT 3`
-  )
+  const samples = core.sql.q(`SELECT from_path, to_path FROM file_ops_journal WHERE batch_id = ? AND op = 'rename' AND role = 'primary' ORDER BY id LIMIT 3`)
   return rows.map((r) => ({
     id: r.id,
     label: r.label,

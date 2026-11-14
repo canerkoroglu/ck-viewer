@@ -101,8 +101,7 @@ const num = (v: unknown): number | null => {
   }
   return null
 }
-const arr = (v: unknown): string[] =>
-  v === undefined || v === null ? [] : (Array.isArray(v) ? v : [v]).map((x) => String(x).trim()).filter(Boolean)
+const arr = (v: unknown): string[] => (v === undefined || v === null ? [] : (Array.isArray(v) ? v : [v]).map((x) => String(x).trim()).filter(Boolean))
 
 interface DateLike {
   year: number
@@ -152,9 +151,7 @@ function regionsFrom(t: Record<string, unknown>): ImportedRegion[] {
   const out: ImportedRegion[] = []
   const clamp = (n: number) => Math.min(1, Math.max(0, n))
   // MWG: Area X/Y is the region centre, normalised.
-  const mwg = t.RegionInfo as
-    | { AppliedToDimensions?: { W?: number; H?: number }; RegionList?: Array<Record<string, unknown>> }
-    | undefined
+  const mwg = t.RegionInfo as { AppliedToDimensions?: { W?: number; H?: number }; RegionList?: Array<Record<string, unknown>> } | undefined
   for (const r of mwg?.RegionList ?? []) {
     const type = String(r.Type ?? 'Face')
     if (type && type.toLowerCase() !== 'face') continue
@@ -191,9 +188,7 @@ function regionsFrom(t: Record<string, unknown>): ImportedRegion[] {
     })
   }
   // ACDSee: RegionInfoACDSee.RegionList[].ALGArea (centre-based like MWG) or DLYArea.
-  const ac = t.RegionInfoACDSee as
-    | { AppliedToDimensions?: { W?: number; H?: number }; RegionList?: Array<Record<string, unknown>> }
-    | undefined
+  const ac = t.RegionInfoACDSee as { AppliedToDimensions?: { W?: number; H?: number }; RegionList?: Array<Record<string, unknown>> } | undefined
   for (const r of ac?.RegionList ?? []) {
     const a = (r.ALGArea ?? r.DLYArea) as { X?: number; Y?: number; W?: number; H?: number } | undefined
     if (!a || a.W === undefined || a.H === undefined || a.X === undefined || a.Y === undefined) continue
@@ -280,7 +275,12 @@ export function normalise(embedded: Tags, sidecar: Tags | null, version: string)
     iso: num(g('ISO')),
     focal: num(g('FocalLength')),
     focal35: num(g('FocalLengthIn35mmFormat')),
-    flash: typeof g('Flash') === 'string' ? (String(g('Flash')).toLowerCase().includes('fired') && !String(g('Flash')).toLowerCase().includes('not') ? 1 : 0) : num(g('Flash')),
+    flash:
+      typeof g('Flash') === 'string'
+        ? String(g('Flash')).toLowerCase().includes('fired') && !String(g('Flash')).toLowerCase().includes('not')
+          ? 1
+          : 0
+        : num(g('Flash')),
     bias: num(g('ExposureCompensation')),
     metering: str(g('MeteringMode')),
     whiteBalance: str(g('WhiteBalance')),
@@ -310,11 +310,7 @@ export function normalise(embedded: Tags, sidecar: Tags | null, version: string)
 
 export async function readMetadata(path: string, sidecar: string | null): Promise<MetadataRecord> {
   const tool = exiftool()
-  const [embedded, side, version] = await Promise.all([
-    tool.read(path),
-    sidecar ? tool.read(sidecar).catch(() => null) : Promise.resolve(null),
-    tool.version()
-  ])
+  const [embedded, side, version] = await Promise.all([tool.read(path), sidecar ? tool.read(sidecar).catch(() => null) : Promise.resolve(null), tool.version()])
   return normalise(embedded, side, version)
 }
 

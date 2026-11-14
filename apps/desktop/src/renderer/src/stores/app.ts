@@ -139,7 +139,18 @@ const persisted = (() => {
     return JSON.parse(localStorage.getItem('ck.ui') ?? '{}') as Partial<
       Pick<
         AppState,
-        'thumbSize' | 'square' | 'sidebar' | 'inspector' | 'layout' | 'tileStyle' | 'tileOverlays' | 'showNames' | 'hoverScrub' | 'previewPane' | 'previewSize' | 'stepAll'
+        | 'thumbSize'
+        | 'square'
+        | 'sidebar'
+        | 'inspector'
+        | 'layout'
+        | 'tileStyle'
+        | 'tileOverlays'
+        | 'showNames'
+        | 'hoverScrub'
+        | 'previewPane'
+        | 'previewSize'
+        | 'stepAll'
       > & { general: unknown }
     >
   } catch {
@@ -246,7 +257,15 @@ export const useApp = create<AppState>((set, get) => ({
     const b = s.back
     if (!b.length) return
     const to = b[b.length - 1]
-    set({ nav: to, back: b.slice(0, -1), forward: [s.nav, ...s.forward], viewerOpen: false, quickLook: false, pendingRestore: null, ...prefsPatch(s, to.source) })
+    set({
+      nav: to,
+      back: b.slice(0, -1),
+      forward: [s.nav, ...s.forward],
+      viewerOpen: false,
+      quickLook: false,
+      pendingRestore: null,
+      ...prefsPatch(s, to.source)
+    })
   },
   goForward() {
     const s = get()
@@ -324,9 +343,10 @@ export const useApp = create<AppState>((set, get) => ({
 }))
 
 function saveViewSettings(memory: ViewMemory, folderDefault: ViewPrefs | null): void {
-  void Promise.all([rpc('settings.set', { key: 'view.perSource', value: memory }), rpc('settings.set', { key: 'view.folderDefault', value: folderDefault })]).catch((e) =>
-    useApp.getState().toast(errMessage(e), 'error')
-  )
+  void Promise.all([
+    rpc('settings.set', { key: 'view.perSource', value: memory }),
+    rpc('settings.set', { key: 'view.folderDefault', value: folderDefault })
+  ]).catch((e) => useApp.getState().toast(errMessage(e), 'error'))
 }
 
 let memoryTimer: ReturnType<typeof setTimeout> | null = null

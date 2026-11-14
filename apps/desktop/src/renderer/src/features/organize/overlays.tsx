@@ -72,9 +72,7 @@ function DateShiftSheet() {
   const apply = async () => {
     const sel = selectionDto()
     if (!sel) return
-    const r = await run(() =>
-      rpc('organize.shiftDate', mode === 'shift' ? { sel, deltaMinutes: delta } : { sel, setLocal: fromInput(exact) })
-    )
+    const r = await run(() => rpc('organize.shiftDate', mode === 'shift' ? { sel, deltaMinutes: delta } : { sel, setLocal: fromInput(exact) }))
     if (r) close()
   }
   const num = (v: number, set: (n: number) => void, label: string) => (
@@ -109,7 +107,12 @@ function DateShiftSheet() {
       </div>
       {mode === 'shift' ? (
         <div className="flex flex-wrap items-center gap-3">
-          <select value={sign} onChange={(e) => setSign(e.target.value === '-1' ? -1 : 1)} className="h-7 rounded-md border border-line bg-bg px-1 text-[13px]" aria-label="Direction">
+          <select
+            value={sign}
+            onChange={(e) => setSign(e.target.value === '-1' ? -1 : 1)}
+            className="h-7 rounded-md border border-line bg-bg px-1 text-[13px]"
+            aria-label="Direction"
+          >
             <option value="1">Later (+)</option>
             <option value="-1">Earlier (−)</option>
           </select>
@@ -128,7 +131,9 @@ function DateShiftSheet() {
           Focused photo: <span className="text-fg">{fmtTaken(taken)}</span> → <span className="text-fg">{preview === null ? '—' : fmtTaken(preview)}</span>
         </div>
       )}
-      <div className="mt-2 text-[12px] text-faint">Only the catalog changes; with sidecar sync the new date is written to the XMP sidecar, never into the original.</div>
+      <div className="mt-2 text-[12px] text-faint">
+        Only the catalog changes; with sidecar sync the new date is written to the XMP sidecar, never into the original.
+      </div>
     </Sheet>
   )
 }
@@ -178,7 +183,16 @@ function ArrangeSheet({ album }: { album: AlbumDTO }) {
     setOver(k)
   }
   return (
-    <Sheet title={`Arrange “${album.name}”`} onClose={close} width={860} footer={<Button variant="primary" onClick={close}>Done</Button>}>
+    <Sheet
+      title={`Arrange “${album.name}”`}
+      onClose={close}
+      width={860}
+      footer={
+        <Button variant="primary" onClick={close}>
+          Done
+        </Button>
+      }
+    >
       <div className="mb-2 text-[12px] text-muted">
         Drag photos to change the album order.{total > ARRANGE_LIMIT && ` Showing the first ${fmtCount(ARRANGE_LIMIT)} of ${fmtCount(total)}.`}
       </div>
@@ -191,7 +205,11 @@ function ArrangeSheet({ album }: { album: AlbumDTO }) {
             onDragEnd={() => (setDrag(null), setOver(null))}
             onDragOver={(e) => onOver(e, t.id)}
             onDrop={() => void drop(t.id)}
-            className={cx('relative aspect-square overflow-hidden rounded bg-elev', drag === t.id && 'opacity-40', over === t.id && 'ring-2 ring-accent ring-offset-2 ring-offset-panel')}
+            className={cx(
+              'relative aspect-square overflow-hidden rounded bg-elev',
+              drag === t.id && 'opacity-40',
+              over === t.id && 'ring-2 ring-accent ring-offset-2 ring-offset-panel'
+            )}
             title={t.name}
           >
             <img src={thumbUrl(t.id, 160, t.tv)} alt={t.name} className="h-full w-full object-cover" draggable={false} />
@@ -201,7 +219,10 @@ function ArrangeSheet({ album }: { album: AlbumDTO }) {
         <div
           onDragOver={(e) => onOver(e, 'end')}
           onDrop={() => void drop(null)}
-          className={cx('flex aspect-square items-center justify-center rounded border border-dashed border-line text-[11px] text-faint', over === 'end' && 'border-accent text-accent')}
+          className={cx(
+            'flex aspect-square items-center justify-center rounded border border-dashed border-line text-[11px] text-faint',
+            over === 'end' && 'border-accent text-accent'
+          )}
         >
           Move to end
         </div>

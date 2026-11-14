@@ -31,8 +31,8 @@ export function FirstRun() {
       <ShieldCheck size={28} className="mb-3 text-accent" />
       <h1 className="mb-2 text-xl font-semibold">Welcome to CK Viewer</h1>
       <p className="leading-relaxed text-muted">
-        A fast, private photo manager. Your photos stay where they are and are never uploaded. Thumbnails, metadata, faces and search indexes are
-        stored only on this Mac. Nothing leaves your computer unless you explicitly send it somewhere.
+        A fast, private photo manager. Your photos stay where they are and are never uploaded. Thumbnails, metadata, faces and search indexes are stored only on
+        this Mac. Nothing leaves your computer unless you explicitly send it somewhere.
       </p>
     </div>,
     <div key="1">
@@ -54,11 +54,19 @@ export function FirstRun() {
       <h1 className="mb-2 text-xl font-semibold">Where should edits be saved?</h1>
       {(
         [
-          ['sidecar', 'Catalog + XMP sidecars (recommended)', 'Ratings, labels and keywords are also written to .xmp files next to your photos, readable by Lightroom, darktable, digiKam and Bridge. Originals are never modified.'],
+          [
+            'sidecar',
+            'Catalog + XMP sidecars (recommended)',
+            'Ratings, labels and keywords are also written to .xmp files next to your photos, readable by Lightroom, darktable, digiKam and Bridge. Originals are never modified.'
+          ],
           ['catalog', 'Catalog only', 'Edits stay inside CK Viewer. No files are written next to your photos.']
         ] as const
       ).map(([v, t, d]) => (
-        <button key={v} onClick={() => setPolicy(v)} className={cx('mb-2 block w-full rounded-lg border p-3 text-left', policy === v ? 'border-accent bg-accent/10' : 'border-line')}>
+        <button
+          key={v}
+          onClick={() => setPolicy(v)}
+          className={cx('mb-2 block w-full rounded-lg border p-3 text-left', policy === v ? 'border-accent bg-accent/10' : 'border-line')}
+        >
           <div className="font-medium">{t}</div>
           <div className="mt-1 text-[12px] text-muted">{d}</div>
         </button>
@@ -68,9 +76,10 @@ export function FirstRun() {
       <ScanFace size={28} className="mb-3 text-accent" />
       <h1 className="mb-2 text-xl font-semibold">Face recognition</h1>
       <p className="mb-4 leading-relaxed text-muted">
-        Find people across your library. Faces are detected and recognized entirely on this Mac with open-source models; face data is encrypted with a key
-        kept in your Keychain and is never transmitted. Results appear within minutes with the bundled fast model; a high-accuracy model (AuraFace, ≈ 260 MB,
-        Apache-2.0) is then downloaded once and refines them in the background — you can turn that off in Settings › Faces. You can delete all face data at any time.
+        Find people across your library. Faces are detected and recognized entirely on this Mac with open-source models; face data is encrypted with a key kept
+        in your Keychain and is never transmitted. Results appear within minutes with the bundled fast model; a high-accuracy model (AuraFace, ≈ 260 MB,
+        Apache-2.0) is then downloaded once and refines them in the background — you can turn that off in Settings › Faces. You can delete all face data at any
+        time.
       </p>
       <label className="flex items-center gap-3">
         <Toggle checked={faces} onChange={setFaces} label="Enable face recognition" />
@@ -79,7 +88,13 @@ export function FirstRun() {
     </div>
   ]
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60" data-first-run role="dialog" aria-modal aria-label="Welcome to CK Viewer">
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60"
+      data-first-run
+      role="dialog"
+      aria-modal
+      aria-label="Welcome to CK Viewer"
+    >
       <div className="w-[520px] rounded-2xl border border-line bg-panel p-8 shadow-2xl">
         <div className="min-h-[220px]">{steps[step]}</div>
         <div className="mt-6 flex items-center">

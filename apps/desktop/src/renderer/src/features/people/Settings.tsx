@@ -18,7 +18,8 @@ export function HqProgress({ summary, compact }: { summary: PeopleSummaryDTO; co
         <Progress value={hq.progress ?? 0} />
       </div>
     )
-  if (!hq.installed || !hq.total || hq.done >= hq.total) return compact ? null : <div className="text-[12px] text-muted">{hq.installed ? 'All faces use the high-accuracy model.' : 'Not downloaded yet.'}</div>
+  if (!hq.installed || !hq.total || hq.done >= hq.total)
+    return compact ? null : <div className="text-[12px] text-muted">{hq.installed ? 'All faces use the high-accuracy model.' : 'Not downloaded yet.'}</div>
   return (
     <div className="mb-4 max-w-md text-[12px] text-muted">
       Improving recognition in the background · {fmtCount(hq.done)} / {fmtCount(hq.total)} faces
@@ -65,7 +66,10 @@ export function FacesSettings() {
           />
         </div>
         {summary && summary.enabled && (
-          <Field label="Status" description={`Recognition uses ${summary.activeModel === 'auraface-v1' ? 'AuraFace (high accuracy)' : 'SFace (fast, bundled)'}.`}>
+          <Field
+            label="Status"
+            description={`Recognition uses ${summary.activeModel === 'auraface-v1' ? 'AuraFace (high accuracy)' : 'SFace (fast, bundled)'}.`}
+          >
             <span className="text-[12px] text-muted tabular">
               {fmtCount(summary.faces)} faces · {fmtCount(summary.people)} people · {fmtCount(summary.unknownClusters)} unknown groups
             </span>
@@ -76,25 +80,34 @@ export function FacesSettings() {
         <Field
           label={
             <span className="flex items-center gap-2">
-              High accuracy {summary?.hq.installed ? <Badge tone="ok">Installed</Badge> : summary?.hq.installing ? <Badge tone="accent">Downloading</Badge> : null}
+              High accuracy{' '}
+              {summary?.hq.installed ? <Badge tone="ok">Installed</Badge> : summary?.hq.installing ? <Badge tone="accent">Downloading</Badge> : null}
             </span>
           }
           description={
             <>
-              Faces are grouped instantly with the bundled SFace model; AuraFace v1 ({summary ? fmtBytes(summary.hq.bytes) : '≈ 260 MB'} download, {summary?.hq.license || 'Apache-2.0'}) then
-              re-indexes them in the background and silently refines groups and suggestions. Confirmed names are never changed.{' '}
-              {summary?.hq.licenseUrl && <ExternalLink href={summary.hq.licenseUrl}>License</ExternalLink>}
+              Faces are grouped instantly with the bundled SFace model; AuraFace v1 ({summary ? fmtBytes(summary.hq.bytes) : '≈ 260 MB'} download,{' '}
+              {summary?.hq.license || 'Apache-2.0'}) then re-indexes them in the background and silently refines groups and suggestions. Confirmed names are
+              never changed. {summary?.hq.licenseUrl && <ExternalLink href={summary.hq.licenseUrl}>License</ExternalLink>}
             </>
           }
         >
-          <Toggle checked={s['faces.highAccuracy']} onChange={(v) => void setSetting('faces.highAccuracy', v)} label="High accuracy" disabled={!s['faces.enabled']} />
+          <Toggle
+            checked={s['faces.highAccuracy']}
+            onChange={(v) => void setSetting('faces.highAccuracy', v)}
+            label="High accuracy"
+            disabled={!s['faces.enabled']}
+          />
         </Field>
         {summary && (
           <div className="px-4 pb-3">
             <HqProgress summary={summary} />
           </div>
         )}
-        <Field label="Detection sensitivity" description="Lower finds more (smaller, blurrier) faces but also more false detections. Applies to newly indexed photos.">
+        <Field
+          label="Detection sensitivity"
+          description="Lower finds more (smaller, blurrier) faces but also more false detections. Applies to newly indexed photos."
+        >
           <input
             type="range"
             min={0.3}
@@ -127,7 +140,12 @@ export function FacesSettings() {
               : 'Available when metadata is written to XMP sidecars (Settings › Metadata).'
           }
         >
-          <Toggle checked={s['faces.writeXmpRegions']} disabled={!sidecar} onChange={(v) => void setSetting('faces.writeXmpRegions', v)} label="Write face names to XMP" />
+          <Toggle
+            checked={s['faces.writeXmpRegions']}
+            disabled={!sidecar}
+            onChange={(v) => void setSetting('faces.writeXmpRegions', v)}
+            label="Write face names to XMP"
+          />
         </Field>
         <Field label="Delete all face data" description="Removes faces, people, groups, and face vectors, and compacts the databases.">
           <Button variant="danger" size="sm" onClick={() => void deleteAll()}>

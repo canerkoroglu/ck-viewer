@@ -54,7 +54,9 @@ const toFace = (r: FaceRow): FaceItemDTO => ({
 })
 
 export function faceItems(where: string, params: unknown[], order = 'f.id', limit = 100000, offset = 0): FaceItemDTO[] {
-  const rows = core.sql.db.prepare(`SELECT ${FACE_COLS} ${FACE_FROM} WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...params, limit, offset) as FaceRow[]
+  const rows = core.sql.db
+    .prepare(`SELECT ${FACE_COLS} ${FACE_FROM} WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`)
+    .all(...params, limit, offset) as FaceRow[]
   return rows.map(toFace)
 }
 
@@ -118,20 +120,33 @@ const BURST_MS = 30_000
 export function focusRows(ids: number[]): FocusPhotoDTO[] {
   if (!ids.length) return []
   const photos = new Map(
-    (core.sql.db.prepare(`SELECT id, taken_local, blur_score, width, height FROM photos WHERE id IN (${qs(ids.length)})`).all(...ids) as {
-      id: number
-      taken_local: number | null
-      blur_score: number | null
-      width: number | null
-      height: number | null
-    }[]).map((r) => [r.id, r])
+    (
+      core.sql.db.prepare(`SELECT id, taken_local, blur_score, width, height FROM photos WHERE id IN (${qs(ids.length)})`).all(...ids) as {
+        id: number
+        taken_local: number | null
+        blur_score: number | null
+        width: number | null
+        height: number | null
+      }[]
+    ).map((r) => [r.id, r])
   )
   const faces = core.sql.db
     .prepare(
       `SELECT f.id, f.photo_id, f.x, f.y, f.w, f.h, f.landmarks, f.sharpness, f.eyes_sharpness, pe.name FROM faces f
        LEFT JOIN people pe ON pe.id = f.person_id WHERE f.photo_id IN (${qs(ids.length)}) AND f.assignment <> 'ignored' ORDER BY f.x`
     )
-    .all(...ids) as { id: number; photo_id: number; x: number; y: number; w: number; h: number; landmarks: Buffer | null; sharpness: number | null; eyes_sharpness: number | null; name: string | null }[]
+    .all(...ids) as {
+    id: number
+    photo_id: number
+    x: number
+    y: number
+    w: number
+    h: number
+    landmarks: Buffer | null
+    sharpness: number | null
+    eyes_sharpness: number | null
+    name: string | null
+  }[]
   const byPhoto = new Map<number, FocusPhotoDTO['faces']>()
   for (const f of faces) {
     const p = photos.get(f.photo_id)
@@ -165,7 +180,16 @@ export function focusRows(ids: number[]): FocusPhotoDTO[] {
   const rows: FocusPhotoDTO[] = ids.map((id) => {
     const fs = byPhoto.get(id) ?? []
     const best = fs.reduce<number | null>((m, f) => (f.focus === null ? m : m === null ? f.focus : Math.max(m, f.focus)), null)
-    return { photoId: id, taken: photos.get(id)?.taken_local ?? null, blur: photos.get(id)?.blur_score ?? null, faces: fs, focus: best, group: 0, groupSize: 1, sharpestInGroup: false }
+    return {
+      photoId: id,
+      taken: photos.get(id)?.taken_local ?? null,
+      blur: photos.get(id)?.blur_score ?? null,
+      faces: fs,
+      focus: best,
+      group: 0,
+      groupSize: 1,
+      sharpestInGroup: false
+    }
   })
   let g = 0
   for (let i = 0; i < rows.length; i++) {

@@ -12,7 +12,10 @@ function TrashSidebarItem() {
   const [count, setCount] = useState(0)
   const active = useApp((s) => s.nav.view === 'trash')
   useEffect(() => {
-    const load = () => void rpc('trash.count', {}).then(setCount).catch(() => undefined)
+    const load = () =>
+      void rpc('trash.count', {})
+        .then(setCount)
+        .catch(() => undefined)
     load()
     const offs = [onEvent('trash.changed', load), onEvent('library.changed', load)]
     return () => offs.forEach((o) => o())

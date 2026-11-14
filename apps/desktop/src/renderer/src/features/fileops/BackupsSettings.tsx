@@ -92,7 +92,12 @@ export function BackupsSettings() {
   }
 
   const remove = async (b: BackupDTO) => {
-    const ok = await native('dialog.confirm', { message: `Delete backup ${b.name}?`, detail: `${fmtBytes(b.bytes)} · ${fmtDate(b.createdAt)}`, buttons: ['Delete', 'Cancel'], destructive: true })
+    const ok = await native('dialog.confirm', {
+      message: `Delete backup ${b.name}?`,
+      detail: `${fmtBytes(b.bytes)} · ${fmtDate(b.createdAt)}`,
+      buttons: ['Delete', 'Cancel'],
+      destructive: true
+    })
     if (ok !== 0) return
     try {
       await rpc('fileops.deleteBackup', { name: b.name })
@@ -112,7 +117,8 @@ export function BackupsSettings() {
           </Button>
         </div>
         <p className="mb-3 text-xs text-muted">
-          Backups contain the whole catalog: ratings, tags, people and face assignments, albums and settings. Thumbnails and AI vectors are rebuilt from your photos and are not included.
+          Backups contain the whole catalog: ratings, tags, people and face assignments, albums and settings. Thumbnails and AI vectors are rebuilt from your
+          photos and are not included.
         </p>
         {settings && (
           <div className="mb-3 grid grid-cols-2 gap-3">

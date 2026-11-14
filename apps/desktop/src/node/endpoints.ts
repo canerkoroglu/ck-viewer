@@ -20,8 +20,7 @@ export interface PortHandoff {
   wcId?: number
 }
 
-export const isHandoff = (d: unknown): d is PortHandoff =>
-  !!d && typeof d === 'object' && (d as { ctl?: unknown }).ctl === 'port'
+export const isHandoff = (d: unknown): d is PortHandoff => !!d && typeof d === 'object' && (d as { ctl?: unknown }).ctl === 'port'
 
 /** RPC endpoint over process.parentPort inside a utility process; ignores control messages. */
 export function parentEndpoint(): Endpoint {

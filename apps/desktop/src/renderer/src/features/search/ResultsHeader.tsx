@@ -32,23 +32,57 @@ function useFloorSlider(src: Ranked, initial: number): [number, (v: number) => v
   return [value, change]
 }
 
-function Slider({ label, value, min, max, step, onChange, hint }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; hint: string }) {
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  hint
+}: {
+  label: string
+  value: number
+  min: number
+  max: number
+  step: number
+  onChange: (v: number) => void
+  hint: string
+}) {
   return (
     <label className="flex items-center gap-2 text-[12px] text-muted" title={hint}>
       <span>{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-36 accent-[var(--color-accent)]" aria-label={label} />
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="w-36 accent-[var(--color-accent)]"
+        aria-label={label}
+      />
       <span className="w-9 text-right tabular-nums text-fg">{Math.round(value * 100)}%</span>
     </label>
   )
 }
 
 function Frame({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b border-dashed border-accent/50 bg-accent/5 px-3 py-1.5 text-[13px]">{children}</div>
+  return (
+    <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b border-dashed border-accent/50 bg-accent/5 px-3 py-1.5 text-[13px]">
+      {children}
+    </div>
+  )
 }
 
 function Clear() {
   return (
-    <Button size="sm" variant="ghost" className="ml-auto" onClick={() => useApp.getState().go({ view: 'browse', source: { kind: 'builtin', key: 'all' }, label: 'All Photos' })}>
+    <Button
+      size="sm"
+      variant="ghost"
+      className="ml-auto"
+      onClick={() => useApp.getState().go({ view: 'browse', source: { kind: 'builtin', key: 'all' }, label: 'All Photos' })}
+    >
       <X size={12} /> Clear
     </Button>
   )
@@ -67,7 +101,15 @@ function SemanticHeader({ src }: { src: Extract<Source, { kind: 'semantic' }> })
         <span className="font-medium text-fg">“{src.text}”</span>
         <span className="text-muted">· {fmtCount(total)} matches</span>
       </span>
-      <Slider label="Relevance" value={value} min={0} max={0.25} step={0.005} onChange={change} hint="Hide results below this image–text similarity. Lower shows more, looser matches." />
+      <Slider
+        label="Relevance"
+        value={value}
+        min={0}
+        max={0.25}
+        step={0.005}
+        onChange={change}
+        hint="Hide results below this image–text similarity. Lower shows more, looser matches."
+      />
       {partial && (
         <span className="text-[12px] text-warn">
           Indexed {fmtCount(status.indexed)} of {fmtCount(status.total)} photos — results grow as indexing continues
@@ -108,8 +150,15 @@ function SimilarHeader({ src }: { src: Extract<Source, { kind: 'similar' }> }) {
         <span className="text-muted">· {fmtCount(total)} photos</span>
         {mode && (
           <span
-            className={cx('flex items-center gap-1 rounded border border-dashed px-1.5 text-[11px]', mode === 'embedding' ? 'border-accent/60 text-accent' : 'border-line text-muted')}
-            title={mode === 'embedding' ? 'Ranked by SigLIP 2 image embeddings (content and composition)' : 'Ranked by perceptual hash and colour (turn on semantic search for content-aware results)'}
+            className={cx(
+              'flex items-center gap-1 rounded border border-dashed px-1.5 text-[11px]',
+              mode === 'embedding' ? 'border-accent/60 text-accent' : 'border-line text-muted'
+            )}
+            title={
+              mode === 'embedding'
+                ? 'Ranked by SigLIP 2 image embeddings (content and composition)'
+                : 'Ranked by perceptual hash and colour (turn on semantic search for content-aware results)'
+            }
           >
             {mode === 'embedding' && <Sparkles size={10} />}
             {mode === 'embedding' ? 'AI similarity' : 'Visual similarity'}

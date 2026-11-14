@@ -48,10 +48,7 @@ export function Input({ className, ...p }: InputHTMLAttributes<HTMLInputElement>
   return (
     <input
       {...p}
-      className={cx(
-        'h-7 rounded-md border border-line bg-bg px-2 text-[13px] text-fg placeholder:text-faint outline-none focus:border-accent',
-        className
-      )}
+      className={cx('h-7 rounded-md border border-line bg-bg px-2 text-[13px] text-fg placeholder:text-faint outline-none focus:border-accent', className)}
     />
   )
 }
@@ -153,7 +150,19 @@ export function Kbd({ children }: { children: ReactNode }) {
 }
 
 /** Modal sheet (smart album editor, confirmations rendered in-app). */
-export function Sheet({ title, onClose, children, footer, width = 560 }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
+export function Sheet({
+  title,
+  onClose,
+  children,
+  footer,
+  width = 560
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  footer?: ReactNode
+  width?: number
+}) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
@@ -172,7 +181,14 @@ export function Sheet({ title, onClose, children, footer, width = 560 }: { title
   }, [onClose])
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-[8vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} tabIndex={-1} role="dialog" aria-label={title} className="flex max-h-[80vh] flex-col rounded-xl border border-line bg-panel shadow-2xl outline-none" style={{ width }}>
+      <div
+        ref={ref}
+        tabIndex={-1}
+        role="dialog"
+        aria-label={title}
+        className="flex max-h-[80vh] flex-col rounded-xl border border-line bg-panel shadow-2xl outline-none"
+        style={{ width }}
+      >
         <div className="flex h-10 items-center border-b border-line px-4">
           <h2 className="flex-1 text-[13px] font-semibold">{title}</h2>
           <IconButton label="Close" onClick={onClose}>

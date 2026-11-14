@@ -5,16 +5,7 @@
  * No Node or DOM imports: used by main, preload, renderer, and utility processes.
  */
 
-export type RpcErrorCode =
-  | 'VALIDATION'
-  | 'NOT_FOUND'
-  | 'CONFLICT'
-  | 'OFFLINE_ROOT'
-  | 'CANCELLED'
-  | 'INTERNAL'
-  | 'PERMISSION'
-  | 'UNAVAILABLE'
-  | 'TIMEOUT'
+export type RpcErrorCode = 'VALIDATION' | 'NOT_FOUND' | 'CONFLICT' | 'OFFLINE_ROOT' | 'CANCELLED' | 'INTERNAL' | 'PERMISSION' | 'UNAVAILABLE' | 'TIMEOUT'
 
 export class RpcError extends Error {
   constructor(

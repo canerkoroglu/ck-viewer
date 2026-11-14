@@ -129,7 +129,13 @@ function safetyRows(d: SafetyData): SafetyRow[] {
       action: failed || pending ? { label: 'Sync now', run: () => rpc('xmp.syncNow', {}) } : undefined
     })
   } else if (d.settings) {
-    rows.push({ key: 'xmp', icon: <FileCheck2 size={13} />, tone: 'info', title: 'Edits stay in the catalog', detail: 'Sidecar writing is off (Settings › Metadata). Originals are never modified.' })
+    rows.push({
+      key: 'xmp',
+      icon: <FileCheck2 size={13} />,
+      tone: 'info',
+      title: 'Edits stay in the catalog',
+      detail: 'Sidecar writing is off (Settings › Metadata). Originals are never modified.'
+    })
   }
   const schedule = d.settings?.['backup.schedule'] ?? 'daily'
   const maxAge = schedule === 'weekly' ? 8 * DAY : 2 * DAY
@@ -148,7 +154,9 @@ function safetyRows(d: SafetyData): SafetyRow[] {
     icon: offline ? <WifiOff size={13} /> : <Globe size={13} />,
     tone: offline ? 'ok' : 'info',
     title: offline ? 'Offline mode is on' : 'Offline mode is off',
-    detail: offline ? 'CK Viewer makes no network requests at all.' : 'Only map tiles, model downloads and services you enable go online; photos are never uploaded.'
+    detail: offline
+      ? 'CK Viewer makes no network requests at all.'
+      : 'Only map tiles, model downloads and services you enable go online; photos are never uploaded.'
   })
   if (d.faces?.enabled) {
     const e = d.faces.encryption
@@ -157,8 +165,16 @@ function safetyRows(d: SafetyData): SafetyRow[] {
       key: 'faces',
       icon: <KeyRound size={13} />,
       tone: e.enabled && e.keyAvailable && !plain ? 'ok' : 'warn',
-      title: !e.enabled ? 'Face data is not encrypted' : !e.keyAvailable ? 'Face data key unavailable' : plain ? `Encrypting face data (${fmtCount(e.plain)} left)` : 'Face data encrypted',
-      detail: e.enabled ? 'Face embeddings are encrypted with a key kept in your Keychain.' : 'Turn on encryption in Settings › Faces to protect face embeddings at rest.'
+      title: !e.enabled
+        ? 'Face data is not encrypted'
+        : !e.keyAvailable
+          ? 'Face data key unavailable'
+          : plain
+            ? `Encrypting face data (${fmtCount(e.plain)} left)`
+            : 'Face data encrypted',
+      detail: e.enabled
+        ? 'Face embeddings are encrypted with a key kept in your Keychain.'
+        : 'Turn on encryption in Settings › Faces to protect face embeddings at rest.'
     })
   }
   if (d.requestsToday !== null) {
@@ -261,7 +277,11 @@ function SafetyIndicator() {
         <span>{loading ? 'Safety' : warn ? 'Check' : 'Safe'}</span>
       </button>
       {open && (
-        <div className="absolute bottom-6 right-0 z-40 w-[380px] rounded-lg border border-line bg-panel p-3 text-[12px] text-fg shadow-2xl" role="dialog" aria-label="What’s safe">
+        <div
+          className="absolute bottom-6 right-0 z-40 w-[380px] rounded-lg border border-line bg-panel p-3 text-[12px] text-fg shadow-2xl"
+          role="dialog"
+          aria-label="What’s safe"
+        >
           <div className="mb-2 font-semibold">What’s safe</div>
           <div className="space-y-2.5">
             {rows.map((r) => (
@@ -314,7 +334,11 @@ function JobCenter() {
             <span className="tabular text-muted">
               {fmtCount(j.done)}/{fmtCount(j.total)} {j.rate > 0 && `· ${j.rate.toFixed(1)}/s · ${fmtEta(j.etaSec)}`}
             </span>
-            <IconButton label={j.state === 'paused' ? 'Resume' : 'Pause'} className="h-5 w-5" onClick={() => void rpc(j.state === 'paused' ? 'jobs.resume' : 'jobs.pause', { kind: j.kind })}>
+            <IconButton
+              label={j.state === 'paused' ? 'Resume' : 'Pause'}
+              className="h-5 w-5"
+              onClick={() => void rpc(j.state === 'paused' ? 'jobs.resume' : 'jobs.pause', { kind: j.kind })}
+            >
               {j.state === 'paused' ? <Play size={11} /> : <Pause size={11} />}
             </IconButton>
           </div>

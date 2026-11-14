@@ -15,10 +15,12 @@ describe('RAW+JPEG pairing', () => {
     const heicRaw = file(1, 'DSC_7.NEF')
     const heic = file(1, 'DSC_7.heic')
     const pairs = pairRawJpeg([raw, jpg, heicRaw, heic])
-    expect(pairs).toEqual([
-      { raw: raw.photoId, still: jpg.photoId },
-      { raw: heicRaw.photoId, still: heic.photoId }
-    ].sort((a, b) => a.still - b.still))
+    expect(pairs).toEqual(
+      [
+        { raw: raw.photoId, still: jpg.photoId },
+        { raw: heicRaw.photoId, still: heic.photoId }
+      ].sort((a, b) => a.still - b.still)
+    )
   })
 
   it('ignores XMP sidecars and other files sharing the stem', () => {
@@ -78,17 +80,41 @@ describe('burst segmentation', () => {
     const b = frame(2, 800, { hi: null, lo: null })
     expect(segmentBursts([a, b], opts)).toEqual([])
     expect(segmentBursts([a, b], { ...opts, similar: (x, y) => x + y === 3 })).toEqual([[1, 2]])
-    expect(segmentBursts([{ ...a, seq: 4 }, { ...b, seq: 5 }], opts)).toEqual([[1, 2]])
-    expect(segmentBursts([{ ...a, seq: 4 }, { ...b, seq: 7 }], opts)).toEqual([])
+    expect(
+      segmentBursts(
+        [
+          { ...a, seq: 4 },
+          { ...b, seq: 5 }
+        ],
+        opts
+      )
+    ).toEqual([[1, 2]])
+    expect(
+      segmentBursts(
+        [
+          { ...a, seq: 4 },
+          { ...b, seq: 7 }
+        ],
+        opts
+      )
+    ).toEqual([])
   })
 
   it('groups Apple BurstUUID frames regardless of gaps, and never chains unknown cameras', () => {
-    const frames = [frame(1, 0, { burstKey: 'apple:X' }), frame(2, 5000, { burstKey: 'apple:X' }), frame(3, 5100, { camera: null }), frame(4, 5200, { camera: null })]
+    const frames = [
+      frame(1, 0, { burstKey: 'apple:X' }),
+      frame(2, 5000, { burstKey: 'apple:X' }),
+      frame(3, 5100, { camera: null }),
+      frame(4, 5200, { camera: null })
+    ]
     expect(segmentBursts(frames, opts)).toEqual([[1, 2]])
   })
 
   it('reads burst tags from ExifTool output', () => {
-    expect(burstTagsOf({ BurstUUID: '5d3c2f1e-0b1a-4c2d-9e8f-7a6b5c4d3e2f', SequenceNumber: 3 })).toEqual({ key: 'apple:5D3C2F1E-0B1A-4C2D-9E8F-7A6B5C4D3E2F', seq: 3 })
+    expect(burstTagsOf({ BurstUUID: '5d3c2f1e-0b1a-4c2d-9e8f-7a6b5c4d3e2f', SequenceNumber: 3 })).toEqual({
+      key: 'apple:5D3C2F1E-0B1A-4C2D-9E8F-7A6B5C4D3E2F',
+      seq: 3
+    })
     expect(burstTagsOf({ SequenceNumber: 'Single' })).toEqual({ key: null, seq: null })
     expect(burstTagsOf({ SequenceNumber: '0' })).toEqual({ key: null, seq: null })
     expect(cameraKey(null, null, 'x')).toBeNull()

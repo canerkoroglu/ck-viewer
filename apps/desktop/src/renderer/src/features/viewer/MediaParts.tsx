@@ -23,7 +23,10 @@ export function LoadingIndicator({ active, label = 'Loading full resolution…',
   }, [active])
   if (!shown) return null
   return (
-    <div role="status" className={cx('pointer-events-none flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[11px] text-white backdrop-blur', className)}>
+    <div
+      role="status"
+      className={cx('pointer-events-none flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[11px] text-white backdrop-blur', className)}
+    >
       <Loader2 size={12} className="animate-spin" />
       {label}
     </div>
@@ -60,7 +63,10 @@ export function VideoPlayer({
         <img src={poster} alt="" className="max-h-[50%] max-w-[60%] rounded object-contain opacity-60" draggable={false} />
         <div>{detail.off ? 'The original is offline.' : 'This video format can’t be played here.'}</div>
         {!detail.off && (
-          <button onClick={() => void native('shell.openDefault', { id: detail.id })} className="flex items-center gap-1.5 rounded-md bg-white/15 px-3 py-1 hover:bg-white/25">
+          <button
+            onClick={() => void native('shell.openDefault', { id: detail.id })}
+            className="flex items-center gap-1.5 rounded-md bg-white/15 px-3 py-1 hover:bg-white/25"
+          >
             <ExternalLink size={13} /> Open in Default App
           </button>
         )}
@@ -73,7 +79,10 @@ export function VideoPlayer({
         {status.state === 'failed' || status.state === 'unsupported' ? (
           <>
             <div className="text-err">Couldn’t prepare a playable copy{status.error ? `: ${status.error}` : ''}</div>
-            <button onClick={() => void native('shell.openDefault', { id: detail.id })} className="flex items-center gap-1.5 rounded-md bg-white/15 px-3 py-1 hover:bg-white/25">
+            <button
+              onClick={() => void native('shell.openDefault', { id: detail.id })}
+              className="flex items-center gap-1.5 rounded-md bg-white/15 px-3 py-1 hover:bg-white/25"
+            >
               <ExternalLink size={13} /> Open in Default App
             </button>
           </>
@@ -172,7 +181,18 @@ export function LiveButton({ m, className }: { m: LiveMotion; className?: string
 /** The motion clip itself, placed over the still (parent positions it). */
 export function LiveVideo({ m, className }: { m: LiveMotion; className?: string }) {
   if (!m.playing) return null
-  return <video key={m.src} src={m.src} muted autoPlay playsInline onEnded={m.stop} onError={m.stop} className={cx('pointer-events-none absolute inset-0 h-full w-full object-contain', className)} />
+  return (
+    <video
+      key={m.src}
+      src={m.src}
+      muted
+      autoPlay
+      playsInline
+      onEnded={m.stop}
+      onError={m.stop}
+      className={cx('pointer-events-none absolute inset-0 h-full w-full object-contain', className)}
+    />
+  )
 }
 
 /**

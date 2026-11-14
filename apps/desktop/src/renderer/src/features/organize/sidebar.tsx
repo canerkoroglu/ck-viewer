@@ -6,7 +6,20 @@ import { fmtCount } from '../../lib/format'
 import { selectionDto, useApp } from '../../stores/app'
 import { SidebarItem, SidebarSection } from '../../components/Sidebar'
 import { IconButton, cx } from '../../components/ui'
-import { attempt, childrenOf, openSmartEditor, promptText, pushRecentTags, run, saveCurrentSearch, toast, useAlbums, useOverlay, useSmartAlbums, useTags } from './data'
+import {
+  attempt,
+  childrenOf,
+  openSmartEditor,
+  promptText,
+  pushRecentTags,
+  run,
+  saveCurrentSearch,
+  toast,
+  useAlbums,
+  useOverlay,
+  useSmartAlbums,
+  useTags
+} from './data'
 
 /** Sidebar sections: Albums (with folders), Smart Albums, Tags. Drop photos on albums/tags to add. */
 
@@ -78,7 +91,12 @@ function DragRow({
 // Albums -------------------------------------------------------------------------------------------
 
 export async function newAlbum(kind: 'album' | 'folder', parentId: number | null = null, withSelection = false): Promise<void> {
-  const name = await promptText({ title: kind === 'folder' ? 'New Album Folder' : 'New Album', label: 'Name', okLabel: 'Create', initial: kind === 'folder' ? 'New Folder' : 'New Album' })
+  const name = await promptText({
+    title: kind === 'folder' ? 'New Album Folder' : 'New Album',
+    label: 'Name',
+    okLabel: 'Create',
+    initial: kind === 'folder' ? 'New Folder' : 'New Album'
+  })
   if (!name) return
   const sel = withSelection ? selectionDto() : null
   const a = await attempt(() => rpc('albums.create', { name, kind, parentId, sel: sel ?? undefined }))
@@ -140,7 +158,12 @@ async function smartMenu(s: SmartAlbumDTO): Promise<void> {
   if (r === 'edit') openSmartEditor({ id: s.id, name: s.name, rule: s.rule, parentAlbumId: s.parentAlbumId })
   else if (r === 'dup') await attempt(() => rpc('smart.duplicate', { id: s.id }))
   else if (r === 'delete') {
-    const ok = await native('dialog.confirm', { message: `Delete smart album “${s.name}”?`, detail: 'Photos are not affected. You can undo this.', buttons: ['Delete', 'Cancel'], destructive: true })
+    const ok = await native('dialog.confirm', {
+      message: `Delete smart album “${s.name}”?`,
+      detail: 'Photos are not affected. You can undo this.',
+      buttons: ['Delete', 'Cancel'],
+      destructive: true
+    })
     if (ok === 0) await run(() => rpc('smart.delete', { id: s.id }))
   }
 }
@@ -158,7 +181,17 @@ function SmartItem({ s, depth }: { s: SmartAlbumDTO; depth: number }) {
   )
 }
 
-function AlbumNode({ a, depth, kids, smartIn }: { a: AlbumDTO; depth: number; kids: Map<number | null, AlbumDTO[]>; smartIn: Map<number | null, SmartAlbumDTO[]> }) {
+function AlbumNode({
+  a,
+  depth,
+  kids,
+  smartIn
+}: {
+  a: AlbumDTO
+  depth: number
+  kids: Map<number | null, AlbumDTO[]>
+  smartIn: Map<number | null, SmartAlbumDTO[]>
+}) {
   const [open, toggle] = useOpen(`album.${a.id}`)
   const children = kids.get(a.id) ?? []
   const smart = smartIn.get(a.id) ?? []

@@ -52,9 +52,14 @@ function photo(p: {
     .run(p.folder ?? 1, id, p.name, p.name.toLowerCase(), ext)
   if (p.camera !== null) {
     const [make, model] = p.camera ?? ['Canon', 'EOS R5']
-    core.sql.q(`INSERT INTO photo_metadata(photo_id, camera_make, camera_model, serial, extracted_with, extracted_at) VALUES (?,?,?,?, 'test', 0)`).run(id, make, model, '42')
+    core.sql
+      .q(`INSERT INTO photo_metadata(photo_id, camera_make, camera_model, serial, extracted_with, extracted_at) VALUES (?,?,?,?, 'test', 0)`)
+      .run(id, make, model, '42')
   }
-  if (p.burst) core.sql.q(`INSERT INTO metadata_raw(photo_id, format, data) VALUES (?, 'json+deflate', ?)`).run(id, deflateSync(Buffer.from(JSON.stringify({ BurstUUID: p.burst }))))
+  if (p.burst)
+    core.sql
+      .q(`INSERT INTO metadata_raw(photo_id, format, data) VALUES (?, 'json+deflate', ?)`)
+      .run(id, deflateSync(Buffer.from(JSON.stringify({ BurstUUID: p.burst }))))
   return id
 }
 

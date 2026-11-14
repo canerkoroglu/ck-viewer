@@ -131,9 +131,7 @@ export const tagsMethods = {
   // Smart albums --------------------------------------------------------------------------------
   'smart.list': def<SmartAlbumDTO[]>()(z.object({}).strict()),
   'smart.get': def<SmartAlbumDTO>()(z.object({ id: Id }).strict()),
-  'smart.save': def<SmartAlbumDTO>()(
-    z.object({ id: Id.optional(), name: Name, rule: RuleNodeSchema, parentAlbumId: Id.nullable().optional() }).strict()
-  ),
+  'smart.save': def<SmartAlbumDTO>()(z.object({ id: Id.optional(), name: Name, rule: RuleNodeSchema, parentAlbumId: Id.nullable().optional() }).strict()),
   'smart.duplicate': def<SmartAlbumDTO>()(z.object({ id: Id }).strict()),
   'smart.delete': def<MutationResult>()(z.object({ id: Id }).strict()),
   /** Rule equivalent of a grid query (source + filters + search) for "Save current search as smart album". */
@@ -145,7 +143,12 @@ export const tagsMethods = {
       .object({
         sel: SelectionSchema,
         /** Shift by a signed number of minutes (days/hours/minutes combined by the caller). */
-        deltaMinutes: z.number().int().min(-525600 * 200).max(525600 * 200).optional(),
+        deltaMinutes: z
+          .number()
+          .int()
+          .min(-525600 * 200)
+          .max(525600 * 200)
+          .optional(),
         /** Or set an exact local wall-clock time (local-as-UTC ms, the taken_local convention). */
         setLocal: z.number().int().optional()
       })

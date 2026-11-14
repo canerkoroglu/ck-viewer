@@ -104,9 +104,8 @@ async function preview(kind: ImportKind, pathToken: string): Promise<ImportPrevi
     src.close()
   }
   const id = Number(
-    core.sql
-      .q(`INSERT INTO import_runs(kind, source_path, stats_json, status, created_at) VALUES (?, ?, '{}', 'preview', ?)`)
-      .run(kind, path, Date.now()).lastInsertRowid
+    core.sql.q(`INSERT INTO import_runs(kind, source_path, stats_json, status, created_at) VALUES (?, ?, '{}', 'preview', ?)`).run(kind, path, Date.now())
+      .lastInsertRowid
   )
   const dto: ImportPreviewDTO = { ...plan.preview, runId: id }
   storeRun(id, 'preview', { preview: dto }, false)

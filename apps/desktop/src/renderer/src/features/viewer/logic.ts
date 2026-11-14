@@ -286,4 +286,5 @@ export function zoomStep(scale: number, dir: 1 | -1): number {
 }
 
 /** Compare-view grid shape for 2–4 panes. */
-export const compareGrid = (n: number): { cols: number; rows: number } => (n <= 2 ? { cols: n, rows: 1 } : n === 3 ? { cols: 3, rows: 1 } : { cols: 2, rows: 2 })
+export const compareGrid = (n: number): { cols: number; rows: number } =>
+  n <= 2 ? { cols: n, rows: 1 } : n === 3 ? { cols: 3, rows: 1 } : { cols: 2, rows: 2 }

@@ -29,7 +29,10 @@ describe.skipIf(!hasModels)('SigLIP tokenizer', () => {
   test('ids match the tokenizer.json vocabulary, <eos> appended, padded to 64', () => {
     // Gemma BPE: spaces become ▁ (no prefix space); these whole words are single vocabulary entries.
     const pieces = ['a', '▁photo', '▁of', '▁a', '▁cat']
-    expect(pieces.every((p) => p in vocab), 'pieces are vocabulary entries').toBe(true)
+    expect(
+      pieces.every((p) => p in vocab),
+      'pieces are vocabulary entries'
+    ).toBe(true)
     const expected = [...pieces.map((p) => vocab[p]), vocab['<eos>']]
     const ids = tok!.ids('a photo of a cat')
     expect(ids.join(',') === expected.join(','), 'token ids from tokenizer.json').toBe(true)
@@ -37,7 +40,10 @@ describe.skipIf(!hasModels)('SigLIP tokenizer', () => {
     expect(row.length === SIGLIP_MAX_LEN, 'row length').toBe(true)
     const head = Array.from(row.slice(0, expected.length), Number)
     expect(head.join(',') === expected.join(','), 'lowercased + whitespace-normalised query encodes the same').toBe(true)
-    expect(Array.from(row.slice(expected.length)).every((v) => v === BigInt(vocab['<pad>'])), 'right-padded with <pad>').toBe(true)
+    expect(
+      Array.from(row.slice(expected.length)).every((v) => v === BigInt(vocab['<pad>'])),
+      'right-padded with <pad>'
+    ).toBe(true)
     expect(normalizeQuery(' Ünïcode  TEXT ') === 'ünïcode text', 'normalisation').toBe(true)
   })
 
@@ -101,7 +107,10 @@ describe.skipIf(!hasModels)('SigLIP 2 embeddings on fixtures', () => {
     const imgs = []
     for (const f of files) imgs.push(await analysisImage({ path: f, ext: f.split('.').pop()!, mt: 'image' }, 1280))
     const vecs = await embedImages(M + 'vision_model_quantized.onnx', imgs)
-    const [q, qGrad] = await embedTexts({ text: M + 'text_model_quantized.onnx', tokenizer: M + 'tokenizer.json' }, ['a group of astronauts', 'a colorful gradient'])
+    const [q, qGrad] = await embedTexts({ text: M + 'text_model_quantized.onnx', tokenizer: M + 'tokenizer.json' }, [
+      'a group of astronauts',
+      'a colorful gradient'
+    ])
     const isSynthetic = (n: string) => n.startsWith('misc/')
     const crew = vecs.filter((_, i) => !isSynthetic(names[i])).map((v) => dot(q, v))
     const grad = vecs.filter((_, i) => isSynthetic(names[i])).map((v) => dot(q, v))

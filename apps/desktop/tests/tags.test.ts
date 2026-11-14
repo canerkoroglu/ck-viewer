@@ -28,7 +28,9 @@ let db: Database.Database
 let seq = 0
 function photo(): number {
   return Number(
-    db.prepare(`INSERT INTO photos(uuid, media_type, format, imported_at, updated_at, taken_local) VALUES (?, 'image', 'jpg', 0, 0, ?)`).run(`u${++seq}`, Date.UTC(2025, 4, 3, 10)).lastInsertRowid
+    db
+      .prepare(`INSERT INTO photos(uuid, media_type, format, imported_at, updated_at, taken_local) VALUES (?, 'image', 'jpg', 0, 0, ?)`)
+      .run(`u${++seq}`, Date.UTC(2025, 4, 3, 10)).lastInsertRowid
   )
 }
 const ctx = { signal: new AbortController().signal }
@@ -36,11 +38,11 @@ const path = (id: number) => T.getTag(db, id)!.path
 const tagCount = (id: number) => T.getTag(db, id)!.photo_count
 const userRev = (id: number) => (db.prepare('SELECT user_rev FROM photos WHERE id = ?').get(id) as { user_rev: number }).user_rev
 const tagsOf = (photoId: number) =>
-  (db.prepare(`SELECT t.path, pt.status, pt.source FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.photo_id = ? ORDER BY t.path`).all(photoId) as {
+  db.prepare(`SELECT t.path, pt.status, pt.source FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.photo_id = ? ORDER BY t.path`).all(photoId) as {
     path: string
     status: string
     source: string
-  }[])
+  }[]
 
 /** Recompute the closure from parent pointers and compare with the stored table; also check paths. */
 function assertClosure(): void {
@@ -198,7 +200,9 @@ describe('keyword import', () => {
     const p = photo()
     const a = T.createTag(db, null, 'Dog')
     const b = T.createTag(db, null, 'Cat')
-    db.prepare(`INSERT INTO photo_tags(photo_id, tag_id, status, source, confidence, created_at) VALUES (?, ?, 'suggested', 'ai_local', 0.5, 0), (?, ?, 'rejected', 'ai_local', 0.5, 0)`).run(p, a, p, b)
+    db.prepare(
+      `INSERT INTO photo_tags(photo_id, tag_id, status, source, confidence, created_at) VALUES (?, ?, 'suggested', 'ai_local', 0.5, 0), (?, ?, 'rejected', 'ai_local', 0.5, 0)`
+    ).run(p, a, p, b)
     importKeywords(db, p, ['Dog', 'Cat'], [], false)
     expect(tagsOf(p)).toEqual([
       { path: 'Cat', status: 'rejected', source: 'ai_local' },
@@ -216,7 +220,8 @@ describe('albums', () => {
     expect(() => A.addToAlbum(db, folder, ids)).toThrow(/not folders/)
     expect(A.addToAlbum(db, album, [ids[2], ids[0], ids[2]])).toBe(2)
     expect(A.addToAlbum(db, album, [ids[0], ids[1], ids[3]])).toBe(2)
-    const order = () => (db.prepare('SELECT photo_id FROM album_photos WHERE album_id = ? ORDER BY position').all(album) as { photo_id: number }[]).map((r) => r.photo_id)
+    const order = () =>
+      (db.prepare('SELECT photo_id FROM album_photos WHERE album_id = ? ORDER BY position').all(album) as { photo_id: number }[]).map((r) => r.photo_id)
     expect(order()).toEqual([ids[2], ids[0], ids[1], ids[3]])
     A.reorderAlbum(db, album, [ids[3], ids[1]], ids[2])
     expect(order()).toEqual([ids[3], ids[1], ids[2], ids[0]])
@@ -302,7 +307,9 @@ describe('organize handlers with undo', () => {
     const p = photo()
     const a = T.createTag(db, null, 'Dog')
     const b = T.createTag(db, null, 'Cat')
-    db.prepare(`INSERT INTO photo_tags(photo_id, tag_id, status, source, confidence, created_at) VALUES (?, ?, 'suggested', 'ai_local', 0.92, 0), (?, ?, 'suggested', 'ai_local', 0.4, 0)`).run(p, a, p, b)
+    db.prepare(
+      `INSERT INTO photo_tags(photo_id, tag_id, status, source, confidence, created_at) VALUES (?, ?, 'suggested', 'ai_local', 0.92, 0), (?, ?, 'suggested', 'ai_local', 0.4, 0)`
+    ).run(p, a, p, b)
     const r = await handlers['tags.review']!({ sel: { include: [p] }, action: 'accept', minConfidence: 0.8 }, ctx)
     expect(r.count).toBe(1)
     await handlers['tags.review']!({ sel: { include: [p] }, action: 'reject' }, ctx)

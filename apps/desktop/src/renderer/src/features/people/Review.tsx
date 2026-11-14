@@ -86,7 +86,10 @@ export function ReviewView() {
 
   const acceptAll = useCallback(async () => {
     if (personId === null || !summary) return
-    const n = await act(() => rpc('people.acceptAbove', { personId, minConfidence: summary.acceptThreshold }), (k) => `Accepted ${k} suggestions`)
+    const n = await act(
+      () => rpc('people.acceptAbove', { personId, minConfidence: summary.acceptThreshold }),
+      (k) => `Accepted ${k} suggestions`
+    )
     if (n === null) return
     const left = faces.filter((f) => (f.confidence ?? 0) < summary.acceptThreshold)
     setFaces(left)
@@ -111,8 +114,7 @@ export function ReviewView() {
   }, [decide, acceptAll, faces.length])
 
   if (queue === null) return null
-  if (!queue.length || personId === null)
-    return <Empty title="Nothing to review">Suggestions appear when faces look like someone you have named.</Empty>
+  if (!queue.length || personId === null) return <Empty title="Nothing to review">Suggestions appear when faces look like someone you have named.</Empty>
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-3 border-b border-line px-5 py-3">
@@ -157,7 +159,11 @@ export function ReviewView() {
           </div>
           <div className="flex gap-1.5 overflow-x-auto border-t border-line px-4 py-2">
             {faces.map((f, i) => (
-              <button key={f.id} onClick={() => setIdx(i)} className={cx('shrink-0 rounded-md p-0.5', i === idx ? 'ring-2 ring-accent' : 'opacity-70 hover:opacity-100')}>
+              <button
+                key={f.id}
+                onClick={() => setIdx(i)}
+                className={cx('shrink-0 rounded-md p-0.5', i === idx ? 'ring-2 ring-accent' : 'opacity-70 hover:opacity-100')}
+              >
                 <FaceThumb faceId={f.id} size={56} round={false} />
                 <div className="text-center text-[10px] text-muted tabular">{pct(f.confidence)}</div>
               </button>

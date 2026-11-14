@@ -9,7 +9,21 @@ import type { BaseStyle } from './style'
 
 /** Settings → Maps & Places: basemap, terrain/buildings, offline geocoding, events/trips parameters and home. */
 
-function NumberField({ value, min, max, step, onCommit, suffix }: { value: number; min: number; max: number; step: number; onCommit: (v: number) => void; suffix: string }) {
+function NumberField({
+  value,
+  min,
+  max,
+  step,
+  onCommit,
+  suffix
+}: {
+  value: number
+  min: number
+  max: number
+  step: number
+  onCommit: (v: number) => void
+  suffix: string
+}) {
   const [draft, setDraft] = useState(String(value))
   useEffect(() => setDraft(String(value)), [value])
   const commit = () => {
@@ -19,7 +33,17 @@ function NumberField({ value, min, max, step, onCommit, suffix }: { value: numbe
   }
   return (
     <span className="flex items-center gap-1.5">
-      <Input type="number" min={min} max={max} step={step} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} className="w-20 text-right" />
+      <Input
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+        className="w-20 text-right"
+      />
       <span className="text-[12px] text-muted">{suffix}</span>
     </span>
   )
@@ -31,7 +55,13 @@ function HomePicker({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     if (!q.trim()) return setRes([])
     let alive = true
-    const t = setTimeout(() => void rpc('geo.search', { text: q, limit: 8 }).then((r) => alive && setRes(r)).catch(() => undefined), 150)
+    const t = setTimeout(
+      () =>
+        void rpc('geo.search', { text: q, limit: 8 })
+          .then((r) => alive && setRes(r))
+          .catch(() => undefined),
+      150
+    )
     return () => {
       alive = false
       clearTimeout(t)
@@ -65,7 +95,10 @@ export function MapsPanel() {
   const [status, setStatus] = useState<GeoStatusDTO | null>(null)
   const [picking, setPicking] = useState(false)
   useEffect(() => {
-    const load = () => void rpc('geo.status', {}).then(setStatus).catch(() => undefined)
+    const load = () =>
+      void rpc('geo.status', {})
+        .then(setStatus)
+        .catch(() => undefined)
     load()
     const offs = [onEvent('settings.changed', ({ key }) => key.startsWith('events.') && load()), onEvent('geo.changed', load), onEvent('events.changed', load)]
     return () => offs.forEach((o) => o())
@@ -85,7 +118,10 @@ export function MapsPanel() {
             { id: 'raster', title: 'OpenStreetMap', description: 'Classic OpenStreetMap raster tiles.' }
           ]}
         />
-        <Field label="3D terrain" description="Elevation from open terrain tiles, slightly exaggerated. Tilt the map (right-drag or Ctrl-drag) to see mountains.">
+        <Field
+          label="3D terrain"
+          description="Elevation from open terrain tiles, slightly exaggerated. Tilt the map (right-drag or Ctrl-drag) to see mountains."
+        >
           <Toggle checked={s['map.terrain']} onChange={(v) => void setSetting('map.terrain', v)} label="3D terrain" />
         </Field>
         <Field label="3D buildings" description="Extruded buildings when zoomed in close.">
@@ -96,7 +132,13 @@ export function MapsPanel() {
       <Group title="Places">
         <Field
           label="Offline place names"
-          description={status ? (status.geonames ? `${status.attribution}. Photos are matched to the nearest city on this Mac; nothing is sent anywhere.` : 'The GeoNames dataset is missing from this installation.') : ''}
+          description={
+            status
+              ? status.geonames
+                ? `${status.attribution}. Photos are matched to the nearest city on this Mac; nothing is sent anywhere.`
+                : 'The GeoNames dataset is missing from this installation.'
+              : ''
+          }
         >
           {status && (status.geonames ? <Badge tone="ok">Available</Badge> : <Badge tone="err">Missing</Badge>)}
           {!!status?.ungeocoded && <Badge tone="accent">{status.ungeocoded} pending</Badge>}

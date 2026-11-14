@@ -165,10 +165,13 @@ describe('xmp sync task', () => {
     const rome = ensureTagPath(db, ['Places', 'Italy', 'Rome'])
     const priv = ensureTagPath(db, ['Private', 'Secret'])
     db.prepare('UPDATE tags SET exportable = 0 WHERE path = ?').run('Private')
-    db.prepare(`INSERT INTO photo_tags(photo_id, tag_id, status, source, created_at) VALUES (1, ?, 'accepted', 'user', 0), (1, ?, 'accepted', 'user', 0)`).run(rome, priv)
+    db.prepare(`INSERT INTO photo_tags(photo_id, tag_id, status, source, created_at) VALUES (1, ?, 'accepted', 'user', 0), (1, ?, 'accepted', 'user', 0)`).run(
+      rome,
+      priv
+    )
     expect(loadXmpState(db, 1)!.state.tags).toEqual([['Places', 'Italy', 'Rome']])
 
-    registerXmpContributor((id) => (id === 1 ? { 'XMP-photoshop:Headline': 'from contributor' } as WriteTags : null)) // contributor keys use group prefixes
+    registerXmpContributor((id) => (id === 1 ? ({ 'XMP-photoshop:Headline': 'from contributor' } as WriteTags) : null)) // contributor keys use group prefixes
     registerXmpTask()
     const task = getTask(XMP_TASK)!
     expect(task.enabled()).toBe(true)
@@ -216,7 +219,7 @@ describe('xmp sync task', () => {
     // Read-only roots stay pending; markXmpDirty forces a rewrite without counting as a user edit.
     db.prepare('UPDATE roots SET read_only = 1').run()
     markXmpDirty([3])
-    expect((db.prepare('SELECT user_rev u, xmp_synced_rev s FROM photos WHERE id = 3').get() as { u: number; s: number })).toEqual({ u: 0, s: -1 })
+    expect(db.prepare('SELECT user_rev u, xmp_synced_rev s FROM photos WHERE id = 3').get() as { u: number; s: number }).toEqual({ u: 0, s: -1 })
     await task.run([3], { signal: new AbortController().signal })
     expect((db.prepare('SELECT xmp_synced_rev s FROM photos WHERE id = 3').get() as { s: number }).s).toBe(-1)
     db.prepare('UPDATE roots SET read_only = 0').run()

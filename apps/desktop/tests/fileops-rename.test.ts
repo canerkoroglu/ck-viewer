@@ -21,9 +21,7 @@ function addPhoto(folderId: number, name: string, taken: number, model: string |
       .prepare(`INSERT INTO photos(uuid, media_type, format, taken_local, imported_at, updated_at, rating) VALUES (?, 'image', 'jpg', ?, 0, 0, 3)`)
       .run(name, taken).lastInsertRowid
   )
-  const ins = core.sql.db.prepare(
-    `INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (?,?,?,?,?,?,1,?,1)`
-  )
+  const ins = core.sql.db.prepare(`INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (?,?,?,?,?,?,1,?,1)`)
   ins.run(folderId, id, 'primary', name, name.toLowerCase(), name.split('.').pop()!.toLowerCase(), now)
   if (sidecar) {
     writeFileSync(join(lib, 'trip', sidecar), 'xmp')
@@ -70,7 +68,13 @@ describe('batch rename on a catalog', () => {
   it('renames files and sidecars on disk, updates the catalog, and undoes', async () => {
     const r = await applyRename(ids, options)
     expect(r).toMatchObject({ done: 4, failed: 0, state: 'applied' })
-    expect(readdirSync(join(lib, 'trip')).sort()).toEqual(['2025-05-01_001.JPG', '2025-05-02_002.CR2', '2025-05-02_002.JPG', '2025-05-02_002.txt', '2025-05-02_002.xmp'])
+    expect(readdirSync(join(lib, 'trip')).sort()).toEqual([
+      '2025-05-01_001.JPG',
+      '2025-05-02_002.CR2',
+      '2025-05-02_002.JPG',
+      '2025-05-02_002.txt',
+      '2025-05-02_002.xmp'
+    ])
     const names = (core.sql.db.prepare('SELECT name FROM files ORDER BY name').all() as { name: string }[]).map((x) => x.name)
     expect(names).toEqual(['2025-05-01_001.JPG', '2025-05-02_002.CR2', '2025-05-02_002.JPG', '2025-05-02_002.xmp'])
     // Renaming again with the same template is a no-op.

@@ -18,7 +18,25 @@ import { feature as trash } from './trash'
 import { feature as finder } from './finder'
 
 /** All renderer feature modules. Order here only affects init order. */
-export const features: FeatureModule[] = [viewer, organize, people, map, events, search, dupes, importers, fileops, llm, goto, memories, cull, tour, trash, finder, settings]
+export const features: FeatureModule[] = [
+  viewer,
+  organize,
+  people,
+  map,
+  events,
+  search,
+  dupes,
+  importers,
+  fileops,
+  llm,
+  goto,
+  memories,
+  cull,
+  tour,
+  trash,
+  finder,
+  settings
+]
 
 let initialised = false
 export function initFeatures(): void {

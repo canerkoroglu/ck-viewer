@@ -146,7 +146,10 @@ app.whenReady().then(async () => {
   })
 
   // Throttle background AI/CPU work on battery (SYS-03).
-  const updatePower = () => tryPeer('core')?.call('core.setThrottled', { on: powerMonitor.isOnBatteryPower() }).catch(() => undefined)
+  const updatePower = () =>
+    tryPeer('core')
+      ?.call('core.setThrottled', { on: powerMonitor.isOnBatteryPower() })
+      .catch(() => undefined)
   powerMonitor.on('on-battery', updatePower)
   powerMonitor.on('on-ac', updatePower)
   setTimeout(updatePower, 4000)

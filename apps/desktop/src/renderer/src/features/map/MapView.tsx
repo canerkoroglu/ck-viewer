@@ -74,7 +74,8 @@ function markerElement(item: MapItemDTO, thumbs: boolean, onClick: () => void, o
     onClick()
   })
   if (thumbs) {
-    el.className = 'relative block h-12 w-12 cursor-pointer overflow-visible rounded-md border-2 border-white bg-panel-2 shadow-[0_2px_8px_rgba(0,0,0,0.55)] transition-transform hover:z-10 hover:scale-110'
+    el.className =
+      'relative block h-12 w-12 cursor-pointer overflow-visible rounded-md border-2 border-white bg-panel-2 shadow-[0_2px_8px_rgba(0,0,0,0.55)] transition-transform hover:z-10 hover:scale-110'
     const img = document.createElement('img')
     img.src = thumbUrl(item.photoId, 160, item.tv)
     img.alt = ''
@@ -258,7 +259,13 @@ export function MapView() {
       map.flyTo({ center: [b[0], b[1]], zoom: 13, duration: 2200, essential: true })
       return
     }
-    const cam = map.cameraForBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 80, maxZoom: 13 })
+    const cam = map.cameraForBounds(
+      [
+        [b[0], b[1]],
+        [b[2], b[3]]
+      ],
+      { padding: 80, maxZoom: 13 }
+    )
     if (cam) map.flyTo({ ...cam, duration: 2200, essential: true })
   }, [data, specKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -392,7 +399,12 @@ export function MapView() {
     try {
       const res = await rpc('geo.setLocation', { selection: { include: ids }, lat: ll.lat, lon: ((((ll.lng + 180) % 360) + 360) % 360) - 180 })
       const where = res.place ? ` to ${res.place.name}, ${res.place.country}` : ''
-      useApp.getState().toast(`Location of ${res.count === 1 ? '1 photo' : `${fmtCount(res.count)} photos`} set${where}`, 'success', { label: 'Undo', run: () => void undoAction() })
+      useApp
+        .getState()
+        .toast(`Location of ${res.count === 1 ? '1 photo' : `${fmtCount(res.count)} photos`} set${where}`, 'success', {
+          label: 'Undo',
+          run: () => void undoAction()
+        })
     } catch (err) {
       useApp.getState().toast(errMessage(err), 'error')
     }
@@ -407,7 +419,11 @@ export function MapView() {
         <Globe size={15} className="text-muted" />
         <div className="min-w-0 truncate text-[13px] font-medium">{filtered ? (nav.label === 'Map' ? sourceLabel() : nav.label) : 'All Photos'}</div>
         {filtered && (
-          <button onClick={showAll} className="flex items-center gap-1 rounded bg-elev px-1.5 text-[11px] text-muted hover:text-fg" title="Show all photos on the map">
+          <button
+            onClick={showAll}
+            className="flex items-center gap-1 rounded bg-elev px-1.5 text-[11px] text-muted hover:text-fg"
+            title="Show all photos on the map"
+          >
             {filters || search.trim() ? 'filtered' : 'source'} <X size={11} />
           </button>
         )}
@@ -462,7 +478,12 @@ export function MapView() {
         {drag && (
           <div
             className="pointer-events-none absolute border-2 border-dashed border-accent bg-accent/15"
-            style={{ left: Math.min(drag.x0, drag.x1), top: Math.min(drag.y0, drag.y1), width: Math.abs(drag.x1 - drag.x0), height: Math.abs(drag.y1 - drag.y0) }}
+            style={{
+              left: Math.min(drag.x0, drag.x1),
+              top: Math.min(drag.y0, drag.y1),
+              width: Math.abs(drag.x1 - drag.x0),
+              height: Math.abs(drag.y1 - drag.y0)
+            }}
           />
         )}
         {(offlineMode || fallback) && (
@@ -491,7 +512,19 @@ export function MapView() {
 }
 
 /** Bottom strip: photos in view/area, and photos without location (drag onto the map). */
-function AreaStrip({ area, viewport, specKey, rev, onClearArea }: { area: BBox | null; viewport: BBox; specKey: string; rev: ClustersDTO | null; onClearArea: () => void }) {
+function AreaStrip({
+  area,
+  viewport,
+  specKey,
+  rev,
+  onClearArea
+}: {
+  area: BBox | null
+  viewport: BBox
+  specKey: string
+  rev: ClustersDTO | null
+  onClearArea: () => void
+}) {
   const [tab, setTab] = useState<'area' | 'nogps'>('area')
   const [res, setRes] = useState<AreaPhotosDTO | null>(null)
   const bbox = area ?? viewport
@@ -552,7 +585,9 @@ function AreaStrip({ area, viewport, specKey, rev, onClearArea }: { area: BBox |
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 gap-1.5 overflow-x-auto overflow-y-hidden px-3 pb-2">
-        {res?.tiles.map((t) => <StripTile key={t.id} t={t} />)}
+        {res?.tiles.map((t) => (
+          <StripTile key={t.id} t={t} />
+        ))}
         {res && !res.tiles.length && (
           <div className="flex w-full items-center justify-center gap-2 text-[12px] text-faint">
             <ImageOff size={14} /> {tab === 'area' ? 'No geotagged photos here' : 'Every photo has a location'}

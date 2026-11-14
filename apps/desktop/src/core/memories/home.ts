@@ -156,7 +156,9 @@ function people(w: [number, number], year: number | null): MemoryCardDTO[] {
   const out: MemoryCardDTO[] = []
   for (const r of rankPeople(rows, w[1])) {
     const cands = toCandidates(
-      core.sql.q(`SELECT ${COVER_COLS} FROM photo_people pp JOIN photos p ON p.id = pp.photo_id WHERE pp.person_id = ? AND ${IN_RANGE} ${COVER_TAIL}`).all(r.id, w[0], w[1]) as CoverRow[]
+      core.sql
+        .q(`SELECT ${COVER_COLS} FROM photo_people pp JOIN photos p ON p.id = pp.photo_id WHERE pp.person_id = ? AND ${IN_RANGE} ${COVER_TAIL}`)
+        .all(r.id, w[0], w[1]) as CoverRow[]
     )
     if (!cands.length) continue
     const face = core.sql.q('SELECT cover_face_id AS f FROM people WHERE id = ?').get(r.id) as { f: number | null } | undefined
@@ -192,7 +194,16 @@ function bestOf(w: [number, number], year: number | null): MemoryCardDTO | null 
     count: n,
     covers: pickCovers(cands),
     source: ALL,
-    rules: and({ op: 'or', rules: [{ field: 'rating', cmp: '>=', value: 4 }, { field: 'flag', cmp: '=', value: 'pick' }] }, rangeRule(w)),
+    rules: and(
+      {
+        op: 'or',
+        rules: [
+          { field: 'rating', cmp: '>=', value: 4 },
+          { field: 'flag', cmp: '=', value: 'pick' }
+        ]
+      },
+      rangeRule(w)
+    ),
     label: title
   }
 }
@@ -237,5 +248,7 @@ export function lastImportSession(gapMs = 30 * 60_000): ImportSessionDTO | null 
 /** Coordinates for hover sync (photos without a location are omitted). */
 export function locatePhotos(ids: number[]): PhotoPointDTO[] {
   if (!ids.length) return []
-  return core.sql.q('SELECT photo_id AS id, lat, lon FROM photo_location WHERE photo_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(ids)) as PhotoPointDTO[]
+  return core.sql
+    .q('SELECT photo_id AS id, lat, lon FROM photo_location WHERE photo_id IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify(ids)) as PhotoPointDTO[]
 }

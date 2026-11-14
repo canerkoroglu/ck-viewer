@@ -57,7 +57,10 @@ const UID = process.getuid?.() ?? 501
  */
 export function recordTrashed(locs: PhotoLocator[], batchId: number, now: number): void {
   if (!locs.length) return
-  const snaps = captureSnapshots(core.sql.db, locs.map((l) => l.photoId))
+  const snaps = captureSnapshots(
+    core.sql.db,
+    locs.map((l) => l.photoId)
+  )
   const info = core.sql.q(
     `SELECT p.media_type, p.width, p.height, p.taken_local, d.rel_path,
        (SELECT s.size FROM files s WHERE s.photo_id = p.id AND s.role = 'sidecar_xmp' AND s.status = 'present' LIMIT 1) AS sidecar_size
@@ -77,8 +80,21 @@ export function recordTrashed(locs: PhotoLocator[], batchId: number, now: number
       if (!r || !snap) continue
       const id = Number(
         ins.run(
-          batchId, l.photoId, l.rootId, r.rel_path, l.path, l.name, l.size, l.sidecar, l.sidecar ? r.sidecar_size : null, r.media_type, r.width,
-          r.height, r.taken_local, JSON.stringify(snap), now
+          batchId,
+          l.photoId,
+          l.rootId,
+          r.rel_path,
+          l.path,
+          l.name,
+          l.size,
+          l.sidecar,
+          l.sidecar ? r.sidecar_size : null,
+          r.media_type,
+          r.width,
+          r.height,
+          r.taken_local,
+          JSON.stringify(snap),
+          now
         ).lastInsertRowid
       )
       created.push({ trashId: id, photoId: l.photoId })
@@ -107,7 +123,8 @@ function item(id: number): ItemRow {
 
 function liveRoot(rootId: number | null): { id: number; path: string } | null {
   if (rootId === null) return null
-  const r = core.sql.q(`SELECT id, current_path FROM roots WHERE id = ? AND status <> 'removed'`).get(rootId) as { id: number; current_path: string } | undefined
+  const r = core.sql.q(`SELECT id, current_path FROM roots WHERE id = ? AND status <> 'removed'`).get(rootId) as
+    { id: number; current_path: string } | undefined
   return r ? { id: r.id, path: r.current_path } : null
 }
 
@@ -120,7 +137,8 @@ export function listTrash(limit: number): { items: TrashItemDTO[]; total: number
   const withThumb = new Set<number>()
   const t = thumbs()
   for (const c of chunks(rows.map((r) => r.id))) {
-    for (const r of t.db.prepare(`SELECT trash_id FROM trash_thumbs WHERE trash_id IN (${qs(c.length)})`).all(...c) as { trash_id: number }[]) withThumb.add(r.trash_id)
+    for (const r of t.db.prepare(`SELECT trash_id FROM trash_thumbs WHERE trash_id IN (${qs(c.length)})`).all(...c) as { trash_id: number }[])
+      withThumb.add(r.trash_id)
   }
   const roots = new Set((core.sql.q(`SELECT id FROM roots WHERE status <> 'removed'`).all() as { id: number }[]).map((r) => r.id))
   const items = rows.map((r): TrashItemDTO => {
@@ -171,9 +189,11 @@ export function forgetTrash(ids: number[]): number {
 
 /** Expire entries after 30 days (the macOS Trash may have been emptied long since). */
 export function gcTrash(now = Date.now()): number {
-  const old = (core.sql
-    .q(`SELECT id FROM trash_items WHERE trashed_at < ? OR (status = 'restored' AND coalesce(restored_at, 0) < ?)`)
-    .all(now - TRASH_KEEP_MS, now - TRASH_KEEP_MS) as { id: number }[]).map((r) => r.id)
+  const old = (
+    core.sql
+      .q(`SELECT id FROM trash_items WHERE trashed_at < ? OR (status = 'restored' AND coalesce(restored_at, 0) < ?)`)
+      .all(now - TRASH_KEEP_MS, now - TRASH_KEEP_MS) as { id: number }[]
+  ).map((r) => r.id)
   if (!old.length) return 0
   forgetTrash(old)
   log.info('recently deleted expired', { n: old.length })
@@ -226,7 +246,10 @@ export async function putBack(id: number, onConflict: 'ask' | 'keepBoth'): Promi
     if (existsSync(dest)) {
       if (onConflict !== 'keepBoth') return { status: 'conflict', path: dest }
       const dir = dirname(dest)
-      dest = join(dir, keepBothName(r.name, (n) => existsSync(join(dir, n))))
+      dest = join(
+        dir,
+        keepBothName(r.name, (n) => existsSync(join(dir, n)))
+      )
     }
     await mkdir(dirname(dest), { recursive: true })
     await rename(found.path, dest)

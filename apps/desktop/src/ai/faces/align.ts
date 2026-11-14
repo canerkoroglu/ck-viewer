@@ -5,9 +5,7 @@ import type { RgbImage } from './yunet'
  * landmarks to the ArcFace 112×112 template, then a bilinear inverse warp. Also crop sharpness helpers.
  */
 
-export const ARCFACE_TEMPLATE: readonly number[] = [
-  38.2946, 51.6963, 73.5318, 51.5014, 56.0252, 71.7366, 41.5493, 92.3655, 70.7299, 92.2041
-]
+export const ARCFACE_TEMPLATE: readonly number[] = [38.2946, 51.6963, 73.5318, 51.5014, 56.0252, 71.7366, 41.5493, 92.3655, 70.7299, 92.2041]
 
 /** 2×3 affine [a, -b, tx; b, a, ty] mapping src → dst. */
 export interface Similarity {

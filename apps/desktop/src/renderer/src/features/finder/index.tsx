@@ -34,7 +34,11 @@ function nextQuery(prev: string | null): Promise<string | null> {
 }
 
 /** Navigate to a folder target; with a photo, focus + select it there (and open the viewer). */
-export async function showInLibrary(target: Pick<FolderTargetDTO, 'source' | 'label' | 'rootId' | 'ancestors'>, photoId: number | null, openViewer: boolean): Promise<void> {
+export async function showInLibrary(
+  target: Pick<FolderTargetDTO, 'source' | 'label' | 'rootId' | 'ancestors'>,
+  photoId: number | null,
+  openViewer: boolean
+): Promise<void> {
   const before = useApp.getState()
   const reopens = !sameSource(before.nav.source, target.source) || before.nav.view !== 'browse' || !!before.search || !!before.filters
   const pending = reopens ? nextQuery(before.queryId) : Promise.resolve(before.queryId)

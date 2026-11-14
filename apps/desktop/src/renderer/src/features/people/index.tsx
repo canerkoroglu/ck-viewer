@@ -58,7 +58,12 @@ export const feature: FeatureModule = {
         }
         if (id === 'people:reindex') {
           const sel = selectionDto()
-          if (sel) await act(() => rpc('people.reindex', { sel }), (r) => `Re-detecting faces in ${r.queued} photos`, false)
+          if (sel)
+            await act(
+              () => rpc('people.reindex', { sel }),
+              (r) => `Re-detecting faces in ${r.queued} photos`,
+              false
+            )
           return true
         }
         return false

@@ -46,7 +46,7 @@ describe('catalog restore on next start', () => {
     db.close()
     mkdirSync(join(root, 'cache'))
     const thumbs = new Database(join(root, 'cache', 'thumbs.sqlite'))
-    thumbs.exec('CREATE TABLE thumbnails (photo_id INTEGER, tier INTEGER, data BLOB); INSERT INTO thumbnails VALUES (1, 160, x\'00\')')
+    thumbs.exec("CREATE TABLE thumbnails (photo_id INTEGER, tier INTEGER, data BLOB); INSERT INTO thumbnails VALUES (1, 160, x'00')")
     thumbs.close()
     writeFileSync(join(catalogDir, RESTORE_MARKER), JSON.stringify({ file: 'catalog-20260101-000000.sqlite', requestedAt: 1 }))
 

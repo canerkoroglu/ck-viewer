@@ -44,7 +44,9 @@ export function Breadcrumb() {
                 <button
                   disabled={last}
                   aria-current={last ? 'location' : undefined}
-                  onClick={() => goFolderTarget({ source: c.source, label: c.label, rootId: crumbs.rootId, ancestors: crumbs.ancestors.slice(0, Math.max(0, i - 1)) })}
+                  onClick={() =>
+                    goFolderTarget({ source: c.source, label: c.label, rootId: crumbs.rootId, ancestors: crumbs.ancestors.slice(0, Math.max(0, i - 1)) })
+                  }
                   className={cx('truncate rounded px-1', last ? 'font-semibold text-fg' : 'text-muted hover:bg-elev hover:text-fg')}
                 >
                   {c.label}

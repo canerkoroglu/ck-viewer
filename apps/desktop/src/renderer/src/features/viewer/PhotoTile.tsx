@@ -79,7 +79,20 @@ export function TileSlot({ index, size, height, square, style }: { index: number
   const h = height ?? size
   if (!t) return <div style={{ width: size, height: h, ...style }} className="shrink-0 rounded-[3px] bg-panel-2/60" />
   return (
-    <PhotoTile t={t} index={index} w={size} h={h} cover={square} selected={selected} focused={focused} hovered={hovered} overlays={overlays} showName={showName} scrub={scrub} style={style} />
+    <PhotoTile
+      t={t}
+      index={index}
+      w={size}
+      h={h}
+      cover={square}
+      selected={selected}
+      focused={focused}
+      hovered={hovered}
+      overlays={overlays}
+      showName={showName}
+      scrub={scrub}
+      style={style}
+    />
   )
 }
 
@@ -152,7 +165,13 @@ export const PhotoTile = memo(function PhotoTile({
       }
       className={cx(
         'group relative shrink-0 overflow-hidden rounded-[3px]',
-        selected ? 'ring-2 ring-accent ring-offset-1 ring-offset-bg' : hovered ? 'ring-2 ring-warn ring-offset-1 ring-offset-bg' : focused ? 'ring-1 ring-fg/50' : ''
+        selected
+          ? 'ring-2 ring-accent ring-offset-1 ring-offset-bg'
+          : hovered
+            ? 'ring-2 ring-warn ring-offset-1 ring-offset-bg'
+            : focused
+              ? 'ring-1 ring-fg/50'
+              : ''
       )}
       style={{ width: w, height: h, background: rgbHex(t.rgb) ?? 'var(--ck-panel-2)', ...style }}
     >
@@ -164,7 +183,12 @@ export const PhotoTile = memo(function PhotoTile({
         loading="lazy"
         draggable={false}
         onLoad={() => setLoadedSrc(src)}
-        className={cx('absolute inset-0 h-full w-full transition-opacity duration-150', fitClass, loaded ? 'opacity-100' : 'opacity-0', t.off && 'grayscale opacity-60')}
+        className={cx(
+          'absolute inset-0 h-full w-full transition-opacity duration-150',
+          fitClass,
+          loaded ? 'opacity-100' : 'opacity-0',
+          t.off && 'grayscale opacity-60'
+        )}
       />
       {playing && (
         <video
@@ -177,9 +201,7 @@ export const PhotoTile = memo(function PhotoTile({
           className={cx('pointer-events-none absolute inset-0 h-full w-full', fitClass)}
         />
       )}
-      {t.stackOpen && (
-        <div className={cx('pointer-events-none absolute inset-0 rounded-[3px] border-2 border-accent/70', !t.stackHead && 'bg-accent/20')} />
-      )}
+      {t.stackOpen && <div className={cx('pointer-events-none absolute inset-0 rounded-[3px] border-2 border-accent/70', !t.stackHead && 'bg-accent/20')} />}
       <div className={overlayClass}>
         <StackBadge t={t} />
         {showName && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-9 bg-gradient-to-t from-black/60 to-transparent" />}

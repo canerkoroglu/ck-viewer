@@ -39,7 +39,21 @@ export function usePlaces(): PlaceTreeCountry[] {
 type PlaceSource = Extract<Source, { kind: 'place' }>
 
 /** A place row: click browses it, context menu flies the map there. */
-function PlaceItem({ label, count, depth, source, expander, icon }: { label: string; count: number; depth: number; source: PlaceSource; expander?: { open: boolean; toggle: () => void } | null; icon?: ReactNode }) {
+function PlaceItem({
+  label,
+  count,
+  depth,
+  source,
+  expander,
+  icon
+}: {
+  label: string
+  count: number
+  depth: number
+  source: PlaceSource
+  expander?: { open: boolean; toggle: () => void } | null
+  icon?: ReactNode
+}) {
   const menu = async () => {
     const r = await native('menu.popup', { items: [{ id: 'map', label: 'Show on Map' }] })
     if (r === 'map') useApp.getState().go({ view: 'map', source, label })
@@ -53,7 +67,14 @@ function CountryNode({ c }: { c: PlaceTreeCountry }) {
   const flat = c.regions.length === 1
   return (
     <>
-      <PlaceItem icon={<MapPin size={14} />} label={c.name} count={c.count} depth={0} source={{ kind: 'place', cc: c.cc }} expander={{ open, toggle: () => setOpen(!open) }} />
+      <PlaceItem
+        icon={<MapPin size={14} />}
+        label={c.name}
+        count={c.count}
+        depth={0}
+        source={{ kind: 'place', cc: c.cc }}
+        expander={{ open, toggle: () => setOpen(!open) }}
+      />
       {open &&
         (flat
           ? c.regions[0].cities.map((ci) => (
@@ -73,11 +94,25 @@ function CountryNode({ c }: { c: PlaceTreeCountry }) {
 function RegionNode({ cc, r }: { cc: string; r: PlaceTreeCountry['regions'][number] }) {
   const [open, setOpen] = useState(false)
   const admin1 = r.admin1
-  if (!admin1) return <>{r.cities.map((ci) => <PlaceItem key={ci.city} label={ci.city} count={ci.count} depth={1} source={{ kind: 'place', cc, city: ci.city }} />)}</>
+  if (!admin1)
+    return (
+      <>
+        {r.cities.map((ci) => (
+          <PlaceItem key={ci.city} label={ci.city} count={ci.count} depth={1} source={{ kind: 'place', cc, city: ci.city }} />
+        ))}
+      </>
+    )
   return (
     <>
-      <PlaceItem label={admin1} count={r.count} depth={1} source={{ kind: 'place', cc, admin1 }} expander={r.cities.length ? { open, toggle: () => setOpen(!open) } : null} />
-      {open && r.cities.map((ci) => <PlaceItem key={ci.city} label={ci.city} count={ci.count} depth={2} source={{ kind: 'place', cc, admin1, city: ci.city }} />)}
+      <PlaceItem
+        label={admin1}
+        count={r.count}
+        depth={1}
+        source={{ kind: 'place', cc, admin1 }}
+        expander={r.cities.length ? { open, toggle: () => setOpen(!open) } : null}
+      />
+      {open &&
+        r.cities.map((ci) => <PlaceItem key={ci.city} label={ci.city} count={ci.count} depth={2} source={{ kind: 'place', cc, admin1, city: ci.city }} />)}
     </>
   )
 }
@@ -105,7 +140,8 @@ export function LocationPanel({ detail, count }: InspectorProps) {
     if (!sel) return
     try {
       const n = await rpc('geo.clearLocation', { selection: sel })
-      if (n) useApp.getState().toast(n === 1 ? 'Location removed' : `Location removed from ${n} photos`, 'success', { label: 'Undo', run: () => void undoAction() })
+      if (n)
+        useApp.getState().toast(n === 1 ? 'Location removed' : `Location removed from ${n} photos`, 'success', { label: 'Undo', run: () => void undoAction() })
     } catch (e) {
       useApp.getState().toast(errMessage(e), 'error')
     }
@@ -114,7 +150,13 @@ export function LocationPanel({ detail, count }: InspectorProps) {
     const sel = selectionDto()
     if (!sel) return
     const n = await rpc('geo.revertLocation', { selection: sel })
-    useApp.getState().toast(n ? 'Camera location restored' : 'No camera location to restore', n ? 'success' : 'info', n ? { label: 'Undo', run: () => void undoAction() } : undefined)
+    useApp
+      .getState()
+      .toast(
+        n ? 'Camera location restored' : 'No camera location to restore',
+        n ? 'success' : 'info',
+        n ? { label: 'Undo', run: () => void undoAction() } : undefined
+      )
   }
   const showOnMap = () => {
     if (!loc) return

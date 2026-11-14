@@ -15,9 +15,9 @@ export const handlers: HandlerModule = {
     // Boost thumbnails that are not rendered yet for the visible window.
     const ids = idsOf(queryId, start, count)
     if (!ids.length) return
-    const rows = core.sql.db
-      .prepare(`SELECT id FROM photos WHERE thumb_rev < 2 AND id IN (SELECT value FROM json_each(?))`)
-      .all(JSON.stringify(ids)) as { id: number }[]
+    const rows = core.sql.db.prepare(`SELECT id FROM photos WHERE thumb_rev < 2 AND id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(ids)) as {
+      id: number
+    }[]
     if (rows.length) boost(rows.map((r) => r.id))
   },
 

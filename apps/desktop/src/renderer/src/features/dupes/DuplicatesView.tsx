@@ -112,7 +112,9 @@ export function DuplicatesView() {
 
   const sel = [...checked]
   const target: DupTarget = sel.length ? { groupIds: sel } : { filter: { kind, photoIds } }
-  const scopeLabel = sel.length ? `${fmtCount(sel.length)} selected ${sel.length === 1 ? 'group' : 'groups'}` : `all ${fmtCount(total)} ${total === 1 ? 'group' : 'groups'}`
+  const scopeLabel = sel.length
+    ? `${fmtCount(sel.length)} selected ${sel.length === 1 ? 'group' : 'groups'}`
+    : `all ${fmtCount(total)} ${total === 1 ? 'group' : 'groups'}`
   const reclaim = summary ? (kind ? summary.kinds[kind].reclaimable : Math.max(...DUP_KINDS.map((k) => summary.kinds[k].reclaimable))) : 0
   const tabs = [
     { id: 'all' as const, label: `All${summary ? ` ${fmtCount(summary.groups)}` : ''}` },
@@ -138,7 +140,11 @@ export function DuplicatesView() {
       {photoIds && (
         <div className="flex items-center gap-2 border-b border-line bg-accent/5 px-4 py-1 text-[12px]">
           Duplicates of {fmtCount(photoIds.length)} selected {photoIds.length === 1 ? 'photo' : 'photos'}
-          <button className="text-muted hover:text-fg" aria-label="Show all duplicates" onClick={() => useApp.getState().go({ view: 'duplicates', label: 'Duplicates' }, false)}>
+          <button
+            className="text-muted hover:text-fg"
+            aria-label="Show all duplicates"
+            onClick={() => useApp.getState().go({ view: 'duplicates', label: 'Duplicates' }, false)}
+          >
             <X size={12} />
           </button>
         </div>

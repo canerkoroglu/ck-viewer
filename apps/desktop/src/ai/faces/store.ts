@@ -176,9 +176,13 @@ export class FaceStore {
   async prototypes(model: string): Promise<Prototype[]> {
     const hit = this.protoCache.get(model)
     if (hit) return hit
-    const rows = this.db
-      .prepare('SELECT person_id, idx, enc, vec, support FROM person_prototypes WHERE model_id = ? ORDER BY person_id, idx')
-      .all(model) as { person_id: number; idx: number; enc: number; vec: Buffer; support: number }[]
+    const rows = this.db.prepare('SELECT person_id, idx, enc, vec, support FROM person_prototypes WHERE model_id = ? ORDER BY person_id, idx').all(model) as {
+      person_id: number
+      idx: number
+      enc: number
+      vec: Buffer
+      support: number
+    }[]
     const out: Prototype[] = []
     for (const r of rows) {
       const v = await this.decode(r.vec, r.enc, protoAad(model, r.person_id, r.idx))
@@ -189,9 +193,11 @@ export class FaceStore {
   }
 
   counts(): { model: string; total: number; encrypted: number }[] {
-    return this.db
-      .prepare('SELECT model_id AS model, count(*) AS total, sum(enc) AS encrypted FROM face_embeddings GROUP BY model_id')
-      .all() as { model: string; total: number; encrypted: number }[]
+    return this.db.prepare('SELECT model_id AS model, count(*) AS total, sum(enc) AS encrypted FROM face_embeddings GROUP BY model_id').all() as {
+      model: string
+      total: number
+      encrypted: number
+    }[]
   }
 
   /**
@@ -204,9 +210,12 @@ export class FaceStore {
     let n = 0
     const want = encrypt ? 1 : 0
     for (;;) {
-      const rows = this.db
-        .prepare('SELECT model_id, face_id, enc, vec FROM face_embeddings WHERE enc <> ? LIMIT 2000')
-        .all(want) as { model_id: string; face_id: number; enc: number; vec: Buffer }[]
+      const rows = this.db.prepare('SELECT model_id, face_id, enc, vec FROM face_embeddings WHERE enc <> ? LIMIT 2000').all(want) as {
+        model_id: string
+        face_id: number
+        enc: number
+        vec: Buffer
+      }[]
       if (!rows.length) break
       const upd = this.db.prepare('UPDATE face_embeddings SET enc = ?, vec = ? WHERE model_id = ? AND face_id = ?')
       const del = this.db.prepare('DELETE FROM face_embeddings WHERE model_id = ? AND face_id = ?')
@@ -222,9 +231,13 @@ export class FaceStore {
       n += conv.length
       await yieldFn()
     }
-    const protos = this.db
-      .prepare('SELECT model_id, person_id, idx, enc, vec FROM person_prototypes WHERE enc <> ?')
-      .all(want) as { model_id: string; person_id: number; idx: number; enc: number; vec: Buffer }[]
+    const protos = this.db.prepare('SELECT model_id, person_id, idx, enc, vec FROM person_prototypes WHERE enc <> ?').all(want) as {
+      model_id: string
+      person_id: number
+      idx: number
+      enc: number
+      vec: Buffer
+    }[]
     const upd = this.db.prepare('UPDATE person_prototypes SET enc = ?, vec = ? WHERE model_id = ? AND person_id = ? AND idx = ?')
     const del = this.db.prepare('DELETE FROM person_prototypes WHERE model_id = ? AND person_id = ? AND idx = ?')
     const conv: { r: (typeof protos)[number]; blob: Buffer | null }[] = []

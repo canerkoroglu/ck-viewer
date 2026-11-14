@@ -49,7 +49,13 @@ export const feature: FeatureModule = {
       const st = await semanticStatus()
       if (!st) return []
       if (st.enabled && st.installed)
-        return [{ label: `Search semantically for “${free}”`, hint: st.pending > 0 ? `${Math.round((st.indexed / Math.max(1, st.total)) * 100)}% indexed` : 'AI', run: () => searchSemantic(text) }]
+        return [
+          {
+            label: `Search semantically for “${free}”`,
+            hint: st.pending > 0 ? `${Math.round((st.indexed / Math.max(1, st.total)) * 100)}% indexed` : 'AI',
+            run: () => searchSemantic(text)
+          }
+        ]
       return [
         {
           label: `Search by meaning for “${free}”`,

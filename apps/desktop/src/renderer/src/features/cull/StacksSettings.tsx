@@ -12,7 +12,10 @@ export function StacksSettings() {
   const [sum, setSum] = useState<StacksSummaryDTO | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    const load = () => void rpc('stacks.summary', {}).then(setSum).catch(() => undefined)
+    const load = () =>
+      void rpc('stacks.summary', {})
+        .then(setSum)
+        .catch(() => undefined)
     load()
     return onEvent('stacks.changed', load)
   }, [])
@@ -45,10 +48,16 @@ export function StacksSettings() {
         >
           <Toggle checked={s['grid.collapseStacks']} onChange={(v) => void setSetting('grid.collapseStacks', v)} label="Collapse stacks" />
         </Field>
-        <Field label="Stack RAW+JPEG pairs" description="A RAW and a JPEG/HEIC with the same name in the same folder become one stack. Each file keeps its own rating (Lightroom-compatible).">
+        <Field
+          label="Stack RAW+JPEG pairs"
+          description="A RAW and a JPEG/HEIC with the same name in the same folder become one stack. Each file keeps its own rating (Lightroom-compatible)."
+        >
           <Toggle checked={s['stacks.autoRawJpeg']} onChange={(v) => void setSetting('stacks.autoRawJpeg', v)} label="Stack RAW+JPEG pairs" />
         </Field>
-        <Field label="Stack bursts" description="Consecutive, similar shots from the same camera (or an iPhone burst). The sharpest shot — by face and eye focus when faces were found — is the cover.">
+        <Field
+          label="Stack bursts"
+          description="Consecutive, similar shots from the same camera (or an iPhone burst). The sharpest shot — by face and eye focus when faces were found — is the cover."
+        >
           <Toggle checked={s['stacks.autoBursts']} onChange={(v) => void setSetting('stacks.autoBursts', v)} label="Stack bursts" />
         </Field>
         <Field label="Burst gap" description="Maximum time between two frames of a burst.">

@@ -85,12 +85,12 @@ const Lon = z.number().min(-180).max(180)
 
 export const geoMethods = {
   /** Clustered markers for the current spec (source + filters + search) within a viewport. */
-  'geo.clusters': def<ClustersDTO>()(
-    z.object({ spec: QuerySpecSchema, bbox: BBoxSchema, zoom: z.number().min(0).max(24) }).strict()
-  ),
+  'geo.clusters': def<ClustersDTO>()(z.object({ spec: QuerySpecSchema, bbox: BBoxSchema, zoom: z.number().min(0).max(24) }).strict()),
   /** Geotagged photos of the spec inside an area, newest first. */
   'geo.areaPhotos': def<AreaPhotosDTO>()(
-    z.object({ spec: QuerySpecSchema, bbox: BBoxSchema, offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(1000).default(200) }).strict()
+    z
+      .object({ spec: QuerySpecSchema, bbox: BBoxSchema, offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(1000).default(200) })
+      .strict()
   ),
   /** Photos of the spec without a location (drag them onto the map to assign one). */
   'geo.noLocation': def<AreaPhotosDTO>()(

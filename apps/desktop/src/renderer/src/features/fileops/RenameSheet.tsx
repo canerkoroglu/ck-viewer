@@ -76,7 +76,11 @@ export function RenameSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
     ].filter(Boolean)
     const choice = await native('dialog.confirm', {
       message: `Rename ${changes} ${changes === 1 ? 'file' : 'files'} on disk?`,
-      detail: `${samples.join('\n')}${changes > samples.length ? `\n… and ${changes - samples.length} more` : ''}\n\n${notes.length ? `${notes.join('\n')}\n\n` : ''}XMP sidecars are renamed with their photos. You can undo this from Edit › Undo or Settings › Backups & File Operations.`.slice(0, 3990),
+      detail:
+        `${samples.join('\n')}${changes > samples.length ? `\n… and ${changes - samples.length} more` : ''}\n\n${notes.length ? `${notes.join('\n')}\n\n` : ''}XMP sidecars are renamed with their photos. You can undo this from Edit › Undo or Settings › Backups & File Operations.`.slice(
+          0,
+          3990
+        ),
       buttons: ['Rename', 'Cancel']
     })
     if (choice !== 0) return
@@ -120,21 +124,36 @@ export function RenameSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
       </Field>
       <div className="-mt-1 mb-3 flex flex-wrap gap-1">
         {TOKENS.map((t) => (
-          <button key={t.token} className="rounded bg-elev px-1.5 py-0.5 text-[11px] text-muted hover:text-fg" title={t.token} onClick={() => set('template', opts.template + t.token)}>
+          <button
+            key={t.token}
+            className="rounded bg-elev px-1.5 py-0.5 text-[11px] text-muted hover:text-fg"
+            title={t.token}
+            onClick={() => set('template', opts.template + t.token)}
+          >
             {t.label}
           </button>
         ))}
       </div>
       <div className="grid grid-cols-3 gap-3">
         <Field label="Order">
-          <Select className="w-full" value={opts.sort} onChange={(e) => set('sort', e.target.value === 'name' ? 'name' : e.target.value === 'selection' ? 'selection' : 'taken')}>
+          <Select
+            className="w-full"
+            value={opts.sort}
+            onChange={(e) => set('sort', e.target.value === 'name' ? 'name' : e.target.value === 'selection' ? 'selection' : 'taken')}
+          >
             <option value="taken">Capture time</option>
             <option value="name">File name</option>
             <option value="selection">Selection order</option>
           </Select>
         </Field>
         <Field label="Sequence starts at">
-          <Input type="number" min={0} className="w-full" value={opts.start} onChange={(e) => set('start', Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
+          <Input
+            type="number"
+            min={0}
+            className="w-full"
+            value={opts.start}
+            onChange={(e) => set('start', Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+          />
         </Field>
         <Field label="When a name is taken">
           <Select className="w-full" value={opts.onConflict} onChange={(e) => set('onConflict', e.target.value === 'skip' ? 'skip' : 'suffix')}>
@@ -143,7 +162,12 @@ export function RenameSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
           </Select>
         </Field>
       </div>
-      <ToggleRow label="Keep RAW+JPEG pairs together" hint="Files sharing a name in a folder get the same sequence number." checked={opts.keepPairs} onChange={(v) => set('keepPairs', v)} />
+      <ToggleRow
+        label="Keep RAW+JPEG pairs together"
+        hint="Files sharing a name in a folder get the same sequence number."
+        checked={opts.keepPairs}
+        onChange={(v) => set('keepPairs', v)}
+      />
 
       <div className="mt-3 rounded-md border border-line">
         <div className="flex items-center gap-3 border-b border-line px-3 py-1.5 text-xs text-muted">

@@ -120,7 +120,11 @@ export function FilterBar() {
     <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line bg-panel px-3 text-xs">
       <span className="mr-1 text-faint">Rating ≥</span>
       {[1, 2, 3, 4, 5].map((n) => (
-        <button key={n} className={chip(rating?.value === n)} onClick={() => put('rating', rating?.value === n ? null : { field: 'rating', cmp: '>=', value: n })}>
+        <button
+          key={n}
+          className={chip(rating?.value === n)}
+          onClick={() => put('rating', rating?.value === n ? null : { field: 'rating', cmp: '>=', value: n })}
+        >
           {n}★
         </button>
       ))}
@@ -143,7 +147,11 @@ export function FilterBar() {
       </button>
       <div className="mx-2 h-4 w-px bg-line" />
       {(['image', 'raw', 'video'] as const).map((t) => (
-        <button key={t} className={chip(type?.value === t)} onClick={() => put('media_type', type?.value === t ? null : { field: 'media_type', cmp: '=', value: t })}>
+        <button
+          key={t}
+          className={chip(type?.value === t)}
+          onClick={() => put('media_type', type?.value === t ? null : { field: 'media_type', cmp: '=', value: t })}
+        >
           {t === 'image' ? 'Photos' : t === 'raw' ? 'RAW' : 'Videos'}
         </button>
       ))}

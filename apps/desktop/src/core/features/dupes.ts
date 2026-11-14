@@ -29,8 +29,7 @@ export function init(): void {
   registerSourceCompiler('dupgroup', (src) => {
     if (src.kind !== 'dupgroup') throw new RpcError('VALIDATION', 'dupgroup source expected')
     const g = core.sql.q('SELECT kind, keeper_photo_id FROM duplicate_groups WHERE id = ?').get(src.id) as
-      | { kind: keyof typeof KIND_LABEL; keeper_photo_id: number | null }
-      | undefined
+      { kind: keyof typeof KIND_LABEL; keeper_photo_id: number | null } | undefined
     if (!g) throw new RpcError('NOT_FOUND', 'Duplicate group not found')
     const ids = (core.sql.q('SELECT photo_id FROM duplicate_members WHERE group_id = ?').raw(true).all(src.id) as [number][]).map((r) => r[0])
     const keeper = g.keeper_photo_id === null ? null : Math.trunc(Number(g.keeper_photo_id))

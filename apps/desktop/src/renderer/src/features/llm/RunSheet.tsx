@@ -135,7 +135,14 @@ function RunSheet({ purpose, sel, count, onClose }: { purpose: Purpose; sel: Sel
             </div>
           ) : (
             <Field label="At most per photo" hint="Only your existing tags are suggested; nothing is applied until you accept it.">
-              <Input type="number" min={1} max={25} className="w-24" value={max} onChange={(e) => setMax(Math.max(1, Math.min(25, Math.floor(Number(e.target.value) || 1))))} />
+              <Input
+                type="number"
+                min={1}
+                max={25}
+                className="w-24"
+                value={max}
+                onChange={(e) => setMax(Math.max(1, Math.min(25, Math.floor(Number(e.target.value) || 1))))}
+              />
             </Field>
           )}
           <div className="mb-1 mt-1 text-xs font-medium text-muted">Send with each photo (≤ 1024 px JPEG, embedded metadata removed)</div>

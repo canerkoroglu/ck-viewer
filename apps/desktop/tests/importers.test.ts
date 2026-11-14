@@ -73,7 +73,15 @@ function lightroomCatalog(path: string, wal = false) {
       // E: unmatched; F: contradicting capture time; G: unmapped label.
       insert(db, 'Adobe_images', { id_local: 100, rootFile: 20, rating: 4, colorLabels: 'Red', pick: 1, orientation: 'AB', captureTime: '2025-05-10T10:00:00' })
       insert(db, 'Adobe_images', { id_local: 101, rootFile: 21, rating: 2, colorLabels: 'Purple', pick: -1, orientation: 'BC' })
-      insert(db, 'Adobe_images', { id_local: 102, rootFile: 22, rating: 0, colorLabels: '', pick: 0, orientation: 'AB', captureTime: '2024-10-12T09:30:15.37+09:00' })
+      insert(db, 'Adobe_images', {
+        id_local: 102,
+        rootFile: 22,
+        rating: 0,
+        colorLabels: '',
+        pick: 0,
+        orientation: 'AB',
+        captureTime: '2024-10-12T09:30:15.37+09:00'
+      })
       insert(db, 'Adobe_images', { id_local: 103, rootFile: 20, rating: 1, masterImage: 100, copyName: 'Copy 1' })
       insert(db, 'Adobe_images', { id_local: 104, rootFile: 23, rating: 5 })
       insert(db, 'Adobe_images', { id_local: 105, rootFile: 24, rating: 3, captureTime: '2023-12-02T12:00:00' })
@@ -151,7 +159,9 @@ const tagsOf = (id: number) =>
     (r) => r.path
   )
 const facesOf = (id: number) =>
-  cat.db.prepare(`SELECT f.x, f.y, f.w, f.h, p.name FROM faces f LEFT JOIN people p ON p.id = f.person_id WHERE f.photo_id = ? ORDER BY f.id`).all(id) as (Box & {
+  cat.db
+    .prepare(`SELECT f.x, f.y, f.w, f.h, p.name FROM faces f LEFT JOIN people p ON p.id = f.person_id WHERE f.photo_id = ? ORDER BY f.id`)
+    .all(id) as (Box & {
     name: string | null
   })[]
 const count = (table: string) => (cat.db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
@@ -225,7 +235,12 @@ describe('Lightroom importer', () => {
     expect((cat.db.prepare(`SELECT kind FROM tags WHERE name = 'Italy'`).get() as { kind: string }).kind).toBe('imported')
     expect(cat.db.prepare(`SELECT 1 FROM tags WHERE name IN ('Alice', 'Bob', 'People')`).all()).toHaveLength(0)
 
-    const albums = cat.db.prepare(`SELECT id, parent_id, kind, name FROM albums ORDER BY id`).all() as { id: number; parent_id: number | null; kind: string; name: string }[]
+    const albums = cat.db.prepare(`SELECT id, parent_id, kind, name FROM albums ORDER BY id`).all() as {
+      id: number
+      parent_id: number | null
+      kind: string
+      name: string
+    }[]
     expect(albums.map((a) => [a.kind, a.name])).toEqual([
       ['folder', 'Imported from Lightroom'],
       ['folder', 'Trips'],
@@ -233,7 +248,11 @@ describe('Lightroom importer', () => {
     ])
     expect(albums[1].parent_id).toBe(albums[0].id)
     expect(albums[2].parent_id).toBe(albums[1].id)
-    expect((cat.db.prepare(`SELECT photo_id FROM album_photos WHERE album_id = ? ORDER BY position`).all(albums[2].id) as { photo_id: number }[]).map((r) => r.photo_id)).toEqual([C, A])
+    expect(
+      (cat.db.prepare(`SELECT photo_id FROM album_photos WHERE album_id = ? ORDER BY position`).all(albums[2].id) as { photo_id: number }[]).map(
+        (r) => r.photo_id
+      )
+    ).toEqual([C, A])
 
     const fa = facesOf(A)
     expect(fa).toHaveLength(1) // rejected suggestion skipped
@@ -242,7 +261,18 @@ describe('Lightroom importer', () => {
     close(facesOf(B)[0], { x: 0.4, y: 0.4, w: 0.2, h: 0.3 }) // same orientation on both sides: unchanged
     close(facesOf(C)[0], { x: 0.5, y: 0.1, w: 0.3, h: 0.2 }) // LR upright → catalog orientation 6
     expect(facesOf(C)[0].name).toBe('Bob')
-    expect(rec.stats).toMatchObject({ ratings: 1, labels: 2, flags: 2, text: 2, tagsCreated: 4, tagsAssigned: 3, albumsCreated: 3, albumItems: 2, faces: 3, peopleCreated: 2 })
+    expect(rec.stats).toMatchObject({
+      ratings: 1,
+      labels: 2,
+      flags: 2,
+      text: 2,
+      tagsCreated: 4,
+      tagsAssigned: 3,
+      albumsCreated: 3,
+      albumItems: 2,
+      faces: 3,
+      peopleCreated: 2
+    })
 
     // Re-applying is idempotent: albums reused by source, no duplicate tags/faces.
     const rec2 = emptyRecord()
@@ -431,7 +461,9 @@ describe('with the real organize / faces APIs', () => {
     expect(facesOf(C).map((f) => f.name)).toEqual(['Bob'])
     close(facesOf(C)[0], { x: 0.5, y: 0.1, w: 0.3, h: 0.2 })
     const album = cat.db.prepare(`SELECT id FROM albums WHERE name = 'Italy 2025' AND kind = 'album'`).get() as { id: number }
-    expect((cat.db.prepare(`SELECT photo_id FROM album_photos WHERE album_id = ? ORDER BY position`).all(album.id) as { photo_id: number }[]).map((r) => r.photo_id)).toEqual([C, A])
+    expect(
+      (cat.db.prepare(`SELECT photo_id FROM album_photos WHERE album_id = ? ORDER BY position`).all(album.id) as { photo_id: number }[]).map((r) => r.photo_id)
+    ).toEqual([C, A])
     await revertApplied(rec, sinks)
     expect(photo(A)).toMatchObject({ rating: 0, color_label: null, flag: null })
     expect(count('photo_tags') + count('albums') + count('faces') + count('people')).toBe(0)

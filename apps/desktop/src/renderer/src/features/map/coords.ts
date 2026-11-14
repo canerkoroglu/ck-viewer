@@ -7,10 +7,7 @@ export interface LatLon {
 
 const NUM = String.raw`[-+]?\d+(?:[.,]\d+)?`
 /** One component: optional hemisphere before/after, degrees with optional minutes/seconds. */
-const PART = new RegExp(
-  String.raw`([NSEW])?\s*(${NUM})\s*(?:°|º|d|\s)?\s*(?:(${NUM})\s*(?:'|′|m|\s)\s*)?(?:(${NUM})\s*(?:"|″|''|s)?\s*)?([NSEW])?`,
-  'iy'
-)
+const PART = new RegExp(String.raw`([NSEW])?\s*(${NUM})\s*(?:°|º|d|\s)?\s*(?:(${NUM})\s*(?:'|′|m|\s)\s*)?(?:(${NUM})\s*(?:"|″|''|s)?\s*)?([NSEW])?`, 'iy')
 
 const num = (s: string | undefined): number => (s === undefined ? 0 : Number(s.replace(',', '.')))
 

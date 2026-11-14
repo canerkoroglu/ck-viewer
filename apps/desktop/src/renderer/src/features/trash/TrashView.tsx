@@ -29,7 +29,9 @@ function Thumb({ item }: { item: TrashItemDTO }) {
     const io = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return
       io.disconnect()
-      void rpc('trash.thumb', { id: item.id }).then((u) => !cancelled && setSrc(u)).catch(() => undefined)
+      void rpc('trash.thumb', { id: item.id })
+        .then((u) => !cancelled && setSrc(u))
+        .catch(() => undefined)
     })
     io.observe(el)
     return () => {
@@ -39,7 +41,13 @@ function Thumb({ item }: { item: TrashItemDTO }) {
   }, [item.id, item.hasThumb])
   return (
     <div ref={ref} className="relative flex aspect-square items-center justify-center overflow-hidden rounded-md bg-panel-2">
-      {src ? <img src={src} alt="" className="h-full w-full object-cover" draggable={false} /> : item.mediaType === 'video' ? <Film size={22} className="text-faint" /> : <Trash2 size={20} className="text-faint" />}
+      {src ? (
+        <img src={src} alt="" className="h-full w-full object-cover" draggable={false} />
+      ) : item.mediaType === 'video' ? (
+        <Film size={22} className="text-faint" />
+      ) : (
+        <Trash2 size={20} className="text-faint" />
+      )}
       {item.label && <div className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: LABEL_COLORS[item.label] }} />}
     </div>
   )
@@ -52,7 +60,13 @@ export function TrashView() {
   const [busy, setBusy] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
 
-  const load = useCallback(() => void rpc('trash.list', {}).then(setData).catch(() => setData({ items: [], total: 0 })), [])
+  const load = useCallback(
+    () =>
+      void rpc('trash.list', {})
+        .then(setData)
+        .catch(() => setData({ items: [], total: 0 })),
+    []
+  )
   useEffect(() => {
     load()
     return onEvent('trash.changed', load)
@@ -126,7 +140,8 @@ export function TrashView() {
   if (data && !items.length)
     return (
       <Empty title="Nothing recently deleted">
-        Photos you move to the Trash from CK Viewer appear here for {KEEP_DAYS} days. Put Back returns the file to its folder with its rating, label, keywords and albums.
+        Photos you move to the Trash from CK Viewer appear here for {KEEP_DAYS} days. Put Back returns the file to its folder with its rating, label, keywords
+        and albums.
       </Empty>
     )
 
@@ -152,7 +167,13 @@ export function TrashView() {
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4" onClick={(e) => e.target === e.currentTarget && setSel(new Set())}>
-        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))' }} role="listbox" aria-multiselectable aria-label="Recently deleted photos">
+        <div
+          className="grid gap-3"
+          style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))' }}
+          role="listbox"
+          aria-multiselectable
+          aria-label="Recently deleted photos"
+        >
           {items.map((it, index) => {
             const left = Math.max(0, KEEP_DAYS - Math.floor((Date.now() - it.deletedAt) / DAY))
             const folder = it.originalPath.slice(0, it.originalPath.length - it.name.length - 1)
@@ -165,7 +186,10 @@ export function TrashView() {
                 onClick={(e) => click(e, it, index)}
                 onDoubleClick={() => void run(() => putBack([it]))}
                 onContextMenu={(e) => void contextMenu(e, it, index)}
-                className={cx('rounded-lg border p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-accent', sel.has(it.id) ? 'border-accent bg-accent/15' : 'border-transparent hover:bg-elev/60')}
+                className={cx(
+                  'rounded-lg border p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                  sel.has(it.id) ? 'border-accent bg-accent/15' : 'border-transparent hover:bg-elev/60'
+                )}
               >
                 <Thumb item={it} />
                 <div className="mt-1.5 truncate text-[12px] font-medium" title={it.name}>
@@ -184,9 +208,21 @@ export function TrashView() {
                 {(it.rating > 0 || it.tagCount > 0 || it.albumCount > 0 || !it.inLibrary) && (
                   <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
                     {it.rating > 0 && <Stars value={it.rating} size={10} />}
-                    {it.tagCount > 0 && <span>{it.tagCount} {it.tagCount === 1 ? 'keyword' : 'keywords'}</span>}
-                    {it.albumCount > 0 && <span>{it.albumCount} {it.albumCount === 1 ? 'album' : 'albums'}</span>}
-                    {!it.inLibrary && <span className="text-warn" title="Its library folder was removed; Put Back restores the file only">not in library</span>}
+                    {it.tagCount > 0 && (
+                      <span>
+                        {it.tagCount} {it.tagCount === 1 ? 'keyword' : 'keywords'}
+                      </span>
+                    )}
+                    {it.albumCount > 0 && (
+                      <span>
+                        {it.albumCount} {it.albumCount === 1 ? 'album' : 'albums'}
+                      </span>
+                    )}
+                    {!it.inLibrary && (
+                      <span className="text-warn" title="Its library folder was removed; Put Back restores the file only">
+                        not in library
+                      </span>
+                    )}
                   </div>
                 )}
               </div>

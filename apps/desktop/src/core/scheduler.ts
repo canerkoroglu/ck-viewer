@@ -149,8 +149,7 @@ function depsSql(def: TaskDef): string {
   if (!def.after?.length) return ''
   return def.after
     .map(
-      (d) =>
-        `AND NOT EXISTS (SELECT 1 FROM processing_state d WHERE d.task = '${d.replace(/'/g, '')}' AND d.photo_id = s.photo_id AND d.status = 'pending')`
+      (d) => `AND NOT EXISTS (SELECT 1 FROM processing_state d WHERE d.task = '${d.replace(/'/g, '')}' AND d.photo_id = s.photo_id AND d.status = 'pending')`
     )
     .join(' ')
 }
@@ -160,7 +159,10 @@ function pick(def: TaskDef): number[] {
   const out: number[] = []
   // Boosted (visible) photos first, newest boost first.
   if (boosted.size && (def.resource === 'cpu' || def.resource === 'exif')) {
-    const recent = [...boosted.keys()].reverse().filter((id) => !busy.has(id)).slice(0, 400)
+    const recent = [...boosted.keys()]
+      .reverse()
+      .filter((id) => !busy.has(id))
+      .slice(0, 400)
     if (recent.length) {
       const rows = core.sql.db
         .prepare(
@@ -254,9 +256,7 @@ async function runBatch(def: TaskDef, ids: number[]): Promise<void> {
 }
 
 function refreshRemaining(): void {
-  const rows = core.sql
-    .q(`SELECT task, count(*) AS n FROM processing_state WHERE status = 'pending' GROUP BY task`)
-    .all() as { task: string; n: number }[]
+  const rows = core.sql.q(`SELECT task, count(*) AS n FROM processing_state WHERE status = 'pending' GROUP BY task`).all() as { task: string; n: number }[]
   const m = new Map(rows.map((r) => [r.task, r.n]))
   for (const [name, st] of stats) {
     st.remaining = m.get(name) ?? 0

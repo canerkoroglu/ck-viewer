@@ -122,16 +122,13 @@ function sourceRule(src: Source): { rule: RuleNode | null; order?: string; label
       return { rule: { field: 'event', cmp: '=', value: src.id }, order: 'p.taken_local ASC, p.id ASC' }
     case 'year':
       return {
-        rule: src.month
-          ? { field: 'taken', cmp: 'month', value: `${src.year}-${src.month}` }
-          : { field: 'taken', cmp: 'year', value: src.year }
+        rule: src.month ? { field: 'taken', cmp: 'month', value: `${src.year}-${src.month}` } : { field: 'taken', cmp: 'year', value: src.year }
       }
     case 'bbox':
       return { rule: { field: 'bbox', cmp: 'in', value: [src.minLat, src.minLon, src.maxLat, src.maxLon] } }
     case 'stack': {
       const s = core.sql.q('SELECT kind, cover_photo_id FROM stacks WHERE id = ?').get(src.id) as
-        | { kind: keyof typeof STACK_LABEL; cover_photo_id: number | null }
-        | undefined
+        { kind: keyof typeof STACK_LABEL; cover_photo_id: number | null } | undefined
       if (!s) throw new RpcError('NOT_FOUND', 'Stack not found')
       const ids = (core.sql.q('SELECT id FROM photos WHERE stack_id = ?').raw(true).all(src.id) as [number][]).map((r) => r[0])
       const cover = s.cover_photo_id === null ? null : Math.trunc(Number(s.cover_photo_id))
@@ -153,7 +150,8 @@ function sourceRule(src: Source): { rule: RuleNode | null; order?: string; label
 
 function orderBy(spec: QuerySpec, fallback?: string, manual?: Compiled): { sql: string; params: unknown[] } {
   const s = spec.sort
-  if (!s) return { sql: fallback ?? (manual ? `${manual.sql} ASC, p.id ASC` : 'p.taken_local DESC, p.id DESC'), params: manual && !fallback ? manual.params : [] }
+  if (!s)
+    return { sql: fallback ?? (manual ? `${manual.sql} ASC, p.id ASC` : 'p.taken_local DESC, p.id DESC'), params: manual && !fallback ? manual.params : [] }
   const dir = s.dir === 'asc' ? 'ASC' : 'DESC'
   switch (s.key) {
     case 'taken':
@@ -383,7 +381,13 @@ export function dateBuckets(queryId: string, granularity: 'day' | 'month' | 'yea
     const d = new Date(q.taken[i])
     const y = d.getUTCFullYear()
     const m = String(d.getUTCMonth() + 1).padStart(2, '0')
-    const key = !q.taken[i] ? 'unknown' : granularity === 'year' ? `${y}` : granularity === 'month' ? `${y}-${m}` : `${y}-${m}-${String(d.getUTCDate()).padStart(2, '0')}`
+    const key = !q.taken[i]
+      ? 'unknown'
+      : granularity === 'year'
+        ? `${y}`
+        : granularity === 'month'
+          ? `${y}-${m}`
+          : `${y}-${m}-${String(d.getUTCDate()).padStart(2, '0')}`
     if (!cur || cur.key !== key) {
       cur = { key, start: i, count: 0 }
       out.push(cur)

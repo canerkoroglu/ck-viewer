@@ -123,17 +123,17 @@ export const handlers: HandlerModule = {
       : null
     const m = core.sql.q('SELECT * FROM photo_metadata WHERE photo_id = ?').get(id) as Record<string, string | number | null> | undefined
     const loc = core.sql.q('SELECT * FROM photo_location WHERE photo_id = ?').get(id) as
-      | { lat: number; lon: number; alt: number | null; source: string; country_cc: string | null; admin1: string | null; city: string | null }
-      | undefined
+      { lat: number; lon: number; alt: number | null; source: string; country_cc: string | null; admin1: string | null; city: string | null } | undefined
     const tags = core.sql
       .q(
         `SELECT t.id, t.path, t.name, pt.status, pt.source, pt.confidence FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
          WHERE pt.photo_id = ? AND pt.status <> 'rejected' ORDER BY pt.status, t.path`
       )
       .all(id) as PhotoTagDTO[]
-    const albums = core.sql
-      .q('SELECT a.id, a.name FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE ap.photo_id = ? ORDER BY a.name')
-      .all(id) as { id: number; name: string }[]
+    const albums = core.sql.q('SELECT a.id, a.name FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE ap.photo_id = ? ORDER BY a.name').all(id) as {
+      id: number
+      name: string
+    }[]
     const ev = p.event_id ? (core.sql.q('SELECT title FROM events WHERE id = ?').get(p.event_id) as { title: string } | undefined) : undefined
     const countryName = loc?.country_cc ? countryNameOf(loc.country_cc) : null
     const xmpState: PhotoDetailDTO['xmpState'] = l?.sidecar
@@ -166,9 +166,10 @@ export const handlers: HandlerModule = {
       caption: p.caption,
       blur: p.blur_score,
       faceCount: p.face_count,
-      file: l && fileRow
-        ? { path: l.path, name: l.name, ext: l.ext, size: fileRow.size, mtime: fileRow.mtime_ms, status: fileRow.status, sidecar: l.sidecar }
-        : null,
+      file:
+        l && fileRow
+          ? { path: l.path, name: l.name, ext: l.ext, size: fileRow.size, mtime: fileRow.mtime_ms, status: fileRow.status, sidecar: l.sidecar }
+          : null,
       exif: m
         ? {
             make: m.camera_make as string | null,
@@ -251,7 +252,9 @@ export const handlers: HandlerModule = {
   async 'photo.toggleFavorite'({ sel }) {
     const ids = resolveSelection(sel)
     const anyOff = ids.length
-      ? !!(core.sql.db.prepare(`SELECT 1 FROM photos WHERE favorite = 0 AND id IN (SELECT value FROM json_each(?)) LIMIT 1`).get(JSON.stringify(ids)) as unknown)
+      ? !!(core.sql.db
+          .prepare(`SELECT 1 FROM photos WHERE favorite = 0 AND id IN (SELECT value FROM json_each(?)) LIMIT 1`)
+          .get(JSON.stringify(ids)) as unknown)
       : false
     const n = await setColumn(ids, 'favorite', anyOff ? 1 : 0, 'Toggle favorite')
     return { count: n, undoable: true, label: anyOff ? `Added ${plural(n)} to favorites` : `Removed ${plural(n)} from favorites` }
@@ -278,4 +281,3 @@ export const handlers: HandlerModule = {
   },
   'photo.proxyStatus': ({ id, part, start }) => proxyStatus(id, part ?? 'media', start ?? false)
 }
-

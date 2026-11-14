@@ -50,7 +50,16 @@ const KEY = new Uint8Array(32).map((_, i) => 255 - i)
 const PHOTOS = ['sts061-05-031.jpg', 'sts061-11-004.jpg', 'sts062-16-004.jpg']
 const ids: number[] = []
 
-type FaceRow = { id: number; photo_id: number; source: string; assignment: string; person_id: number | null; suggested_person_id: number | null; embedder_id: string | null; landmarks: Buffer | null }
+type FaceRow = {
+  id: number
+  photo_id: number
+  source: string
+  assignment: string
+  person_id: number | null
+  suggested_person_id: number | null
+  embedder_id: string | null
+  landmarks: Buffer | null
+}
 const facesOf = (photo: number) => core.sql.q('SELECT * FROM faces WHERE photo_id = ? ORDER BY x').all(photo) as FaceRow[]
 
 beforeAll(async () => {
@@ -78,7 +87,11 @@ beforeAll(async () => {
   const root = Number(db.prepare(`INSERT INTO roots(current_path, display_name, created_at) VALUES (?, 'lib', 0)`).run(LIB).lastInsertRowid)
   for (const name of PHOTOS) {
     const path = find(name)
-    const rel = path.slice(LIB.length + 1).split('/').slice(0, -1).join('/')
+    const rel = path
+      .slice(LIB.length + 1)
+      .split('/')
+      .slice(0, -1)
+      .join('/')
     const folder =
       (db.prepare('SELECT id FROM folders WHERE root_id = ? AND rel_path = ?').get(root, rel) as { id: number } | undefined)?.id ??
       Number(db.prepare('INSERT INTO folders(root_id, rel_path, name) VALUES (?,?,?)').run(root, rel, rel).lastInsertRowid)
@@ -88,12 +101,9 @@ beforeAll(async () => {
         .prepare(`INSERT INTO photos(uuid, media_type, format, width, height, imported_at, updated_at, taken_local) VALUES (?, 'image', 'jpeg', ?, ?, 0, 0, ?)`)
         .run(name, info.width, info.height, ids.length * 10_000).lastInsertRowid
     )
-    db.prepare(`INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (?,?, 'primary', ?, ?, 'jpg', 1, 0, 0)`).run(
-      folder,
-      id,
-      name,
-      name.toLowerCase()
-    )
+    db.prepare(
+      `INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (?,?, 'primary', ?, ?, 'jpg', 1, 0, 0)`
+    ).run(folder, id, name, name.toLowerCase())
     putAnalysis(id, { w: info.width, h: info.height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) })
     ids.push(id)
   }
@@ -159,7 +169,9 @@ describe('face pipeline (Core ↔ AI)', () => {
   }, 60000)
 
   it('names a cluster, leaving deselected outliers out', async () => {
-    const free = (core.sql.q(`SELECT id FROM faces WHERE person_id IS NULL AND assignment IN ('none','suggested') ORDER BY id LIMIT 4`).all() as { id: number }[]).map((r) => r.id)
+    const free = (
+      core.sql.q(`SELECT id FROM faces WHERE person_id IS NULL AND assignment IN ('none','suggested') ORDER BY id LIMIT 4`).all() as { id: number }[]
+    ).map((r) => r.id)
     const cid = Number(core.sql.q(`INSERT INTO face_clusters(model_id, size, updated_at) VALUES ('sface-2021dec', 4, 0)`).run().lastInsertRowid)
     for (const id of free) core.sql.q('UPDATE faces SET cluster_id = ? WHERE id = ?').run(cid, id)
     const person = await nameCluster(cid, { name: 'Cluster Person' }, [free[3]])

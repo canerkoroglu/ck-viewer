@@ -101,9 +101,8 @@ function upsertFolder(rootId: number, relPath: string, parentId: number | null, 
     return row.id
   }
   return Number(
-    core.sql
-      .q('INSERT INTO folders(root_id, parent_id, rel_path, name, mtime_ms) VALUES (?,?,?,?,?)')
-      .run(rootId, parentId, relPath, name, Math.floor(mtimeMs)).lastInsertRowid
+    core.sql.q('INSERT INTO folders(root_id, parent_id, rel_path, name, mtime_ms) VALUES (?,?,?,?,?)').run(rootId, parentId, relPath, name, Math.floor(mtimeMs))
+      .lastInsertRowid
   )
 }
 
@@ -202,13 +201,14 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
 
   const scanId = Date.now()
   const firstScan = !(core.sql.q('SELECT 1 FROM folders WHERE root_id = ? LIMIT 1').get(rootId) as unknown)
-  const known = new Set(
-    (core.sql.q('SELECT rel_path FROM folders WHERE root_id = ?').all(rootId) as { rel_path: string }[]).map((r) => r.rel_path)
-  )
+  const known = new Set((core.sql.q('SELECT rel_path FROM folders WHERE root_id = ?').all(rootId) as { rel_path: string }[]).map((r) => r.rel_path))
   const partial = !!opts.folders?.length
   const queue: { rel: string; parentId: number | null }[] = []
   for (const rel of opts.folders ?? ['']) {
-    const parent = rel ? (core.sql.q('SELECT id FROM folders WHERE root_id = ? AND rel_path = ?').get(rootId, rel.split('/').slice(0, -1).join('/')) as { id: number } | undefined) : undefined
+    const parent = rel
+      ? (core.sql.q('SELECT id FROM folders WHERE root_id = ? AND rel_path = ?').get(rootId, rel.split('/').slice(0, -1).join('/')) as
+          { id: number } | undefined)
+      : undefined
     queue.push({ rel, parentId: parent?.id ?? null })
   }
   const visited: string[] = []
@@ -255,9 +255,10 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
     if (!files.length) continue
 
     const existing = new Map(
-      (core.sql.q('SELECT id, name, size, mtime_ms, status, photo_id, role FROM files WHERE folder_id = ?').all(folderId) as ExistingFile[]).map(
-        (r) => [r.name, r]
-      )
+      (core.sql.q('SELECT id, name, size, mtime_ms, status, photo_id, role FROM files WHERE folder_id = ?').all(folderId) as ExistingFile[]).map((r) => [
+        r.name,
+        r
+      ])
     )
     const found = await mapLimit(files, STAT_CONCURRENCY, async (name): Promise<FoundFile | null> => {
       try {
@@ -317,7 +318,9 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
       try {
         const fp = await fingerprint(join(abs, file.name), file.size, false, false)
         core.sql
-          .q(`UPDATE files SET size = ?, mtime_ms = ?, ctime_ms = ?, inode = ?, quick_hash = ?, content_hash = NULL, status = 'present', missing_since = NULL, seen_scan_id = ? WHERE id = ?`)
+          .q(
+            `UPDATE files SET size = ?, mtime_ms = ?, ctime_ms = ?, inode = ?, quick_hash = ?, content_hash = NULL, status = 'present', missing_since = NULL, seen_scan_id = ? WHERE id = ?`
+          )
           .run(file.size, file.mtimeMs, file.ctimeMs, file.inode, fp.quickHash, scanId, ex.id)
         if (ex.photo_id) {
           core.sql.q('UPDATE photos SET thumb_rev = 0, updated_at = ? WHERE id = ?').run(Date.now(), ex.photo_id)
@@ -346,9 +349,11 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
 
   // Missing sweep limited to visited folders, then move detection against deferred new files.
   const visitedIds = visited.length
-    ? (core.sql.db
-        .prepare(`SELECT id FROM folders WHERE root_id = ? AND rel_path IN (${visited.map(() => '?').join(',')})`)
-        .all(rootId, ...visited) as { id: number }[]).map((r) => r.id)
+    ? (
+        core.sql.db.prepare(`SELECT id FROM folders WHERE root_id = ? AND rel_path IN (${visited.map(() => '?').join(',')})`).all(rootId, ...visited) as {
+          id: number
+        }[]
+      ).map((r) => r.id)
     : []
   const missingRows: { id: number; size: number; quick_hash: Buffer | null; photo_id: number | null }[] = []
   for (let i = 0; i < visitedIds.length; i += 500) {
@@ -364,9 +369,7 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
   }
   if (!partial) {
     // Folders that disappeared entirely.
-    const goneFolders = core.sql
-      .q(`SELECT id FROM folders WHERE root_id = ? AND status = 'present'`)
-      .all(rootId) as { id: number }[]
+    const goneFolders = core.sql.q(`SELECT id FROM folders WHERE root_id = ? AND status = 'present'`).all(rootId) as { id: number }[]
     const visitedSet = new Set(visitedIds)
     const gone = goneFolders.filter((f) => !visitedSet.has(f.id)).map((f) => f.id)
     for (let i = 0; i < gone.length; i += 500) {
@@ -374,7 +377,9 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
       core.sql.db.prepare(`UPDATE folders SET status = 'missing' WHERE id IN (${chunk.map(() => '?').join(',')})`).run(...chunk)
       missingRows.push(
         ...(core.sql.db
-          .prepare(`SELECT id, size, quick_hash, photo_id FROM files WHERE role = 'primary' AND status = 'present' AND folder_id IN (${chunk.map(() => '?').join(',')})`)
+          .prepare(
+            `SELECT id, size, quick_hash, photo_id FROM files WHERE role = 'primary' AND status = 'present' AND folder_id IN (${chunk.map(() => '?').join(',')})`
+          )
           .all(...chunk) as typeof missingRows)
       )
     }
@@ -395,7 +400,9 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
     if (cands?.length === 1 && !relinked.has(cands[0].id)) {
       const m = cands[0]
       core.sql
-        .q(`UPDATE files SET folder_id = ?, name = ?, name_fold = ?, mtime_ms = ?, ctime_ms = ?, inode = ?, status = 'present', missing_since = NULL, seen_scan_id = ? WHERE id = ?`)
+        .q(
+          `UPDATE files SET folder_id = ?, name = ?, name_fold = ?, mtime_ms = ?, ctime_ms = ?, inode = ?, status = 'present', missing_since = NULL, seen_scan_id = ? WHERE id = ?`
+        )
         .run(f.folderId, f.name, f.name.normalize('NFC').toLowerCase(), f.mtimeMs, f.ctimeMs, f.inode, scanId, m.id)
       relinked.add(m.id)
       stats.moved++
@@ -440,9 +447,7 @@ async function registerNew(files: (FoundFile & Fingerprint)[], scanId: number): 
   const now = Date.now()
   const ids: number[] = []
   const thumbs: { photoId: number; thumb: { jpeg: Uint8Array; orientation: number } }[] = []
-  const insPhoto = core.sql.q(
-    `INSERT INTO photos(uuid, media_type, format, taken_local, taken_source, imported_at, updated_at) VALUES (?,?,?,?,?,?,?)`
-  )
+  const insPhoto = core.sql.q(`INSERT INTO photos(uuid, media_type, format, taken_local, taken_source, imported_at, updated_at) VALUES (?,?,?,?,?,?,?)`)
   const insFile = core.sql.q(
     `INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, ctime_ms, inode, quick_hash, status, seen_scan_id)
      VALUES (?,?, 'primary', ?,?,?,?,?,?,?,?, 'present', ?)
@@ -471,9 +476,11 @@ function linkSidecars(sidecars: FoundFile[], scanId: number): void {
   const byFolder = new Map<number, FoundFile[]>()
   for (const s of sidecars) byFolder.set(s.folderId, [...(byFolder.get(s.folderId) ?? []), s])
   for (const [folderId, list] of byFolder) {
-    const prim = core.sql
-      .q(`SELECT name, photo_id, ext FROM files WHERE folder_id = ? AND role = 'primary' AND photo_id IS NOT NULL`)
-      .all(folderId) as { name: string; photo_id: number; ext: string }[]
+    const prim = core.sql.q(`SELECT name, photo_id, ext FROM files WHERE folder_id = ? AND role = 'primary' AND photo_id IS NOT NULL`).all(folderId) as {
+      name: string
+      photo_id: number
+      ext: string
+    }[]
     const byName = new Map(prim.map((p) => [p.name.toLowerCase(), p]))
     const byStem = new Map<string, { name: string; photo_id: number; ext: string }>()
     for (const p of prim) {

@@ -129,9 +129,7 @@ const handlers = {
 
   async metadata(p: { items: { path: string; sidecar: string | null }[] }): Promise<(MetadataRecord | { error: string })[]> {
     return Promise.all(
-      p.items.map((it) =>
-        readMetadata(it.path, it.sidecar).catch((err: unknown) => ({ error: err instanceof Error ? err.message : String(err) }))
-      )
+      p.items.map((it) => readMetadata(it.path, it.sidecar).catch((err: unknown) => ({ error: err instanceof Error ? err.message : String(err) })))
     )
   },
 

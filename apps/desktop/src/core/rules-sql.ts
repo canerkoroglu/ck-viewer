@@ -116,9 +116,7 @@ function countryCodes(text: string, mode: 'equals' | 'contains' | 'starts'): str
       }
   }
   const t = text.toLowerCase().trim()
-  return countryNames
-    .filter(([, n]) => (mode === 'equals' ? n === t : mode === 'starts' ? n.startsWith(t) : n.includes(t)))
-    .map(([cc]) => cc)
+  return countryNames.filter(([, n]) => (mode === 'equals' ? n === t : mode === 'starts' ? n.startsWith(t) : n.includes(t))).map(([cc]) => cc)
 }
 
 /**
@@ -149,7 +147,9 @@ function tagIds(l: RuleLeaf): Compiled {
     params.push(segs[segs.length - 1] ?? '', segs.join('|'))
   }
   if (raw.length) {
-    parts.push(`EXISTS (SELECT 1 FROM json_each(tags.synonyms) j WHERE lower(j.value) IN (${placeholders(names.length)}) OR j.value IN (${placeholders(raw.length)}))`)
+    parts.push(
+      `EXISTS (SELECT 1 FROM json_each(tags.synonyms) j WHERE lower(j.value) IN (${placeholders(names.length)}) OR j.value IN (${placeholders(raw.length)}))`
+    )
     params.push(...names, ...raw)
   }
   return { sql: `SELECT id FROM tags WHERE ${parts.join(' OR ') || '0'}`, params }
@@ -255,8 +255,7 @@ function leaf(l: RuleLeaf): Compiled {
     }
     case 'folder': {
       const id = asNum(l)
-      if (l.cmp === 'has_exact')
-        return { sql: `p.id IN (SELECT f.photo_id FROM files f WHERE f.role = 'primary' AND f.folder_id = ?)`, params: [id] }
+      if (l.cmp === 'has_exact') return { sql: `p.id IN (SELECT f.photo_id FROM files f WHERE f.role = 'primary' AND f.folder_id = ?)`, params: [id] }
       return {
         sql: `p.id IN (SELECT f.photo_id FROM files f JOIN folders d ON d.id = f.folder_id JOIN folders t ON t.id = ?
               WHERE f.role = 'primary' AND d.root_id = t.root_id
@@ -336,7 +335,10 @@ function leaf(l: RuleLeaf): Compiled {
     case 'duplicate': {
       const v = asStr(l)
       if (v === 'none')
-        return { sql: `p.id NOT IN (SELECT dm.photo_id FROM duplicate_members dm JOIN duplicate_groups g ON g.id = dm.group_id WHERE g.resolved = 0)`, params: [] }
+        return {
+          sql: `p.id NOT IN (SELECT dm.photo_id FROM duplicate_members dm JOIN duplicate_groups g ON g.id = dm.group_id WHERE g.resolved = 0)`,
+          params: []
+        }
       if (v === 'any')
         return { sql: `p.id IN (SELECT dm.photo_id FROM duplicate_members dm JOIN duplicate_groups g ON g.id = dm.group_id WHERE g.resolved = 0)`, params: [] }
       return {
@@ -384,7 +386,13 @@ export function builtinRule(key: BuiltinKey): RuleNode | null {
     case 'recent_viewed':
       return { field: 'viewed', cmp: 'not_null', value: null }
     case 'unrated':
-      return { op: 'and', rules: [{ field: 'rating', cmp: '=', value: 0 }, { field: 'flag', cmp: '!=', value: 'reject' }] }
+      return {
+        op: 'and',
+        rules: [
+          { field: 'rating', cmp: '=', value: 0 },
+          { field: 'flag', cmp: '!=', value: 'reject' }
+        ]
+      }
     case 'picks':
       return { field: 'flag', cmp: '=', value: 'pick' }
     case 'rejected':
@@ -404,6 +412,12 @@ export function builtinRule(key: BuiltinKey): RuleNode | null {
     case 'unidentified_faces':
       return { field: 'unnamed_faces', cmp: '=', value: true }
     case 'blurry':
-      return { op: 'and', rules: [{ field: 'blur', cmp: '<', value: 40 }, { field: 'media_type', cmp: '!=', value: 'video' }] }
+      return {
+        op: 'and',
+        rules: [
+          { field: 'blur', cmp: '<', value: 40 },
+          { field: 'media_type', cmp: '!=', value: 'video' }
+        ]
+      }
   }
 }

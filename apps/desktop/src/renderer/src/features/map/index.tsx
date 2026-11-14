@@ -24,7 +24,12 @@ function init(): void {
       const loc = await focusedLocation()
       return [
         { id: 'geo:set', label: loc ? 'Change Location…' : 'Set Location…' },
-        ...(loc ? [{ id: 'geo:show', label: 'Show on Map' }, { id: 'geo:clear', label: 'Remove Location' }] : [])
+        ...(loc
+          ? [
+              { id: 'geo:show', label: 'Show on Map' },
+              { id: 'geo:clear', label: 'Remove Location' }
+            ]
+          : [])
       ]
     },
     async run(id) {
@@ -37,7 +42,13 @@ function init(): void {
         const sel = selectionDto()
         if (sel)
           await rpc('geo.clearLocation', { selection: sel })
-            .then((n) => n && useApp.getState().toast(n === 1 ? 'Location removed' : `Location removed from ${n} photos`, 'success', { label: 'Undo', run: () => void undoAction() }))
+            .then(
+              (n) =>
+                n &&
+                useApp
+                  .getState()
+                  .toast(n === 1 ? 'Location removed' : `Location removed from ${n} photos`, 'success', { label: 'Undo', run: () => void undoAction() })
+            )
             .catch((e) => useApp.getState().toast(errMessage(e), 'error'))
       }
       return true

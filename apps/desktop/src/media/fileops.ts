@@ -46,7 +46,16 @@ const OW = '-overwrite_original'
 /** Location tags in EXIF GPS IFD, XMP (exif:GPS*), and QuickTime. */
 export const STRIP_GPS_ARGS = [OW, '-gps:all=', '-xmp:gps*=', '-GPSCoordinates=']
 /** Tags never copied from the original into a re-encoded JPEG (pixels are already oriented, sRGB, no previews). */
-const NO_COPY = ['--Orientation', '--ICC_Profile:all', '--ThumbnailImage', '--PreviewImage', '--JpgFromRaw', '--OtherImage', '--ExifImageWidth', '--ExifImageHeight']
+const NO_COPY = [
+  '--Orientation',
+  '--ICC_Profile:all',
+  '--ThumbnailImage',
+  '--PreviewImage',
+  '--JpgFromRaw',
+  '--OtherImage',
+  '--ExifImageWidth',
+  '--ExifImageHeight'
+]
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 

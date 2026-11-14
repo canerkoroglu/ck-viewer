@@ -60,9 +60,7 @@ export function captureSnapshots(db: Database, ids: number[]): Map<number, Trash
     `SELECT t.id, t.path, pt.status, pt.source, pt.confidence FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
      WHERE pt.photo_id = ? AND pt.status <> 'suggested' ORDER BY t.path`
   )
-  const albums = db.prepare(
-    `SELECT a.id, a.uuid, ap.position FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE ap.photo_id = ? ORDER BY a.id`
-  )
+  const albums = db.prepare(`SELECT a.id, a.uuid, ap.position FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE ap.photo_id = ? ORDER BY a.id`)
   for (const id of ids) {
     const p = photo.get(id) as PhotoRow | undefined
     if (!p) continue
@@ -146,7 +144,10 @@ export function applySnapshot(db: Database, photoId: number, s: TrashSnapshot, n
 
 const SPACE = '[ \\u00a0\\u202f]'
 /** "name 2.jpg", "name copy.jpg", "name copy 3.jpg", Finder's time stamp "name 14.03.21.jpg" / "name 2.03.21 PM.jpg". */
-const SUFFIX = new RegExp(`^${SPACE}(?:\\d{1,4}|copy(?:${SPACE}\\d{1,4})?|\\d{1,2}[.:]\\d{2}(?:[.:]\\d{2})?(?:${SPACE}?[ap]\\.?m\\.?)?(?:${SPACE}\\d{1,4})?)$`, 'i')
+const SUFFIX = new RegExp(
+  `^${SPACE}(?:\\d{1,4}|copy(?:${SPACE}\\d{1,4})?|\\d{1,2}[.:]\\d{2}(?:[.:]\\d{2})?(?:${SPACE}?[ap]\\.?m\\.?)?(?:${SPACE}\\d{1,4})?)$`,
+  'i'
+)
 
 /** 0 = exact name, 1 = the name with a Trash collision suffix, -1 = a different file. */
 export function trashNameRank(original: string, candidate: string): number {

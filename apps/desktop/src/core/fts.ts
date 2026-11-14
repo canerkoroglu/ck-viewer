@@ -50,15 +50,24 @@ export function drainFts(max = 1000): number {
   const rows = core.sql.db.prepare(BUILD_SQL).all(JSON.stringify(ids)) as FtsRow[]
   const extra = contributors.map((c) => c(ids))
   const del = core.sql.q('DELETE FROM photos_fts WHERE rowid = ?')
-  const ins = core.sql.q(
-    'INSERT INTO photos_fts(rowid, name, folder, title, caption, tags, people, places, camera, ai_text) VALUES (?,?,?,?,?,?,?,?,?,?)'
-  )
+  const ins = core.sql.q('INSERT INTO photos_fts(rowid, name, folder, title, caption, tags, people, places, camera, ai_text) VALUES (?,?,?,?,?,?,?,?,?,?)')
   const clear = core.sql.q('DELETE FROM fts_dirty WHERE photo_id = ?')
   core.sql.tx(() => {
     for (const r of rows) {
       const more = extra.map((m) => m.get(r.id) ?? '').join(' ')
       del.run(r.id)
-      ins.run(r.id, r.name, r.folder?.replace(/[/_-]/g, ' ') ?? null, r.title, r.caption, r.tags, r.people, `${r.places ?? ''} ${more}`.trim(), r.camera, r.ai_text)
+      ins.run(
+        r.id,
+        r.name,
+        r.folder?.replace(/[/_-]/g, ' ') ?? null,
+        r.title,
+        r.caption,
+        r.tags,
+        r.people,
+        `${r.places ?? ''} ${more}`.trim(),
+        r.camera,
+        r.ai_text
+      )
     }
     for (const id of ids) clear.run(id)
   })

@@ -54,7 +54,12 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
     setPending(null)
     setUi({ drawing: false })
     void act(
-      () => rpc('people.addFace', { photoId: detail.id, ...box, ...(target?.personId ? { personId: target.personId } : target?.name ? { name: target.name } : {}) }),
+      () =>
+        rpc('people.addFace', {
+          photoId: detail.id,
+          ...box,
+          ...(target?.personId ? { personId: target.personId } : target?.name ? { name: target.name } : {})
+        }),
       target?.name ? `Added “${target.name}”` : 'Face added'
     )
   }
@@ -112,7 +117,12 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
       {(live ?? pending) && (
         <div
           className="absolute rounded-sm border-2 border-accent"
-          style={{ left: `${(live ?? pending)!.x * 100}%`, top: `${(live ?? pending)!.y * 100}%`, width: `${(live ?? pending)!.w * 100}%`, height: `${(live ?? pending)!.h * 100}%` }}
+          style={{
+            left: `${(live ?? pending)!.x * 100}%`,
+            top: `${(live ?? pending)!.y * 100}%`,
+            width: `${(live ?? pending)!.w * 100}%`,
+            height: `${(live ?? pending)!.h * 100}%`
+          }}
         />
       )}
       {pending && (

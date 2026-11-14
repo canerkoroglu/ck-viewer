@@ -59,7 +59,15 @@ export function keeperFacts(ids: number[]): Map<number, KeeperFacts> {
       .all(...c) as FactRow[]
     for (const r of rows) {
       const meta =
-        r.rating + r.tags + r.albums + (r.color_label ? 1 : 0) + (r.flag === 'pick' ? 1 : 0) + r.favorite + (r.title ? 1 : 0) + (r.caption ? 1 : 0) - (r.flag === 'reject' ? 2 : 0)
+        r.rating +
+        r.tags +
+        r.albums +
+        (r.color_label ? 1 : 0) +
+        (r.flag === 'pick' ? 1 : 0) +
+        r.favorite +
+        (r.title ? 1 : 0) +
+        (r.caption ? 1 : 0) -
+        (r.flag === 'reject' ? 2 : 0)
       const times = [r.taken_local, r.mtime_ms].filter((t): t is number => typeof t === 'number' && t > 0)
       out.set(r.id, { id: r.id, w: r.w, h: r.h, size: r.size, meta, age: times.length ? Math.min(...times) : null })
     }
@@ -162,7 +170,10 @@ export function removePhotos(ids: number[]): boolean {
   core.sql.tx(() => {
     const groups = new Set<number>()
     for (const c of chunks(ids)) {
-      const rows = core.sql.db.prepare(`SELECT DISTINCT group_id FROM duplicate_members WHERE photo_id IN (${qs(c.length)})`).raw(true).all(...c) as [number][]
+      const rows = core.sql.db
+        .prepare(`SELECT DISTINCT group_id FROM duplicate_members WHERE photo_id IN (${qs(c.length)})`)
+        .raw(true)
+        .all(...c) as [number][]
       for (const [g] of rows) groups.add(g)
       core.sql.db.prepare(`DELETE FROM duplicate_members WHERE photo_id IN (${qs(c.length)})`).run(...c)
     }
@@ -176,7 +187,10 @@ export function removePhotos(ids: number[]): boolean {
         core.sql.q('DELETE FROM duplicate_groups WHERE id = ?').run(gid)
         continue
       }
-      const g = core.sql.q('SELECT keeper_photo_id, keeper_manual FROM duplicate_groups WHERE id = ?').get(gid) as { keeper_photo_id: number | null; keeper_manual: number }
+      const g = core.sql.q('SELECT keeper_photo_id, keeper_manual FROM duplicate_groups WHERE id = ?').get(gid) as {
+        keeper_photo_id: number | null
+        keeper_manual: number
+      }
       const facts = keeperFacts(left)
       const keepOld = g.keeper_photo_id !== null && left.includes(g.keeper_photo_id)
       core.sql
@@ -196,7 +210,10 @@ export function setResolved(groupIds: number[], resolved: boolean): number[] {
     for (const id of groupIds) if (q.run(resolved ? 1 : 0, resolved ? Date.now() : null, id, resolved ? 1 : 0).changes) done.push(id)
     const members: number[] = []
     for (const c of chunks(done)) {
-      const rows = core.sql.db.prepare(`SELECT photo_id FROM duplicate_members WHERE group_id IN (${qs(c.length)})`).raw(true).all(...c) as [number][]
+      const rows = core.sql.db
+        .prepare(`SELECT photo_id FROM duplicate_members WHERE group_id IN (${qs(c.length)})`)
+        .raw(true)
+        .all(...c) as [number][]
       for (const [p] of rows) members.push(p)
     }
     refreshPrimary(members)

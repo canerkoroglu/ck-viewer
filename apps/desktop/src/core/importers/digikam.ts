@@ -72,7 +72,11 @@ export function readDigikam(db: DB, path: string, mounts?: string[]): SourceCata
   for (const t of ['AlbumRoots', 'Albums', 'Images', 'Tags']) if (!hasTable(db, t)) throw new RpcError('VALIDATION', 'Not a digiKam database (digikam4.db)')
   const notes = ['digiKam albums are folders on disk, so they are not recreated as albums; tags, ratings, labels and faces are imported.']
   const roots = new Map<number, string>()
-  for (const r of db.prepare(`SELECT id, identifier, specificPath FROM AlbumRoots`).all() as { id: number; identifier: string | null; specificPath: string | null }[])
+  for (const r of db.prepare(`SELECT id, identifier, specificPath FROM AlbumRoots`).all() as {
+    id: number
+    identifier: string | null
+    specificPath: string | null
+  }[])
     roots.set(r.id, resolveAlbumRoot(r.identifier, r.specificPath, mounts))
 
   const info = hasTable(db, 'ImageInformation')
@@ -193,8 +197,7 @@ function readTagTree(db: DB): TagTree {
     }
   }
   const internal = (id: number): boolean => {
-    for (let cur = byId.get(id), n = 0; cur && n < 64; cur = cur.pid ? byId.get(cur.pid) : undefined, n++)
-      if (cur.name === INTERNAL_ROOT) return true
+    for (let cur = byId.get(id), n = 0; cur && n < 64; cur = cur.pid ? byId.get(cur.pid) : undefined, n++) if (cur.name === INTERNAL_ROOT) return true
     return false
   }
   const out: TagTree = { keywords: new Map(), people: new Map(), colorTags: new Map(), pickTags: new Map() }

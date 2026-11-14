@@ -23,8 +23,18 @@ import { log } from '../node/log'
  */
 
 const MIME: Record<string, string> = {
-  jpg: 'image/jpeg', jpeg: 'image/jpeg', jpe: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
-  avif: 'image/avif', bmp: 'image/bmp', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm'
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  jpe: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  avif: 'image/avif',
+  bmp: 'image/bmp',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm'
 }
 
 export interface AssetBytes {
@@ -41,9 +51,7 @@ const previewVersion = 2
 
 async function thumb({ id, tier }: { id: number; tier: number }): Promise<AssetBytes> {
   const read = () =>
-    core.thumbs
-      .q('SELECT data, mime FROM thumbnails WHERE photo_id = ? AND tier = ?')
-      .get(id, tier) as { data: Buffer; mime: string } | undefined
+    core.thumbs.q('SELECT data, mime FROM thumbnails WHERE photo_id = ? AND tier = ?').get(id, tier) as { data: Buffer; mime: string } | undefined
   let row = read()
   if (row) return { data: row.data, mime: row.mime }
   if (tier === THUMB_TIERS.SMALL || tier === THUMB_TIERS.MEDIUM) {
@@ -352,8 +360,7 @@ async function face({ faceId, size }: { faceId: number; size: number }): Promise
   const hit = core.thumbs.q('SELECT data FROM face_crops WHERE face_id = ?').get(faceId) as { data: Buffer } | undefined
   if (hit) return { data: hit.data, mime: 'image/webp' }
   const f = core.sql.q('SELECT photo_id, x, y, w, h FROM faces WHERE id = ?').get(faceId) as
-    | { photo_id: number; x: number; y: number; w: number; h: number }
-    | undefined
+    { photo_id: number; x: number; y: number; w: number; h: number } | undefined
   if (!f) throw new RpcError('NOT_FOUND', 'face not found')
   const l = locateOnline(f.photo_id)
   const [data] = await core.media.call<Uint8Array[]>('faceCrops', { input: decodeInput(l), boxes: [f], size: Math.max(96, Math.min(size, 384)) })

@@ -69,7 +69,9 @@ const BUILDINGS_FLAT: LayerSpec = {
 }
 
 function isStyle(x: unknown): x is StyleSpec {
-  return !!x && typeof x === 'object' && 'version' in x && 'layers' in x && Array.isArray(x.layers) && 'sources' in x && !!x.sources && typeof x.sources === 'object'
+  return (
+    !!x && typeof x === 'object' && 'version' in x && 'layers' in x && Array.isArray(x.layers) && 'sources' in x && !!x.sources && typeof x.sources === 'object'
+  )
 }
 
 let liberty: StyleSpec | null = null
@@ -120,10 +122,7 @@ export async function buildStyle(look: MapLook): Promise<BuiltStyle> {
       attribution.push('Natural Earth', 'OpenFreeMap')
     }
   } else {
-    const base =
-      look.base === 'satellite'
-        ? raster('ck-eox', 'ck://map/eox/{z}/{y}/{x}.jpg', 14)
-        : raster('ck-osm', 'ck://map/osm/{z}/{x}/{y}.png', 19)
+    const base = look.base === 'satellite' ? raster('ck-eox', 'ck://map/eox/{z}/{y}/{x}.jpg', 14) : raster('ck-osm', 'ck://map/osm/{z}/{x}/{y}.png', 19)
     style = { version: 8, sources: base.sources, layers: base.layers }
     if (look.buildings) {
       style.sources.openmaptiles = OMT

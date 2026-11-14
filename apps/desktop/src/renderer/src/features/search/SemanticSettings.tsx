@@ -26,8 +26,8 @@ export function SemanticSettings() {
       <div className="mb-4 flex gap-2 text-[12px] leading-[1.5] text-muted">
         <Sparkles size={14} className="mt-0.5 shrink-0 text-accent" />
         <span>
-          Describe what you are looking for (“kids at the beach”, “red car at night”, “Hund im Schnee”) and Find Similar by content. Runs entirely on this Mac with{' '}
-          <ExternalLink href={st.licenseUrl}>{st.modelName}</ExternalLink> ({st.license}); nothing is uploaded.
+          Describe what you are looking for (“kids at the beach”, “red car at night”, “Hund im Schnee”) and Find Similar by content. Runs entirely on this Mac
+          with <ExternalLink href={st.licenseUrl}>{st.modelName}</ExternalLink> ({st.license}); nothing is uploaded.
         </span>
       </div>
       <Group title="Semantic search">
@@ -72,7 +72,10 @@ export function SemanticSettings() {
             <Progress value={st.total ? st.indexed / st.total : 1} />
           </div>
         )}
-        <Field label="Default relevance" description="Results below this image–text similarity are hidden. Adjust per search with the slider above the results.">
+        <Field
+          label="Default relevance"
+          description="Results below this image–text similarity are hidden. Adjust per search with the slider above the results."
+        >
           <div className="flex items-center gap-2">
             <input
               type="range"

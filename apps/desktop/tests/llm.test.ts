@@ -68,7 +68,13 @@ describe('request builders (no network)', () => {
     expect(b).toMatchObject({ model: 'm-1', max_completion_tokens: 300, temperature: 0.3, response_format: { type: 'json_object' }, stream: false })
     expect(b.messages).toEqual([
       { role: 'system', content: 'SYS' },
-      { role: 'user', content: [{ type: 'text', text: 'Describe' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,/9j/2Q==' } }] }
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Describe' },
+          { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,/9j/2Q==' } }
+        ]
+      }
     ])
   })
 
@@ -145,7 +151,14 @@ describe('response parsing', () => {
   it('extracts text per provider kind', () => {
     expect(parseResponse('openai', { choices: [{ message: { content: ' A cat. ' } }] })).toBe('A cat.')
     expect(parseResponse('openai_compatible', { choices: [{ message: { content: [{ type: 'text', text: 'Hi' }] } }] })).toBe('Hi')
-    expect(parseResponse('anthropic', { content: [{ type: 'text', text: 'A' }, { type: 'text', text: 'B' }] })).toBe('AB')
+    expect(
+      parseResponse('anthropic', {
+        content: [
+          { type: 'text', text: 'A' },
+          { type: 'text', text: 'B' }
+        ]
+      })
+    ).toBe('AB')
     expect(parseResponse('google', { candidates: [{ content: { parts: [{ text: 'G' }] } }] })).toBe('G')
   })
   it('reports refusals, blocks, empty and malformed answers', () => {

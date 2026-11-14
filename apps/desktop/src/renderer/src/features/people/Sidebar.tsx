@@ -19,12 +19,7 @@ export function PeopleSidebar() {
   const list = more ? people : people.slice(0, SHOWN)
   const menu = async (p: (typeof people)[number]) => {
     const r = await native('menu.popup', {
-      items: [
-        { id: 'open', label: 'Show Person' },
-        { id: 'photos', label: 'Show Photos' },
-        { type: 'separator' },
-        { id: 'hide', label: 'Hide from People' }
-      ]
+      items: [{ id: 'open', label: 'Show Person' }, { id: 'photos', label: 'Show Photos' }, { type: 'separator' }, { id: 'hide', label: 'Hide from People' }]
     })
     if (r === 'open') go({ view: 'person', label: p.name, params: { id: p.id } })
     if (r === 'photos') personPhotos(p)
@@ -57,9 +52,7 @@ export function PeopleSidebar() {
           {more ? 'Fewer' : `${people.length - SHOWN} more`}
         </button>
       )}
-      {summary.unknownClusters > 0 && (
-        <SidebarItem icon={<ScanFace size={14} />} label="Unknown People" view="people" count={summary.unknownClusters} />
-      )}
+      {summary.unknownClusters > 0 && <SidebarItem icon={<ScanFace size={14} />} label="Unknown People" view="people" count={summary.unknownClusters} />}
       <SidebarItem
         icon={<UserRoundSearch size={14} />}
         label="Review Suggestions"

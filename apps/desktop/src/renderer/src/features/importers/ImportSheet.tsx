@@ -49,7 +49,9 @@ function UnmatchedList({ paths, total, truncated }: { paths: string[]; total: nu
           <Copy size={12} /> Copy
         </Button>
       </div>
-      <pre className="max-h-32 overflow-auto rounded-md border border-line bg-bg p-2 text-[11px] leading-4 text-muted select-text">{paths.slice(0, 500).join('\n')}</pre>
+      <pre className="max-h-32 overflow-auto rounded-md border border-line bg-bg p-2 text-[11px] leading-4 text-muted select-text">
+        {paths.slice(0, 500).join('\n')}
+      </pre>
     </div>
   )
 }
@@ -68,7 +70,11 @@ function PreviewBody({ p }: { p: ImportPreviewDTO }) {
         <Stat label="keywords" value={p.keywords} detail={`${n(p.keywordAssignments)} assignments`} />
         <Stat label="named faces" value={p.faces} detail={`${n(p.people)} people`} />
         <Stat label="ratings" value={p.ratings.fill} detail={p.ratings.conflict ? `${n(p.ratings.conflict)} differ` : 'to fill'} />
-        <Stat label="labels & flags" value={p.labels.fill + p.flags.fill} detail={p.labels.conflict + p.flags.conflict ? `${n(p.labels.conflict + p.flags.conflict)} differ` : 'to fill'} />
+        <Stat
+          label="labels & flags"
+          value={p.labels.fill + p.flags.fill}
+          detail={p.labels.conflict + p.flags.conflict ? `${n(p.labels.conflict + p.flags.conflict)} differ` : 'to fill'}
+        />
         {isLr ? (
           <Stat label="collections" value={p.collections} detail={`${n(p.collectionItems)} photos`} />
         ) : (
@@ -114,7 +120,9 @@ function DoneBody({ run }: { run: ImportRunDTO }) {
     <div className="space-y-3">
       <div className={`flex items-center gap-2 ${run.status === 'done' ? 'text-ok' : 'text-err'}`}>
         {run.status === 'done' ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
-        {run.status === 'done' ? 'Import finished. Edit ▸ Undo reverts the whole import.' : `Import stopped: ${run.error ?? 'unknown error'}. Changes made so far can be undone.`}
+        {run.status === 'done'
+          ? 'Import finished. Edit ▸ Undo reverts the whole import.'
+          : `Import stopped: ${run.error ?? 'unknown error'}. Changes made so far can be undone.`}
       </div>
       {r && (
         <div className="grid grid-cols-3 gap-2">
@@ -205,8 +213,13 @@ function History() {
           <div className="min-w-0 flex-1 truncate text-muted" title={r.sourcePath}>
             {r.sourcePath}
           </div>
-          <div className="shrink-0 tabular text-muted">{r.result ? `${n(r.result.photosUpdated)} updated` : r.preview ? `${n(r.preview.matched)} matched` : ''}</div>
-          <div className={`w-16 shrink-0 text-right ${r.status === 'failed' ? 'text-err' : r.status === 'done' ? 'text-ok' : 'text-faint'}`} title={r.error ?? undefined}>
+          <div className="shrink-0 tabular text-muted">
+            {r.result ? `${n(r.result.photosUpdated)} updated` : r.preview ? `${n(r.preview.matched)} matched` : ''}
+          </div>
+          <div
+            className={`w-16 shrink-0 text-right ${r.status === 'failed' ? 'text-err' : r.status === 'done' ? 'text-ok' : 'text-faint'}`}
+            title={r.error ?? undefined}
+          >
             {STATUS_LABEL[r.status]}
           </div>
           {r.preview && r.preview.unmatched > 0 && (

@@ -44,7 +44,10 @@ export function openSourceSnapshot(path: string): SourceDb {
   } catch (err) {
     rmSync(dir, { recursive: true, force: true })
     if (err instanceof RpcError) throw err
-    throw new RpcError('VALIDATION', `Cannot read catalog (${err instanceof Error ? err.message : String(err)}). If the other app is writing to it, close it and retry.`)
+    throw new RpcError(
+      'VALIDATION',
+      `Cannot read catalog (${err instanceof Error ? err.message : String(err)}). If the other app is writing to it, close it and retry.`
+    )
   }
 }
 

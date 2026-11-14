@@ -12,9 +12,22 @@ import { ExifTool } from 'exiftool-vendored'
 
 const out = process.argv[2] ?? join(process.cwd(), '.cache/fixtures/library')
 const IDS = [
-  'sts061-05-031', 'sts061-11-004', 'sts064-30-006', 'sts064-24-029', 'sts062-16-004', 'sts062-17-025',
-  'STS058-16-008', 'sts060-31-009', 'sts078-397-030', 'STS051-S-002', 'STS070-S-002', 'STS067-S-002',
-  'STS066-S-002', 'STS064-S-002', 'S73-33208', 'josh-cassada-portrait_52232657797_o'
+  'sts061-05-031',
+  'sts061-11-004',
+  'sts064-30-006',
+  'sts064-24-029',
+  'sts062-16-004',
+  'sts062-17-025',
+  'STS058-16-008',
+  'sts060-31-009',
+  'sts078-397-030',
+  'STS051-S-002',
+  'STS070-S-002',
+  'STS067-S-002',
+  'STS066-S-002',
+  'STS064-S-002',
+  'S73-33208',
+  'josh-cassada-portrait_52232657797_o'
 ]
 // Trips: Italy (May 2025), Japan (Oct 2024), home (Berlin).
 const PLACES = [
@@ -89,7 +102,9 @@ try {
   for (let i = 0; i < 12; i++) {
     const hue = (i * 30) % 360
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1067"><defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="hsl(${hue},70%,55%)"/><stop offset="1" stop-color="hsl(${(hue + 120) % 360},70%,25%)"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="${400 + i * 60}" cy="530" r="${120 + i * 8}" fill="white" fill-opacity="0.25"/></svg>`
-    await sharp(Buffer.from(svg)).jpeg({ quality: 88 }).toFile(join(misc, `gradient-${String(i).padStart(2, '0')}.jpg`))
+    await sharp(Buffer.from(svg))
+      .jpeg({ quality: 88 })
+      .toFile(join(misc, `gradient-${String(i).padStart(2, '0')}.jpg`))
   }
   await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="100%" height="100%" fill="#345"/></svg>'))
     .png()

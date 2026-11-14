@@ -138,11 +138,9 @@ describe('collision resolution', () => {
   })
 
   it('renames sidecars with their primary and checks sidecar names for conflicts', () => {
-    const out = planNames(
-      [item(1, 'IMG_1.CR2', 'trip', { sidecars: [{ key: 11, from: 'IMG_1.xmp' }] })],
-      () => ['IMG_1.CR2', 'IMG_1.xmp', 'trip.xmp'],
-      { onConflict: 'suffix' }
-    )
+    const out = planNames([item(1, 'IMG_1.CR2', 'trip', { sidecars: [{ key: 11, from: 'IMG_1.xmp' }] })], () => ['IMG_1.CR2', 'IMG_1.xmp', 'trip.xmp'], {
+      onConflict: 'suffix'
+    })
     expect(out[0].to).toBe('trip-2.CR2')
     expect(out[0].sidecars).toEqual([{ key: 11, from: 'IMG_1.xmp', to: 'trip-2.xmp' }])
   })

@@ -38,7 +38,16 @@ function Collage({ covers, big }: { covers: MemoryCardDTO['covers']; big?: boole
   const tier = big ? 640 : 320
   const img = (i: number, cls: string) => {
     const c = covers[i]
-    return c ? <img key={c.id} src={thumbUrl(c.id, i === 0 ? tier : 320, c.tv)} alt="" loading="lazy" draggable={false} className={cx('h-full w-full object-cover', cls)} /> : null
+    return c ? (
+      <img
+        key={c.id}
+        src={thumbUrl(c.id, i === 0 ? tier : 320, c.tv)}
+        alt=""
+        loading="lazy"
+        draggable={false}
+        className={cx('h-full w-full object-cover', cls)}
+      />
+    ) : null
   }
   const n = covers.length
   if (n <= 1) return <div className="absolute inset-0">{img(0, '')}</div>
@@ -74,10 +83,19 @@ function Card({ c, big, badge }: { c: MemoryCardDTO; big?: boolean; badge?: Reac
     >
       <div className={cx('relative bg-panel-2', big ? 'aspect-[16/7]' : 'aspect-[3/2]')}>
         <Collage covers={c.covers} big={big} />
-        {badge && <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white shadow">{badge}</span>}
+        {badge && (
+          <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white shadow">
+            {badge}
+          </span>
+        )}
         <span className="absolute bottom-2 right-2 rounded bg-black/60 px-1.5 text-[11px] text-white tabular">{fmtCount(c.count)}</span>
         {c.kind === 'person' && c.faceId !== null && c.faceId !== undefined && (
-          <img src={faceUrl(c.faceId, 96)} alt="" draggable={false} className="absolute bottom-2 left-2 h-10 w-10 rounded-full border-2 border-panel object-cover shadow" />
+          <img
+            src={faceUrl(c.faceId, 96)}
+            alt=""
+            draggable={false}
+            className="absolute bottom-2 left-2 h-10 w-10 rounded-full border-2 border-panel object-cover shadow"
+          />
         )}
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 px-2.5 py-2">
@@ -134,7 +152,10 @@ export function MemoriesView() {
       {header}
       {nothing ? (
         data.libraryCount ? (
-          <Empty title="Nothing to look back on yet" action={<Button onClick={() => go({ view: 'browse', source: { kind: 'builtin', key: 'all' }, label: 'All Photos' })}>Browse all photos</Button>}>
+          <Empty
+            title="Nothing to look back on yet"
+            action={<Button onClick={() => go({ view: 'browse', source: { kind: 'builtin', key: 'all' }, label: 'All Photos' })}>Browse all photos</Button>}
+          >
             Memories appear once photos have capture dates from earlier years, events, named people or ratings.
           </Empty>
         ) : (

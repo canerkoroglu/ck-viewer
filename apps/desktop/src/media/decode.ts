@@ -84,14 +84,22 @@ export function cleanupTmp(): void {
 /** Applies an EXIF orientation (1–8) to a pipeline whose pixels are stored un-rotated. */
 function orient(img: Sharp, o: number | null | undefined): Sharp {
   switch (o) {
-    case 2: return img.flop()
-    case 3: return img.rotate(180)
-    case 4: return img.flip()
-    case 5: return img.rotate(90).flop()
-    case 6: return img.rotate(90)
-    case 7: return img.rotate(270).flop()
-    case 8: return img.rotate(270)
-    default: return img
+    case 2:
+      return img.flop()
+    case 3:
+      return img.rotate(180)
+    case 4:
+      return img.flip()
+    case 5:
+      return img.rotate(90).flop()
+    case 6:
+      return img.rotate(90)
+    case 7:
+      return img.rotate(270).flop()
+    case 8:
+      return img.rotate(270)
+    default:
+      return img
   }
 }
 
@@ -320,11 +328,7 @@ export async function encodeTier(a: RgbImage, tier: number): Promise<ThumbTier> 
 }
 
 export async function thumbHashOf(a: RgbImage): Promise<Uint8Array> {
-  const { data, info } = await fromRgb(a)
-    .resize(100, 100, { fit: 'inside' })
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true })
+  const { data, info } = await fromRgb(a).resize(100, 100, { fit: 'inside' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   return rgbaToThumbHash(info.width, info.height, data)
 }
 
@@ -391,11 +395,7 @@ export async function cropRegion(a: RgbImage, box: { x: number; y: number; w: nu
   const top = Math.max(0, Math.round(cy - side / 2))
   const width = Math.max(4, Math.min(a.w - left, Math.round(side)))
   const height = Math.max(4, Math.min(a.h - top, Math.round(side)))
-  const buf = await fromRgb(a)
-    .extract({ left, top, width, height })
-    .resize(size, size, { fit: 'cover' })
-    .webp({ quality: 80 })
-    .toBuffer()
+  const buf = await fromRgb(a).extract({ left, top, width, height }).resize(size, size, { fit: 'cover' }).webp({ quality: 80 }).toBuffer()
   return new Uint8Array(buf)
 }
 

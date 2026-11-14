@@ -58,15 +58,7 @@ export function extractExifThumb(buf: Uint8Array): ExifThumb | null {
       const marker = buf[p + 1]
       if (marker === 0xda || marker === 0xd9) return null
       const size = (buf[p + 2] << 8) | buf[p + 3]
-      if (
-        marker === 0xe1 &&
-        buf[p + 4] === 0x45 &&
-        buf[p + 5] === 0x78 &&
-        buf[p + 6] === 0x69 &&
-        buf[p + 7] === 0x66 &&
-        buf[p + 8] === 0 &&
-        buf[p + 9] === 0
-      ) {
+      if (marker === 0xe1 && buf[p + 4] === 0x45 && buf[p + 5] === 0x78 && buf[p + 6] === 0x69 && buf[p + 7] === 0x66 && buf[p + 8] === 0 && buf[p + 9] === 0) {
         return readTiff(buf, p + 10)
       }
       p += 2 + size

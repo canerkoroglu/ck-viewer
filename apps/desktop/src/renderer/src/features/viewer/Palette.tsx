@@ -107,11 +107,24 @@ function buildItems(roots: RootDTO[]): Item[] {
   for (const f of features)
     for (const cmd of Object.keys(f.commands ?? {}))
       if (!MENU_IDS.has(cmd)) items.push({ id: `cmd:${cmd}`, group: 'Commands', label: FEATURE_LABELS[cmd] ?? prettify(cmd), run: () => dispatchCommand(cmd) })
-  for (const b of BUILTINS) items.push({ id: `go:${b.key}`, group: 'Go to', label: b.label, run: () => st.go({ view: 'browse', source: { kind: 'builtin', key: b.key }, label: b.label }) })
-  for (const v of VIEWS) if (viewFor(v.view)) items.push({ id: `view:${v.view}`, group: 'Go to', label: v.label, run: () => st.go({ view: v.view, label: v.label }) })
-  for (const r of roots) items.push({ id: `root:${r.id}`, group: 'Folders', label: r.name, run: () => st.go({ view: 'browse', source: { kind: 'root', id: r.id }, label: r.name }) })
+  for (const b of BUILTINS)
+    items.push({
+      id: `go:${b.key}`,
+      group: 'Go to',
+      label: b.label,
+      run: () => st.go({ view: 'browse', source: { kind: 'builtin', key: b.key }, label: b.label })
+    })
+  for (const v of VIEWS)
+    if (viewFor(v.view)) items.push({ id: `view:${v.view}`, group: 'Go to', label: v.label, run: () => st.go({ view: v.view, label: v.label }) })
+  for (const r of roots)
+    items.push({ id: `root:${r.id}`, group: 'Folders', label: r.name, run: () => st.go({ view: 'browse', source: { kind: 'root', id: r.id }, label: r.name }) })
   for (const s of settingsSections())
-    items.push({ id: `settings:${s.title}`, group: 'Settings', label: `Settings: ${s.title}`, run: () => st.go({ view: 'settings', label: 'Settings', params: { section: s.title } }) })
+    items.push({
+      id: `settings:${s.title}`,
+      group: 'Settings',
+      label: `Settings: ${s.title}`,
+      run: () => st.go({ view: 'settings', label: 'Settings', params: { section: s.title } })
+    })
   return items
 }
 
@@ -144,7 +157,10 @@ export function CommandPalette() {
       const i = recent.indexOf(id)
       return i < 0 ? 1e6 : i
     }
-    return [...items].sort((a, b) => rank(a.id) - rank(b.id)).slice(0, 80).map((item) => ({ item, match: { score: 0, positions: [] as number[] } }))
+    return [...items]
+      .sort((a, b) => rank(a.id) - rank(b.id))
+      .slice(0, 80)
+      .map((item) => ({ item, match: { score: 0, positions: [] as number[] } }))
   }, [items, q])
 
   useEffect(() => setActive(0), [q])
@@ -220,5 +236,13 @@ export function CommandPalette() {
 function highlight(label: string, positions: number[]): ReactNode {
   const set = new Set(positions.filter((p) => p < label.length))
   if (!set.size) return label
-  return Array.from(label, (ch, i) => (set.has(i) ? <b key={i} className="font-semibold underline decoration-1 underline-offset-2">{ch}</b> : ch))
+  return Array.from(label, (ch, i) =>
+    set.has(i) ? (
+      <b key={i} className="font-semibold underline decoration-1 underline-offset-2">
+        {ch}
+      </b>
+    ) : (
+      ch
+    )
+  )
 }

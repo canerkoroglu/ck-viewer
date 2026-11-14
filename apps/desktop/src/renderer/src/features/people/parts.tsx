@@ -32,7 +32,15 @@ export function FaceThumb({
       style={{ width: size, height: size }}
     >
       {faceId !== null && !failed ? (
-        <img src={faceUrl(faceId, px)} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} className="h-full w-full object-cover" />
+        <img
+          src={faceUrl(faceId, px)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover"
+        />
       ) : (
         <User size={size * 0.45} />
       )}

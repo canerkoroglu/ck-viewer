@@ -48,9 +48,8 @@ const LOCATOR_SQL = `
 export const absPath = (rootPath: string, relPath: string, name: string) => (relPath ? join(rootPath, relPath, name) : join(rootPath, name))
 
 function toLocator(r: LocatorRow): PhotoLocator {
-  const sc = core.sql
-    .q(`SELECT name FROM files WHERE photo_id = ? AND role = 'sidecar_xmp' AND status = 'present' LIMIT 1`)
-    .get(r.photo_id) as { name: string } | undefined
+  const sc = core.sql.q(`SELECT name FROM files WHERE photo_id = ? AND role = 'sidecar_xmp' AND status = 'present' LIMIT 1`).get(r.photo_id) as
+    { name: string } | undefined
   return {
     photoId: r.photo_id,
     fileId: r.file_id,

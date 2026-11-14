@@ -8,12 +8,72 @@ import type { MediaType } from './types'
  * absent (TypeScript sources); `.aae` edit sidecars are ignored.
  */
 export const IMAGE_EXTS = [
-  'jpg', 'jpeg', 'jpe', 'png', 'webp', 'gif', 'tif', 'tiff', 'bmp', 'dib', 'avif', 'heic', 'heif', 'hif', 'heics', 'avci', 'jxl',
-  'psd', 'jp2', 'j2k', 'jpf', 'jpx', 'j2c', 'ico', 'icns', 'tga', 'exr', 'hdr', 'pbm', 'pgm', 'ppm', 'pfm', 'dds', 'astc', 'ktx', 'mpo'
+  'jpg',
+  'jpeg',
+  'jpe',
+  'png',
+  'webp',
+  'gif',
+  'tif',
+  'tiff',
+  'bmp',
+  'dib',
+  'avif',
+  'heic',
+  'heif',
+  'hif',
+  'heics',
+  'avci',
+  'jxl',
+  'psd',
+  'jp2',
+  'j2k',
+  'jpf',
+  'jpx',
+  'j2c',
+  'ico',
+  'icns',
+  'tga',
+  'exr',
+  'hdr',
+  'pbm',
+  'pgm',
+  'ppm',
+  'pfm',
+  'dds',
+  'astc',
+  'ktx',
+  'mpo'
 ] as const
 export const RAW_EXTS = [
-  'cr2', 'cr3', 'crw', 'nef', 'nrw', 'nefx', 'arw', 'axr', 'srf', 'sr2', 'raf', 'orf', 'ori', 'rw2', 'raw', 'rwl', 'pef', 'dng', 'srw',
-  '3fr', 'fff', 'erf', 'dcr', 'kdc', 'mrw', 'mos', 'x3f', 'iiq'
+  'cr2',
+  'cr3',
+  'crw',
+  'nef',
+  'nrw',
+  'nefx',
+  'arw',
+  'axr',
+  'srf',
+  'sr2',
+  'raf',
+  'orf',
+  'ori',
+  'rw2',
+  'raw',
+  'rwl',
+  'pef',
+  'dng',
+  'srw',
+  '3fr',
+  'fff',
+  'erf',
+  'dcr',
+  'kdc',
+  'mrw',
+  'mos',
+  'x3f',
+  'iiq'
 ] as const
 /** AVFoundation decodes mp4/mov/m4v/3gp/3g2/mts/m2ts/mpg/mpeg/vob/dv (and most avi); webm/mkv/wmv are listed for completeness. */
 export const VIDEO_EXTS = ['mp4', 'mov', 'm4v', 'avi', 'mkv', 'webm', 'mts', 'm2ts', '3gp', '3g2', 'mpg', 'mpeg', 'vob', 'dv', 'wmv'] as const
@@ -45,12 +105,7 @@ export const SHARP_FAST = flags(['jpg', 'jpeg', 'jpe', 'png', 'webp', 'gif', 'ti
 export const LIVE_STILL = flags(['heic', 'heif', 'hif', 'jpg', 'jpeg', 'dng'])
 export const LIVE_MOTION = flags(['mov', 'mp4'])
 
-const EXCLUDED_DIRS = flags([
-  '@eaDir',
-  '$RECYCLE.BIN',
-  'System Volume Information',
-  'node_modules'
-])
+const EXCLUDED_DIRS = flags(['@eaDir', '$RECYCLE.BIN', 'System Volume Information', 'node_modules'])
 
 /** Lightroom/Capture One/Photos internals that must never be scanned. */
 export function isExcludedDir(name: string): boolean {

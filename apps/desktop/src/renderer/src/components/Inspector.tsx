@@ -122,7 +122,11 @@ function FilePanel({ detail, count }: InspectorProps) {
   return (
     <Section title="File">
       {f && (
-        <button className="mb-1 flex w-full items-center gap-1 truncate text-left text-accent hover:underline" title={f.path} onClick={() => void native('shell.reveal', { id: detail.id })}>
+        <button
+          className="mb-1 flex w-full items-center gap-1 truncate text-left text-accent hover:underline"
+          title={f.path}
+          onClick={() => void native('shell.reveal', { id: detail.id })}
+        >
           <span className="truncate">{f.name}</span>
           <ExternalLink size={11} className="shrink-0" />
         </button>
@@ -190,12 +194,7 @@ export function Inspector() {
     <aside aria-label="Inspector" className="h-full overflow-y-auto">
       {detail && (
         <div className="flex h-44 items-center justify-center border-b border-line bg-bg p-2">
-          <img
-            src={thumbUrl(detail.id, detail.off ? 320 : 640, detail.tv)}
-            alt=""
-            className="max-h-full max-w-full object-contain"
-            draggable={false}
-          />
+          <img src={thumbUrl(detail.id, detail.off ? 320 : 640, detail.tv)} alt="" className="max-h-full max-w-full object-contain" draggable={false} />
         </div>
       )}
       {panels.map((p, i) => (

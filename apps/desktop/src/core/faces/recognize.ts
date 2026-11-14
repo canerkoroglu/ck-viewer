@@ -3,7 +3,20 @@ import { setting } from '../settings'
 import { chunks, qs } from '../util'
 import { log } from '../../node/log'
 import type { Candidate } from '../../ai/faces/cluster'
-import { FAST, HQ, MARGIN, MIN_CONFIRMED_FOR_AUTO, MIN_FACES, QUALITY_GATE, activeModel, getState, hqAvailable, setState, thresholds, type EmbedderId } from './state'
+import {
+  FAST,
+  HQ,
+  MARGIN,
+  MIN_CONFIRMED_FOR_AUTO,
+  MIN_FACES,
+  QUALITY_GATE,
+  activeModel,
+  getState,
+  hqAvailable,
+  setState,
+  thresholds,
+  type EmbedderId
+} from './state'
 import { inTx, refreshClusters, refreshFaceCounts } from './people'
 import { announce } from './notify'
 
@@ -25,9 +38,7 @@ const coveredSql = (model: EmbedderId) => (model === HQ ? `f.embedder_id = '${HQ
 export async function refreshPrototypes(personIds: number[], model: EmbedderId = activeModel()): Promise<void> {
   const ids = [...new Set(personIds)]
   if (!ids.length) return
-  const alive = new Set(
-    (core.sql.db.prepare(`SELECT id FROM people WHERE id IN (${qs(ids.length)})`).all(...ids) as { id: number }[]).map((r) => r.id)
-  )
+  const alive = new Set((core.sql.db.prepare(`SELECT id FROM people WHERE id IN (${qs(ids.length)})`).all(...ids) as { id: number }[]).map((r) => r.id))
   const gone = ids.filter((id) => !alive.has(id))
   if (gone.length) await core.ai.call('faces.deletePrototypes', { personIds: gone })
   const good = core.sql.q(
@@ -135,10 +146,12 @@ function applyMatches(matches: { faceId: number; cands: Candidate[] }[], model: 
       rej.add(`${r.face_id}:${r.person_id}`)
   }
   const confirmed = new Map(
-    (core.sql.q(`SELECT person_id AS id, count(*) AS n FROM faces WHERE assignment = 'confirmed' AND person_id IS NOT NULL GROUP BY person_id`).all() as {
-      id: number
-      n: number
-    }[]).map((r) => [r.id, r.n])
+    (
+      core.sql.q(`SELECT person_id AS id, count(*) AS n FROM faces WHERE assignment = 'confirmed' AND person_id IS NOT NULL GROUP BY person_id`).all() as {
+        id: number
+        n: number
+      }[]
+    ).map((r) => [r.id, r.n])
   )
   const deciding = new Set(rows.map((r) => r.id))
   const blockedBy = new Map<number, Set<number>>()
@@ -347,9 +360,11 @@ export async function recognize(faceIds: number[]): Promise<void> {
   const open: number[] = []
   for (const c of chunks(faceIds)) {
     open.push(
-      ...(core.sql.db
-        .prepare(`SELECT f.id FROM faces f WHERE f.id IN (${qs(c.length)}) AND f.assignment IN ('none','suggested','auto') AND ${coveredSql(model)}`)
-        .all(...c) as { id: number }[]).map((r) => r.id)
+      ...(
+        core.sql.db
+          .prepare(`SELECT f.id FROM faces f WHERE f.id IN (${qs(c.length)}) AND f.assignment IN ('none','suggested','auto') AND ${coveredSql(model)}`)
+          .all(...c) as { id: number }[]
+      ).map((r) => r.id)
     )
   }
   const r = await matchAndApply(open, model)
@@ -386,9 +401,11 @@ export function scheduleRescore(delayMs = 1500): void {
 async function rescoreAll(): Promise<void> {
   if (!setting('faces.enabled')) return
   const model = activeModel()
-  const ids = (core.sql.q(`SELECT f.id FROM faces f WHERE f.assignment IN ('none','suggested','auto') AND ${coveredSql(model)} ORDER BY f.id`).all() as {
-    id: number
-  }[]).map((r) => r.id)
+  const ids = (
+    core.sql.q(`SELECT f.id FROM faces f WHERE f.assignment IN ('none','suggested','auto') AND ${coveredSql(model)} ORDER BY f.id`).all() as {
+      id: number
+    }[]
+  ).map((r) => r.id)
   const r = await matchAndApply(ids, model)
   if (r.changed) announce([...r.photos], true)
 }
@@ -420,9 +437,9 @@ export async function ensureActiveModel(): Promise<void> {
   if (desired === stored && !(stored === HQ && !hqAvailable())) return
   setState('activeModel', desired)
   log.info('face recognition model switched', { from: stored, to: desired })
-  const people = (core.sql.q(`SELECT DISTINCT person_id AS id FROM faces WHERE assignment = 'confirmed' AND person_id IS NOT NULL`).all() as { id: number }[]).map(
-    (r) => r.id
-  )
+  const people = (
+    core.sql.q(`SELECT DISTINCT person_id AS id FROM faces WHERE assignment = 'confirmed' AND person_id IS NOT NULL`).all() as { id: number }[]
+  ).map((r) => r.id)
   await refreshPrototypes(people, desired)
   setState('cluster.dirty', '1')
   scheduleRescore(100)

@@ -203,12 +203,32 @@ export function titleFor(kind: 'event' | 'trip', ps: EvPhoto[], p: EventParams):
   const last = days[days.length - 1]
   const dates = formatDayRange(first, last)
   const months = formatMonthRange(first, last)
-  const countries = significant(counts(ps, (x) => x.cc, (x) => p.countryName(x.cc!)))
-  const cities = significant(counts(ps, (x) => (x.city ? `${x.cc}|${x.admin1}|${x.city}` : null), (x) => x.city!))
-  const regions = significant(counts(ps, (x) => (x.admin1 ? `${x.cc}|${x.admin1}` : null), (x) => x.admin1!))
+  const countries = significant(
+    counts(
+      ps,
+      (x) => x.cc,
+      (x) => p.countryName(x.cc!)
+    )
+  )
+  const cities = significant(
+    counts(
+      ps,
+      (x) => (x.city ? `${x.cc}|${x.admin1}|${x.city}` : null),
+      (x) => x.city!
+    )
+  )
+  const regions = significant(
+    counts(
+      ps,
+      (x) => (x.admin1 ? `${x.cc}|${x.admin1}` : null),
+      (x) => x.admin1!
+    )
+  )
   const countryCc = countries.reduce<PlaceCount | null>((best, c) => (!best || c.n > best.n ? c : best), null)?.key ?? null
   const cityNames = [...new Set(cities.map((c) => c.name))]
-  const placeName = cityNames.length ? joinNames(cityNames.slice(0, 3)) + (cityNames.length > 3 ? ` & ${cityNames.length - 3} more` : '') : (countries[0]?.name ?? null)
+  const placeName = cityNames.length
+    ? joinNames(cityNames.slice(0, 3)) + (cityNames.length > 3 ? ` & ${cityNames.length - 3} more` : '')
+    : (countries[0]?.name ?? null)
 
   if (kind === 'trip') {
     if (!countries.length) return { title: `Trip, ${dates}`, placeName: null, countryCc: null }

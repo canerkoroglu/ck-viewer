@@ -25,7 +25,10 @@ export function DupesSettings() {
   const windows = [1, 2, 5, 10, 30, 60, 240]
   return (
     <Group title="Duplicates">
-      <Field label="Find duplicates automatically" description="Rescans in the background when new photos are hashed, thumbnailed or indexed. Nothing is deleted without you.">
+      <Field
+        label="Find duplicates automatically"
+        description="Rescans in the background when new photos are hashed, thumbnailed or indexed. Nothing is deleted without you."
+      >
         <Toggle checked={s['dupes.autoScan']} onChange={(v) => void setSetting('dupes.autoScan', v)} label="Find duplicates automatically" />
       </Field>
       <Field
@@ -68,11 +71,13 @@ export function DupesSettings() {
           onChange={(e) => void setSetting('dupes.nearWindowMin', Number(e.target.value))}
           aria-label="Similar shots time window"
         >
-          {[...new Set([...windows, s['dupes.nearWindowMin']])].sort((a, b) => a - b).map((m) => (
-            <option key={m} value={m}>
-              {m < 60 ? `${m} min` : `${m / 60} h`}
-            </option>
-          ))}
+          {[...new Set([...windows, s['dupes.nearWindowMin']])]
+            .sort((a, b) => a - b)
+            .map((m) => (
+              <option key={m} value={m}>
+                {m < 60 ? `${m} min` : `${m / 60} h`}
+              </option>
+            ))}
         </select>
       </Field>
       <Field label="Scan now" description="Run a full duplicate scan of the library.">

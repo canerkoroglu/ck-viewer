@@ -25,7 +25,10 @@ describe('hamming', () => {
     let ok = true
     for (let i = 0; i < 2000; i++) {
       const v = r()
-      const ref = v.toString(2).split('').filter((c) => c === '1').length
+      const ref = v
+        .toString(2)
+        .split('')
+        .filter((c) => c === '1').length
       if (popcount32(v) !== ref) ok = false
     }
     expect(ok, 'popcount32 matches bit counting').toBe(true)
@@ -103,7 +106,14 @@ describe('hamming', () => {
     uf.union(0, 2)
     uf.union(2, 4)
     uf.union(1, 5)
-    expect(JSON.stringify(uf.groups()) === JSON.stringify([[0, 2, 4], [1, 5]]), 'components').toBe(true)
+    expect(
+      JSON.stringify(uf.groups()) ===
+        JSON.stringify([
+          [0, 2, 4],
+          [1, 5]
+        ]),
+      'components'
+    ).toBe(true)
   })
 })
 
@@ -132,7 +142,12 @@ describe('fixture duplicates', () => {
     const names = (kind: string) =>
       groups
         .filter((g) => g.kind === kind)
-        .map((g) => g.ids.map((i) => nameOf.get(i)!.split('/').pop()).sort().join('+'))
+        .map((g) =>
+          g.ids
+            .map((i) => nameOf.get(i)!.split('/').pop())
+            .sort()
+            .join('+')
+        )
         .sort()
     const exact = names('exact')
     const content = names('content')
@@ -140,7 +155,10 @@ describe('fixture duplicates', () => {
     expect(content.join(' | '), 'content groups').toBe('copy-of-first.jpg+first-resized.jpg+sts061-05-031.jpg | second-reencoded.jpg+sts061-11-004.jpg')
     expect(names('size').join(' | '), 'size groups (exact copy is covered by the exact group)').toBe('')
     const all = groups.flatMap((g) => g.ids.map((i) => nameOf.get(i)!))
-    expect(all.some((n) => n.startsWith('misc/')), 'no gradient / flat image in any group').toBe(false)
+    expect(
+      all.some((n) => n.startsWith('misc/')),
+      'no gradient / flat image in any group'
+    ).toBe(false)
   }, 120_000)
 
   test('weak hashes are excluded', () => {
@@ -156,7 +174,10 @@ describe('fixture duplicates', () => {
       { id: 4, size: 6000, hash: 'aa', ...base }
     ]
     const g = detect(rows, { contentDistance: 6 })
-    const kinds = g.map((x) => `${x.kind}:${x.ids.join('+')}`).sort().join(' ')
+    const kinds = g
+      .map((x) => `${x.kind}:${x.ids.join('+')}`)
+      .sort()
+      .join(' ')
     expect(kinds, 'size group for unknown hashes, exact for identical').toBe('exact:3+4 size:1+2')
   })
 
@@ -170,7 +191,13 @@ describe('fixture duplicates', () => {
         [3, 4, 0.96]
       ]
     })
-    expect(g.map((x) => `${x.kind}:${x.ids.join('+')}`).sort().join(' '), 'near only for the new pair').toBe('exact:1+2 near:3+4')
+    expect(
+      g
+        .map((x) => `${x.kind}:${x.ids.join('+')}`)
+        .sort()
+        .join(' '),
+      'near only for the new pair'
+    ).toBe('exact:1+2 near:3+4')
   })
 })
 

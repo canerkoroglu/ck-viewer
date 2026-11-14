@@ -217,12 +217,17 @@ export function PeopleHome() {
             ))}
           </div>
         ) : (
-          <div className="text-muted">{summary?.enabled ? 'Groups of similar unnamed faces appear here as indexing progresses.' : 'Turn on face recognition to group unnamed faces.'}</div>
+          <div className="text-muted">
+            {summary?.enabled ? 'Groups of similar unnamed faces appear here as indexing progresses.' : 'Turn on face recognition to group unnamed faces.'}
+          </div>
         )}
       </section>
       {!onlyUnknown && hidden.length > 0 && (
         <section>
-          <button onClick={() => setShowHidden(!showHidden)} className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted hover:text-fg">
+          <button
+            onClick={() => setShowHidden(!showHidden)}
+            className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted hover:text-fg"
+          >
             <EyeOff size={12} /> Hidden · {hidden.length}
           </button>
           {showHidden && (

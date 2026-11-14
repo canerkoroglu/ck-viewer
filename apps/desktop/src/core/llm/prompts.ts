@@ -77,11 +77,7 @@ export interface RewriteVocabulary {
 }
 
 export function rewritePrompt(query: string, vocab: RewriteVocabulary, today: string): ChatRequest {
-  const lines = [
-    ...vocab.tags.map((t) => `tag: ${t}`),
-    ...vocab.places.map((p) => `place: ${p}`),
-    ...vocab.people.map((p) => `person: ${p}`)
-  ]
+  const lines = [...vocab.tags.map((t) => `tag: ${t}`), ...vocab.places.map((p) => `place: ${p}`), ...vocab.people.map((p) => `person: ${p}`)]
   return {
     system: `You translate natural-language photo searches into a structured search syntax. Prefer exact vocabulary entries; use free text for anything else. ${UNTRUSTED}\n\n${SYNTAX}`,
     text:

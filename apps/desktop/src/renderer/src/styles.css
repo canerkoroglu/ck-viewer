@@ -67,7 +67,14 @@ html.light {
  * Photo chrome stays dark in the light theme: viewer, compare, slideshow, Quick Look (neutral surround for judging
  * photos). `.ck-dark` opts any other surface in.
  */
-html.light :is([role='dialog'][aria-label='Viewer'], [role='dialog'][aria-label='Compare photos'], [role='dialog'][aria-label='Quick Look'], .fixed.inset-0.bg-black, .ck-dark) {
+html.light
+  :is(
+    [role='dialog'][aria-label='Viewer'],
+    [role='dialog'][aria-label='Compare photos'],
+    [role='dialog'][aria-label='Quick Look'],
+    .fixed.inset-0.bg-black,
+    .ck-dark
+  ) {
   --ck-bg: #1c1c1e;
   --ck-panel: #232325;
   --ck-panel-2: #2a2a2d;

@@ -62,7 +62,15 @@ export function FaceGrid({
           <>
             <span className="text-[12px] text-muted tabular">{ids.length} selected</span>
             {actions.includes('confirm') && (
-              <Button size="sm" onClick={() => void act(() => rpc('people.confirmFaces', { faceIds: ids }), (n) => `Confirmed ${n} faces`).then(clear)}>
+              <Button
+                size="sm"
+                onClick={() =>
+                  void act(
+                    () => rpc('people.confirmFaces', { faceIds: ids }),
+                    (n) => `Confirmed ${n} faces`
+                  ).then(clear)
+                }
+              >
                 <Check size={12} /> Confirm
               </Button>
             )}
@@ -79,16 +87,31 @@ export function FaceGrid({
                 }
               />
             )}
-            {actions.includes('new') && (
-              <NewPersonButton ids={ids} done={clear} />
-            )}
+            {actions.includes('new') && <NewPersonButton ids={ids} done={clear} />}
             {actions.includes('reject') && (
-              <Button size="sm" onClick={() => void act(() => rpc('people.rejectFaces', { faceIds: ids, personId }), (n) => `Removed ${n} faces`).then(clear)}>
+              <Button
+                size="sm"
+                onClick={() =>
+                  void act(
+                    () => rpc('people.rejectFaces', { faceIds: ids, personId }),
+                    (n) => `Removed ${n} faces`
+                  ).then(clear)
+                }
+              >
                 <UserMinus size={12} /> Not this person
               </Button>
             )}
             {actions.includes('ignore') && (
-              <Button size="sm" variant="ghost" onClick={() => void act(() => rpc('people.ignoreFaces', { faceIds: ids, ignored: true }), (n) => `Ignored ${n} faces`).then(clear)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  void act(
+                    () => rpc('people.ignoreFaces', { faceIds: ids, ignored: true }),
+                    (n) => `Ignored ${n} faces`
+                  ).then(clear)
+                }
+              >
                 <EyeOff size={12} /> Ignore
               </Button>
             )}
@@ -111,7 +134,12 @@ export function FaceGrid({
             className={cx('flex flex-col items-center gap-1 rounded-lg p-1', sel.has(f.id) ? 'bg-accent/25 ring-2 ring-accent' : 'hover:bg-elev/60')}
             style={{ width: size + 8 }}
           >
-            <FaceThumb faceId={f.id} size={size} round={false} className={cx(f.assignment !== 'confirmed' && f.assignment !== 'none' && 'outline-dashed outline-1 outline-accent/60')} />
+            <FaceThumb
+              faceId={f.id}
+              size={size}
+              round={false}
+              className={cx(f.assignment !== 'confirmed' && f.assignment !== 'none' && 'outline-dashed outline-1 outline-accent/60')}
+            />
             {f.assignment === 'auto' || f.assignment === 'suggested' ? (
               <AiChip confidence={f.confidence}>{f.assignment === 'auto' ? f.personName : f.suggestedPersonName}</AiChip>
             ) : (

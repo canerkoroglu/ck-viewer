@@ -13,9 +13,7 @@ export const photoMethods = {
   'photo.detail': def<PhotoDetailDTO>()(z.object({ id: Id }).strict()),
   'photo.metadataRaw': def<Record<string, unknown>>()(z.object({ id: Id }).strict()),
   'photo.setRating': def<MutationResult>()(z.object({ sel: SelectionSchema, rating: z.number().int().min(0).max(5) }).strict()),
-  'photo.setLabel': def<MutationResult>()(
-    z.object({ sel: SelectionSchema, label: z.enum(['red', 'yellow', 'green', 'blue', 'purple']).nullable() }).strict()
-  ),
+  'photo.setLabel': def<MutationResult>()(z.object({ sel: SelectionSchema, label: z.enum(['red', 'yellow', 'green', 'blue', 'purple']).nullable() }).strict()),
   'photo.setFlag': def<MutationResult>()(z.object({ sel: SelectionSchema, flag: z.enum(['pick', 'reject']).nullable() }).strict()),
   'photo.setFavorite': def<MutationResult>()(z.object({ sel: SelectionSchema, favorite: z.boolean() }).strict()),
   'photo.toggleFavorite': def<MutationResult>()(z.object({ sel: SelectionSchema }).strict()),
@@ -32,7 +30,5 @@ export const photoMethods = {
    * Playable copy for ck://media/<id> (part 'media') or the Live Photo motion ck://live/<id> (part 'live').
    * `start: true` begins the H.264 proxy transcode when one is needed; progress arrives as `media.proxy.progress`.
    */
-  'photo.proxyStatus': def<ProxyStatusDTO>()(
-    z.object({ id: Id, part: z.enum(['media', 'live']).optional(), start: z.boolean().optional() }).strict()
-  )
+  'photo.proxyStatus': def<ProxyStatusDTO>()(z.object({ id: Id, part: z.enum(['media', 'live']).optional(), start: z.boolean().optional() }).strict())
 }

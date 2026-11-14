@@ -118,7 +118,10 @@ describe('segmentation', () => {
 
   it('titles domestic, weekend, multi-country and continental trips', () => {
     // Domestic multi-city trip: cities instead of "Trip to Italy".
-    const dom = computeEvents([...shots(at(2025, 5, 10, 10), 4, 60, ROME), ...shots(at(2025, 5, 13, 10), 4, 60, FLORENCE)], params({ home: { lat: 45.46, lon: 9.19 }, homeCc: 'IT' }))
+    const dom = computeEvents(
+      [...shots(at(2025, 5, 10, 10), 4, 60, ROME), ...shots(at(2025, 5, 13, 10), 4, 60, FLORENCE)],
+      params({ home: { lat: 45.46, lon: 9.19 }, homeCc: 'IT' })
+    )
     expect(dom.map((e) => e.title)).toEqual(['Rome & Florence, 10–13 May 2025'])
     // Days apart beyond the trip gap stay separate.
     expect(computeEvents([...shots(at(2025, 5, 10, 10), 4, 60, ROME), ...shots(at(2025, 5, 16, 10), 4, 60, FLORENCE)], params()).map((e) => e.title)).toEqual([
@@ -126,7 +129,10 @@ describe('segmentation', () => {
       'Florence, 16 May 2025'
     ])
     // Fri–Sun in one city.
-    const wk = computeEvents([...shots(at(2024, 10, 4, 18), 3, 60, KYOTO), ...shots(at(2024, 10, 5, 10), 3, 60, KYOTO), ...shots(at(2024, 10, 6, 10), 3, 60, KYOTO)], params())
+    const wk = computeEvents(
+      [...shots(at(2024, 10, 4, 18), 3, 60, KYOTO), ...shots(at(2024, 10, 5, 10), 3, 60, KYOTO), ...shots(at(2024, 10, 6, 10), 3, 60, KYOTO)],
+      params()
+    )
     expect(wk.map((e) => [e.kind, e.title])).toEqual([['trip', 'Weekend in Kyoto']])
     // Mid-week single-city trip.
     const city = computeEvents([...shots(at(2024, 10, 7, 10), 3, 60, KYOTO), ...shots(at(2024, 10, 9, 10), 3, 60, KYOTO)], params())
@@ -135,8 +141,16 @@ describe('segmentation', () => {
     const two = computeEvents([...shots(at(2025, 5, 30, 10), 4, 60, PARIS), ...shots(at(2025, 6, 2, 10), 4, 60, ROME)], params())
     expect(two[0].title).toBe('Trip to France & Italy, May–Jun 2025')
     // Four European countries → continent.
-    const spots = [PARIS, ROME, { lat: 40.4168, lon: -3.7038, cc: 'ES', admin1: 'Madrid', city: 'Madrid' }, { lat: 38.7223, lon: -9.1393, cc: 'PT', admin1: 'Lisbon', city: 'Lisbon' }]
-    const eu = computeEvents(spots.flatMap((s, i) => shots(at(2025, 7, 1 + i * 2, 10), 4, 60, s)), params())
+    const spots = [
+      PARIS,
+      ROME,
+      { lat: 40.4168, lon: -3.7038, cc: 'ES', admin1: 'Madrid', city: 'Madrid' },
+      { lat: 38.7223, lon: -9.1393, cc: 'PT', admin1: 'Lisbon', city: 'Lisbon' }
+    ]
+    const eu = computeEvents(
+      spots.flatMap((s, i) => shots(at(2025, 7, 1 + i * 2, 10), 4, 60, s)),
+      params()
+    )
     expect(eu.map((e) => e.title)).toEqual(['Trip to Europe, Jul 2025'])
   })
 

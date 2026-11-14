@@ -6,10 +6,7 @@ import { createHash } from 'node:crypto'
 import { log } from '../node/log'
 import { applyPendingRestore } from './fileops/restore'
 
-const migrationFiles = import.meta.glob('../../migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<
-  string,
-  string
->
+const migrationFiles = import.meta.glob('../../migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
 export interface Migration {
   version: number
@@ -20,7 +17,10 @@ export interface Migration {
 export function loadMigrations(files: Record<string, string> = migrationFiles): Migration[] {
   return Object.entries(files)
     .map(([path, sql]) => {
-      const base = path.split('/').pop()!.replace(/\.sql$/, '')
+      const base = path
+        .split('/')
+        .pop()!
+        .replace(/\.sql$/, '')
       const m = /^(\d{4})_(.+)$/.exec(base)
       if (!m) throw new Error(`Bad migration file name ${base}`)
       return { version: Number(m[1]), name: m[2], sql }
@@ -60,12 +60,7 @@ export function migrate(db: DB, migrations: Migration[], backupDir?: string): vo
       db.exec(m.sql)
       const fk = db.pragma('foreign_key_check') as unknown[]
       if (fk.length) throw new Error(`Migration ${m.version} broke foreign keys`)
-      db.prepare('INSERT INTO schema_migrations(version, name, checksum, applied_at) VALUES (?,?,?,?)').run(
-        m.version,
-        m.name,
-        checksum,
-        Date.now()
-      )
+      db.prepare('INSERT INTO schema_migrations(version, name, checksum, applied_at) VALUES (?,?,?,?)').run(m.version, m.name, checksum, Date.now())
       db.pragma(`user_version = ${m.version}`)
     }).immediate()
     db.pragma('foreign_keys = ON')

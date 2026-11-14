@@ -48,10 +48,12 @@ export function ExportSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
     try {
       const r = await rpc('fileops.export', { sel, destToken: dest.token, options: opts })
       setResult(r)
-      useApp.getState().toast(
-        `Exported ${r.done} ${r.done === 1 ? 'photo' : 'photos'} (${fmtBytes(r.bytes)})${r.failed ? `, ${r.failed} failed` : ''}${r.cancelled ? ' — cancelled' : ''}`,
-        r.failed ? 'error' : 'success'
-      )
+      useApp
+        .getState()
+        .toast(
+          `Exported ${r.done} ${r.done === 1 ? 'photo' : 'photos'} (${fmtBytes(r.bytes)})${r.failed ? `, ${r.failed} failed` : ''}${r.cancelled ? ' — cancelled' : ''}`,
+          r.failed ? 'error' : 'success'
+        )
     } catch (e) {
       useApp.getState().toast(errMessage(e), 'error')
     } finally {
@@ -101,10 +103,24 @@ export function ExportSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
       {opts.mode === 'jpeg' ? (
         <div className="grid grid-cols-2 gap-3">
           <Field label="Long edge (px)">
-            <Input type="number" min={128} max={16000} className="w-full" value={opts.longEdge} onChange={(e) => set('longEdge', Math.max(128, Math.min(16000, Math.floor(Number(e.target.value) || 0))))} />
+            <Input
+              type="number"
+              min={128}
+              max={16000}
+              className="w-full"
+              value={opts.longEdge}
+              onChange={(e) => set('longEdge', Math.max(128, Math.min(16000, Math.floor(Number(e.target.value) || 0))))}
+            />
           </Field>
           <Field label={`Quality: ${opts.quality}`}>
-            <input type="range" min={30} max={100} value={opts.quality} onChange={(e) => set('quality', Number(e.target.value))} className="w-full accent-accent" />
+            <input
+              type="range"
+              min={30}
+              max={100}
+              value={opts.quality}
+              onChange={(e) => set('quality', Number(e.target.value))}
+              className="w-full accent-accent"
+            />
           </Field>
         </div>
       ) : (
@@ -124,7 +140,12 @@ export function ExportSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
         </div>
       </Field>
       {opts.mode === 'original' && opts.metadata !== 'none' && (
-        <ToggleRow label="Copy XMP sidecars" hint="Edits stored next to RAW files travel with the copies." checked={opts.sidecars} onChange={(v) => set('sidecars', v)} />
+        <ToggleRow
+          label="Copy XMP sidecars"
+          hint="Edits stored next to RAW files travel with the copies."
+          checked={opts.sidecars}
+          onChange={(v) => set('sidecars', v)}
+        />
       )}
       <div className="grid grid-cols-2 gap-3">
         <Field label="File names" hint="Tokens: {name} {date:YYYY-MM-DD} {time} {camera} {seq:3} {rating} {city}">

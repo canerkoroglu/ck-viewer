@@ -33,7 +33,12 @@ const FACTS: Fact[] = [
   { key: 'size', label: 'File size', value: (m) => fmtBytes(m.size), cmp: (m) => m.size },
   { key: 'fmt', label: 'Format', value: (m) => m.ext.toUpperCase(), cmp: (m) => m.ext.toLowerCase() },
   { key: 'taken', label: 'Taken', value: (m) => fmtTaken(m.taken), cmp: (m) => m.taken },
-  { key: 'mtime', label: 'Modified', value: (m) => new Date(m.mtime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }), cmp: (m) => Math.round(m.mtime / 1000) },
+  {
+    key: 'mtime',
+    label: 'Modified',
+    value: (m) => new Date(m.mtime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+    cmp: (m) => Math.round(m.mtime / 1000)
+  },
   { key: 'folder', label: 'Folder', value: (m) => <span title={`${m.folder}/${m.name}`}>{m.folder}</span>, cmp: (m) => m.folder },
   { key: 'name', label: 'Name', value: (m) => <span title={m.name}>{m.name}</span>, cmp: (m) => m.name },
   { key: 'rating', label: 'Rating', value: (m) => (m.rating ? '★'.repeat(m.rating) : '—'), cmp: (m) => m.rating },
@@ -113,7 +118,13 @@ export function GroupCard({ group, checked, onCheck }: { group: DupGroupDTO; che
     <section className={cx('rounded-lg border bg-panel', ai ? 'border-dashed border-accent/50' : 'border-line', checked && 'ring-2 ring-accent/60')}>
       <header className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-1.5">
         <input type="checkbox" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label="Select group" />
-        <span className={cx('flex items-center gap-1 rounded px-1.5 text-[11px] font-semibold', ai ? 'border border-dashed border-accent/60 text-accent' : 'bg-elev text-muted')} title={KIND_HINT[group.kind]}>
+        <span
+          className={cx(
+            'flex items-center gap-1 rounded px-1.5 text-[11px] font-semibold',
+            ai ? 'border border-dashed border-accent/60 text-accent' : 'bg-elev text-muted'
+          )}
+          title={KIND_HINT[group.kind]}
+        >
           {ai ? <Sparkles size={10} /> : <FileStack size={10} />}
           {KIND_LABEL[group.kind]}
           {ai && group.score !== null && ` · ${Math.round(group.score * 100)}%`}
@@ -122,13 +133,22 @@ export function GroupCard({ group, checked, onCheck }: { group: DupGroupDTO; che
           {group.members.length} photos · {fmtBytes(group.totalBytes)} · frees {fmtBytes(group.totalBytes - keeperSize)}
         </span>
         <div className="ml-auto flex flex-wrap gap-1">
-          <Button size="sm" variant="ghost" onClick={() => useApp.getState().go({ view: 'browse', source: { kind: 'dupgroup', id: group.id }, label: KIND_LABEL[group.kind] })}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => useApp.getState().go({ view: 'browse', source: { kind: 'dupgroup', id: group.id }, label: KIND_LABEL[group.kind] })}
+          >
             <ScanSearch size={12} /> Show in Grid
           </Button>
           <Button size="sm" variant="ghost" onClick={() => void notDuplicates(target)} title="These are different photos; don't propose them again">
             <CircleX size={12} /> Not Duplicates
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => void mergeMetadata(target)} title="Copy rating, label, flags, favorite, tags and albums onto the keeper (catalog only, undoable)">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void mergeMetadata(target)}
+            title="Copy rating, label, flags, favorite, tags and albums onto the keeper (catalog only, undoable)"
+          >
             <Merge size={12} /> Merge Metadata
           </Button>
           <Button size="sm" variant="danger" onClick={() => void trashOthers(target)}>

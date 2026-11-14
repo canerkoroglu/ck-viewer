@@ -156,9 +156,7 @@ export function recomputeEvents(range?: { from: number; to: number }): Recompute
 }
 
 function reconcile(rows: PhotoRow[], computed: ComputedEvent[], lo: number, hi: number): RecomputeResult {
-  const old = core.sql
-    .q('SELECT id, title, user_title, start_local, end_local FROM events WHERE start_local >= ? AND end_local <= ?')
-    .all(lo, hi) as OldEvent[]
+  const old = core.sql.q('SELECT id, title, user_title, start_local, end_local FROM events WHERE start_local >= ? AND end_local <= ?').all(lo, hi) as OldEvent[]
   const oldById = new Map(old.map((e) => [e.id, e]))
   const oldOf = new Map<number, number>() // photo → old event
   const oldSize = new Map<number, number>()
@@ -204,7 +202,21 @@ function reconcile(rows: PhotoRow[], computed: ComputedEvent[], lo: number, hi: 
          AND cover_photo_id IS ? AND place_name IS ? AND day_count = ?`
     )
     computed.forEach((ev, ni) => {
-      const vals = [ev.kind, ev.title, ev.title, ev.start, ev.end, ev.photoIds.length, ev.coverId, ev.countryCc, ev.placeName, ev.centerLat, ev.centerLon, ev.distanceKm, ev.dayCount] as const
+      const vals = [
+        ev.kind,
+        ev.title,
+        ev.title,
+        ev.start,
+        ev.end,
+        ev.photoIds.length,
+        ev.coverId,
+        ev.countryCc,
+        ev.placeName,
+        ev.centerLat,
+        ev.centerLon,
+        ev.distanceKm,
+        ev.dayCount
+      ] as const
       const oid = matchOf.get(ni)
       let id: number
       if (oid !== undefined) {

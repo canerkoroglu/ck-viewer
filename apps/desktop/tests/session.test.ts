@@ -39,7 +39,14 @@ describe('session serialise / restore', () => {
   })
 
   it('keeps an explicit scroll anchor and view params', () => {
-    const snap = serializeSession(base({ focusId: null, anchorId: 9, sel: { all: false, ids: [], exclude: [] }, nav: { view: 'person', source: { kind: 'person', id: 3 }, label: 'Anna', params: { personId: 3 } } }))
+    const snap = serializeSession(
+      base({
+        focusId: null,
+        anchorId: 9,
+        sel: { all: false, ids: [], exclude: [] },
+        nav: { view: 'person', source: { kind: 'person', id: 3 }, label: 'Anna', params: { personId: 3 } }
+      })
+    )
     const back = parseSession(JSON.stringify(snap))!
     expect(back.anchorId).toBe(9)
     expect(back.focusId).toBeNull()

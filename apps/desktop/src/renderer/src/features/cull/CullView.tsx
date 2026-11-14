@@ -58,7 +58,11 @@ function focusOf(ids: number[]): Promise<(FocusPhotoDTO | null)[]> {
   const missing = ids.filter((id) => !focusData.has(id))
   if (missing.length) {
     const batch = rpc('people.focus', { ids: missing }).catch(() => [] as FocusPhotoDTO[])
-    for (const id of missing) focusData.set(id, batch.then((rows) => rows.find((r) => r.photoId === id) ?? null))
+    for (const id of missing)
+      focusData.set(
+        id,
+        batch.then((rows) => rows.find((r) => r.photoId === id) ?? null)
+      )
     cap(focusData)
   }
   return Promise.all(ids.map((id) => focusData.get(id)!))
@@ -463,15 +467,22 @@ function Stage({
               onLoad={() => setLoaded(fit)}
               onClick={onFitClick}
               title="Click to zoom to 100 % here (Z)"
-              className={cx('absolute inset-0 h-full w-full cursor-zoom-in object-contain p-3 transition-opacity duration-100', loaded === fit ? 'opacity-100' : 'opacity-0')}
+              className={cx(
+                'absolute inset-0 h-full w-full cursor-zoom-in object-contain p-3 transition-opacity duration-100',
+                loaded === fit ? 'opacity-100' : 'opacity-0'
+              )}
             />
           )}
         </>
       )}
       <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
-        {mark && <span className={cx('rounded px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide', MARK_STYLE[mark].cls)}>{MARK_STYLE[mark].label}</span>}
+        {mark && (
+          <span className={cx('rounded px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide', MARK_STYLE[mark].cls)}>{MARK_STYLE[mark].label}</span>
+        )}
         {t?.flag && t.flag !== mark && (
-          <span className={cx('rounded px-2 py-0.5 text-[11px] font-semibold uppercase', t.flag === 'pick' ? 'bg-ok/60 text-white' : 'bg-err/60 text-white')}>{t.flag}</span>
+          <span className={cx('rounded px-2 py-0.5 text-[11px] font-semibold uppercase', t.flag === 'pick' ? 'bg-ok/60 text-white' : 'bg-err/60 text-white')}>
+            {t.flag}
+          </span>
         )}
         {d?.mt === 'video' && (
           <span className="flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white">

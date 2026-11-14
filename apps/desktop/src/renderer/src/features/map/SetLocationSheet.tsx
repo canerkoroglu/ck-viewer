@@ -15,7 +15,17 @@ import { mountModal } from './state'
 
 const placeLabel = (p: PlaceDTO) => [p.name, p.admin1, p.country].filter(Boolean).join(', ')
 
-function SetLocationSheet({ selection, count, initial, onClose }: { selection: SelectionDTO; count: number; initial: { lat: number; lon: number } | null; onClose: () => void }) {
+function SetLocationSheet({
+  selection,
+  count,
+  initial,
+  onClose
+}: {
+  selection: SelectionDTO
+  count: number
+  initial: { lat: number; lon: number } | null
+  onClose: () => void
+}) {
   const [pt, setPt] = useState(initial)
   const [coords, setCoords] = useState(initial ? `${initial.lat.toFixed(6)}, ${initial.lon.toFixed(6)}` : '')
   const [q, setQ] = useState('')
@@ -26,7 +36,13 @@ function SetLocationSheet({ selection, count, initial, onClose }: { selection: S
   useEffect(() => {
     if (!q.trim()) return setResults([])
     let alive = true
-    const t = setTimeout(() => void rpc('geo.search', { text: q, limit: 12 }).then((r) => alive && setResults(r)).catch(() => undefined), 150)
+    const t = setTimeout(
+      () =>
+        void rpc('geo.search', { text: q, limit: 12 })
+          .then((r) => alive && setResults(r))
+          .catch(() => undefined),
+      150
+    )
     return () => {
       alive = false
       clearTimeout(t)
@@ -36,7 +52,9 @@ function SetLocationSheet({ selection, count, initial, onClose }: { selection: S
   useEffect(() => {
     if (!pt) return setNear(null)
     let alive = true
-    void rpc('geo.reverse', { lat: pt.lat, lon: pt.lon }).then((p) => alive && setNear(p)).catch(() => undefined)
+    void rpc('geo.reverse', { lat: pt.lat, lon: pt.lon })
+      .then((p) => alive && setNear(p))
+      .catch(() => undefined)
     return () => {
       alive = false
     }
@@ -54,7 +72,10 @@ function SetLocationSheet({ selection, count, initial, onClose }: { selection: S
       const r = await rpc('geo.setLocation', { selection, lat: pt.lat, lon: pt.lon })
       useApp
         .getState()
-        .toast(`Location of ${r.count === 1 ? '1 photo' : `${fmtCount(r.count)} photos`} set${r.place ? ` to ${r.place.name}` : ''}`, 'success', { label: 'Undo', run: () => void undoAction() })
+        .toast(`Location of ${r.count === 1 ? '1 photo' : `${fmtCount(r.count)} photos`} set${r.place ? ` to ${r.place.name}` : ''}`, 'success', {
+          label: 'Undo',
+          run: () => void undoAction()
+        })
       onClose()
     } catch (e) {
       useApp.getState().toast(errMessage(e), 'error')
@@ -91,10 +112,19 @@ function SetLocationSheet({ selection, count, initial, onClose }: { selection: S
     >
       <div className="flex h-[420px] gap-3">
         <div className="flex w-[250px] shrink-0 flex-col gap-2">
-          <div id="ck-setloc-search" className="text-[11px] font-semibold uppercase tracking-wide text-muted">Search places (offline)</div>
+          <div id="ck-setloc-search" className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+            Search places (offline)
+          </div>
           <div className="relative">
             <Search size={13} className="absolute left-2 top-2 text-faint" />
-            <Input autoFocus aria-labelledby="ck-setloc-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="City or town" className="w-full pl-7" />
+            <Input
+              autoFocus
+              aria-labelledby="ck-setloc-search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="City or town"
+              className="w-full pl-7"
+            />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-line">
             {results.map((p) => (
@@ -112,7 +142,9 @@ function SetLocationSheet({ selection, count, initial, onClose }: { selection: S
             ))}
             {q.trim() && !results.length && <div className="p-3 text-[12px] text-faint">No places found</div>}
           </div>
-          <div id="ck-setloc-coords" className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Coordinates</div>
+          <div id="ck-setloc-coords" className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+            Coordinates
+          </div>
           <Input
             aria-labelledby="ck-setloc-coords"
             value={coords}
@@ -122,9 +154,18 @@ function SetLocationSheet({ selection, count, initial, onClose }: { selection: S
             placeholder={`41.9028, 12.4964 or 41°54'10"N 12°29'47"E`}
             className={cx('w-full', coords && !parsed && 'border-err')}
           />
-          <p className="text-[11px] leading-snug text-faint">Decimal degrees, degrees/minutes/seconds, or a pasted map link. Place search uses the built-in GeoNames data.</p>
+          <p className="text-[11px] leading-snug text-faint">
+            Decimal degrees, degrees/minutes/seconds, or a pasted map link. Place search uses the built-in GeoNames data.
+          </p>
         </div>
-        <MiniMap lat={pt?.lat ?? null} lon={pt?.lon ?? null} zoom={12} interactive onPick={pick} className="min-w-0 flex-1 overflow-hidden rounded-md border border-line" />
+        <MiniMap
+          lat={pt?.lat ?? null}
+          lon={pt?.lon ?? null}
+          zoom={12}
+          interactive
+          onPick={pick}
+          className="min-w-0 flex-1 overflow-hidden rounded-md border border-line"
+        />
       </div>
     </Sheet>
   )

@@ -233,9 +233,10 @@ function tryRename(a: string, b: string): boolean {
  * Returns the recovered batch ids and touched photos.
  */
 export function recoverBatches(db: Database): { batches: number[]; photoIds: number[] } {
-  const open = db
-    .prepare(`SELECT id, state FROM file_ops_batches WHERE state IN (${OPEN_STATES.map(() => '?').join(',')})`)
-    .all(...OPEN_STATES) as { id: number; state: (typeof OPEN_STATES)[number] }[]
+  const open = db.prepare(`SELECT id, state FROM file_ops_batches WHERE state IN (${OPEN_STATES.map(() => '?').join(',')})`).all(...OPEN_STATES) as {
+    id: number
+    state: (typeof OPEN_STATES)[number]
+  }[]
   const files = new FileRows(db)
   const photoIds = new Set<number>()
   const mark = db.prepare('UPDATE file_ops_journal SET status = ?, error = ?, applied_at = coalesce(applied_at, ?) WHERE id = ?')

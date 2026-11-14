@@ -21,7 +21,8 @@ function TagEditor({ tag, tags, onMerged }: { tag: TagDTO; tags: TagDTO[]; onMer
     setSyn(tag.synonyms.join(', '))
     setMergeQ('')
   }, [tag.id, tag.name, tag.synonyms])
-  const update = (p: { name?: string; color?: string | null; synonyms?: string[]; exportable?: boolean }) => void attempt(() => rpc('tags.update', { id: tag.id, ...p }))
+  const update = (p: { name?: string; color?: string | null; synonyms?: string[]; exportable?: boolean }) =>
+    void attempt(() => rpc('tags.update', { id: tag.id, ...p }))
   const slot = slots.indexOf(tag.id)
   const setSlot = (n: number) => {
     const next = Array.from({ length: 9 }, (_, i) => (slots[i] === tag.id ? null : (slots[i] ?? null)))
@@ -40,7 +41,9 @@ function TagEditor({ tag, tags, onMerged }: { tag: TagDTO; tags: TagDTO[]; onMer
   return (
     <div className="flex flex-col gap-3 p-4 text-[13px]">
       <div>
-        <div className="mb-1 text-[11px] uppercase tracking-wide text-faint">{tag.kind === 'category' ? 'Category' : tag.kind === 'imported' ? 'Imported tag' : 'Tag'}</div>
+        <div className="mb-1 text-[11px] uppercase tracking-wide text-faint">
+          {tag.kind === 'category' ? 'Category' : tag.kind === 'imported' ? 'Imported tag' : 'Tag'}
+        </div>
         <Input
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -49,7 +52,9 @@ function TagEditor({ tag, tags, onMerged }: { tag: TagDTO; tags: TagDTO[]; onMer
           className="w-full text-[15px]"
           aria-label="Tag name"
         />
-        <div className="mt-1 text-[12px] text-muted">{prettyPath(tag.path)} · {fmtCount(tag.count)} photos</div>
+        <div className="mt-1 text-[12px] text-muted">
+          {prettyPath(tag.path)} · {fmtCount(tag.count)} photos
+        </div>
       </div>
       <label className="flex items-center gap-2">
         <span className="w-28 text-muted">Parent</span>
@@ -68,7 +73,13 @@ function TagEditor({ tag, tags, onMerged }: { tag: TagDTO; tags: TagDTO[]; onMer
       </label>
       <div className="flex items-center gap-2">
         <span className="w-28 text-muted">Colour</span>
-        <input type="color" value={tag.color ?? '#808080'} onChange={(e) => update({ color: e.target.value })} className="h-6 w-10 cursor-pointer rounded border border-line bg-bg" aria-label="Tag colour" />
+        <input
+          type="color"
+          value={tag.color ?? '#808080'}
+          onChange={(e) => update({ color: e.target.value })}
+          className="h-6 w-10 cursor-pointer rounded border border-line bg-bg"
+          aria-label="Tag colour"
+        />
         {tag.color && (
           <button className="text-[12px] text-muted hover:text-fg" onClick={() => update({ color: null })}>
             Clear
@@ -81,7 +92,14 @@ function TagEditor({ tag, tags, onMerged }: { tag: TagDTO; tags: TagDTO[]; onMer
           value={syn}
           placeholder="comma separated"
           onChange={(e) => setSyn(e.target.value)}
-          onBlur={() => update({ synonyms: syn.split(',').map((s) => s.trim()).filter(Boolean) })}
+          onBlur={() =>
+            update({
+              synonyms: syn
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean)
+            })
+          }
           className="min-w-0 flex-1"
         />
       </label>
@@ -186,7 +204,13 @@ function Row({
         )}
         style={{ paddingLeft: 4 + depth * 14 }}
       >
-        <input type="checkbox" checked={checked.has(t.id)} onClick={(e) => e.stopPropagation()} onChange={() => onCheck(t.id)} aria-label={`Select ${t.name}`} />
+        <input
+          type="checkbox"
+          checked={checked.has(t.id)}
+          onClick={(e) => e.stopPropagation()}
+          onChange={() => onCheck(t.id)}
+          aria-label={`Select ${t.name}`}
+        />
         <span className="flex w-3 justify-center text-faint">
           {children.length > 0 && (
             <button
@@ -207,7 +231,10 @@ function Row({
         {t.kind === 'imported' && <span className="rounded bg-elev px-1 text-[10px] text-muted">imported</span>}
         <span className="w-14 text-right tabular text-[11px] text-faint">{fmtCount(t.count)}</span>
       </div>
-      {expanded && children.map((c) => <Row key={c.id} t={c} depth={depth + 1} kids={kids} selected={selected} checked={checked} onSelect={onSelect} onCheck={onCheck} filter={filter} />)}
+      {expanded &&
+        children.map((c) => (
+          <Row key={c.id} t={c} depth={depth + 1} kids={kids} selected={selected} checked={checked} onSelect={onSelect} onCheck={onCheck} filter={filter} />
+        ))}
     </>
   )
 }
@@ -300,7 +327,12 @@ export function TagManager() {
           <div className="flex items-center gap-2 border-t border-line p-2 text-[12px]">
             <span className="text-muted">{checkedTags.length} checked</span>
             <div className="flex-1" />
-            <Button size="sm" disabled={!sel || checkedTags.every((t) => t.id === sel.id)} onClick={() => void mergeChecked()} title="Merge checked tags into the selected tag">
+            <Button
+              size="sm"
+              disabled={!sel || checkedTags.every((t) => t.id === sel.id)}
+              onClick={() => void mergeChecked()}
+              title="Merge checked tags into the selected tag"
+            >
               <Merge size={12} /> Merge into “{sel?.name ?? '…'}”
             </Button>
             <Button size="sm" variant="danger" onClick={() => void deleteTags(checkedTags).then(() => setChecked(new Set()))}>
@@ -313,7 +345,9 @@ export function TagManager() {
         {sel ? (
           <TagEditor tag={sel} tags={tags} onMerged={setSelected} />
         ) : (
-          <Empty title="Tag Manager">Select a tag to rename, move, merge, colour or delete it. Drag tags onto each other to nest them; drag photos onto a tag to apply it.</Empty>
+          <Empty title="Tag Manager">
+            Select a tag to rename, move, merge, colour or delete it. Drag tags onto each other to nest them; drag photos onto a tag to apply it.
+          </Empty>
         )}
       </div>
     </div>

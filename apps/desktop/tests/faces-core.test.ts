@@ -126,7 +126,12 @@ describe('clustering', () => {
 
   it('incremental: joins the majority cluster or seeds a new one', () => {
     const s = synthetic(2, 5)
-    const pool = { ids: s.ids.slice(0, 8), photos: s.photos.slice(0, 8), labels: s.ids.slice(0, 8).map((_, i) => (s.truth[i] === 0 ? 11 : 0)), vecs: s.vecs.slice(0, 8) }
+    const pool = {
+      ids: s.ids.slice(0, 8),
+      photos: s.photos.slice(0, 8),
+      labels: s.ids.slice(0, 8).map((_, i) => (s.truth[i] === 0 ? 11 : 0)),
+      vecs: s.vecs.slice(0, 8)
+    }
     const fresh = { ids: s.ids.slice(8), photos: s.photos.slice(8), vecs: s.vecs.slice(8) }
     const { assign } = incrementalCluster(pool, fresh, 0.42, 3)
     // Fresh faces 8, 9 belong to identity 1 (unclustered in the pool) → provisional cluster with their neighbours.
@@ -144,9 +149,20 @@ describe('clustering', () => {
       [5, 60],
       [6, null]
     ])
-    expect(mapClusters(old, [[1, 2, 3, 6], [4, 5], [7, 8, 9]])).toEqual([50, 60, null])
+    expect(
+      mapClusters(old, [
+        [1, 2, 3, 6],
+        [4, 5],
+        [7, 8, 9]
+      ])
+    ).toEqual([50, 60, null])
     // A cluster that lost most of its members to a different group is not reused twice.
-    expect(mapClusters(old, [[1, 4, 5], [2, 3]])).toEqual([60, 50])
+    expect(
+      mapClusters(old, [
+        [1, 4, 5],
+        [2, 3]
+      ])
+    ).toEqual([60, 50])
   })
 
   it('prototypes: centroid + medoids, score blends medoid and centroid', () => {
@@ -155,7 +171,10 @@ describe('clustering', () => {
     expect(protos0[0].support).toBe(12)
     expect(protos0.length).toBeLessThanOrEqual(9)
     const protos1 = computePrototypes(s.vecs.filter((_, i) => s.truth[i] === 1))
-    const all = [...protos0.map((p, idx) => ({ personId: 1, idx, vec: p.vec, support: p.support })), ...protos1.map((p, idx) => ({ personId: 2, idx, vec: p.vec, support: p.support }))]
+    const all = [
+      ...protos0.map((p, idx) => ({ personId: 1, idx, vec: p.vec, support: p.support })),
+      ...protos1.map((p, idx) => ({ personId: 2, idx, vec: p.vec, support: p.support }))
+    ]
     const probe = synthetic(2, 13, 64, 7)
     const c = matchFace(probe.vecs[12], all)
     expect(c[0].personId).toBe(1)
@@ -171,8 +190,22 @@ describe('recognition decisions', () => {
   it('applies margin, confirmed-count and threshold rules', () => {
     const d = decide(
       [
-        { id: 1, photoId: 1, cands: [{ personId: 7, score: 0.6 }, { personId: 8, score: 0.3 }] },
-        { id: 2, photoId: 2, cands: [{ personId: 7, score: 0.6 }, { personId: 8, score: 0.56 }] },
+        {
+          id: 1,
+          photoId: 1,
+          cands: [
+            { personId: 7, score: 0.6 },
+            { personId: 8, score: 0.3 }
+          ]
+        },
+        {
+          id: 2,
+          photoId: 2,
+          cands: [
+            { personId: 7, score: 0.6 },
+            { personId: 8, score: 0.56 }
+          ]
+        },
         { id: 3, photoId: 3, cands: [{ personId: 7, score: 0.4 }] },
         { id: 4, photoId: 4, cands: [{ personId: 7, score: 0.2 }] }
       ],
@@ -185,16 +218,43 @@ describe('recognition decisions', () => {
     expect(d.get(2)).toMatchObject({ assignment: 'suggested', suggestedId: 7 })
     expect(d.get(3)).toMatchObject({ assignment: 'suggested', suggestedId: 7 })
     expect(d.get(4)).toMatchObject({ assignment: 'none', personId: null })
-    const few = decide([{ id: 1, photoId: 1, cands: [{ personId: 7, score: 0.9 }] }], t, none, () => 2, () => new Set())
+    const few = decide(
+      [{ id: 1, photoId: 1, cands: [{ personId: 7, score: 0.9 }] }],
+      t,
+      none,
+      () => 2,
+      () => new Set()
+    )
     expect(few.get(1)?.assignment).toBe('suggested')
   })
 
   it('respects rejections and the same-photo constraint', () => {
     const d = decide(
       [
-        { id: 1, photoId: 1, cands: [{ personId: 7, score: 0.7 }, { personId: 8, score: 0.5 }] },
-        { id: 2, photoId: 1, cands: [{ personId: 7, score: 0.8 }, { personId: 9, score: 0.4 }] },
-        { id: 3, photoId: 2, cands: [{ personId: 7, score: 0.9 }, { personId: 8, score: 0.6 }] },
+        {
+          id: 1,
+          photoId: 1,
+          cands: [
+            { personId: 7, score: 0.7 },
+            { personId: 8, score: 0.5 }
+          ]
+        },
+        {
+          id: 2,
+          photoId: 1,
+          cands: [
+            { personId: 7, score: 0.8 },
+            { personId: 9, score: 0.4 }
+          ]
+        },
+        {
+          id: 3,
+          photoId: 2,
+          cands: [
+            { personId: 7, score: 0.9 },
+            { personId: 8, score: 0.6 }
+          ]
+        },
         { id: 4, photoId: 3, cands: [{ personId: 7, score: 0.9 }] }
       ],
       t,
@@ -224,7 +284,12 @@ describe('imported regions', () => {
     expect(matchBoxes([b], [{ ...b, x: 0.12 }, b], 0.5).map(([i, j]) => [i, j])).toEqual([[0, 1]])
   })
 
-  const row = (id: number, source: 'detector' | 'manual' | 'xmp_mwg', box: { x: number; y: number; w: number; h: number }, extra: Partial<{ assignment: string; alt_box: string | null }> = {}) => ({
+  const row = (
+    id: number,
+    source: 'detector' | 'manual' | 'xmp_mwg',
+    box: { x: number; y: number; w: number; h: number },
+    extra: Partial<{ assignment: string; alt_box: string | null }> = {}
+  ) => ({
     id,
     source,
     ...box,
@@ -247,7 +312,12 @@ describe('imported regions', () => {
         row(4, 'xmp_mwg', display, { assignment: 'confirmed', alt_box: JSON.stringify([alt.x, alt.y, alt.w, alt.h]) }),
         row(5, 'detector', { x: 0.2, y: 0.85, w: 0.05, h: 0.05 }, { assignment: 'confirmed' })
       ],
-      [det({ x: 0.41, y: 0.4, w: 0.1, h: 0.1 }), det({ x: 0.83, y: 0.05, w: 0.1, h: 0.1 }), det({ x: 0.61, y: 0.52, w: 0.18, h: 0.19 }), det({ x: 0.3, y: 0.0, w: 0.05, h: 0.05 })]
+      [
+        det({ x: 0.41, y: 0.4, w: 0.1, h: 0.1 }),
+        det({ x: 0.83, y: 0.05, w: 0.1, h: 0.1 }),
+        det({ x: 0.61, y: 0.52, w: 0.18, h: 0.19 }),
+        det({ x: 0.3, y: 0.0, w: 0.05, h: 0.05 })
+      ]
     )
     expect(plan.update.map((u) => u.id).sort()).toEqual([1, 4])
     expect(plan.landmarks.map((l) => l.id)).toEqual([3])
@@ -263,7 +333,8 @@ describe('imported regions', () => {
     migrate(db, loadMigrations(files))
     core.sql = new Sql(db)
     const photo = Number(
-      db.prepare(`INSERT INTO photos(uuid, media_type, format, imported_at, updated_at, orientation) VALUES ('u1', 'image', 'jpeg', 0, 0, 6)`).run().lastInsertRowid
+      db.prepare(`INSERT INTO photos(uuid, media_type, format, imported_at, updated_at, orientation) VALUES ('u1', 'image', 'jpeg', 0, 0, 6)`).run()
+        .lastInsertRowid
     )
     const regions = [
       { name: 'Kathryn Thornton', x: 0.1, y: 0.1, w: 0.1, h: 0.15 },

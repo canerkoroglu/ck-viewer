@@ -130,7 +130,14 @@ const bestTz = new Map() // tz → { id, pop, nameMatch }
     rt.run(gid, lat, lat, lon, lon)
     let alts = ''
     if (pop >= ALT_NAMES_MIN_POP && alt) {
-      const uniq = [...new Set(alt.split(',').map((s) => s.trim()).filter((s) => s && s !== name && s !== ascii && !/^[a-z]{2,3}:/.test(s)))]
+      const uniq = [
+        ...new Set(
+          alt
+            .split(',')
+            .map((s) => s.trim())
+            .filter((s) => s && s !== name && s !== ascii && !/^[a-z]{2,3}:/.test(s))
+        )
+      ]
       alts = uniq.join(' ').slice(0, ALT_NAMES_MAX_CHARS)
     }
     const region = [admin1.get(`${cc}.${a1}`), countries.get(cc)].filter(Boolean).join(' ')

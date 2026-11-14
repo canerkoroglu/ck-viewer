@@ -29,8 +29,7 @@ export function notifyChanged(ids: number[]): void {
 function writeMetadata(photoId: number, r: MetadataRecord): boolean {
   const now = Date.now()
   const prev = core.sql.q('SELECT user_rev, taken_source FROM photos WHERE id = ?').get(photoId) as
-    | { user_rev: number; taken_source: string | null }
-    | undefined
+    { user_rev: number; taken_source: string | null } | undefined
   if (!prev) return false
   const first = !(core.sql.q('SELECT 1 FROM photo_metadata WHERE photo_id = ?').get(photoId) as unknown)
   core.sql
@@ -48,9 +47,36 @@ function writeMetadata(photoId: number, r: MetadataRecord): boolean {
         iptc_country=excluded.iptc_country, software=excluded.software, extracted_with=excluded.extracted_with, extracted_at=excluded.extracted_at`
     )
     .run(
-      photoId, r.make, r.model, r.lens, r.serial, r.exposure, r.fNumber, r.iso, r.focal, r.focal35, r.flash, r.bias, r.metering,
-      r.whiteBalance, r.colorSpace, r.icc, r.bitDepth, r.gps?.lat ?? null, r.gps?.lon ?? null, r.gps?.alt ?? null, r.gps?.dir ?? null,
-      r.creator, r.copyright, r.headline, r.iptcCity, r.iptcState, r.iptcCountry, r.software, r.extractedWith, now
+      photoId,
+      r.make,
+      r.model,
+      r.lens,
+      r.serial,
+      r.exposure,
+      r.fNumber,
+      r.iso,
+      r.focal,
+      r.focal35,
+      r.flash,
+      r.bias,
+      r.metering,
+      r.whiteBalance,
+      r.colorSpace,
+      r.icc,
+      r.bitDepth,
+      r.gps?.lat ?? null,
+      r.gps?.lon ?? null,
+      r.gps?.alt ?? null,
+      r.gps?.dir ?? null,
+      r.creator,
+      r.copyright,
+      r.headline,
+      r.iptcCity,
+      r.iptcState,
+      r.iptcCountry,
+      r.software,
+      r.extractedWith,
+      now
     )
   const keepTaken = prev.taken_source === 'user'
   // Sizes/durations measured by the decoder (RAW sensor decode, ImageIO, AVFoundation) beat ExifTool's header values.
@@ -67,8 +93,18 @@ function writeMetadata(photoId: number, r: MetadataRecord): boolean {
         updated_at = ? WHERE id = ?`
     )
     .run(
-      r.width, r.height, r.orientation, r.durationMs, keepTaken ? 1 : 0, r.takenLocal, keepTaken ? 1 : 0, r.takenOffsetMin,
-      keepTaken ? 1 : 0, r.takenSource, now, photoId
+      r.width,
+      r.height,
+      r.orientation,
+      r.durationMs,
+      keepTaken ? 1 : 0,
+      r.takenLocal,
+      keepTaken ? 1 : 0,
+      r.takenOffsetMin,
+      keepTaken ? 1 : 0,
+      r.takenSource,
+      now,
+      photoId
     )
   // XMP user state (rating/label/pick/title/caption) is imported only while the catalog holds no user edits (META-06).
   if (prev.user_rev === 0) {
@@ -92,7 +128,9 @@ function writeMetadata(photoId: number, r: MetadataRecord): boolean {
       )
       .run(photoId, r.gps.lat, r.gps.lon, r.gps.alt)
     core.sql.q('DELETE FROM photo_geo WHERE photo_id = ?').run(photoId)
-    core.sql.q('INSERT INTO photo_geo(photo_id, min_lat, max_lat, min_lon, max_lon) VALUES (?,?,?,?,?)').run(photoId, r.gps.lat, r.gps.lat, r.gps.lon, r.gps.lon)
+    core.sql
+      .q('INSERT INTO photo_geo(photo_id, min_lat, max_lat, min_lon, max_lon) VALUES (?,?,?,?,?)')
+      .run(photoId, r.gps.lat, r.gps.lat, r.gps.lon, r.gps.lon)
     core.sql.q('UPDATE photos SET has_gps = 1 WHERE id = ?').run(photoId)
   } else if (!r.gps && loc && (loc.source === 'exif' || loc.source === 'xmp')) {
     core.sql.q('DELETE FROM photo_location WHERE photo_id = ?').run(photoId)
@@ -110,11 +148,27 @@ function writeMetadata(photoId: number, r: MetadataRecord): boolean {
 export function mapLabel(v: string): string | null {
   const s = v.trim().toLowerCase()
   const byName: Record<string, string> = {
-    red: 'red', rot: 'red', rouge: 'red', '1': 'red',
-    yellow: 'yellow', gelb: 'yellow', jaune: 'yellow', '3': 'yellow',
-    green: 'green', grün: 'green', vert: 'green', '4': 'green',
-    blue: 'blue', blau: 'blue', bleu: 'blue', '5': 'blue',
-    purple: 'purple', lila: 'purple', violet: 'purple', magenta: 'purple', '6': 'purple'
+    red: 'red',
+    rot: 'red',
+    rouge: 'red',
+    '1': 'red',
+    yellow: 'yellow',
+    gelb: 'yellow',
+    jaune: 'yellow',
+    '3': 'yellow',
+    green: 'green',
+    grün: 'green',
+    vert: 'green',
+    '4': 'green',
+    blue: 'blue',
+    blau: 'blue',
+    bleu: 'blue',
+    '5': 'blue',
+    purple: 'purple',
+    lila: 'purple',
+    violet: 'purple',
+    magenta: 'purple',
+    '6': 'purple'
   }
   return byName[s] ?? null
 }
@@ -250,12 +304,28 @@ export function storeRender(photoId: number, r: RenderResult): void {
        WHERE id = ?`
     )
     .run(
-      r.dominant, Buffer.from(r.thumbhash), BigInt(r.phash), r.blur, RENDERED_REV,
-      measured, i.width, i.width, r.w,
-      measured, i.height, i.height, r.h,
+      r.dominant,
+      Buffer.from(r.thumbhash),
+      BigInt(r.phash),
+      r.blur,
+      RENDERED_REV,
+      measured,
+      i.width,
+      i.width,
+      r.w,
+      measured,
+      i.height,
+      i.height,
+      r.h,
       v?.durationMs ?? null,
-      i.decoder, i.frameCount, i.hdr ? 1 : 0, v?.codec ?? null, v?.audioCodec ?? null, v?.fps ?? null,
-      v ? (v.hasAudio ? 1 : 0) : null, v?.playable ?? null,
+      i.decoder,
+      i.frameCount,
+      i.hdr ? 1 : 0,
+      v?.codec ?? null,
+      v?.audioCodec ?? null,
+      v?.fps ?? null,
+      v ? (v.hasAudio ? 1 : 0) : null,
+      v?.playable ?? null,
       photoId
     )
 }

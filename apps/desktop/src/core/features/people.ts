@@ -75,7 +75,7 @@ export const handlers: HandlerModule = {
     const q = text.normalize('NFC').toLowerCase().trim()
     if (!q) return people('pe.hidden = 0', [], 'pe.photo_count DESC, pe.name COLLATE NOCASE', limit ?? 10)
     // Prefix matches first, then by photo count.
-    return people('pe.name_fold LIKE ? ESCAPE \'\\\'', [`%${escapeLike(q)}%`], 'pe.hidden ASC, pe.photo_count DESC, pe.name COLLATE NOCASE', 200)
+    return people("pe.name_fold LIKE ? ESCAPE '\\'", [`%${escapeLike(q)}%`], 'pe.hidden ASC, pe.photo_count DESC, pe.name COLLATE NOCASE', 200)
       .sort((a, b) => Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)))
       .slice(0, limit ?? 10)
   },
@@ -214,7 +214,15 @@ let converting = false
 async function convertVectors(): Promise<void> {
   if (converting) return
   converting = true
-  setExternalJob('faces_crypto', { label: setting('faces.encryptVectors') ? 'Encrypting face data' : 'Decrypting face data', done: 0, total: 1, failed: 0, rate: 0, etaSec: null, state: 'running' })
+  setExternalJob('faces_crypto', {
+    label: setting('faces.encryptVectors') ? 'Encrypting face data' : 'Decrypting face data',
+    done: 0,
+    total: 1,
+    failed: 0,
+    rate: 0,
+    etaSec: null,
+    state: 'running'
+  })
   try {
     const n = await core.ai.call<number>('faces.convert', { encrypt: setting('faces.encryptVectors') }, { timeoutMs: 3600_000 })
     log.info('face vectors converted', { n, encrypt: setting('faces.encryptVectors') })

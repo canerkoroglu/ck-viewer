@@ -51,4 +51,13 @@ export function geocodePhotos(ids: number[]): number[] {
   return changed
 }
 
-export const placeDto = (p: Place): PlaceDTO => ({ id: p.id, name: p.name, admin1: p.admin1, country: p.country, cc: p.cc, lat: p.lat, lon: p.lon, population: p.population })
+export const placeDto = (p: Place): PlaceDTO => ({
+  id: p.id,
+  name: p.name,
+  admin1: p.admin1,
+  country: p.country,
+  cc: p.cc,
+  lat: p.lat,
+  lon: p.lon,
+  population: p.population
+})

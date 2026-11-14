@@ -28,4 +28,5 @@ export function usable(list: LlmProviderDTO[], defaultId: number | null, vision:
   return list.filter((p) => p.enabled && (!vision || p.params.vision)).sort((a, b) => Number(b.id === defaultId) - Number(a.id === defaultId))
 }
 
-export const localityLabel = (p: LlmProviderDTO) => (p.locality === 'cloud' ? `Cloud · ${p.host}` : p.scope === 'lan' ? `Local network · ${p.host}` : `On this Mac · ${p.host}`)
+export const localityLabel = (p: LlmProviderDTO) =>
+  p.locality === 'cloud' ? `Cloud · ${p.host}` : p.scope === 'lan' ? `Local network · ${p.host}` : `On this Mac · ${p.host}`

@@ -87,9 +87,24 @@ export const MODELS: ModelSpec[] = [
     dim: 768,
     distribution: 'catalog',
     files: [
-      { name: 'vision_model_quantized.onnx', url: `${HF_SIGLIP}/onnx/vision_model_quantized.onnx`, sha256: '5f2b401c1a4fc095702a5d45348e17ad46c4f87064085365b43c6e8eaa5c0070', bytes: 94553333 },
-      { name: 'text_model_quantized.onnx', url: `${HF_SIGLIP}/onnx/text_model_quantized.onnx`, sha256: '3a0603d3a00c05a80a6ded4743c16aaac7b1e62cdcc7e362e7ce418659b96400', bytes: 283438275 },
-      { name: 'tokenizer.json', url: `${HF_SIGLIP}/tokenizer.json`, sha256: 'cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322', bytes: 34363039 }
+      {
+        name: 'vision_model_quantized.onnx',
+        url: `${HF_SIGLIP}/onnx/vision_model_quantized.onnx`,
+        sha256: '5f2b401c1a4fc095702a5d45348e17ad46c4f87064085365b43c6e8eaa5c0070',
+        bytes: 94553333
+      },
+      {
+        name: 'text_model_quantized.onnx',
+        url: `${HF_SIGLIP}/onnx/text_model_quantized.onnx`,
+        sha256: '3a0603d3a00c05a80a6ded4743c16aaac7b1e62cdcc7e362e7ce418659b96400',
+        bytes: 283438275
+      },
+      {
+        name: 'tokenizer.json',
+        url: `${HF_SIGLIP}/tokenizer.json`,
+        sha256: 'cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322',
+        bytes: 34363039
+      }
     ]
   }
 ]

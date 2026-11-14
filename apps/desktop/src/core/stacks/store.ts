@@ -54,7 +54,10 @@ export function stacksChanged(ids: number[] = []): void {
 /** Reconcile automatic stacks with the desired groups. Photos in manual stacks must not appear in `desired`. */
 export function reconcileAuto(desired: DesiredStack[], now = Date.now()): { added: number; removed: number; updated: number; touched: number[] } {
   const existing = new Map(
-    (core.sql.q(`SELECT id, kind, cover_photo_id, cover_manual, created_at FROM stacks WHERE kind IN ('raw_jpeg', 'burst')`).all() as StackRow[]).map((r) => [r.id, r])
+    (core.sql.q(`SELECT id, kind, cover_photo_id, cover_manual, created_at FROM stacks WHERE kind IN ('raw_jpeg', 'burst')`).all() as StackRow[]).map((r) => [
+      r.id,
+      r
+    ])
   )
   const stackOf = new Map<number, number>()
   const sizeOf = new Map<number, number>()
@@ -162,14 +165,22 @@ interface Snap {
 function stacksOf(ids: number[]): number[] {
   const out = new Set<number>()
   for (const c of chunks(ids))
-    for (const [s] of core.sql.db.prepare(`SELECT DISTINCT stack_id FROM photos WHERE stack_id IS NOT NULL AND id IN (${qs(c.length)})`).raw(true).all(...c) as [number][])
+    for (const [s] of core.sql.db
+      .prepare(`SELECT DISTINCT stack_id FROM photos WHERE stack_id IS NOT NULL AND id IN (${qs(c.length)})`)
+      .raw(true)
+      .all(...c) as [number][])
       out.add(s)
   return [...out]
 }
 
 function membersOf(stackIds: number[]): number[] {
   if (!stackIds.length) return []
-  return (core.sql.db.prepare(`SELECT id FROM photos WHERE stack_id IN (${qs(stackIds.length)})`).raw(true).all(...stackIds) as [number][]).map((r) => r[0])
+  return (
+    core.sql.db
+      .prepare(`SELECT id FROM photos WHERE stack_id IN (${qs(stackIds.length)})`)
+      .raw(true)
+      .all(...stackIds) as [number][]
+  ).map((r) => r[0])
 }
 
 function capture(photoIds: number[], stackIds: number[]): Snap {
@@ -234,7 +245,11 @@ export function createManual(ids: number[], coverId?: number): { stackId: number
     let id = 0
     core.sql.tx(() => {
       const old = stacksOf(list)
-      id = Number(core.sql.q(`INSERT INTO stacks(kind, cover_photo_id, cover_manual, created_at) VALUES ('manual', ?, ?, ?)`).run(cover, coverId === undefined ? 0 : 1, Date.now()).lastInsertRowid)
+      id = Number(
+        core.sql
+          .q(`INSERT INTO stacks(kind, cover_photo_id, cover_manual, created_at) VALUES ('manual', ?, ?, ?)`)
+          .run(cover, coverId === undefined ? 0 : 1, Date.now()).lastInsertRowid
+      )
       const set = core.sql.q(`UPDATE photos SET stack_id = ? WHERE id = ?`)
       const clr = core.sql.q(`DELETE FROM stack_optout WHERE photo_id = ?`)
       for (const p of list) {
@@ -305,9 +320,17 @@ export function setCover(photoId: number): { count: number; label: string } {
 export function stackDto(id: number): StackDTO | null {
   const r = core.sql.q(`SELECT id, kind, cover_photo_id, cover_manual, created_at FROM stacks WHERE id = ?`).get(id) as StackRow | undefined
   if (!r) return null
-  const members = (core.sql.q(`SELECT id FROM photos WHERE stack_id = ? ORDER BY coalesce(taken_local, 0), id`).raw(true).all(id) as [number][]).map((x) => x[0])
+  const members = (core.sql.q(`SELECT id FROM photos WHERE stack_id = ? ORDER BY coalesce(taken_local, 0), id`).raw(true).all(id) as [number][]).map(
+    (x) => x[0]
+  )
   const cover = r.cover_photo_id ?? members[0] ?? null
-  return { id: r.id, kind: r.kind, coverId: cover, coverManual: r.cover_manual === 1, members: cover === null ? members : [cover, ...members.filter((m) => m !== cover)] }
+  return {
+    id: r.id,
+    kind: r.kind,
+    coverId: cover,
+    coverManual: r.cover_manual === 1,
+    members: cover === null ? members : [cover, ...members.filter((m) => m !== cover)]
+  }
 }
 
 export function stackForPhoto(photoId: number): StackDTO | null {

@@ -84,7 +84,9 @@ export function buildRequest(cfg: ProviderConfig, chat: ChatRequest, apiKey: str
       if (chat.json) generationConfig.responseMimeType = 'application/json'
       const body = {
         systemInstruction: { parts: [{ text: chat.system }] },
-        contents: [{ role: 'user', parts: [{ text: chat.text }, ...chat.images.map((i) => ({ inline_data: { mime_type: 'image/jpeg', data: b64(i.data) } }))] }],
+        contents: [
+          { role: 'user', parts: [{ text: chat.text }, ...chat.images.map((i) => ({ inline_data: { mime_type: 'image/jpeg', data: b64(i.data) } }))] }
+        ],
         generationConfig
       }
       const model = encodeURIComponent(cfg.model.replace(/^models\//, ''))
@@ -107,13 +109,29 @@ export function buildRequest(cfg: ProviderConfig, chat: ChatRequest, apiKey: str
 const TextPart = z.object({ type: z.string().optional(), text: z.string().optional() }).loose()
 const OpenAiResponse = z.object({
   choices: z
-    .array(z.object({ message: z.object({ content: z.union([z.string(), z.array(TextPart), z.null()]).optional(), refusal: z.string().nullable().optional() }).loose() }).loose())
+    .array(
+      z
+        .object({
+          message: z.object({ content: z.union([z.string(), z.array(TextPart), z.null()]).optional(), refusal: z.string().nullable().optional() }).loose()
+        })
+        .loose()
+    )
     .min(1)
 })
 const AnthropicResponse = z.object({ content: z.array(TextPart), stop_reason: z.string().nullable().optional() })
 const GeminiResponse = z.object({
   candidates: z
-    .array(z.object({ content: z.object({ parts: z.array(TextPart).optional() }).loose().optional(), finishReason: z.string().optional() }).loose())
+    .array(
+      z
+        .object({
+          content: z
+            .object({ parts: z.array(TextPart).optional() })
+            .loose()
+            .optional(),
+          finishReason: z.string().optional()
+        })
+        .loose()
+    )
     .optional(),
   promptFeedback: z.object({ blockReason: z.string().optional() }).loose().optional()
 })
@@ -164,7 +182,8 @@ const ErrorBody = z.object({
 export function parseError(status: number, json: unknown): string {
   const r = ErrorBody.safeParse(json)
   const detail = r.success ? (typeof r.data.error === 'string' ? r.data.error : (r.data.error?.message ?? r.data.message)) : undefined
-  const hint = status === 401 || status === 403 ? 'check the API key' : status === 404 ? 'check the endpoint URL and model name' : status === 429 ? 'rate limited' : null
+  const hint =
+    status === 401 || status === 403 ? 'check the API key' : status === 404 ? 'check the endpoint URL and model name' : status === 429 ? 'rate limited' : null
   return [`HTTP ${status}`, detail, hint].filter(Boolean).join(' — ').slice(0, 500)
 }
 

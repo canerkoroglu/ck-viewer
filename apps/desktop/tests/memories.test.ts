@@ -58,7 +58,16 @@ describe('on this day windows', () => {
 })
 
 describe('memories ranking', () => {
-  const c = (id: number, over: Partial<CoverCandidate>): CoverCandidate => ({ id, tv: 2, t: id * 3_600_000, rating: 0, pick: false, favorite: false, blur: 100, ...over })
+  const c = (id: number, over: Partial<CoverCandidate>): CoverCandidate => ({
+    id,
+    tv: 2,
+    t: id * 3_600_000,
+    rating: 0,
+    pick: false,
+    favorite: false,
+    blur: 100,
+    ...over
+  })
 
   it('scores picks > favorites > stars > sharpness', () => {
     expect(coverScore(c(1, { pick: true }))).toBeGreaterThan(coverScore(c(2, { favorite: true, rating: 3 })))
@@ -93,19 +102,25 @@ describe('memories ranking', () => {
 
 describe('memories.home on a catalog', () => {
   let uuid = 0
-  function photo(taken: number, over: { rating?: number; flag?: 'pick' | 'reject'; hidden?: boolean; blur?: number; imported?: number; event?: number } = {}): number {
+  function photo(
+    taken: number,
+    over: { rating?: number; flag?: 'pick' | 'reject'; hidden?: boolean; blur?: number; imported?: number; event?: number } = {}
+  ): number {
     return Number(
       core.sql
         .q(
           `INSERT INTO photos(uuid, media_type, format, imported_at, updated_at, taken_local, rating, flag, hidden, blur_score, thumb_rev, event_id)
            VALUES (?, 'image', 'jpeg', ?, 0, ?, ?, ?, ?, ?, 2, ?)`
         )
-        .run(`u${++uuid}`, over.imported ?? 0, taken, over.rating ?? 0, over.flag ?? null, over.hidden ? 1 : 0, over.blur ?? 100, over.event ?? null).lastInsertRowid
+        .run(`u${++uuid}`, over.imported ?? 0, taken, over.rating ?? 0, over.flag ?? null, over.hidden ? 1 : 0, over.blur ?? 100, over.event ?? null)
+        .lastInsertRowid
     )
   }
   function person(name: string, hidden = false): number {
     return Number(
-      core.sql.q(`INSERT INTO people(uuid, name, name_fold, hidden, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 0)`).run(`p${++uuid}`, name, name.toLowerCase(), hidden ? 1 : 0).lastInsertRowid
+      core.sql
+        .q(`INSERT INTO people(uuid, name, name_fold, hidden, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 0)`)
+        .run(`p${++uuid}`, name, name.toLowerCase(), hidden ? 1 : 0).lastInsertRowid
     )
   }
   const tag = (personId: number, photoId: number) => core.sql.q('INSERT INTO photo_people(photo_id, person_id) VALUES (?, ?)').run(photoId, personId)
@@ -119,7 +134,10 @@ describe('memories.home on a catalog', () => {
     const db = new Database(':memory:')
     db.pragma('foreign_keys = ON')
     // Unnumbered in-flight migrations (9999_*) of other slices are left out.
-    migrate(db, loadMigrations().filter((m) => m.version < 9000))
+    migrate(
+      db,
+      loadMigrations().filter((m) => m.version < 9000)
+    )
     core.sql = new Sql(db)
   })
 
@@ -180,7 +198,9 @@ describe('memories.home on a catalog', () => {
   })
 
   it('shows recent events with enough photos, covers from their own photos', () => {
-    core.sql.q(`INSERT INTO events(id, kind, title, start_local, end_local, photo_count, created_at) VALUES (1, 'trip', 'Trip to Italy', ?, ?, 3, 0)`).run(at(2025, 5, 1), at(2025, 5, 5))
+    core.sql
+      .q(`INSERT INTO events(id, kind, title, start_local, end_local, photo_count, created_at) VALUES (1, 'trip', 'Trip to Italy', ?, ?, 3, 0)`)
+      .run(at(2025, 5, 1), at(2025, 5, 5))
     const shots = [1, 2, 3].map((d) => photo(at(2025, 5, d), { event: 1, rating: d }))
     const ev = (id: number, photoCount: number): EventDTO => ({
       id,

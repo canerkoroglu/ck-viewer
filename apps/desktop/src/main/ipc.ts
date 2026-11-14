@@ -1,4 +1,16 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, systemPreferences, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  nativeTheme,
+  shell,
+  systemPreferences,
+  type IpcMainInvokeEvent,
+  type MenuItemConstructorOptions
+} from 'electron'
 import { randomBytes } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
@@ -50,12 +62,20 @@ const Schemas: { [K in NativeOp]: z.ZodType<NativeOps[K]['args']> } = {
   'dialog.openFile': z
     .object({
       title: z.string().max(200).optional(),
-      filters: z.array(z.object({ name: z.string().max(80), extensions: z.array(z.string().max(16)).max(20) })).max(10).optional(),
+      filters: z
+        .array(z.object({ name: z.string().max(80), extensions: z.array(z.string().max(16)).max(20) }))
+        .max(10)
+        .optional(),
       directory: z.boolean().optional()
     })
     .strict(),
   'dialog.confirm': z
-    .object({ message: z.string().max(500), detail: z.string().max(4000).optional(), buttons: z.array(z.string().max(60)).max(4).optional(), destructive: z.boolean().optional() })
+    .object({
+      message: z.string().max(500),
+      detail: z.string().max(4000).optional(),
+      buttons: z.array(z.string().max(60)).max(4).optional(),
+      destructive: z.boolean().optional()
+    })
     .strict(),
   'drop.token': z.object({ path: z.string().min(1).max(4096) }).strict(),
   'shell.reveal': z.object({ id: z.number().int().positive() }).strict(),
@@ -104,8 +124,7 @@ function buildMenu(items: MenuItemSpec[], pick: (id: string) => void): MenuItemC
   )
 }
 
-const humanSize = (n: number) =>
-  n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`
+const humanSize = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`)
 
 const impl: Impl = {
   async 'dialog.addFolder'(_a, e) {
@@ -153,7 +172,10 @@ const impl: Impl = {
     const paths = (await peer('core').call<PathInfo[]>('asset.paths', { ids })).filter((p) => p.online)
     if (!paths.length) return { trashed: 0, failed: 0 }
     const total = paths.reduce((s, p) => s + p.size, 0)
-    const sample = paths.slice(0, 6).map((p) => `• ${basename(p.path)}`).join('\n')
+    const sample = paths
+      .slice(0, 6)
+      .map((p) => `• ${basename(p.path)}`)
+      .join('\n')
     const more = paths.length > 6 ? `\n… and ${paths.length - 6} more` : ''
     const r = await dialog.showMessageBox(winOf(e)!, {
       type: 'warning',
