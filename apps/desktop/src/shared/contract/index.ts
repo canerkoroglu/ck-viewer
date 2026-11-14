@@ -19,6 +19,30 @@ import { llmMethods } from './llm'
 import { memoriesMethods } from './memories'
 import { stacksMethods } from './stacks'
 
+/** Per-feature method groups (merged into `contract`); tests assert no method name is defined twice. */
+export const contractGroups = {
+  library: libraryMethods,
+  query: queryMethods,
+  photo: photoMethods,
+  jobs: jobsMethods,
+  settings: settingsMethods,
+  tags: tagsMethods,
+  people: peopleMethods,
+  geo: geoMethods,
+  events: eventsMethods,
+  search: searchMethods,
+  dupes: dupesMethods,
+  ai: aiMethods,
+  importers: importersMethods,
+  fileops: fileopsMethods,
+  llm: llmMethods,
+  memories: memoriesMethods,
+  stacks: stacksMethods
+}
+
+/** Bump when the renderer↔Core contract changes incompatibly; preload refuses a mismatched Core. */
+export const CONTRACT_VERSION = 1
+
 export const contract = {
   ...libraryMethods,
   ...queryMethods,

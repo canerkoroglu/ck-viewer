@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { z } from 'zod'
 import { RpcPeer, RpcError, type Handler } from '@shared/rpc'
-import { contract, type Method, type HandlerModule } from '@shared/contract'
+import { contract, type Method } from '@shared/contract'
 import { parentEndpoint, portEndpoint, onPortHandoff } from '../node/endpoints'
 import { initLog, log } from '../node/log'
 import { procEnv } from '../node/env'
@@ -13,22 +13,7 @@ import { startWatchers, stopWatchers } from './watcher'
 import { scanRoot } from './scanner'
 import { renderNow } from './tasks/media-tasks'
 import { assetHandlers } from './assets'
-import * as library from './features/library'
-import * as photo from './features/photo'
-import * as misc from './features/core-misc'
-import * as tags from './features/tags'
-import * as people from './features/people'
-import * as geo from './features/geo'
-import * as events from './features/events'
-import * as search from './features/search'
-import * as dupes from './features/dupes'
-import * as ai from './features/ai'
-import * as importers from './features/importers'
-import * as xmp from './features/xmp'
-import * as fileops from './features/fileops'
-import * as llm from './features/llm'
-import * as memories from './features/memories'
-import * as stacks from './features/stacks'
+import { coreModules } from './modules'
 
 /**
  * Core utility process: catalog owner (single writer), domain logic, scheduler, scanner, watcher.
@@ -40,24 +25,7 @@ initLog(core.env.logsDir, 'core')
 core.sql = openCatalog(core.env.catalogDir, join(core.env.userData, 'backups'))
 core.thumbs = openThumbs(core.env.cacheDir)
 
-const modules: { handlers: HandlerModule; init?: () => void }[] = [
-  library,
-  photo,
-  misc,
-  tags,
-  people,
-  geo,
-  events,
-  search,
-  dupes,
-  ai,
-  importers,
-  xmp,
-  fileops,
-  llm,
-  memories,
-  stacks
-]
+const modules = Object.values(coreModules)
 const rendererHandlers: Record<string, Handler> = {}
 for (const m of modules) Object.assign(rendererHandlers, m.handlers)
 for (const m of modules) {
