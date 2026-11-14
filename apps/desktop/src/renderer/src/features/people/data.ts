@@ -18,7 +18,7 @@ export function useLive<T>(load: () => Promise<T>, events: EventName[], initial:
       .then((d) => n === seq.current && setData(d))
       .catch(() => undefined)
       .finally(() => n === seq.current && setLoading(false))
-  }, deps) // eslint-disable-line react-hooks/exhaustive-deps
+  }, deps) // oxlint-disable-line react/use-memo, react-hooks/exhaustive-deps -- caller-supplied dependency list (generic hook)
   useEffect(() => {
     reload()
     let t: number | undefined

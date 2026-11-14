@@ -99,6 +99,7 @@ export function parseRewriteAnswer(text: string): { query: string; explanation: 
   const r = RewriteAnswer.safeParse(extractJson(text))
   if (!r.success) throw new ProviderError('Answer did not match the expected format')
   // Single line, no control characters: the result is shown as editable text in the search field.
+  // oxlint-disable-next-line no-control-regex -- removing control characters from untrusted model output
   const query = r.data.query.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
   if (!query) throw new ProviderError('The provider returned an empty search')
   return { query, explanation: r.data.explanation?.trim() || null }

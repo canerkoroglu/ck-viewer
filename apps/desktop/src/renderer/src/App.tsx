@@ -472,6 +472,8 @@ function Center() {
   const filterBar = useApp((s) => s.filterBar)
   if (view !== 'browse') {
     const V = viewFor(view)
+    // Registered feature components are module-level and stable; this is a lookup, not a component definition.
+    // oxlint-disable-next-line react/static-components
     return V ? <V /> : <Empty title="Not available">This view is not available.</Empty>
   }
   const Layout = layout === 'grid' ? null : viewFor(layout)
@@ -480,6 +482,7 @@ function Center() {
       {filterBar && <FilterBar />}
       <SemanticResultsHeader />
       <div className="min-h-0 flex-1">
+        {/* oxlint-disable-next-line react/static-components -- registry lookup, stable identity */}
         {queryId && total === 0 ? <EmptyLibrary /> : <PreviewLayout>{Layout ? <Layout /> : <Grid />}</PreviewLayout>}
       </div>
     </div>

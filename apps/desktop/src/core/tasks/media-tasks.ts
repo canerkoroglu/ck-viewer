@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib'
 import { core } from '../ctx'
 import { THUMB_TIERS } from '../db'
-import { registerTask, enqueue } from '../scheduler'
+import { registerTask } from '../scheduler'
 import { decodeInput, locateMany, putAnalysis } from '../photos'
 import type { MetadataRecord } from '../../media/metadata'
 import type { RenderResult } from '../../media'

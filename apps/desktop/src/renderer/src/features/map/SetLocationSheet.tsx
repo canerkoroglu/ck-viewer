@@ -91,10 +91,10 @@ function SetLocationSheet({ selection, count, initial, onClose }: { selection: S
     >
       <div className="flex h-[420px] gap-3">
         <div className="flex w-[250px] shrink-0 flex-col gap-2">
-          <label className="text-[11px] font-semibold uppercase tracking-wide text-muted">Search places (offline)</label>
+          <div id="ck-setloc-search" className="text-[11px] font-semibold uppercase tracking-wide text-muted">Search places (offline)</div>
           <div className="relative">
             <Search size={13} className="absolute left-2 top-2 text-faint" />
-            <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="City or town" className="w-full pl-7" />
+            <Input autoFocus aria-labelledby="ck-setloc-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="City or town" className="w-full pl-7" />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-line">
             {results.map((p) => (
@@ -112,8 +112,9 @@ function SetLocationSheet({ selection, count, initial, onClose }: { selection: S
             ))}
             {q.trim() && !results.length && <div className="p-3 text-[12px] text-faint">No places found</div>}
           </div>
-          <label className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Coordinates</label>
+          <div id="ck-setloc-coords" className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Coordinates</div>
           <Input
+            aria-labelledby="ck-setloc-coords"
             value={coords}
             onChange={(e) => setCoords(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && parsed && pick(parsed.lat, parsed.lon)}

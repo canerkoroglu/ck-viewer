@@ -73,6 +73,7 @@ export function formatDate(ms: number, fmt: string): string {
 }
 
 /** Characters that are invalid or dangerous in file names on macOS/Windows/Linux. */
+// oxlint-disable-next-line no-control-regex -- stripping control characters is the point of this pattern
 const BAD = /[/\\:*?"<>|\u0000-\u001f\u007f]/g
 
 /** Makes one token value safe inside a file name. */

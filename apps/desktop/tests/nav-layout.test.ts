@@ -88,10 +88,10 @@ describe('justified layout', () => {
   it('finds the visible range by binary search', () => {
     const many = justify(() => 1.5, 500, W, 160, GAP, PAD)
     const [a, b] = visibleRange(many, 2000, 2600)
-    for (let i = 0; i < many.n; i++) {
-      const intersects = many.y[i] + many.h[i] > 2000 && many.y[i] < 2600
-      if (intersects) expect(i >= a && i < b).toBe(true)
-    }
+    const hits: number[] = []
+    for (let i = 0; i < many.n; i++) if (many.y[i] + many.h[i] > 2000 && many.y[i] < 2600) hits.push(i)
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits.every((i) => i >= a && i < b)).toBe(true)
   })
 })
 

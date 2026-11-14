@@ -85,7 +85,7 @@ export async function gatewayFetch(url: string, init: RequestInit & { purpose: s
   if (u.protocol !== 'https:') throw new Error('https only')
   if (!hostAllowed(u.hostname)) throw new Error(`host not allowed: ${u.hostname}`)
   const { purpose, ...rest } = init
-  const res = await gatewaySession().fetch(url, { ...rest, headers: { 'User-Agent': UA, ...(rest.headers ?? {}) } })
+  const res = await gatewaySession().fetch(url, { ...rest, headers: { 'User-Agent': UA, ...rest.headers } })
   void logEgress({ host: u.hostname, purpose, bytes: Number(res.headers.get('content-length') ?? 0), status: String(res.status) })
   return res
 }

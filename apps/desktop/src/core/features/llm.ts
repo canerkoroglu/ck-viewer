@@ -15,7 +15,7 @@ import {
   saveProvider,
   suggestTags,
   testProvider,
-  useDescription
+  applyDescriptionAsCaption
 } from '../llm/service'
 
 /** LLM providers, consent, AI descriptions/tag suggestions — feature module (handlers + init). */
@@ -31,7 +31,7 @@ export const handlers: HandlerModule = {
   'llm.rewriteSearch': ({ providerId, text, includePeople }) => rewriteSearch(providerId, text, includePeople),
   'llm.cancel': () => cancelLlm(),
   'llm.descriptions': ({ photoId }) => descriptions(photoId),
-  'llm.useDescription': ({ id }) => useDescription(id),
+  'llm.useDescription': ({ id }) => applyDescriptionAsCaption(id),
   'llm.rejectDescription': ({ id }) => rejectDescription(id),
   'llm.egressLog': ({ limit, offset }) => egressLog(limit, offset),
   'llm.exportEgressLog': ({ destToken }) => exportEgressLog(destToken)

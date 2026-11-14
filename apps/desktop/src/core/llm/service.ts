@@ -568,7 +568,7 @@ export function descriptions(photoId: number): AiDescriptionDTO[] {
   }))
 }
 
-export async function useDescription(id: number): Promise<MutationResult> {
+export async function applyDescriptionAsCaption(id: number): Promise<MutationResult> {
   const d = core.sql.q('SELECT photo_id, text FROM ai_descriptions WHERE id = ?').get(id) as { photo_id: number; text: string } | undefined
   if (!d) throw new RpcError('NOT_FOUND', 'Description not found')
   const label = 'Use AI description as caption'

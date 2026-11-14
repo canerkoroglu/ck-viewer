@@ -33,7 +33,10 @@ function write(level: Level, msg: string, extra?: unknown): void {
   const rec: Record<string, unknown> = { t: new Date().toISOString(), p: proc, level, msg }
   if (extra !== undefined) rec.x = extra instanceof Error ? { message: extra.message, stack: extra.stack } : extra
   const line = JSON.stringify(rec)
+  // The logger is the one sanctioned console sink (child stdout/stderr is forwarded by the supervisor).
+  // oxlint-disable-next-line no-console
   if (level === 'error' || level === 'warn') console.error(line)
+  // oxlint-disable-next-line no-console
   else if (process.env.CK_DEV) console.log(line)
   if (file) {
     try {

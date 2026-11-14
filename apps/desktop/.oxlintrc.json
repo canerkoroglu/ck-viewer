@@ -1,0 +1,89 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "react", "import", "jsx-a11y", "vitest"],
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "env": { "browser": true, "node": true, "es2024": true },
+  "ignorePatterns": ["out/**", "dist/**", ".cache/**", "native/**", "node_modules/**"],
+  "rules": {
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "warn",
+    "react/static-components": "error",
+    "react/exhaustive-effect-dependencies": "warn",
+    "react/set-state-in-effect": "warn",
+    "react/refs": "warn",
+    "react/purity": "warn",
+    "react/immutability": "warn",
+    "react/incompatible-library": "off",
+    "react/react-in-jsx-scope": "off",
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error",
+    "no-console": "error",
+    "eqeqeq": ["error", "smart"],
+    "no-unused-expressions": ["warn", { "allowShortCircuit": true, "allowTernary": true }],
+    "import/no-cycle": "off",
+    "unicorn/no-array-for-each": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    "unicorn/require-post-message-target-origin": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/no-autofocus": "off",
+    "jsx-a11y/click-events-have-key-events": "off",
+    "jsx-a11y/no-static-element-interactions": "off",
+    "vitest/require-to-throw-message": "off",
+    "vitest/no-conditional-expect": "warn",
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }],
+    "jsx-a11y/label-has-associated-control": ["error", { "controlComponents": ["Toggle", "Input", "Stars", "LabelPicker"], "depth": 4 }],
+    "jsx-a11y/interactive-supports-focus": "warn",
+    "jsx-a11y/no-noninteractive-element-interactions": "warn",
+    "jsx-a11y/no-noninteractive-element-to-interactive-role": "warn",
+    "jsx-a11y/media-has-caption": "off",
+    "unicorn/no-new-array": "off",
+    "unicorn/no-useless-spread": "warn",
+    "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*", "close", "assert*"] }]
+  },
+  "overrides": [
+    {
+      "files": ["src/renderer/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["node:*", "fs", "path", "os", "child_process", "electron"], "message": "Renderer is sandboxed: no Node or Electron APIs (use window.ck via lib/rpc)." },
+              { "group": ["**/core/**", "**/media/**", "**/ai/**", "**/main/**", "**/node/**"], "message": "Renderer may import only renderer code and src/shared." }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/shared/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["node:*", "fs", "path", "os", "electron", "react", "better-sqlite3", "sharp"], "message": "src/shared must stay platform-free (runs in every process)." },
+              { "group": ["**/core/**", "**/media/**", "**/ai/**", "**/main/**", "**/renderer/**", "**/node/**"], "message": "src/shared must not depend on process code." }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/**", "src/media/**", "src/ai/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "patterns": [{ "group": ["**/renderer/**", "**/main/**"], "message": "Utility processes must not import renderer or main code." }] }
+        ]
+      }
+    },
+    {
+      "files": ["scripts/**", "tests/**"],
+      "rules": { "no-console": "off" }
+    }
+  ]
+}

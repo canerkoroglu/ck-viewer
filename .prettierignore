@@ -1,0 +1,8 @@
+node_modules
+out
+dist
+.cache
+pnpm-lock.yaml
+apps/desktop/resources
+apps/desktop/native
+docs
