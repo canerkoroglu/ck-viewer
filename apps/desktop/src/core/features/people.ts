@@ -33,8 +33,10 @@ export const handlers: HandlerModule = {
   async 'people.summary'() {
     const one = (sql: string) => (core.sql.q(sql).get() as { n: number }).n
     const hq = modelStatus().find((m) => m.id === HQ)
+    // Only ask for the Keychain-held key when face encryption is actually in use (avoids a macOS Keychain prompt otherwise).
+    const probeKey = setting('faces.enabled') && setting('faces.encryptVectors')
     const stats = await core.ai
-      .call<{ keyAvailable: boolean; models: { model: string; total: number; encrypted: number }[] }>('faces.stats', {}, { timeoutMs: 5000 })
+      .call<{ keyAvailable: boolean; models: { model: string; total: number; encrypted: number }[] }>('faces.stats', { probeKey }, { timeoutMs: 5000 })
       .catch(() => null)
     const total = stats?.models.reduce((s, m) => s + m.total, 0) ?? 0
     const encrypted = stats?.models.reduce((s, m) => s + (m.encrypted ?? 0), 0) ?? 0

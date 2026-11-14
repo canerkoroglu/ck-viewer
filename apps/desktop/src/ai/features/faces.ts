@@ -294,8 +294,9 @@ export const handlers: Record<string, Handler> = {
   /** Re-seal or open every stored face vector (encryption toggle). */
   'faces.convert': (p: { encrypt: boolean }): Promise<number> => store.convertAll(p.encrypt, yieldNow),
 
-  async 'faces.stats'(): Promise<{ keyAvailable: boolean; models: { model: string; total: number; encrypted: number }[] }> {
-    return { keyAvailable: !!(await vectorKey()), models: store.counts() }
+  /** `probeKey` false: report without touching the Keychain (no macOS prompt unless encryption is actually in use). */
+  async 'faces.stats'(p: { probeKey?: boolean }): Promise<{ keyAvailable: boolean; models: { model: string; total: number; encrypted: number }[] }> {
+    return { keyAvailable: p?.probeKey ? !!(await vectorKey()) : false, models: store.counts() }
   },
 
   /** Delete all face vectors and compact vectors.sqlite (secure delete, VACUUM, WAL truncate). */

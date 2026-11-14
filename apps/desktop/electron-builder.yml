@@ -50,7 +50,6 @@ mac:
   gatekeeperAssess: false
   minimumSystemVersion: '14.0'
   extendInfo:
-    NSPhotoLibraryUsageDescription: CK Viewer reads photos from folders you add to your library.
     NSDesktopFolderUsageDescription: CK Viewer reads photos from folders you add to your library.
     NSDocumentsFolderUsageDescription: CK Viewer reads photos from folders you add to your library.
     NSDownloadsFolderUsageDescription: CK Viewer reads photos from folders you add to your library.
