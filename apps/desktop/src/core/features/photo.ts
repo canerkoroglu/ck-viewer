@@ -5,6 +5,7 @@ import type { HandlerModule } from '@shared/contract'
 import type { ColorLabel, FaceDTO, Flag, PhotoDetailDTO, PhotoFileDTO, PhotoTagDTO } from '@shared/types'
 import { core } from '../ctx'
 import { locate } from '../photos'
+import { proxyStatus } from '../assets'
 import { resolveSelection } from '../query'
 import { setColumn } from '../mutate'
 import { undo, redo } from '../undo'
@@ -37,6 +38,28 @@ interface DetailRow {
   user_rev: number
   xmp_synced_rev: number
   thumb_rev: number
+  decoder: string | null
+  frame_count: number | null
+  is_hdr: number
+  video_codec: string | null
+  audio_codec: string | null
+  fps: number | null
+  has_audio: number | null
+  playable: PhotoDetailDTO['playable']
+  has_live: number
+}
+
+/** Chromium's practical decode limit (media/decode.ts MAX_FULL_EDGE). */
+const MAX_FULL_EDGE = 16384
+
+/** Which URL holds 100 % pixels (PhotoDetailDTO.fullRes). */
+function fullResOf(p: DetailRow): PhotoDetailDTO['fullRes'] {
+  if (p.media_type === 'video') return 'preview'
+  const edge = Math.max(p.width ?? 0, p.height ?? 0)
+  if (BROWSER_NATIVE[p.format] && edge <= MAX_FULL_EDGE) return 'original'
+  // RAW whose camera the RAW engine doesn't know (or no helper): only the embedded camera preview exists.
+  if (p.decoder === 'embedded' || p.decoder === 'exiftool') return 'preview'
+  return 'full'
 }
 
 const plural = (n: number) => (n === 1 ? '1 photo' : `${n} photos`)
@@ -185,7 +208,17 @@ export const handlers: HandlerModule = {
       xmpState,
       nativeViewable: !!BROWSER_NATIVE[p.format] && !big,
       tv: p.thumb_rev,
-      off: !l || l.rootStatus !== 'online' || l.fileStatus !== 'present'
+      off: !l || l.rootStatus !== 'online' || l.fileStatus !== 'present',
+      fullRes: fullResOf(p),
+      fullCapped: fullResOf(p) === 'full' && Math.max(p.width ?? 0, p.height ?? 0) > MAX_FULL_EDGE,
+      live: !!p.has_live,
+      playable: p.media_type === 'video' ? p.playable : null,
+      animated: (p.frame_count ?? 1) > 1,
+      decoder: p.decoder,
+      video:
+        p.media_type === 'video'
+          ? { codec: p.video_codec, audioCodec: p.audio_codec, fps: p.fps, hasAudio: p.has_audio === null ? null : !!p.has_audio, hdr: !!p.is_hdr }
+          : null
     }
   },
 
@@ -242,6 +275,7 @@ export const handlers: HandlerModule = {
   },
   async 'edit.redo'() {
     return redo()
-  }
+  },
+  'photo.proxyStatus': ({ id, part, start }) => proxyStatus(id, part ?? 'media', start ?? false)
 }
 

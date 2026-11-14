@@ -30,6 +30,8 @@ export interface TileDTO {
   name: string
   /** Optional ranking score for similarity / semantic results. */
   score?: number
+  /** Live Photo (still with a paired motion file → ck://live/<id>). Filled from photos.has_live by the tile query. */
+  live?: boolean
 }
 
 export interface RootDTO {
@@ -155,6 +157,23 @@ export interface PhotoDetailDTO {
   nativeViewable: boolean
   tv: number
   off: boolean
+  /**
+   * Which URL gives 100 % pixels: 'original' = ck://original (browser-native), 'full' = ck://full (full-resolution
+   * decode, RAW from sensor data; capped at 16384 px, see fullCapped), 'preview' = only ck://preview exists
+   * (RAW camera unsupported → embedded preview, or videos).
+   */
+  fullRes: 'original' | 'full' | 'preview'
+  /** ck://full is downscaled because an edge exceeds 16384 px. */
+  fullCapped: boolean
+  /** Live Photo: ck://live/<id> streams the motion part. */
+  live: boolean
+  /** Videos: ck://media/<id> plays the original ('native') or an H.264 proxy ('proxy'); null for stills/unknown. */
+  playable: 'native' | 'proxy' | 'unsupported' | null
+  /** Animated GIF/WebP/HEICS (frameCount > 1). */
+  animated: boolean
+  /** How the pixels were decoded ('raw' = full sensor decode, 'embedded'/'exiftool' = camera preview), null = not yet. */
+  decoder: string | null
+  video: { codec: string | null; audioCodec: string | null; fps: number | null; hasAudio: boolean | null; hdr: boolean } | null
 }
 
 export interface JobDTO {
@@ -167,6 +186,15 @@ export interface JobDTO {
   rate: number
   etaSec: number | null
   state: 'running' | 'paused' | 'idle'
+}
+
+/** State of a playable copy for ck://media/<id> or ck://live/<id>. */
+export interface ProxyStatusDTO {
+  /** native: original plays as-is · ready: proxy cached · transcoding: in progress · idle: proxy needed, not started. */
+  state: 'native' | 'ready' | 'transcoding' | 'failed' | 'unsupported' | 'idle'
+  /** 0–1 while transcoding. */
+  progress: number | null
+  error: string | null
 }
 
 export interface CoreStatusDTO {

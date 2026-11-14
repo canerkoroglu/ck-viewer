@@ -53,9 +53,14 @@ function writeMetadata(photoId: number, r: MetadataRecord): boolean {
       r.creator, r.copyright, r.headline, r.iptcCity, r.iptcState, r.iptcCountry, r.software, r.extractedWith, now
     )
   const keepTaken = prev.taken_source === 'user'
+  // Sizes/durations measured by the decoder (RAW sensor decode, ImageIO, AVFoundation) beat ExifTool's header values.
   core.sql
     .q(
-      `UPDATE photos SET width = coalesce(?, width), height = coalesce(?, height), orientation = ?, duration_ms = ?,
+      `UPDATE photos SET
+        width = CASE WHEN decoder IN ('raw','imageio','video') AND width IS NOT NULL THEN width ELSE coalesce(?, width) END,
+        height = CASE WHEN decoder IN ('raw','imageio','video') AND height IS NOT NULL THEN height ELSE coalesce(?, height) END,
+        orientation = ?,
+        duration_ms = CASE WHEN decoder = 'video' AND duration_ms IS NOT NULL THEN duration_ms ELSE ? END,
         taken_local = CASE WHEN ? THEN taken_local ELSE coalesce(?, taken_local) END,
         taken_offset_min = CASE WHEN ? THEN taken_offset_min ELSE ? END,
         taken_source = CASE WHEN ? THEN taken_source ELSE coalesce(?, taken_source) END,
@@ -156,38 +161,71 @@ registerTask({
   priority: 5,
   batch: 3,
   enabled: () => true,
-  async run(ids) {
-    const errors = new Map<number, string | null>()
-    const locs = locateMany(ids)
-    const found = new Set(locs.map((l) => l.photoId))
-    for (const id of ids) if (!found.has(id)) errors.set(id, 'not found')
-    const wantAnalysisQ = core.sql.q(
-      `SELECT 1 FROM processing_state WHERE photo_id = ? AND status = 'pending' AND task IN (${ANALYSIS_TASKS.map(() => '?').join(',')}) LIMIT 1`
-    )
-    await Promise.all(
-      locs.map(async (l) => {
-        if (l.rootStatus !== 'online' || l.fileStatus !== 'present') {
-          errors.set(l.photoId, 'offline')
-          return
-        }
-        try {
-          const wantAnalysis = !!wantAnalysisQ.get(l.photoId, ...ANALYSIS_TASKS)
-          const r = await core.media.call<RenderResult>('render', {
-            input: decodeInput(l),
-            tiers: [THUMB_TIERS.SMALL, THUMB_TIERS.MEDIUM],
-            wantAnalysis
-          })
-          if (r.analysis) putAnalysis(l.photoId, r.analysis)
-          storeRender(l.photoId, r)
-        } catch (err) {
-          errors.set(l.photoId, err instanceof Error ? err.message : String(err))
-        }
-      })
-    )
-    notifyChanged(locs.map((l) => l.photoId))
-    return errors
+  run: (ids) => renderBatch(ids)
+})
+
+/** Thumbnail tiers + shared analysis image + decoder facts for a batch of photos. */
+async function renderBatch(ids: number[]): Promise<Map<number, string | null>> {
+  const errors = new Map<number, string | null>()
+  const locs = locateMany(ids)
+  const found = new Set(locs.map((l) => l.photoId))
+  for (const id of ids) if (!found.has(id)) errors.set(id, 'not found')
+  const wantAnalysisQ = core.sql.q(
+    `SELECT 1 FROM processing_state WHERE photo_id = ? AND status = 'pending' AND task IN (${ANALYSIS_TASKS.map(() => '?').join(',')}) LIMIT 1`
+  )
+  await Promise.all(
+    locs.map(async (l) => {
+      if (l.rootStatus !== 'online' || l.fileStatus !== 'present') {
+        errors.set(l.photoId, 'offline')
+        return
+      }
+      try {
+        const wantAnalysis = !!wantAnalysisQ.get(l.photoId, ...ANALYSIS_TASKS)
+        const r = await core.media.call<RenderResult>('render', {
+          input: decodeInput(l),
+          tiers: [THUMB_TIERS.SMALL, THUMB_TIERS.MEDIUM],
+          wantAnalysis
+        })
+        if (r.analysis) putAnalysis(l.photoId, r.analysis)
+        storeRender(l.photoId, r)
+      } catch (err) {
+        errors.set(l.photoId, err instanceof Error ? err.message : String(err))
+      }
+    })
+  )
+  notifyChanged(locs.map((l) => l.photoId))
+  return errors
+}
+
+/** Formats whose pre-ck-imageio thumbnails came from embedded previews / sips / QuickLook (or lack frame counts). */
+const UPGRADE_SCOPE = `p.decoder IS NULL AND p.thumb_rev = 2 AND (p.media_type IN ('raw','video')
+  OR p.format NOT IN ('jpg','jpeg','jpe','png','tif','tiff'))`
+
+/**
+ * One-time upgrade for libraries rendered before the ck-imageio helper: re-render RAW (full sensor decode), HEIC & co,
+ * and videos (AVFoundation poster + codec/playability). New photos get the same through the thumb task.
+ */
+registerTask({
+  name: 'mediainfo',
+  version: '1',
+  label: 'Upgrading RAW, HEIC and video previews',
+  resource: 'cpu',
+  priority: 7,
+  batch: 3,
+  background: true,
+  scopeSql: UPGRADE_SCOPE,
+  after: ['thumb'],
+  enabled: () => true,
+  run(ids) {
+    // The thumb task may have rendered these since they were queued.
+    const still = ids.filter((id) => !!core.sql.q(`SELECT 1 FROM photos p WHERE p.id = ? AND ${UPGRADE_SCOPE}`).get(id))
+    return still.length ? renderBatch(still) : Promise.resolve(new Map())
   }
 })
+
+/** thumb_rev 3 = rendered with decoder provenance (a new value busts renderer caches for upgraded photos). */
+const RENDERED_REV = 3
+const MEASURED: Record<string, true> = { raw: true, imageio: true, video: true }
 
 export function storeRender(photoId: number, r: RenderResult): void {
   const now = Date.now()
@@ -199,12 +237,27 @@ export function storeRender(photoId: number, r: RenderResult): void {
   core.thumbs.tx(() => {
     for (const t of r.tiers) ins.run(photoId, t.tier, Number(THUMB_VERSION), t.mime, t.w, t.h, Buffer.from(t.data), now)
   })
+  const i = r.info
+  const measured = MEASURED[i.decoder] && !!i.width && !!i.height ? 1 : 0
+  const v = i.video
   core.sql
     .q(
-      `UPDATE photos SET dominant_rgb = ?, thumbhash = ?, phash = ?, blur_score = ?, thumb_rev = 2,
-        width = coalesce(width, ?), height = coalesce(height, ?) WHERE id = ?`
+      `UPDATE photos SET dominant_rgb = ?, thumbhash = ?, phash = ?, blur_score = ?, thumb_rev = ?,
+        width = CASE WHEN ? THEN ? ELSE coalesce(width, ?, ?) END,
+        height = CASE WHEN ? THEN ? ELSE coalesce(height, ?, ?) END,
+        duration_ms = coalesce(?, duration_ms),
+        decoder = ?, frame_count = ?, is_hdr = ?, video_codec = ?, audio_codec = ?, fps = ?, has_audio = ?, playable = ?
+       WHERE id = ?`
     )
-    .run(r.dominant, Buffer.from(r.thumbhash), BigInt(r.phash), r.blur, r.w, r.h, photoId)
+    .run(
+      r.dominant, Buffer.from(r.thumbhash), BigInt(r.phash), r.blur, RENDERED_REV,
+      measured, i.width, i.width, r.w,
+      measured, i.height, i.height, r.h,
+      v?.durationMs ?? null,
+      i.decoder, i.frameCount, i.hdr ? 1 : 0, v?.codec ?? null, v?.audioCodec ?? null, v?.fps ?? null,
+      v ? (v.hasAudio ? 1 : 0) : null, v?.playable ?? null,
+      photoId
+    )
 }
 
 /** Render a specific photo right now (thumbnail cache miss on a visible tile). */

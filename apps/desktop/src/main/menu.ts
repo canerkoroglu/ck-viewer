@@ -31,6 +31,12 @@ export function buildAppMenu(): void {
       submenu: [
         { label: 'Add Folder…', accelerator: 'CmdOrCtrl+O', click: send('add-folder') },
         { type: 'separator' },
+        { label: 'Go to Folder…', accelerator: 'CmdOrCtrl+G', click: send('go-to') },
+        // Alt+arrows stay with text fields when one is focused, so the renderer handles them (accelerator shown only).
+        { label: 'Next Folder', accelerator: 'Alt+Down', registerAccelerator: false, click: send('next-folder') },
+        { label: 'Previous Folder', accelerator: 'Alt+Up', registerAccelerator: false, click: send('prev-folder') },
+        { label: 'Enclosing Folder', accelerator: 'Alt+Left', registerAccelerator: false, click: send('parent-folder') },
+        { type: 'separator' },
         {
           label: 'Import',
           submenu: [
@@ -74,6 +80,11 @@ export function buildAppMenu(): void {
         { label: 'Larger Thumbnails', accelerator: 'CmdOrCtrl+=', click: send('zoom-in') },
         { label: 'Smaller Thumbnails', accelerator: 'CmdOrCtrl+-', click: send('zoom-out') },
         { label: 'Slideshow', accelerator: 'CmdOrCtrl+Shift+S', click: send('slideshow') },
+        { type: 'separator' },
+        { label: 'Quick Look', accelerator: 'Space', registerAccelerator: false, click: send('quick-look') },
+        { label: 'Cycle Tile Style', accelerator: 'Shift+J', registerAccelerator: false, click: send('tile-style') },
+        { label: 'Cycle Preview Pane', accelerator: 'CmdOrCtrl+Alt+P', click: send('preview-pane') },
+        { label: 'Step Through Selection / All', accelerator: 'CmdOrCtrl+Shift+A', click: send('step-all') },
         { type: 'separator' },
         { role: 'togglefullscreen' },
         ...(process.env.CK_DEV ? [{ role: 'toggleDevTools' } as MenuItemConstructorOptions, { role: 'reload' } as MenuItemConstructorOptions] : [])

@@ -1,0 +1,62 @@
+import { useEffect, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
+import type { FolderTargetDTO } from '@shared/contract'
+import { onEvent, rpc } from '../../lib/rpc'
+import { useApp } from '../../stores/app'
+import { cx } from '../../components/ui'
+import { goFolderTarget } from './actions'
+
+/** Toolbar title: a clickable breadcrumb (root › … › folder) for folder sources, the view label otherwise. */
+export function Breadcrumb() {
+  const nav = useApp((s) => s.nav)
+  const queryLabel = useApp((s) => s.queryLabel)
+  const total = useApp((s) => s.total)
+  const browse = nav.view === 'browse'
+  const ref = browse && (nav.source.kind === 'folder' || nav.source.kind === 'root') ? { kind: nav.source.kind, id: nav.source.id } : null
+  const refKey = ref ? `${ref.kind}:${ref.id}` : null
+  const [target, setTarget] = useState<{ key: string; t: FolderTargetDTO } | null>(null)
+  useEffect(() => {
+    if (!ref || !refKey) return
+    let live = true
+    const load = () =>
+      void rpc('library.folderTarget', { ref })
+        .then((t) => live && t && setTarget({ key: refKey, t }))
+        .catch(() => undefined)
+    load()
+    const off = onEvent('library.changed', load)
+    return () => {
+      live = false
+      off()
+    }
+  }, [refKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const crumbs = target && target.key === refKey ? target.t : null
+  const title = queryLabel ?? nav.label
+  return (
+    <div className="no-drag mx-2 flex min-w-0 flex-1 items-center text-[13px]" title={crumbs?.path ?? title}>
+      {crumbs ? (
+        <nav aria-label="Folder path" className="flex min-w-0 items-center">
+          {crumbs.crumbs.map((c, i) => {
+            const last = i === crumbs.crumbs.length - 1
+            return (
+              <span key={i} className={cx('flex items-center', last ? 'min-w-0' : 'shrink-[2] min-w-[24px]')}>
+                {i > 0 && <ChevronRight size={12} className="mx-0.5 shrink-0 text-faint" />}
+                <button
+                  disabled={last}
+                  aria-current={last ? 'location' : undefined}
+                  onClick={() => goFolderTarget({ source: c.source, label: c.label, rootId: crumbs.rootId, ancestors: crumbs.ancestors.slice(0, Math.max(0, i - 1)) })}
+                  className={cx('truncate rounded px-1', last ? 'font-semibold text-fg' : 'text-muted hover:bg-elev hover:text-fg')}
+                >
+                  {c.label}
+                </button>
+              </span>
+            )
+          })}
+        </nav>
+      ) : (
+        <span className="truncate font-semibold">{title}</span>
+      )}
+      {browse && <span className="ml-2 shrink-0 font-normal text-faint tabular">{total.toLocaleString()}</span>}
+    </div>
+  )
+}

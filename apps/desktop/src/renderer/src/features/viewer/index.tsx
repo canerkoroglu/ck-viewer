@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 import { onEvent, rpc } from '../../lib/rpc'
-import { useApp } from '../../stores/app'
+import { PREVIEW_PANES, TILE_STYLES, useApp, type PreviewPane, type TileStyle } from '../../stores/app'
 import { registerPhotoMenu } from '../../components/contextMenu'
 import type { FeatureModule } from '../types'
 import { ListView } from './ListView'
@@ -21,6 +21,26 @@ function zoom(dir: 1 | -1): void {
   st.set('thumbSize', dir > 0 ? Math.min(420, st.thumbSize + 40) : Math.max(96, st.thumbSize - 40))
 }
 
+const STYLE_LABEL: Record<TileStyle, string> = { square: 'Square tiles', fit: 'Fit tiles', justified: 'Justified rows', masonry: 'Masonry' }
+const PANE_LABEL: Record<PreviewPane, string> = { off: 'Preview pane off', right: 'Preview pane: right', bottom: 'Preview pane: bottom', filmstrip: 'Filmstrip mode' }
+
+/** Shift+J / View menu: next grid tile style (switches to the grid layout first). */
+export function cycleTileStyle(): void {
+  const st = useApp.getState()
+  const next = TILE_STYLES[(TILE_STYLES.indexOf(st.tileStyle) + 1) % TILE_STYLES.length]
+  st.setTileStyle(next)
+  if (st.layout !== 'grid' || st.nav.view !== 'browse') st.setLayout('grid')
+  st.toast(STYLE_LABEL[next])
+}
+
+/** Mod+Alt+P / View menu: off → right → bottom → filmstrip. */
+export function cyclePreviewPane(): void {
+  const st = useApp.getState()
+  const next = PREVIEW_PANES[(PREVIEW_PANES.indexOf(st.previewPane) + 1) % PREVIEW_PANES.length]
+  st.set('previewPane', next)
+  st.toast(PANE_LABEL[next])
+}
+
 export const feature: FeatureModule = {
   id: 'viewer',
   views,
@@ -33,6 +53,18 @@ export const feature: FeatureModule = {
     'open-viewer': () => {
       const st = useApp.getState()
       if (st.total) st.set('viewerOpen', true)
+    },
+    'quick-look': () => {
+      const st = useApp.getState()
+      if (st.viewerOpen || st.nav.view !== 'browse') return
+      st.set('quickLook', !st.quickLook && st.total > 0)
+    },
+    'tile-style': cycleTileStyle,
+    'preview-pane': cyclePreviewPane,
+    'step-all': () => {
+      const st = useApp.getState()
+      st.set('stepAll', !st.stepAll)
+      st.toast(st.stepAll ? 'Viewer steps through the selection' : 'Viewer steps through all photos')
     }
   },
   init() {

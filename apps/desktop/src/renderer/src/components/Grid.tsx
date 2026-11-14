@@ -1,46 +1,71 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { CloudOff, Flag, Heart, Play, Star, X } from 'lucide-react'
-import type { TileDTO } from '@shared/types'
 import { tiles, useTilesVersion } from '../lib/tiles'
-import { rgbHex, thumbHashUrl, thumbUrl, tierFor } from '../lib/thumb'
-import { fmtDuration, fmtTaken } from '../lib/format'
-import { native, rpc } from '../lib/rpc'
-import { isSelected, useApp } from '../stores/app'
-import { LABEL_COLORS, cx } from './ui'
-import { photoContextMenu } from './contextMenu'
+import { rpc } from '../lib/rpc'
+import { useApp } from '../stores/app'
+import { TileSlot } from '../features/viewer/PhotoTile'
+import { DEFAULT_ASPECT, justify, masonry, pageNeighbor, verticalNeighbor, visibleRange, type PositionedLayout } from '../features/viewer/layout'
 
-/** Virtualized thumbnail grid (BRW-02): rows virtualized, tiles from the window cache, viewport-priority thumbnails. */
+/**
+ * Virtualized thumbnail grid (BRW-02) in four styles: square (cropped) and fit (letterboxed) uniform cells,
+ * justified rows and masonry columns (aspect-preserving; positions from `library.queryAspects`). Tiles come from
+ * the window cache; visible ranges are reported so missing thumbnails jump the queue.
+ */
 
-export const gridMetrics = { cols: 1, rowsVisible: 1 }
+/** Keyboard geometry for App.tsx's arrow handling; `vertical`/`page` are set by aspect-preserving styles. */
+export const gridMetrics: {
+  cols: number
+  rowsVisible: number
+  vertical: ((index: number, dir: 1 | -1) => number) | null
+  page: ((index: number, dir: 1 | -1) => number) | null
+} = { cols: 1, rowsVisible: 1, vertical: null, page: null }
 const GAP = 6
 const PAD = 10
 
 export const PHOTO_DRAG_TYPE = 'application/x-ck-photos'
 
-export function Grid() {
-  const total = useApp((s) => s.total)
-  const queryId = useApp((s) => s.queryId)
-  const size = useApp((s) => s.thumbSize)
-  const square = useApp((s) => s.square)
-  const focusIndex = useApp((s) => s.focusIndex)
-  const scrollRef = useRef<HTMLDivElement>(null)
+function useWidth(ref: RefObject<HTMLDivElement | null>): number {
   const [width, setWidth] = useState(800)
-  useTilesVersion()
-
   useLayoutEffect(() => {
-    const el = scrollRef.current
+    const el = ref.current
     if (!el) return
     const ro = new ResizeObserver(() => setWidth(el.clientWidth))
     ro.observe(el)
     setWidth(el.clientWidth)
     return () => ro.disconnect()
-  }, [])
+  }, [ref])
+  return width
+}
+
+/** Tell Core what is visible so missing thumbnails jump the queue. */
+function useReportVisible(queryId: string | null, total: number, start: number, end: number) {
+  useEffect(() => {
+    if (!queryId || !total) return
+    const t = setTimeout(() => void rpc('query.visible', { queryId, start, count: Math.max(1, end - start) }).catch(() => undefined), 120)
+    return () => clearTimeout(t)
+  }, [queryId, total, start, end])
+}
+
+export function Grid() {
+  const style = useApp((s) => s.tileStyle)
+  return style === 'justified' || style === 'masonry' ? <PositionedGrid kind={style} /> : <UniformGrid cover={style === 'square'} />
+}
+
+function UniformGrid({ cover }: { cover: boolean }) {
+  const total = useApp((s) => s.total)
+  const queryId = useApp((s) => s.queryId)
+  const size = useApp((s) => s.thumbSize)
+  const focusIndex = useApp((s) => s.focusIndex)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const width = useWidth(scrollRef)
+  useTilesVersion()
 
   const cols = Math.max(1, Math.floor((width - PAD * 2 + GAP) / (size + GAP)))
   const cell = Math.floor((width - PAD * 2 - GAP * (cols - 1)) / cols)
   const rows = Math.ceil(total / cols)
   gridMetrics.cols = cols
+  gridMetrics.vertical = null
+  gridMetrics.page = null
 
   const virt = useVirtualizer({
     count: rows,
@@ -60,13 +85,7 @@ export function Grid() {
   useEffect(() => {
     tiles.ensure(first * cols, (last + 4) * cols)
   }, [first, last, cols, queryId])
-
-  // Tell Core what is visible so missing thumbnails jump the queue.
-  useEffect(() => {
-    if (!queryId || !total) return
-    const t = setTimeout(() => void rpc('query.visible', { queryId, start: first * cols, count: (last - first + 2) * cols }).catch(() => undefined), 120)
-    return () => clearTimeout(t)
-  }, [first, last, cols, queryId, total])
+  useReportVisible(queryId, total, first * cols, (last + 2) * cols)
 
   // Keep focused tile in view.
   useEffect(() => {
@@ -75,14 +94,14 @@ export function Grid() {
   }, [focusIndex, cols]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div ref={scrollRef} className="h-full overflow-y-auto overflow-x-hidden" role="grid" aria-rowcount={rows} aria-colcount={cols} tabIndex={0} id="ck-grid">
+    <div ref={scrollRef} className="h-full overflow-y-auto overflow-x-hidden outline-none" role="grid" aria-rowcount={rows} aria-colcount={cols} tabIndex={0} id="ck-grid">
       <div style={{ height: virt.getTotalSize(), position: 'relative' }}>
         {items.map((row) => (
           <div key={row.key} role="row" className="absolute left-0 flex" style={{ top: row.start, height: cell, left: PAD, gap: GAP }}>
             {Array.from({ length: cols }, (_, c) => {
               const index = row.index * cols + c
               if (index >= total) return null
-              return <TileCell key={c} index={index} size={cell} square={square} />
+              return <TileSlot key={c} index={index} size={cell} square={cover} />
             })}
           </div>
         ))}
@@ -91,133 +110,117 @@ export function Grid() {
   )
 }
 
-function TileCell({ index, size, square }: { index: number; size: number; square: boolean }) {
-  const t = tiles.get(index)
-  const selected = useApp((s) => (t ? isSelected(s.sel, t.id) : false))
-  const focused = useApp((s) => s.focusIndex === index)
-  if (!t) return <div style={{ width: size, height: size }} className="rounded-[3px] bg-panel-2/60" />
-  return <Tile t={t} index={index} size={size} square={square} selected={selected} focused={focused} />
+/** Display aspect ratios of the open query (×1000; 0 = unknown), fetched once per query. */
+function useAspects(queryId: string | null): number[] | null {
+  const [state, setState] = useState<{ queryId: string; a: number[] } | null>(null)
+  useEffect(() => {
+    if (!queryId) return
+    let live = true
+    void rpc('library.queryAspects', { queryId })
+      .then((a) => live && setState({ queryId, a }))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [queryId])
+  return state?.queryId === queryId ? state.a : null
 }
 
-const Tile = memo(function Tile({
-  t,
-  index,
-  size,
-  square,
-  selected,
-  focused
-}: {
-  t: TileDTO
-  index: number
-  size: number
-  square: boolean
-  selected: boolean
-  focused: boolean
-}) {
-  const placeholder = thumbHashUrl(t.th)
-  const src = thumbUrl(t.id, tierFor(size), t.tv)
-  // Keyed by src: a cached image can fire `load` before effects run, so a reset-on-change effect would hide it forever.
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
-  const loaded = loadedSrc === src
+const OVERSCAN_PX = 600
 
-  const onClick = useCallback(
-    (e: MouseEvent) => {
-      const st = useApp.getState()
-      if (e.shiftKey && st.sel.anchor !== null) {
-        const a = Math.min(st.sel.anchor, index)
-        const b = Math.max(st.sel.anchor, index)
-        const ids: number[] = []
-        for (let i = a; i <= b; i++) {
-          const x = tiles.get(i)
-          if (x) ids.push(x.id)
-        }
-        st.select(t.id, index, 'range', ids)
-      } else st.select(t.id, index, e.metaKey || e.ctrlKey ? 'toggle' : 'single')
+function PositionedGrid({ kind }: { kind: 'justified' | 'masonry' }) {
+  const total = useApp((s) => s.total)
+  const queryId = useApp((s) => s.queryId)
+  const size = useApp((s) => s.thumbSize)
+  const focusIndex = useApp((s) => s.focusIndex)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const width = useWidth(scrollRef)
+  const tilesVersion = useTilesVersion()
+  const aspects = useAspects(queryId)
+  const [view, setView] = useState({ top: 0, h: 800 })
+
+  // Until Core's aspect list arrives, lay out from loaded tiles (re-run as windows load).
+  const fallbackRev = aspects ? 0 : tilesVersion
+  const layout: PositionedLayout = useMemo(() => {
+    const aspect = (i: number) => {
+      const v = aspects?.[i]
+      if (v) return v / 1000
+      const t = tiles.get(i)
+      return t?.w && t.h ? t.w / t.h : DEFAULT_ASPECT
+    }
+    return kind === 'justified' ? justify(aspect, total, width, size, GAP, PAD) : masonry(aspect, total, width, size, GAP, PAD)
+  }, [kind, aspects, total, width, size, fallbackRev])
+
+  // Keep the anchor tile (focused if visible, else the first visible) at the same screen offset across relayouts.
+  const prev = useRef<{ layout: PositionedLayout; anchor: number } | null>(null)
+  const before = prev.current
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    // Same query re-laid out (aspects arrived, resize, size change): keep the anchor's on-screen offset.
+    if (el && before && before.layout !== layout && before.layout.n === layout.n && before.anchor < layout.n) {
+      el.scrollTop = Math.max(0, layout.y[before.anchor] - (before.layout.y[before.anchor] - el.scrollTop))
+    }
+  }, [layout]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [first, end] = visibleRange(layout, view.top - OVERSCAN_PX, view.top + view.h + OVERSCAN_PX)
+  const [vFirst] = visibleRange(layout, view.top, view.top + view.h)
+  const focusVisible = focusIndex < layout.n && layout.y[focusIndex] + layout.h[focusIndex] > view.top && layout.y[focusIndex] < view.top + view.h
+  prev.current = { layout, anchor: focusVisible ? focusIndex : Math.min(vFirst, Math.max(0, layout.n - 1)) }
+
+  useEffect(() => {
+    gridMetrics.vertical = (i, dir) => verticalNeighbor(layout, i, dir)
+    gridMetrics.page = (i, dir) => pageNeighbor(layout, i, dir, Math.max(100, view.h * 0.9))
+    gridMetrics.cols = layout.kind === 'masonry' ? layout.cols : Math.max(1, Math.round(layout.n / Math.max(1, layout.rows)))
+    gridMetrics.rowsVisible = Math.max(1, Math.floor(view.h / (size + GAP)))
+  }, [layout, view.h, size, kind])
+  useEffect(
+    () => () => {
+      gridMetrics.vertical = null
+      gridMetrics.page = null
     },
-    [t.id, index]
-  )
-  const onDouble = useCallback(() => {
-    const st = useApp.getState()
-    st.select(t.id, index, 'single')
-    st.set('viewerOpen', true)
-  }, [t.id, index])
-  const onContext = useCallback(
-    (e: MouseEvent) => {
-      e.preventDefault()
-      const st = useApp.getState()
-      if (!isSelected(st.sel, t.id)) st.select(t.id, index, 'single')
-      void photoContextMenu()
-    },
-    [t.id, index]
-  )
-  const onDragStart = useCallback(
-    (e: DragEvent) => {
-      const st = useApp.getState()
-      if (!isSelected(st.sel, t.id)) st.select(t.id, index, 'single')
-      const s = useApp.getState().sel
-      const ids = s.all ? [t.id] : [...s.ids]
-      if (e.altKey) {
-        // ⌥-drag: hand the original files to the OS (Finder, other apps).
-        e.preventDefault()
-        void native('drag.start', { ids })
-        return
-      }
-      e.dataTransfer.setData(PHOTO_DRAG_TYPE, JSON.stringify(ids))
-      e.dataTransfer.effectAllowed = 'copyLink'
-    },
-    [t.id, index]
+    []
   )
 
+  useEffect(() => tiles.ensure(first - 50, end + 200), [first, end, queryId])
+  useReportVisible(queryId, total, vFirst, end)
+
+  // Keep the focused tile in view.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || focusIndex >= layout.n) return
+    const y = layout.y[focusIndex]
+    const h = layout.h[focusIndex]
+    if (y - GAP < el.scrollTop) el.scrollTop = Math.max(0, y - PAD)
+    else if (y + h + GAP > el.scrollTop + el.clientHeight) el.scrollTop = y + h + PAD - el.clientHeight
+  }, [focusIndex]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    let raf = 0
+    const update = () => {
+      raf = 0
+      setView({ top: el.scrollTop, h: el.clientHeight })
+    }
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update)
+    }
+    update()
+    el.addEventListener('scroll', onScroll, { passive: true })
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      ro.disconnect()
+      cancelAnimationFrame(raf)
+    }
+  }, [])
+
+  const cells = []
+  for (let i = first; i < end; i++)
+    cells.push(<TileSlot key={i} index={i} size={layout.w[i]} height={layout.h[i]} square style={{ position: 'absolute', left: layout.x[i], top: layout.y[i] }} />)
   return (
-    <div
-      role="gridcell"
-      aria-selected={selected}
-      aria-label={`${t.name}, ${fmtTaken(t.taken, false)}${t.rating ? `, ${t.rating} stars` : ''}`}
-      draggable
-      onDragStart={onDragStart}
-      onClick={onClick}
-      onDoubleClick={onDouble}
-      onContextMenu={onContext}
-      className={cx(
-        'group relative shrink-0 overflow-hidden rounded-[3px]',
-        selected ? 'ring-2 ring-accent ring-offset-1 ring-offset-bg' : focused ? 'ring-1 ring-fg/50' : ''
-      )}
-      style={{ width: size, height: size, background: rgbHex(t.rgb) ?? 'var(--ck-panel-2)' }}
-    >
-      {placeholder && !loaded && <img src={placeholder} alt="" className={cx('absolute inset-0 h-full w-full', square ? 'object-cover' : 'object-contain')} draggable={false} />}
-      <img
-        src={src}
-        alt=""
-        decoding="async"
-        loading="lazy"
-        draggable={false}
-        onLoad={() => setLoadedSrc(src)}
-        className={cx('absolute inset-0 h-full w-full transition-opacity duration-150', square ? 'object-cover' : 'object-contain', loaded ? 'opacity-100' : 'opacity-0', t.off && 'grayscale opacity-60')}
-      />
-      {t.label && <div className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: LABEL_COLORS[t.label] }} />}
-      <div className="pointer-events-none absolute inset-x-0 bottom-[3px] flex items-end justify-between px-1.5 pb-1 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-        <div className="flex items-center gap-0.5">
-          {t.rating > 0 &&
-            Array.from({ length: t.rating }, (_, i) => <Star key={i} size={10} fill="#f5c518" stroke="#f5c518" />)}
-        </div>
-        <div className="flex items-center gap-1">
-          {t.flag === 'pick' && <Flag size={11} fill="white" />}
-          {t.flag === 'reject' && <X size={13} strokeWidth={3} className="text-err" />}
-          {t.fav && <Heart size={11} fill="#ff375f" stroke="#ff375f" />}
-        </div>
-      </div>
-      <div className="pointer-events-none absolute right-1 top-1 flex gap-1">
-        {t.off && <CloudOff size={13} className="text-white drop-shadow" />}
-        {t.mt === 'video' && (
-          <span className="flex items-center gap-0.5 rounded bg-black/60 px-1 text-[10px] text-white">
-            <Play size={9} fill="white" />
-            {fmtDuration(t.dur)}
-          </span>
-        )}
-        {t.mt === 'raw' && <span className="rounded bg-black/60 px-1 text-[9px] font-semibold text-white">RAW</span>}
-        {(t.fmt === 'heic' || t.fmt === 'heif') && <span className="rounded bg-black/60 px-1 text-[9px] font-semibold text-white">HEIC</span>}
-        {t.score !== undefined && <span className="rounded bg-accent/80 px-1 text-[9px] font-semibold text-white">{Math.round(t.score * 100)}%</span>}
-      </div>
+    <div ref={scrollRef} className="h-full overflow-y-auto overflow-x-hidden outline-none" role="grid" aria-rowcount={total} tabIndex={0} id="ck-grid">
+      <div style={{ height: layout.height, position: 'relative' }}>{cells}</div>
     </div>
   )
-})
+}

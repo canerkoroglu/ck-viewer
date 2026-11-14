@@ -214,6 +214,7 @@ interface TileRow {
   thumbhash: Buffer | null
   dominant_rgb: number | null
   thumb_rev: number
+  has_live: number | null
   duration_ms: number | null
   taken_local: number | null
   name: string | null
@@ -227,7 +228,7 @@ export function tilesFor(ids: number[]): Map<number, TileDTO> {
   const rows = core.sql.db
     .prepare(
       `SELECT p.id, p.width, p.height, p.rating, p.color_label, p.flag, p.favorite, p.hidden, p.media_type, p.format, p.thumbhash,
-              p.dominant_rgb, p.thumb_rev, p.duration_ms, p.taken_local, f.name, f.status AS file_status, r.status AS root_status
+              p.dominant_rgb, p.thumb_rev, p.duration_ms, p.taken_local, p.has_live, f.name, f.status AS file_status, r.status AS root_status
        FROM photos p
        LEFT JOIN files f ON f.photo_id = p.id AND f.role = 'primary'
        LEFT JOIN folders d ON d.id = f.folder_id
@@ -250,6 +251,7 @@ export function tilesFor(ids: number[]): Map<number, TileDTO> {
       th: r.thumbhash ? thumbHashToB64(r.thumbhash) : null,
       rgb: r.dominant_rgb,
       tv: r.thumb_rev,
+      live: r.has_live === 1,
       off: r.file_status !== 'present' || r.root_status !== 'online',
       dur: r.duration_ms,
       taken: r.taken_local,

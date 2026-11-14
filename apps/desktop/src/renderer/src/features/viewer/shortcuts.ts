@@ -19,7 +19,18 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: ['Mod+Z', 'Mod+Shift+Z'], action: 'Undo / Redo' },
       { keys: ['Mod+J'], action: 'Job center' },
       { keys: ['Mod+Shift+P'], action: 'Command palette' },
+      { keys: ['Mod+G', 'Mod+Shift+O'], action: 'Go to folder, album, person, place, year or path' },
+      { keys: ['Tab', 'Mod+Alt+←', 'Mod+Alt+→'], action: 'Move focus: sidebar ↔ grid ↔ inspector' },
       { keys: ['?'], action: 'Shortcut cheat sheet' }
+    ]
+  },
+  {
+    scope: 'Sidebar',
+    items: [
+      { keys: ['↑', '↓', 'Home', 'End'], action: 'Move between items (the grid follows folders)' },
+      { keys: ['→', '←'], action: 'Expand / collapse, child / parent' },
+      { keys: ['Enter', 'Space'], action: 'Open item' },
+      { keys: ['A–Z'], action: 'Jump by name (type-ahead)' }
     ]
   },
   {
@@ -28,9 +39,13 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: ['Arrows', 'Home', 'End', 'PgUp', 'PgDn'], action: 'Move focus' },
       { keys: ['Shift+Arrows'], action: 'Extend selection' },
       { keys: ['Mod+A', 'Mod+D'], action: 'Select all / none' },
-      { keys: ['Enter', 'Space'], action: 'Open viewer / quick look' },
+      { keys: ['Enter'], action: 'Open viewer' },
+      { keys: ['Space'], action: 'Quick Look' },
       { keys: ['Mod+=', 'Mod+-'], action: 'Thumbnail size' },
-      { keys: ['Shift+J'], action: 'Toggle justified layout' },
+      { keys: ['Shift+J'], action: 'Cycle tile style (square / fit / justified / masonry)' },
+      { keys: ['Mod+Alt+P'], action: 'Cycle preview pane (right / bottom / filmstrip / off)' },
+      { keys: ['Alt+↓', 'Alt+↑'], action: 'Next / previous folder' },
+      { keys: ['Alt+←'], action: 'Enclosing folder' },
       { keys: ['Mod+Backspace', 'Delete'], action: 'Move to trash' },
       { keys: ['H'], action: 'Hide / unhide' },
       { keys: ['Mod+R'], action: 'Reveal in Finder' }
@@ -50,16 +65,27 @@ export const SHORTCUTS: ShortcutGroup[] = [
   {
     scope: 'Viewer',
     items: [
-      { keys: ['←', '→'], action: 'Previous / next' },
+      { keys: ['←', '→'], action: 'Previous / next (within the selection when 2+ are selected)' },
+      { keys: ['Mod+Shift+A'], action: 'Step through selection / all photos' },
       { keys: ['Z'], action: 'Toggle fit / 100%' },
       { keys: ['Mod+0', 'Mod+=', 'Mod+-'], action: 'Fit / zoom in / zoom out' },
       { keys: ['F'], action: 'Toggle filmstrip' },
       { keys: ['Tab'], action: 'Cycle info overlay (none → basic → EXIF)' },
       { keys: ['Shift+F'], action: 'Toggle face boxes' },
+      { keys: ['L', 'Shift+L'], action: 'Loupe while held / toggle (wheel: 100–400 %)' },
+      { keys: ['B', 'Shift+B'], action: 'Cycle background (black / grey / light / checkerboard)' },
       { keys: ['R', 'Shift+R'], action: 'Rotate view CW / CCW' },
       { keys: ['Mod+Shift+S'], action: 'Slideshow' },
       { keys: ['Mod+Ctrl+F'], action: 'Full screen' },
       { keys: ['Esc'], action: 'Exit viewer' }
+    ]
+  },
+  {
+    scope: 'Quick Look',
+    items: [
+      { keys: ['←', '→'], action: 'Previous / next (within the selection when 2+ are selected)' },
+      { keys: ['Enter'], action: 'Open in viewer' },
+      { keys: ['Space', 'Esc'], action: 'Close' }
     ]
   },
   {

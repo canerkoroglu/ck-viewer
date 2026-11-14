@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { MethodDef } from './def'
-import type { CoreStatusDTO, JobDTO } from '../types'
+import type { CoreStatusDTO, JobDTO, ProxyStatusDTO } from '../types'
 import { libraryMethods } from './library'
 import { queryMethods } from './query'
 import { photoMethods } from './photo'
@@ -16,6 +16,7 @@ import { aiMethods } from './ai'
 import { importersMethods } from './importers'
 import { fileopsMethods } from './fileops'
 import { llmMethods } from './llm'
+import { memoriesMethods } from './memories'
 
 export const contract = {
   ...libraryMethods,
@@ -32,7 +33,8 @@ export const contract = {
   ...aiMethods,
   ...importersMethods,
   ...fileopsMethods,
-  ...llmMethods
+  ...llmMethods,
+  ...memoriesMethods
 }
 
 export type Contract = typeof contract
@@ -71,6 +73,8 @@ export interface EventMap {
   'llm.changed': Record<string, never>
   /** Locations/places changed (geocoding, manual edits): places tree and map refresh. */
   'geo.changed': Record<string, never>
+  /** Playable-copy (H.264 proxy) progress for ck://media/<id> ('media') or ck://live/<id> ('live'). */
+  'media.proxy.progress': { id: number; part: 'media' | 'live'; state: ProxyStatusDTO['state']; progress: number | null; error: string | null }
 }
 export type EventName = keyof EventMap
 

@@ -8,6 +8,14 @@ import type { JobDTO, SelectionDTO } from '@shared/types'
  */
 
 export type Layout = 'grid' | 'list' | 'timeline'
+/** Grid tile styles: cropped squares, whole image in square cells, justified rows, masonry columns. */
+export type TileStyle = 'square' | 'fit' | 'justified' | 'masonry'
+export const TILE_STYLES: TileStyle[] = ['square', 'fit', 'justified', 'masonry']
+/** When tile overlays (name, stars, label, badges) show. */
+export type OverlayMode = 'always' | 'hover' | 'never'
+/** Browse preview layout: none, pane beside / below the grid, or filmstrip mode (big preview + strip). */
+export type PreviewPane = 'off' | 'right' | 'bottom' | 'filmstrip'
+export const PREVIEW_PANES: PreviewPane[] = ['off', 'right', 'bottom', 'filmstrip']
 /** Center-panel views. Feature modules register components for their keys in views.tsx. */
 export type View =
   | 'browse'
@@ -22,6 +30,10 @@ export type View =
   | 'tags'
   | 'import'
   | 'culling'
+  | 'memories'
+  | 'cull'
+  | 'stack'
+  | 'trash'
 
 export interface Nav {
   view: View
@@ -43,6 +55,13 @@ interface Selection {
   /** With all=true: excluded ids. */
   exclude: Set<number>
   anchor: number | null
+}
+
+/** Ask the sidebar to expand a root and these ancestor folders (keyboard folder navigation, Go to). */
+export interface SidebarReveal {
+  rootId: number
+  folderIds: number[]
+  seq: number
 }
 
 export interface AppState {
@@ -72,6 +91,20 @@ export interface AppState {
   toasts: Toast[]
   palette: boolean
   shortcuts: boolean
+  /** Grid tile style; `square` mirrors `tileStyle !== 'fit'` (cover-cropped cells) for uniform-cell layouts (timeline). */
+  tileStyle: TileStyle
+  tileOverlays: OverlayMode
+  showNames: boolean
+  /** Hover a video / Live Photo tile for 600 ms to play a muted preview. */
+  hoverScrub: boolean
+  previewPane: PreviewPane
+  /** Preview pane size in px (width for right, height for bottom). */
+  previewSize: number
+  quickLook: boolean
+  /** Viewer / Quick Look step through every photo even when 2+ are selected. */
+  stepAll: boolean
+  goto: boolean
+  sidebarReveal: SidebarReveal | null
 
   go(nav: Partial<Nav> & { source?: Source }, push?: boolean): void
   goBack(): void
@@ -88,6 +121,8 @@ export interface AppState {
   set<K extends keyof AppState>(k: K, v: AppState[K]): void
   toast(message: string, kind?: Toast['kind'], action?: Toast['action']): void
   dismissToast(id: number): void
+  setTileStyle(s: TileStyle): void
+  reveal(rootId: number, folderIds: number[]): void
 }
 
 const ALL: Source = { kind: 'builtin', key: 'all' }
@@ -95,11 +130,17 @@ let toastSeq = 1
 
 const persisted = (() => {
   try {
-    return JSON.parse(localStorage.getItem('ck.ui') ?? '{}') as Partial<Pick<AppState, 'thumbSize' | 'square' | 'sidebar' | 'inspector' | 'layout'>>
+    return JSON.parse(localStorage.getItem('ck.ui') ?? '{}') as Partial<
+      Pick<AppState, 'thumbSize' | 'square' | 'sidebar' | 'inspector' | 'layout' | 'tileStyle' | 'tileOverlays' | 'showNames' | 'hoverScrub' | 'previewPane' | 'previewSize' | 'stepAll'>
+    >
   } catch {
     return {}
   }
 })()
+
+const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback)
+const persistedStyle = pick(persisted.tileStyle, TILE_STYLES, persisted.square === false ? 'fit' : 'square')
+let revealSeq = 1
 
 export const useApp = create<AppState>((set, get) => ({
   nav: { view: 'browse', source: ALL, label: 'All Photos' },
@@ -117,7 +158,7 @@ export const useApp = create<AppState>((set, get) => ({
   focusIndex: 0,
   focusId: null,
   thumbSize: persisted.thumbSize ?? 180,
-  square: persisted.square ?? true,
+  square: persistedStyle !== 'fit',
   sidebar: persisted.sidebar ?? true,
   inspector: persisted.inspector ?? true,
   filterBar: false,
@@ -127,6 +168,16 @@ export const useApp = create<AppState>((set, get) => ({
   toasts: [],
   palette: false,
   shortcuts: false,
+  tileStyle: persistedStyle,
+  tileOverlays: pick(persisted.tileOverlays, ['always', 'hover', 'never'] as const, 'always'),
+  showNames: persisted.showNames === true,
+  hoverScrub: persisted.hoverScrub !== false,
+  previewPane: pick(persisted.previewPane, PREVIEW_PANES, 'off'),
+  previewSize: typeof persisted.previewSize === 'number' ? Math.max(200, Math.min(1400, persisted.previewSize)) : 420,
+  quickLook: false,
+  stepAll: persisted.stepAll === true,
+  goto: false,
+  sidebarReveal: null,
 
   go(nav, push = true) {
     const cur = get().nav
@@ -139,18 +190,19 @@ export const useApp = create<AppState>((set, get) => ({
       focusIndex: 0,
       focusId: null,
       viewerOpen: false,
+      quickLook: false,
       ...(next.view === 'browse' && (nav.source || nav.label) ? { search: '', filters: null } : {})
     })
   },
   goBack() {
     const b = get().back
     if (!b.length) return
-    set({ nav: b[b.length - 1], back: b.slice(0, -1), forward: [get().nav, ...get().forward], viewerOpen: false })
+    set({ nav: b[b.length - 1], back: b.slice(0, -1), forward: [get().nav, ...get().forward], viewerOpen: false, quickLook: false })
   },
   goForward() {
     const f = get().forward
     if (!f.length) return
-    set({ nav: f[0], forward: f.slice(1), back: [...get().back, get().nav], viewerOpen: false })
+    set({ nav: f[0], forward: f.slice(1), back: [...get().back, get().nav], viewerOpen: false, quickLook: false })
   },
   setLayout: (layout) => set({ layout, nav: get().nav.view === 'browse' ? get().nav : { ...get().nav, view: 'browse' } }),
   setFilters: (filters) => set({ filters }),
@@ -184,13 +236,28 @@ export const useApp = create<AppState>((set, get) => ({
     set({ toasts: [...get().toasts.slice(-2), { id, message, kind, action }] })
     setTimeout(() => get().dismissToast(id), action ? 6000 : 4000)
   },
-  dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) })
+  dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
+  setTileStyle: (tileStyle) => set({ tileStyle, square: tileStyle !== 'fit' }),
+  reveal: (rootId, folderIds) => set({ sidebarReveal: { rootId, folderIds, seq: revealSeq++ } })
 }))
 
 useApp.subscribe((s) => {
   localStorage.setItem(
     'ck.ui',
-    JSON.stringify({ thumbSize: s.thumbSize, square: s.square, sidebar: s.sidebar, inspector: s.inspector, layout: s.layout })
+    JSON.stringify({
+      thumbSize: s.thumbSize,
+      square: s.square,
+      sidebar: s.sidebar,
+      inspector: s.inspector,
+      layout: s.layout,
+      tileStyle: s.tileStyle,
+      tileOverlays: s.tileOverlays,
+      showNames: s.showNames,
+      hoverScrub: s.hoverScrub,
+      previewPane: s.previewPane,
+      previewSize: s.previewSize,
+      stepAll: s.stepAll
+    })
   )
 })
 

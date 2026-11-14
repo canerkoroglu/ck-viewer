@@ -15,10 +15,10 @@ import {
   trashSelection,
   undoAction
 } from './lib/actions'
-import { useApp, type AppState } from './stores/app'
+import { selectionCount, useApp, type AppState } from './stores/app'
 import { initFeatures, runCommand, viewFor } from './features'
 import { Toolbar, FilterBar } from './components/Toolbar'
-import { Sidebar } from './components/Sidebar'
+import { Sidebar, focusSidebar } from './components/Sidebar'
 import { Grid, gridMetrics } from './components/Grid'
 import { Inspector } from './components/Inspector'
 import { StatusBar, Toasts } from './components/StatusBar'
@@ -28,6 +28,14 @@ import { Empty, Button } from './components/ui'
 import { COMMAND_EVENT } from './features/viewer/Palette'
 import { SemanticResultsHeader } from './features/search'
 import { isTypingTarget } from './lib/dom'
+import { cullKeyFor } from './features/viewer/actions'
+import { cycleTileStyle } from './features/viewer'
+import { QuickLook } from './features/viewer/QuickLook'
+import { PreviewLayout } from './features/viewer/PreviewPane'
+import { stepFocus } from './features/viewer/steps'
+import { GotoBar } from './features/goto/GotoBar'
+import { stepFolder } from './features/goto/actions'
+import { stepsSelection } from './features/goto/logic'
 
 initFeatures()
 
@@ -103,10 +111,11 @@ function useQuerySync() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-function moveFocus(delta: number, extend: boolean) {
+/** Move grid focus to index `target` (clamped), selecting it or extending the range selection. */
+function focusTo(target: number, extend: boolean) {
   const st = useApp.getState()
   if (!st.total) return
-  const i = Math.max(0, Math.min(st.total - 1, st.focusIndex + delta))
+  const i = Math.max(0, Math.min(st.total - 1, target))
   tiles.ensure(i - 50, i + 50)
   const t = tiles.get(i)
   if (!t) return
@@ -120,6 +129,53 @@ function moveFocus(delta: number, extend: boolean) {
     }
     st.select(t.id, i, 'range', ids)
   } else st.select(t.id, i, 'single')
+}
+
+const moveFocus = (delta: number, extend: boolean) => focusTo(useApp.getState().focusIndex + delta, extend)
+
+/** ↑/↓ and PageUp/PageDown: aspect-preserving grid styles provide geometric neighbours; uniform cells step by columns. */
+function moveVertical(dir: 1 | -1, page: boolean, extend: boolean, cols: number) {
+  const st = useApp.getState()
+  const geo = st.layout === 'grid' && st.previewPane !== 'filmstrip' ? (page ? gridMetrics.page : gridMetrics.vertical) : null
+  if (geo) return focusTo(geo(st.focusIndex, dir), extend)
+  moveFocus(dir * cols * (page ? gridMetrics.rowsVisible : 1), extend)
+}
+
+type Zone = 'sidebar' | 'center' | 'inspector'
+
+function zoneOf(el: Element | null): Zone | null {
+  if (!el) return null
+  if (el.closest('#ck-sidebar')) return 'sidebar'
+  if (el.closest('[data-zone="inspector"]')) return 'inspector'
+  if (el.closest('[data-zone="center"]')) return 'center'
+  return null
+}
+
+/** Tab cycles panels only from the sidebar tree, the photo grid/list, a panel root or the page itself. */
+function isZoneRoot(t: EventTarget | null): boolean {
+  if (!(t instanceof Element) || t === document.body) return true
+  return !!t.closest('#ck-sidebar, [role="grid"]') || t.matches('[data-zone]')
+}
+
+function focusZone(z: Zone): boolean {
+  if (z === 'sidebar') return focusSidebar()
+  const root = document.querySelector<HTMLElement>(`[data-zone="${z}"]`)
+  if (!root) return false
+  const target =
+    (z === 'center' ? document.getElementById('ck-grid') : null) ??
+    root.querySelector<HTMLElement>('[tabindex="0"], button:not([disabled]), input, select, textarea, [contenteditable]') ??
+    root
+  target.focus()
+  return true
+}
+
+/** Tab / Mod+Alt+←/→: cycle keyboard focus between the visible panels (sidebar ↔ center ↔ inspector). */
+function cycleZone(dir: 1 | -1): void {
+  const st = useApp.getState()
+  const zones: Zone[] = [...(st.sidebar ? (['sidebar'] as const) : []), 'center', ...(st.inspector && st.nav.view === 'browse' ? (['inspector'] as const) : [])]
+  const cur = zoneOf(document.activeElement) ?? 'center'
+  const at = Math.max(0, zones.indexOf(cur))
+  for (let k = 1; k <= zones.length; k++) if (focusZone(zones[(at + dir * k + zones.length * k) % zones.length])) return
 }
 
 function command(cmd: string) {
@@ -167,11 +223,26 @@ function useKeyboard() {
       if (isTypingTarget(e.target)) return
       const st = useApp.getState()
       const mod = e.metaKey || e.ctrlKey
-      if (st.palette || st.shortcuts) return
+      if (st.palette || st.shortcuts || st.goto) return
+      // Go to (Mod+G is the File menu accelerator; Mod+Shift+O is the alternate binding).
+      if (mod && e.shiftKey && !e.altKey && e.code === 'KeyO') return void (e.preventDefault(), st.set('goto', true))
+      const overlay = st.viewerOpen || st.quickLook
+      if (!overlay) {
+        // Panel focus: Mod+Alt+←/→ anywhere; Tab from the sidebar tree or the photo area (forms keep native Tab).
+        if (mod && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return void (e.preventDefault(), cycleZone(e.key === 'ArrowRight' ? 1 : -1))
+        if (e.key === 'Tab' && !mod && !e.altKey && isZoneRoot(e.target)) return void (e.preventDefault(), cycleZone(e.shiftKey ? -1 : 1))
+        // Folder tree navigation from the grid (and the sidebar): Alt+↑/↓ previous/next folder, Alt+← enclosing folder.
+        if (e.altKey && (st.nav.view === 'browse' || zoneOf(e.target as Element | null) === 'sidebar')) {
+          const dir = e.key === 'ArrowDown' ? 'next' : e.key === 'ArrowUp' ? 'prev' : e.key === 'ArrowLeft' && !mod ? 'parent' : null
+          if (dir) return void (e.preventDefault(), stepFolder(dir))
+        }
+      }
       // Rating/label/flag keys act on photos: only in photo views (grid/list/timeline, viewer, culling, person pages).
       const photoView = st.viewerOpen || ['browse', 'culling', 'person', 'cluster', 'review', 'duplicates'].includes(st.nav.view)
       if (!photoView) return
       if (!mod && !e.altKey) {
+        // Stepping through a multi-selection in the viewer / Quick Look: rate the photo on screen, not the whole selection.
+        if (overlay && st.focusId !== null && selectionCount(st) >= 2 && cullKeyFor(e, st.focusId)) return void e.preventDefault()
         if (/^[0-5]$/.test(e.key)) return void (setRating(Number(e.key)), e.preventDefault())
         if (e.key === '6' || e.code === 'Digit6') return void setLabel(e.shiftKey ? 'purple' : 'red')
         if (e.key === '7') return void setLabel('yellow')
@@ -186,6 +257,18 @@ function useKeyboard() {
       }
       if (st.viewerOpen) return
       if (st.nav.view !== 'browse') return
+      if (st.quickLook && !mod && !e.altKey) {
+        if (e.key === ' ' || e.key === 'Escape') return void (e.preventDefault(), st.set('quickLook', false))
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          st.set('quickLook', false)
+          return st.set('viewerOpen', true)
+        }
+        if (stepsSelection(selectionCount(st), st.stepAll) && /^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
+          e.preventDefault()
+          return stepFocus(e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1)
+        }
+      }
       const cols = st.layout === 'list' ? 1 : gridMetrics.cols
       if (mod && (e.key === 'Backspace' || e.key === 'Delete')) return void (e.preventDefault(), trashSelection())
       if (e.key === 'Delete') return void (e.preventDefault(), trashSelection())
@@ -193,7 +276,7 @@ function useKeyboard() {
       if (mod && e.key === 'f') return void (e.preventDefault(), st.set('filterBar', !st.filterBar))
       if (mod && e.key === '[') return st.goBack()
       if (mod && e.key === ']') return st.goForward()
-      if (mod) return
+      if (mod || e.altKey) return
       switch (e.key) {
         case 'ArrowRight':
           e.preventDefault()
@@ -203,30 +286,34 @@ function useKeyboard() {
           return moveFocus(-1, e.shiftKey)
         case 'ArrowDown':
           e.preventDefault()
-          return moveFocus(cols, e.shiftKey)
+          return moveVertical(1, false, e.shiftKey, cols)
         case 'ArrowUp':
           e.preventDefault()
-          return moveFocus(-cols, e.shiftKey)
+          return moveVertical(-1, false, e.shiftKey, cols)
         case 'PageDown':
           e.preventDefault()
-          return moveFocus(cols * gridMetrics.rowsVisible, e.shiftKey)
+          return moveVertical(1, true, e.shiftKey, cols)
         case 'PageUp':
           e.preventDefault()
-          return moveFocus(-cols * gridMetrics.rowsVisible, e.shiftKey)
+          return moveVertical(-1, true, e.shiftKey, cols)
         case 'Home':
           return moveFocus(-1e9, e.shiftKey)
         case 'End':
           return moveFocus(1e9, e.shiftKey)
         case 'Enter':
-        case ' ':
           e.preventDefault()
           if (st.focusId === null) moveFocus(0, false)
           return st.set('viewerOpen', true)
+        case ' ':
+          e.preventDefault()
+          if (!st.total) return
+          if (st.focusId === null) moveFocus(0, false)
+          return st.set('quickLook', true)
         case 'h':
         case 'H':
           return setHidden(!(st.nav.source.kind === 'builtin' && st.nav.source.key === 'hidden'))
         case 'J':
-          return st.set('square', !st.square)
+          return cycleTileStyle()
         case 'Escape':
           return st.selectNone()
       }
@@ -266,13 +353,7 @@ function Center() {
       {filterBar && <FilterBar />}
       <SemanticResultsHeader />
       <div className="min-h-0 flex-1">
-        {queryId && total === 0 ? (
-          <EmptyLibrary />
-        ) : Layout ? (
-          <Layout />
-        ) : (
-          <Grid />
-        )}
+        {queryId && total === 0 ? <EmptyLibrary /> : <PreviewLayout>{Layout ? <Layout /> : <Grid />}</PreviewLayout>}
       </div>
     </div>
   )
@@ -298,6 +379,8 @@ export function App() {
   const sidebar = useApp((s) => s.sidebar)
   const inspector = useApp((s) => s.inspector)
   const viewerOpen = useApp((s) => s.viewerOpen)
+  const quickLook = useApp((s) => s.quickLook)
+  const goto = useApp((s) => s.goto)
   const view = useApp((s) => s.nav.view)
 
   const onDrop = (e: DragEvent) => {
@@ -318,17 +401,19 @@ export function App() {
             <Sidebar />
           </div>
         )}
-        <main className="min-w-0 flex-1 bg-bg">
+        <main className="min-w-0 flex-1 bg-bg" data-zone="center" tabIndex={-1}>
           <Center />
         </main>
         {inspector && view === 'browse' && (
-          <div className="w-[300px] shrink-0 border-l border-line bg-panel">
+          <div className="w-[300px] shrink-0 border-l border-line bg-panel" data-zone="inspector" tabIndex={-1}>
             <Inspector />
           </div>
         )}
       </div>
       <StatusBar />
+      {quickLook && view === 'browse' && !viewerOpen && <QuickLook />}
       {viewerOpen && <Viewer />}
+      {goto && <GotoBar />}
       <Toasts />
       <FirstRun />
     </div>

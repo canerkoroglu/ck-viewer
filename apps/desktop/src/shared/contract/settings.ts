@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { def } from './def'
+import { RuleNodeSchema, SourceSchema } from '../query'
 
 /**
  * Catalog-scoped settings. Every key has a zod schema + default here (single source of truth).
@@ -59,7 +60,33 @@ export const SETTINGS_SCHEMA = {
   /** Embedding cosine for "similar shots" (near duplicates). */
   'dupes.nearThreshold': z.number().min(0.85).max(0.995).default(0.95),
   /** Capture-time window for similar shots, in minutes. */
-  'dupes.nearWindowMin': z.number().min(0.5).max(1440).default(10)
+  'dupes.nearWindowMin': z.number().min(0.5).max(1440).default(10),
+  /** Disk budget (GB) for full-resolution decodes served as ck://full (LRU). */
+  'media.fullCacheGB': z.number().min(0.5).max(256).default(4),
+  /** Disk budget (GB) for H.264 playback proxies of videos Chromium cannot play (LRU). */
+  'media.proxyCacheGB': z.number().min(0.5).max(512).default(8),
+  /** View shown on launch: the grid (All Photos) or the "For You" memories screen. */
+  'app.startScreen': z.enum(['browse', 'memories']).default('browse'),
+  /**
+   * Saved searches (Go to bar). `smartId` = backed by a smart album (state representable as rules); otherwise
+   * the source + filters + search text are restored as-is (similar / semantic / selection sources).
+   */
+  'search.saved': z
+    .array(
+      z
+        .object({
+          id: z.string().min(1).max(40),
+          name: z.string().min(1).max(200),
+          smartId: z.number().int().positive().nullable(),
+          source: SourceSchema,
+          rules: RuleNodeSchema.nullable(),
+          text: z.string().max(1000),
+          createdAt: z.number()
+        })
+        .strict()
+    )
+    .max(500)
+    .default([])
 } as const
 
 export type SettingsKey = keyof typeof SETTINGS_SCHEMA

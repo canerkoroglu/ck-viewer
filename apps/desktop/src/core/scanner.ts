@@ -2,7 +2,7 @@ import { opendir, lstat, open, stat } from 'node:fs/promises'
 import { join, basename } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { createXXHash128, type IHasher } from 'hash-wasm'
-import { extOf, isExcludedDir, mediaTypeOf, stemOf } from '@shared/formats'
+import { LIVE_MOTION, LIVE_STILL, extOf, isExcludedDir, mediaTypeOf, stemOf } from '@shared/formats'
 import { extractExifThumb } from '@shared/exif-thumb'
 import type { MediaType } from '@shared/types'
 import { core } from './ctx'
@@ -41,7 +41,20 @@ interface ExistingFile {
   mtime_ms: number
   status: string
   photo_id: number | null
+  role: string
+  name: string
 }
+
+/** A Live Photo motion file (same-stem `.mov`/`.mp4` next to a still) and the still's file name. */
+interface Motion {
+  file: FoundFile
+  still: string
+}
+
+/** Without ContentIdentifiers, only short clips pair by name (Live motion parts are ~3 s, a few MB). */
+const MAX_ANONYMOUS_MOTION_BYTES = 40 * 1024 * 1024
+/** Preferred still when several share a stem (HEIC Live Photo + JPEG export). */
+const STILL_RANK: Record<string, number> = { heic: 0, heif: 0, hif: 0, jpg: 1, jpeg: 1, dng: 2 }
 
 export interface ScanStats {
   added: number
@@ -201,6 +214,7 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
   const visited: string[] = []
   const deferred: (FoundFile & Fingerprint)[] = []
   const sidecars: FoundFile[] = []
+  const motions: Motion[] = []
   const newIds: number[] = []
   const changedIds: number[] = []
 
@@ -241,9 +255,9 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
     if (!files.length) continue
 
     const existing = new Map(
-      (core.sql.q('SELECT id, name, size, mtime_ms, status, photo_id FROM files WHERE folder_id = ?').all(folderId) as (ExistingFile & {
-        name: string
-      })[]).map((r) => [r.name, r])
+      (core.sql.q('SELECT id, name, size, mtime_ms, status, photo_id, role FROM files WHERE folder_id = ?').all(folderId) as ExistingFile[]).map(
+        (r) => [r.name, r]
+      )
     )
     const found = await mapLimit(files, STAT_CONCURRENCY, async (name): Promise<FoundFile | null> => {
       try {
@@ -265,6 +279,16 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
       }
     })
 
+    const paired = await pairLiveMotion(found, existing, abs)
+    for (const m of paired) motions.push(m)
+    const motionNames = new Set(paired.map((m) => m.file.name))
+    // Keep already-catalogued motion rows out of the missing sweep (linkMotion finalises them after registration).
+    const seen = core.sql.q(`UPDATE files SET seen_scan_id = ? WHERE id = ?`)
+    for (const m of paired) {
+      const ex = existing.get(m.file.name)
+      if (ex) seen.run(scanId, ex.id)
+    }
+
     const unchanged: number[] = []
     const toFingerprint: FoundFile[] = []
     const changed: { file: FoundFile; ex: ExistingFile }[] = []
@@ -274,8 +298,11 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
         sidecars.push(f)
         continue
       }
+      if (motionNames.has(f.name)) continue
       const ex = existing.get(f.name)
-      if (ex && ex.size === f.size && ex.mtime_ms === f.mtimeMs) unchanged.push(ex.id)
+      // A former Live Photo motion part whose still is gone: catalogue it as a video of its own.
+      if (ex?.role === 'sidecar_other') toFingerprint.push(f)
+      else if (ex && ex.size === f.size && ex.mtime_ms === f.mtimeMs) unchanged.push(ex.id)
       else if (ex) changed.push({ file: f, ex })
       else toFingerprint.push(f)
     }
@@ -390,6 +417,8 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
   })
 
   linkSidecars(sidecars, scanId)
+  const removedVideos = linkMotion(motions, scanId, visitedIds)
+  if (removedVideos.length) await core.hooks.emit('photos.removed', { ids: removedVideos })
   core.sql
     .q(
       `UPDATE folders SET photo_count = (SELECT count(*) FROM files f WHERE f.folder_id = folders.id AND f.role = 'primary' AND f.status = 'present')
@@ -418,7 +447,7 @@ async function registerNew(files: (FoundFile & Fingerprint)[], scanId: number): 
     `INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, ctime_ms, inode, quick_hash, status, seen_scan_id)
      VALUES (?,?, 'primary', ?,?,?,?,?,?,?,?, 'present', ?)
      ON CONFLICT(folder_id, name) DO UPDATE SET photo_id = excluded.photo_id, size = excluded.size, mtime_ms = excluded.mtime_ms,
-       quick_hash = excluded.quick_hash, status = 'present', missing_since = NULL, seen_scan_id = excluded.seen_scan_id`
+       quick_hash = excluded.quick_hash, role = 'primary', status = 'present', missing_since = NULL, seen_scan_id = excluded.seen_scan_id`
   )
   const fts = core.sql.q('INSERT OR IGNORE INTO fts_dirty(photo_id) VALUES (?)')
   core.sql.tx(() => {
@@ -471,4 +500,106 @@ function linkSidecars(sidecars: FoundFile[], scanId: number): void {
     // A sidecar edited by another app → re-import metadata.
     if (changedPhotos.length) void core.hooks.emit('photos.added', { ids: changedPhotos })
   }
+}
+
+/**
+ * Live Photo pairing (per folder, before registration): a `.mov`/`.mp4` whose stem matches a HEIC/JPEG/DNG still is
+ * the still's motion part. Apple ContentIdentifiers (MakerApple 17 / QuickTime metadata) decide when both carry one;
+ * otherwise only short clips pair by name. Videos the user already curated as separate photos are left alone.
+ */
+async function pairLiveMotion(found: (FoundFile | null)[], existing: Map<string, ExistingFile>, abs: string): Promise<Motion[]> {
+  const stills = new Map<string, FoundFile>()
+  for (const f of found) {
+    if (!f || !LIVE_STILL[f.ext]) continue
+    const k = stemOf(f.name).toLowerCase()
+    const cur = stills.get(k)
+    if (!cur || STILL_RANK[f.ext] < STILL_RANK[cur.ext]) stills.set(k, f)
+  }
+  if (!stills.size) return []
+  const cands: (Motion & { known: boolean })[] = []
+  for (const f of found) {
+    if (!f || f.mt !== 'video' || !LIVE_MOTION[f.ext]) continue
+    const still = stills.get(stemOf(f.name).toLowerCase())
+    if (!still) continue
+    const ex = existing.get(f.name)
+    if (ex?.role === 'primary' && ex.photo_id) {
+      const p = core.sql.q('SELECT user_rev FROM photos WHERE id = ?').get(ex.photo_id) as { user_rev: number } | undefined
+      if (p && p.user_rev > 0) continue
+    }
+    const known = ex?.role === 'sidecar_other' && ex.size === f.size && ex.mtime_ms === f.mtimeMs
+    cands.push({ file: f, still: still.name, known })
+  }
+  const check = cands.filter((c) => !c.known)
+  const verdict = new Map<string, boolean>()
+  for (let i = 0; i < check.length; i += 64) {
+    const chunk = check.slice(i, i + 64)
+    let ids: (string | null)[] | null = null
+    try {
+      ids = await core.media.call<(string | null)[]>('liveIds', { paths: chunk.flatMap((c) => [join(abs, c.still), join(abs, c.file.name)]) })
+    } catch (err) {
+      log.warn('Live Photo identifiers unavailable; pairing by name', { err: String(err) })
+    }
+    chunk.forEach((c, j) => {
+      const a = ids?.[j * 2] ?? null
+      const b = ids?.[j * 2 + 1] ?? null
+      verdict.set(c.file.name, a && b ? a === b : c.file.size <= MAX_ANONYMOUS_MOTION_BYTES)
+    })
+  }
+  return cands.filter((c) => c.known || verdict.get(c.file.name)).map(({ file, still }) => ({ file, still }))
+}
+
+/**
+ * Attaches paired motion files to their stills (files role 'sidecar_other', photos.has_live) after registration,
+ * absorbs motion parts that an earlier version catalogued as separate videos, and marks vanished motion files
+ * missing. Returns ids of absorbed video photos (removed from the catalog).
+ */
+function linkMotion(motions: Motion[], scanId: number, visitedFolderIds: number[]): number[] {
+  const removed: number[] = []
+  const owner = core.sql.q(`SELECT photo_id FROM files WHERE folder_id = ? AND name = ? AND role = 'primary' AND photo_id IS NOT NULL`)
+  const prior = core.sql.q('SELECT id, role, photo_id FROM files WHERE folder_id = ? AND name = ?')
+  const up = core.sql.q(
+    `INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, ctime_ms, inode, status, seen_scan_id)
+     VALUES (?,?, 'sidecar_other', ?,?,?,?,?,?,?, 'present', ?)
+     ON CONFLICT(folder_id, name) DO UPDATE SET photo_id = excluded.photo_id, role = 'sidecar_other', size = excluded.size,
+       mtime_ms = excluded.mtime_ms, ctime_ms = excluded.ctime_ms, inode = excluded.inode, status = 'present', missing_since = NULL,
+       seen_scan_id = excluded.seen_scan_id`
+  )
+  const live = core.sql.q('UPDATE photos SET has_live = 1 WHERE id = ? AND has_live = 0')
+  const now = Date.now()
+  core.sql.tx(() => {
+    for (const m of motions) {
+      const o = owner.get(m.file.folderId, m.still) as { photo_id: number } | undefined
+      if (!o) continue
+      const ex = prior.get(m.file.folderId, m.file.name) as { id: number; role: string; photo_id: number | null } | undefined
+      if (ex?.role === 'primary' && ex.photo_id && ex.photo_id !== o.photo_id) {
+        core.sql.q('DELETE FROM photos WHERE id = ?').run(ex.photo_id)
+        removed.push(ex.photo_id)
+      }
+      const f = m.file
+      up.run(f.folderId, o.photo_id, f.name, f.name.normalize('NFC').toLowerCase(), f.ext, f.size, f.mtimeMs, f.ctimeMs, f.inode, scanId)
+      live.run(o.photo_id)
+    }
+    // Motion files that disappeared from visited folders.
+    for (let i = 0; i < visitedFolderIds.length; i += 500) {
+      const chunk = visitedFolderIds.slice(i, i + 500)
+      const gone = core.sql.db
+        .prepare(
+          `SELECT id, photo_id FROM files WHERE role = 'sidecar_other' AND status = 'present' AND seen_scan_id < ?
+           AND folder_id IN (${chunk.map(() => '?').join(',')})`
+        )
+        .all(scanId, ...chunk) as { id: number; photo_id: number | null }[]
+      for (const g of gone) {
+        core.sql.q(`UPDATE files SET status = 'missing', missing_since = ? WHERE id = ?`).run(now, g.id)
+        if (g.photo_id)
+          core.sql
+            .q(`UPDATE photos SET has_live = EXISTS(SELECT 1 FROM files WHERE photo_id = ? AND role = 'sidecar_other' AND status = 'present') WHERE id = ?`)
+            .run(g.photo_id, g.photo_id)
+      }
+    }
+  })
+  if (removed.length) {
+    const thumbs = core.thumbs.db.prepare(`DELETE FROM thumbnails WHERE photo_id IN (SELECT value FROM json_each(?))`)
+    thumbs.run(JSON.stringify(removed))
+  }
+  return removed
 }

@@ -1,12 +1,14 @@
-import { ArrowDownUp, ChevronLeft, ChevronRight, Filter, Globe, LayoutGrid, List, PanelLeft, PanelRight, Rows3, Settings } from 'lucide-react'
+import { ArrowDownUp, ChevronLeft, ChevronRight, Filter, Globe, LayoutGrid, List, Navigation, PanelLeft, PanelRight, Rows3, Settings } from 'lucide-react'
 import type { RuleNode, SortKey } from '@shared/query'
 import { native } from '../lib/rpc'
 import { isMac } from '../lib/rpc'
 import { useApp } from '../stores/app'
 import { SearchBox } from './SearchBox'
 import { IconButton, LABEL_COLORS, cx } from './ui'
+import { Breadcrumb } from '../features/goto/Breadcrumb'
+import { PreviewPaneButton, TileStyleButton } from '../features/viewer/BrowseControls'
 
-/** Toolbar (UI_UX §2): navigation, breadcrumb, search, filter/sort, layouts, panels. */
+/** Toolbar (UI_UX §2): navigation, Go to, breadcrumb, search, filter/sort, layouts + tile style + preview pane, panels. */
 
 const SORTS: { key: SortKey; label: string }[] = [
   { key: 'taken', label: 'Date Taken' },
@@ -52,10 +54,10 @@ export function Toolbar() {
       <IconButton label="Forward" onClick={s.goForward} disabled={!s.forward.length}>
         <ChevronRight size={16} />
       </IconButton>
-      <div className="mx-2 min-w-0 flex-1 truncate text-[13px] font-semibold" title={s.queryLabel ?? s.nav.label}>
-        {s.queryLabel ?? s.nav.label}
-        {browse && <span className="ml-2 font-normal text-faint tabular">{s.total.toLocaleString()}</span>}
-      </div>
+      <IconButton label="Go to (⌘G)" active={s.goto} onClick={() => s.set('goto', !s.goto)}>
+        <Navigation size={15} />
+      </IconButton>
+      <Breadcrumb />
       <SearchBox />
       <IconButton label="Filter (⌘F)" active={s.filterBar || !!s.filters} onClick={() => s.set('filterBar', !s.filterBar)}>
         <Filter size={15} />
@@ -73,6 +75,8 @@ export function Toolbar() {
       <IconButton label="Timeline (⌘3)" active={browse && s.layout === 'timeline'} onClick={() => s.setLayout('timeline')}>
         <Rows3 size={15} />
       </IconButton>
+      <TileStyleButton />
+      <PreviewPaneButton />
       <IconButton label="Map (⌘4)" active={s.nav.view === 'map'} onClick={() => s.go({ view: 'map', label: 'Map' })}>
         <Globe size={15} />
       </IconButton>

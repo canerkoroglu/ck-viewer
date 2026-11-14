@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { def } from './def'
 import { Id, SelectionSchema } from './common'
-import type { PhotoDetailDTO } from '../types'
+import type { PhotoDetailDTO, ProxyStatusDTO } from '../types'
 
 export interface MutationResult {
   count: number
@@ -27,5 +27,12 @@ export const photoMethods = {
   /** Resolve a selection to ids (bounded). */
   'photo.resolve': def<number[]>()(z.object({ sel: SelectionSchema, limit: z.number().int().max(500000).optional() }).strict()),
   'edit.undo': def<{ label: string } | null>()(z.object({}).strict()),
-  'edit.redo': def<{ label: string } | null>()(z.object({}).strict())
+  'edit.redo': def<{ label: string } | null>()(z.object({}).strict()),
+  /**
+   * Playable copy for ck://media/<id> (part 'media') or the Live Photo motion ck://live/<id> (part 'live').
+   * `start: true` begins the H.264 proxy transcode when one is needed; progress arrives as `media.proxy.progress`.
+   */
+  'photo.proxyStatus': def<ProxyStatusDTO>()(
+    z.object({ id: Id, part: z.enum(['media', 'live']).optional(), start: z.boolean().optional() }).strict()
+  )
 }

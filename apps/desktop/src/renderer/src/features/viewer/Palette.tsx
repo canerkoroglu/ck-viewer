@@ -44,7 +44,15 @@ const MENU: { cmd: MenuCommand; label: string; keys?: string }[] = [
   { cmd: 'find-duplicates', label: 'Find Duplicates…' },
   { cmd: 'import-lightroom', label: 'Import from Lightroom Catalog (.lrcat)…' },
   { cmd: 'import-digikam', label: 'Import from digiKam Database…' },
-  { cmd: 'shortcuts', label: 'Keyboard Shortcuts', keys: '?' }
+  { cmd: 'shortcuts', label: 'Keyboard Shortcuts', keys: '?' },
+  { cmd: 'go-to', label: 'Go to Folder, Album, Person, Place…', keys: 'Mod+G' },
+  { cmd: 'next-folder', label: 'Next Folder', keys: 'Alt+↓' },
+  { cmd: 'prev-folder', label: 'Previous Folder', keys: 'Alt+↑' },
+  { cmd: 'parent-folder', label: 'Enclosing Folder', keys: 'Alt+←' },
+  { cmd: 'quick-look', label: 'Quick Look', keys: 'Space' },
+  { cmd: 'tile-style', label: 'Cycle Tile Style (Square / Fit / Justified / Masonry)', keys: 'Shift+J' },
+  { cmd: 'preview-pane', label: 'Cycle Preview Pane (Right / Bottom / Filmstrip / Off)', keys: 'Mod+Alt+P' },
+  { cmd: 'step-all', label: 'Viewer: Step Through Selection / All', keys: 'Mod+Shift+A' }
 ]
 const MENU_IDS = new Set<string>([...MENU.map((m) => m.cmd), 'command-palette'])
 

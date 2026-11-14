@@ -12,6 +12,9 @@ import { log } from '../node/log'
  * `ck://` privileged scheme (ADR-003): numeric ids only, responses only for catalogued photos.
  *   ck://thumb/<id>/<tier>   ck://preview/<id>   ck://original/<id> (Range)   ck://face/<faceId>?s=
  *   ck://region/<id>?x&y&w&h&s   ck://map/<source>/<path>
+ *   ck://full/<id>   full-resolution pixels (original if browser-native, else cached full decode; RAW from sensor data)
+ *   ck://media/<id>  playable video (original or H.264 proxy; 202 + JSON {state, progress} while the proxy is prepared)
+ *   ck://live/<id>   Live Photo motion part (same semantics as media)
  */
 
 /** Origin the packaged renderer is served from (file:// has no extra privileges once the fuse is flipped). */
@@ -129,6 +132,25 @@ export function handleScheme(cacheDir: string): void {
           if (!isId(parts[0])) return notFound()
           const f = await peer('core').call<{ path: string; mime: string }>('asset.preview', { id: Number(parts[0]) }, { timeoutMs: 120000 })
           return await serveFile(f.path, f.mime, req)
+        }
+        case 'full': {
+          if (!isId(parts[0])) return notFound()
+          const f = await peer('core').call<{ path: string; mime: string }>('asset.full', { id: Number(parts[0]) }, { timeoutMs: 300000 })
+          return await serveFile(f.path, f.mime, req)
+        }
+        case 'media':
+        case 'live': {
+          if (!isId(parts[0])) return notFound()
+          const r = await peer('core').call<{ path: string; mime: string } | { pending: { state: string; progress: number | null; error: string | null } }>(
+            'asset.playable',
+            { id: Number(parts[0]), part: url.host },
+            { timeoutMs: 60000 }
+          )
+          if ('pending' in r) {
+            const status = r.pending.state === 'unsupported' ? 415 : r.pending.state === 'failed' ? 500 : 202
+            return new Response(JSON.stringify(r.pending), { status, headers: { 'Content-Type': 'application/json', 'Retry-After': '1', ...NO_STORE } })
+          }
+          return await serveFile(r.path, r.mime, req)
         }
         case 'face': {
           if (!isId(parts[0])) return notFound()

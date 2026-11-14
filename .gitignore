@@ -5,6 +5,7 @@ dist/
 .DS_Store
 apps/desktop/resources/models/*.onnx
 apps/desktop/resources/geo/*.sqlite
+apps/desktop/resources/bin/
 .cache/
 coverage/
 *.tsbuildinfo

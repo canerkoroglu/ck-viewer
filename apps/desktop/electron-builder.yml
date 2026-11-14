@@ -25,6 +25,8 @@ extraResources:
       - models/*.onnx
       - geo/*.sqlite
       - licenses/**
+      # ck-imageio Swift helper (scripts/build-imageio.mjs): outside asar, executable, ad-hoc signed.
+      - bin/**
 asar: true
 asarUnpack:
   - '**/*.node'

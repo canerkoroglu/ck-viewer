@@ -5,7 +5,7 @@ import { native, rpc } from '../../lib/rpc'
 import { originalUrl, thumbUrl } from '../../lib/thumb'
 import { fmtTaken } from '../../lib/format'
 import { useApp } from '../../stores/app'
-import { fullUrl } from '../../components/Viewer'
+import { fitUrl } from './media'
 import { cx } from '../../components/ui'
 import { focusPhoto, isTypingTarget } from './actions'
 import { nextPosition, shuffledOrder } from './logic'
@@ -31,7 +31,7 @@ function preload(d: PhotoDetailDTO | null): void {
   if (!d || d.mt === 'video') return
   const img = new Image()
   img.decoding = 'async'
-  img.src = fullUrl(d)
+  img.src = fitUrl(d)
 }
 
 interface Layer {
@@ -198,7 +198,7 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
         ) : (
           <img
             key={l.key}
-            src={fullUrl(l.detail)}
+            src={fitUrl(l.detail)}
             alt={l.detail.title ?? l.detail.file?.name ?? ''}
             decoding="async"
             draggable={false}

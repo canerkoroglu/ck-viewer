@@ -4,7 +4,7 @@ import { thumbUrl } from '../../lib/thumb'
 import { fmtExposure, fmtTaken } from '../../lib/format'
 import { rpc } from '../../lib/rpc'
 import { useApp } from '../../stores/app'
-import { fullUrl } from '../../components/Viewer'
+import { fitUrl } from './media'
 import { usePhotoDetail } from '../../components/Inspector'
 import { IconButton, LABEL_COLORS, Stars, cx } from '../../components/ui'
 import { cullKeyFor, focusPhoto, isTypingTarget } from './actions'
@@ -215,7 +215,7 @@ function Pane({
           <div className="absolute" style={{ left, top, width: dw, height: dh }}>
             <img src={thumbUrl(id, 640, detail.tv)} alt="" draggable={false} className="absolute inset-0 h-full w-full object-contain" />
             <img
-              src={fullUrl(detail)}
+              src={fitUrl(detail)}
               alt={detail.file?.name ?? ''}
               draggable={false}
               decoding="async"

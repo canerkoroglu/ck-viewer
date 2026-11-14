@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type DragEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import {
   AlertTriangle,
   ChevronDown,
@@ -25,6 +25,8 @@ import { addFolder } from '../lib/actions'
 import { fmtCount } from '../lib/format'
 import { useApp, type View } from '../stores/app'
 import { sidebarSections } from '../features'
+import { treeKey, typeahead, type TreeItem } from '../features/goto/logic'
+import { isTypingTarget } from '../lib/dom'
 import { IconButton, cx } from './ui'
 import { PHOTO_DRAG_TYPE } from './Grid'
 
@@ -85,6 +87,19 @@ export function SidebarItem({
   const go = useApp((s) => s.go)
   const active = source ? nav.view === view && sameSource(nav.source, source) : nav.view === view
   const [over, setOver] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const activate = useCallback((push: boolean) => go({ view, source: source ?? useApp.getState().nav.source, label }, push), [go, view, source, label])
+  // Keyboard tree (Sidebar): selection-follows-focus arrives as a DOM event so it can skip history entries.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const onFollow = (e: Event) => activate((e as CustomEvent<{ push: boolean }>).detail.push)
+    el.addEventListener(TREE_FOLLOW_EVENT, onFollow)
+    return () => el.removeEventListener(TREE_FOLLOW_EVENT, onFollow)
+  }, [activate])
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ block: 'nearest' })
+  }, [active])
   const onDrop = (e: DragEvent) => {
     setOver(false)
     const raw = e.dataTransfer.getData(PHOTO_DRAG_TYPE)
@@ -95,10 +110,15 @@ export function SidebarItem({
   }
   return (
     <div
+      ref={ref}
       role="treeitem"
       aria-selected={active}
-      tabIndex={-1}
-      onClick={() => go({ view, source: source ?? nav.source, label })}
+      aria-level={depth + 1}
+      aria-expanded={expander ? expander.open : undefined}
+      data-label={label}
+      data-browse={view === 'browse' && source ? '1' : undefined}
+      tabIndex={active ? 0 : -1}
+      onClick={() => activate(true)}
       onContextMenu={(e) => {
         if (onContextMenu) {
           e.preventDefault()
@@ -114,7 +134,7 @@ export function SidebarItem({
       onDragLeave={() => setOver(false)}
       onDrop={onDrop}
       className={cx(
-        'mx-1.5 flex h-6 cursor-default items-center gap-1.5 rounded-md pr-2 text-[13px]',
+        'mx-1.5 flex h-6 cursor-default items-center gap-1.5 rounded-md pr-2 text-[13px] outline-none focus-visible:ring-1 focus-visible:ring-accent',
         active ? 'bg-accent/25 text-fg' : 'text-fg/85 hover:bg-elev/60',
         over && 'ring-2 ring-accent',
         dim && 'opacity-50'
@@ -124,6 +144,8 @@ export function SidebarItem({
       <span className="flex w-3 shrink-0 justify-center text-faint">
         {expander && (
           <button
+            data-expander
+            tabIndex={-1}
             aria-label={expander.open ? 'Collapse' : 'Expand'}
             onClick={(e) => {
               e.stopPropagation()
@@ -176,6 +198,10 @@ function LibrarySection() {
 function FolderNode({ folder, depth }: { folder: FolderDTO; depth: number }) {
   const [open, setOpen] = useState(false)
   const [children, setChildren] = useState<FolderDTO[] | null>(null)
+  const reveal = useApp((s) => s.sidebarReveal)
+  useEffect(() => {
+    if (reveal?.folderIds.includes(folder.id)) setOpen(true)
+  }, [reveal, folder.id])
   useEffect(() => {
     if (open && !children) void rpc('library.folderChildren', { rootId: folder.rootId, parentId: folder.id }).then(setChildren)
   }, [open, children, folder])
@@ -196,6 +222,10 @@ function FolderNode({ folder, depth }: { folder: FolderDTO; depth: number }) {
 
 function RootNode({ root, reload }: { root: RootDTO; reload: () => void }) {
   const [open, setOpen] = useState(false)
+  const reveal = useApp((s) => s.sidebarReveal)
+  useEffect(() => {
+    if (reveal?.rootId === root.id) setOpen(true)
+  }, [reveal, root.id])
   const [children, setChildren] = useState<FolderDTO[] | null>(null)
   const loadChildren = useCallback(() => void rpc('library.folderChildren', { rootId: root.id, parentId: null }).then(setChildren), [root.id])
   useEffect(() => {
@@ -274,12 +304,101 @@ function FoldersSection() {
   )
 }
 
+/** Dispatched on a treeitem to navigate without a click (selection follows keyboard focus). */
+const TREE_FOLLOW_EVENT = 'ck:tree-follow'
+const FOLLOW_DELAY_MS = 180
+const TYPEAHEAD_RESET_MS = 700
+
+function treeItems(nav: HTMLElement): HTMLElement[] {
+  return Array.from(nav.querySelectorAll<HTMLElement>('[role="treeitem"]'))
+}
+
+/** Focus the active sidebar item (or the first one) — used by zone navigation (Tab, Mod+Alt+←/→). */
+export function focusSidebar(): boolean {
+  const nav = document.getElementById('ck-sidebar')
+  if (!nav) return false
+  const items = treeItems(nav)
+  const el = items.find((i) => i.getAttribute('aria-selected') === 'true') ?? items[0]
+  el?.focus()
+  return !!el
+}
+
+/**
+ * Sidebar as a keyboard tree (WAI-ARIA): ↑/↓ move between visible items, →/← expand/enter and collapse/parent,
+ * Home/End, Enter/Space activate, type-ahead by label. Grid sources follow focus after a short debounce; the first
+ * follow of a keyboard session adds a history entry, later ones replace it so Back returns to where browsing began.
+ */
 export function Sidebar() {
   const sections = sidebarSections()
+  const follow = useRef<{ timer: number | undefined; pushed: boolean }>({ timer: undefined, pushed: false })
+  const typed = useRef<{ buf: string; at: number }>({ buf: '', at: 0 })
+  useEffect(() => () => window.clearTimeout(follow.current.timer), [])
+
+  const focusItem = (el: HTMLElement) => {
+    el.focus()
+    window.clearTimeout(follow.current.timer)
+    if (el.dataset.browse !== '1' || el.getAttribute('aria-selected') === 'true') return
+    follow.current.timer = window.setTimeout(() => {
+      el.dispatchEvent(new CustomEvent(TREE_FOLLOW_EVENT, { detail: { push: !follow.current.pushed } }))
+      follow.current.pushed = true
+    }, FOLLOW_DELAY_MS)
+  }
+
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return
+    const nav = e.currentTarget
+    const els = treeItems(nav)
+    const index = els.indexOf(document.activeElement as HTMLElement)
+    const now = performance.now()
+    const typing = now - typed.current.at < TYPEAHEAD_RESET_MS && typed.current.buf !== ''
+    if (/^[\p{L}\p{N}]$/u.test(e.key) || (e.key === ' ' && typing)) {
+      typed.current = { buf: (typing ? typed.current.buf : '') + e.key, at: now }
+      const hit = typeahead(
+        els.map((el) => el.dataset.label ?? ''),
+        index,
+        typed.current.buf
+      )
+      if (hit >= 0) focusItem(els[hit])
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+    if ((e.key === 'Enter' || e.key === ' ') && index < 0) return
+    const items: TreeItem[] = els.map((el) => {
+      const exp = el.getAttribute('aria-expanded')
+      return { level: Number(el.getAttribute('aria-level') ?? 1), expanded: exp === null ? null : exp === 'true', label: el.dataset.label ?? '' }
+    })
+    const action = treeKey(items, index, e.key)
+    if (action.type === 'none') {
+      if (e.key.startsWith('Arrow')) (e.preventDefault(), e.stopPropagation())
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    const el = els[action.index]
+    if (action.type === 'focus') focusItem(el)
+    else if (action.type === 'expand' || action.type === 'collapse') el.querySelector<HTMLElement>('[data-expander]')?.click()
+    else {
+      window.clearTimeout(follow.current.timer)
+      follow.current.pushed = false
+      el.click()
+    }
+  }
+
   return (
-    <nav aria-label="Library" className="flex h-full flex-col overflow-y-auto pb-6" role="tree">
+    <nav
+      id="ck-sidebar"
+      aria-label="Library"
+      className="flex h-full flex-col overflow-y-auto pb-6"
+      role="tree"
+      onKeyDown={onKeyDown}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) follow.current.pushed = false
+      }}
+    >
+      {sections.filter((s) => s.order < 0).map((s, i) => <s.Component key={`p${i}`} />)}
       <LibrarySection />
-      {sections.filter((s) => s.order < 100).map((s, i) => <s.Component key={`a${i}`} />)}
+      {sections.filter((s) => s.order >= 0 && s.order < 100).map((s, i) => <s.Component key={`a${i}`} />)}
       <FoldersSection />
       {sections.filter((s) => s.order >= 100).map((s, i) => <s.Component key={`b${i}`} />)}
     </nav>

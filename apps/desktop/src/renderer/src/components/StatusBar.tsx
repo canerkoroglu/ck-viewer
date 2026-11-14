@@ -5,6 +5,7 @@ import { onEvent, rpc } from '../lib/rpc'
 import { fmtCount, fmtEta } from '../lib/format'
 import { selectionCount, useApp } from '../stores/app'
 import { Button, IconButton, Progress, cx } from './ui'
+import { TileStyleSegment } from '../features/viewer/BrowseControls'
 
 /** Status bar (UI_UX §2) with inline job progress and the job center popover (§4.11, SYS-08). */
 
@@ -50,6 +51,7 @@ export function StatusBar() {
           Idle
         </button>
       )}
+      {s.nav.view === 'browse' && <TileStyleSegment />}
       <input
         type="range"
         min={96}

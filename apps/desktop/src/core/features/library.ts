@@ -1,14 +1,115 @@
 import { stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { basename } from 'node:path'
 import { RpcError } from '@shared/rpc'
-import type { HandlerModule } from '@shared/contract'
+import type { FolderHitDTO, FolderRef, FolderTargetDTO, HandlerModule } from '@shared/contract'
 import type { RootDTO, FolderDTO } from '@shared/types'
+import { adjacentNode, folderPreorder, normalizeUserPath, rankFolders, type FolderEntry, type RootEntry, type TreeNode } from '@shared/folders'
+import { idsOf } from '../query'
 import { core } from '../ctx'
 import { scanRoot } from '../scanner'
 import { watchRoot, unwatchRoot } from '../watcher'
 import { setting } from '../settings'
 import { chunks, qs } from '../util'
 import { log } from '../../node/log'
+
+/**
+ * In-memory folder index for the Go-to bar and folder navigation: fuzzy ranking over 50k folders runs in a few ms
+ * in JS, so no FTS table is needed. Rebuilt when a cheap signature (counts, ids, path lengths, roots) changes.
+ */
+interface FolderIndex {
+  sig: string
+  roots: Map<number, RootEntry & { path: string }>
+  folders: FolderEntry[]
+  byId: Map<number, FolderEntry>
+  /** `${rootId}\0${relPath}` (exact and lower-cased) → folder. */
+  byPath: Map<string, FolderEntry>
+  byPathLower: Map<string, FolderEntry>
+  subtree: Map<number, number>
+  order: TreeNode[]
+  orderAt: Map<number, number>
+}
+
+let folderIndex: FolderIndex | null = null
+
+function getFolderIndex(): FolderIndex {
+  const { sig } = core.sql
+    .q(
+      `SELECT (SELECT count(*) || ':' || coalesce(max(id), 0) || ':' || coalesce(sum(photo_count), 0) || ':' || coalesce(sum(length(rel_path)), 0)
+                 FROM folders WHERE status = 'present')
+           || '|' || (SELECT coalesce(group_concat(id || ':' || status || ':' || display_name || ':' || current_path, '/'), '') FROM roots WHERE status <> 'removed') AS sig`
+    )
+    .get() as { sig: string }
+  if (folderIndex?.sig === sig) return folderIndex
+  const rootRows = core.sql.q(`SELECT id, display_name, current_path FROM roots WHERE status <> 'removed'`).all() as {
+    id: number
+    display_name: string
+    current_path: string
+  }[]
+  const roots = new Map(rootRows.map((r) => [r.id, { id: r.id, name: r.display_name, path: r.current_path }]))
+  const rows = core.sql
+    .q(`SELECT id, root_id, parent_id, name, rel_path, photo_count FROM folders WHERE status = 'present'`)
+    .all() as { id: number; root_id: number; parent_id: number | null; name: string; rel_path: string; photo_count: number }[]
+  const folders: FolderEntry[] = []
+  const depth = new Map<number, number>()
+  const byId = new Map<number, FolderEntry>()
+  const byPath = new Map<string, FolderEntry>()
+  const byPathLower = new Map<string, FolderEntry>()
+  const subtree = new Map<number, number>()
+  for (const r of rows) {
+    if (!roots.has(r.root_id)) continue
+    const f: FolderEntry = { id: r.id, rootId: r.root_id, parentId: r.parent_id, name: r.name, relPath: r.rel_path }
+    folders.push(f)
+    depth.set(f.id, f.relPath ? f.relPath.split('/').length : 0)
+    byId.set(f.id, f)
+    byPath.set(`${f.rootId}\0${f.relPath}`, f)
+    byPathLower.set(`${f.rootId}\0${f.relPath.toLowerCase()}`, f)
+    subtree.set(f.id, r.photo_count)
+  }
+  // Recursive counts: children before parents (deeper paths first).
+  for (const f of [...folders].sort((a, b) => depth.get(b.id)! - depth.get(a.id)!)) {
+    if (f.parentId === null || !byId.has(f.parentId)) continue
+    subtree.set(f.parentId, (subtree.get(f.parentId) ?? 0) + (subtree.get(f.id) ?? 0))
+  }
+  const order = folderPreorder([...roots.values()], folders)
+  const orderAt = new Map(order.map((n, i) => [n.folderId, i]))
+  folderIndex = { sig, roots, folders, byId, byPath, byPathLower, subtree, order, orderAt }
+  return folderIndex
+}
+
+function targetOf(idx: FolderIndex, f: FolderEntry): FolderTargetDTO {
+  const root = idx.roots.get(f.rootId)!
+  const chain: FolderEntry[] = []
+  for (let cur: FolderEntry | undefined = f; cur && cur.relPath !== ''; cur = cur.parentId === null ? undefined : idx.byId.get(cur.parentId)) chain.push(cur)
+  chain.reverse()
+  const rootSource = { kind: 'root' as const, id: root.id }
+  const folderSource = (id: number) => ({ kind: 'folder' as const, id, recursive: true })
+  return {
+    source: f.relPath === '' ? rootSource : folderSource(f.id),
+    label: f.relPath === '' ? root.name : f.name,
+    rootId: root.id,
+    folderId: f.id,
+    ancestors: chain.slice(0, -1).map((c) => c.id),
+    crumbs: [{ label: root.name, source: rootSource }, ...chain.map((c) => ({ label: c.name, source: folderSource(c.id) }))],
+    path: f.relPath ? `${root.path}/${f.relPath}` : root.path,
+    photoCount: idx.subtree.get(f.id) ?? 0
+  }
+}
+
+function folderOfRef(idx: FolderIndex, ref: FolderRef): FolderEntry | undefined {
+  return ref.kind === 'folder' ? idx.byId.get(ref.id) : idx.byPath.get(`${ref.id}\0`)
+}
+
+/** Root containing `p` (longest match; case-insensitive fallback for macOS file systems) and the relative rest. */
+function rootFor(idx: FolderIndex, p: string): { root: RootEntry & { path: string }; rel: string } | null {
+  let best: { root: RootEntry & { path: string }; rel: string } | null = null
+  for (const root of idx.roots.values()) {
+    const rp = root.path.replace(/\/+$/, '')
+    const inside = p === rp || p.startsWith(rp + '/') || p.toLowerCase() === rp.toLowerCase() || p.toLowerCase().startsWith(rp.toLowerCase() + '/')
+    if (inside && (!best || rp.length > best.root.path.length)) best = { root, rel: p.slice(rp.length + 1) }
+  }
+  return best
+}
 
 interface RootRow {
   id: number
@@ -199,5 +300,70 @@ export const handlers: HandlerModule = {
     core.emit('query.invalidated', { reason: 'purge' })
     core.emit('library.changed', {})
     return { removed }
+  },
+
+  'library.searchFolders'({ text, limit, boost }) {
+    const idx = getFolderIndex()
+    return rankFolders(idx.folders, idx.roots, text, limit, new Set(boost ?? [])).map(({ id, score }): FolderHitDTO => {
+      const f = idx.byId.get(id)!
+      return { ...targetOf(idx, f), relPath: f.relPath, rootName: idx.roots.get(f.rootId)!.name, score }
+    })
+  },
+
+  async 'library.resolvePath'({ path }) {
+    const p = normalizeUserPath(path, homedir())
+    if (!p) return { status: 'invalid' }
+    const idx = getFolderIndex()
+    const hit = rootFor(idx, p)
+    if (hit) {
+      const segs = hit.rel ? hit.rel.split('/') : []
+      for (let n = segs.length; n >= 0; n--) {
+        const rel = segs.slice(0, n).join('/')
+        const f = idx.byPath.get(`${hit.root.id}\0${rel}`) ?? idx.byPathLower.get(`${hit.root.id}\0${rel.toLowerCase()}`)
+        if (f) return { status: 'inside', target: targetOf(idx, f), exact: n === segs.length, rest: segs.slice(n).join('/') }
+      }
+    }
+    const s = await stat(p).catch(() => null)
+    return { status: 'outside', path: p, exists: !!s, isDir: !!s?.isDirectory() }
+  },
+
+  'library.folderNav'({ from, dir }) {
+    const idx = getFolderIndex()
+    const f = from ? folderOfRef(idx, from) : undefined
+    const at = f ? (idx.orderAt.get(f.id) ?? -1) : -1
+    if (from && at < 0) return null
+    const next = adjacentNode(idx.order, at, dir)
+    return next < 0 ? null : targetOf(idx, idx.byId.get(idx.order[next].folderId)!)
+  },
+
+  'library.folderTarget'({ ref }) {
+    const idx = getFolderIndex()
+    const f = folderOfRef(idx, ref)
+    return f ? targetOf(idx, f) : null
+  },
+
+  'library.queryAspects'({ queryId }) {
+    const ids = idsOf(queryId)
+    const aspect = new Map<number, number>()
+    for (const c of chunks(ids, 20000)) {
+      const rows = core.sql
+        .q(`SELECT id, width, height FROM photos WHERE id IN (SELECT value FROM json_each(?))`)
+        .all(JSON.stringify(c)) as { id: number; width: number | null; height: number | null }[]
+      for (const r of rows) if (r.width && r.height) aspect.set(r.id, Math.round((r.width / r.height) * 1000))
+    }
+    return ids.map((id) => aspect.get(id) ?? 0)
+  },
+
+  'library.queryPositions'({ queryId, ids }) {
+    const want = new Set(ids)
+    const all = idsOf(queryId)
+    const positions: number[] = []
+    const found: number[] = []
+    for (let i = 0; i < all.length && positions.length < want.size; i++)
+      if (want.has(all[i])) {
+        positions.push(i)
+        found.push(all[i])
+      }
+    return { positions, ids: found }
   }
 }

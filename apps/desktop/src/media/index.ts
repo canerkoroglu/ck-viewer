@@ -1,11 +1,12 @@
 import { createBLAKE3 } from 'hash-wasm'
 import { createReadStream } from 'node:fs'
-import { RpcPeer } from '@shared/rpc'
+import { RpcPeer, type HandlerCtx } from '@shared/rpc'
 import { parentEndpoint, portEndpoint, onPortHandoff } from '../node/endpoints'
 import { initLog, log } from '../node/log'
 import { procEnv } from '../node/env'
 import {
   analysisImage,
+  analysisWithInfo,
   orientBuffer,
   blurOf,
   cleanupTmp,
@@ -15,18 +16,22 @@ import {
   encodeTier,
   regionSharpness,
   thumbHashOf,
+  writeFull,
   writePreview,
   type DecodeInput,
+  type MediaInfo,
   type RgbImage,
-  type ThumbTier
+  type ThumbTier,
+  type ViewerJpeg
 } from './decode'
+import { closeImageio, HelperError, imageio, type HelperTranscode, type HelperVideo } from './imageio'
 import { endExiftool, readMetadata, writeSidecar, type MetadataRecord } from './metadata'
 import type { WriteTags } from 'exiftool-vendored'
 import { exportFile, jpegForUpload } from './fileops'
 
 /**
  * Media utility process: stateless decoders/encoders. Never writes the catalog; Core persists results.
- * Crash-isolated from main/core (libvips, ExifTool, sips, QuickLook).
+ * Crash-isolated from main/core (libvips, ExifTool, the ck-imageio helper; sips/QuickLook only as fallbacks).
  */
 
 const env = procEnv()
@@ -40,6 +45,8 @@ export interface RenderResult {
   blur: number
   w: number
   h: number
+  /** Decoder provenance + full-resolution size + video facts (stored on the photo by Core). */
+  info: MediaInfo
   analysis?: RgbImage
 }
 
@@ -56,7 +63,7 @@ const handlers = {
   ping: () => 'pong',
 
   async render(p: { input: DecodeInput; tiers: number[]; wantAnalysis?: boolean }): Promise<RenderResult> {
-    const a = await analysisImage(p.input, 1280)
+    const { a, info } = await analysisWithInfo(p.input, 1280)
     const [tiers, thumbhash, dominant, phash, blur] = await Promise.all([
       Promise.all(p.tiers.map((t) => encodeTier(a, t))),
       thumbHashOf(a),
@@ -64,7 +71,39 @@ const handlers = {
       dHashOf(a),
       blurOf(a)
     ])
-    return { tiers, thumbhash, dominant, phash, blur, w: a.w, h: a.h, analysis: p.wantAnalysis ? a : undefined }
+    return { tiers, thumbhash, dominant, phash, blur, w: a.w, h: a.h, info, analysis: p.wantAnalysis ? a : undefined }
+  },
+
+  /** Full-resolution viewer JPEG (ck://full): RAW via the sensor decode, capped at 16384 px. */
+  full: (p: { input: DecodeInput; out: string }): Promise<ViewerJpeg> => writeFull(p.input, p.out),
+
+  /** Video facts without a poster (Live Photo motion parts): codec, duration, Chromium playability. */
+  async probeVideo(p: { path: string }): Promise<HelperVideo | null> {
+    const h = imageio()
+    if (!h) return null
+    try {
+      return await h.video({ path: p.path })
+    } catch (err) {
+      if (err instanceof HelperError && err.code === 'unsupported') return null
+      throw err
+    }
+  },
+
+  /**
+   * H.264/AAC MP4 proxy for videos Chromium can't play. Progress goes to Core as `media.transcode.progress`
+   * events ({key, progress 0–1}); cancelling the RPC cancels the export.
+   */
+  async transcode(p: { path: string; out: string; key: string }, ctx: HandlerCtx): Promise<HelperTranscode> {
+    const h = imageio()
+    if (!h) throw new Error('Video conversion needs the ck-imageio helper (macOS)')
+    return h.transcode({ path: p.path, out: p.out }, (progress) => corePeer?.emit('media.transcode.progress', { key: p.key, progress }), ctx.signal)
+  },
+
+  /** Apple ContentIdentifier of Live Photo stills / motion files (null when absent or no helper). */
+  async liveIds(p: { paths: string[] }): Promise<(string | null)[]> {
+    const h = imageio()
+    if (!h) return p.paths.map(() => null)
+    return (await h.liveIds(p.paths)).ids
   },
 
   /** Rotate embedded EXIF thumbnails whose IFD0 orientation ≠ 1 (scanner fast path). */
@@ -128,15 +167,22 @@ const handlers = {
 export type MediaHandlers = typeof handlers
 
 const onErr = (m: string, err: unknown) => log.warn(`media.${m} failed`, err)
+/** Core's peer: receives `media.transcode.progress` events. */
+let corePeer: RpcPeer | null = null
 new RpcPeer(parentEndpoint(), handlers, { onInternalError: onErr, name: 'media<-main' })
 onPortHandoff((h, port) => {
-  if (h.name === 'core') new RpcPeer(portEndpoint(port), handlers, { onInternalError: onErr, name: 'media<-core' })
+  if (h.name === 'core') corePeer = new RpcPeer(portEndpoint(port), handlers, { onInternalError: onErr, name: 'media<-core' })
 })
 
-process.on('exit', () => cleanupTmp())
+process.on('exit', () => {
+  closeImageio()
+  cleanupTmp()
+})
+
 process.parentPort.on('message', (e) => {
   if (e.data && typeof e.data === 'object' && 'ctl' in e.data && e.data.ctl === 'shutdown') {
     void endExiftool().finally(() => {
+      closeImageio()
       cleanupTmp()
       process.exit(0)
     })

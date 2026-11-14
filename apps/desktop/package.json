@@ -9,14 +9,16 @@
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "dev": "node scripts/build-imageio.mjs --optional && electron-vite dev",
+    "build": "node scripts/build-imageio.mjs && electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "fetch:models": "node scripts/fetch-models.mjs",
     "build:geonames": "node scripts/build-geonames.mjs",
-    "dist:mac": "electron-vite build && electron-builder --mac --arm64"
+    "build:imageio": "node scripts/build-imageio.mjs",
+    "fixtures:media": "node scripts/make-media-fixtures.mjs",
+    "dist:mac": "node scripts/build-imageio.mjs --force && electron-vite build && electron-builder --mac --arm64"
   },
   "dependencies": {
     "@huggingface/tokenizers": "0.2.0",
