@@ -1,5 +1,5 @@
 import type { EventDTO } from '@shared/contract/events'
-import type { ImportSessionDTO, MemoriesHomeDTO, MemoryCardDTO } from '@shared/contract/memories'
+import type { ImportSessionDTO, MemoriesHomeDTO, MemoryCardDTO, PhotoPointDTO } from '@shared/contract/memories'
 import { and, type RuleNode } from '@shared/query'
 import { core } from '../ctx'
 import { candidateYears, lastYearWindow, monthWindow, onThisDayWindow, parseDay, type Ymd } from './dates'
@@ -232,4 +232,10 @@ export function lastImportSession(gapMs = 30 * 60_000): ImportSessionDTO | null 
     n++
   }
   return end === null ? null : { start, end, count: n }
+}
+
+/** Coordinates for hover sync (photos without a location are omitted). */
+export function locatePhotos(ids: number[]): PhotoPointDTO[] {
+  if (!ids.length) return []
+  return core.sql.q('SELECT photo_id AS id, lat, lon FROM photo_location WHERE photo_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(ids)) as PhotoPointDTO[]
 }

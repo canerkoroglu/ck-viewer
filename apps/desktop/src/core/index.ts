@@ -28,6 +28,7 @@ import * as xmp from './features/xmp'
 import * as fileops from './features/fileops'
 import * as llm from './features/llm'
 import * as memories from './features/memories'
+import * as stacks from './features/stacks'
 
 /**
  * Core utility process: catalog owner (single writer), domain logic, scheduler, scanner, watcher.
@@ -39,7 +40,7 @@ initLog(core.env.logsDir, 'core')
 core.sql = openCatalog(core.env.catalogDir, join(core.env.userData, 'backups'))
 core.thumbs = openThumbs(core.env.cacheDir)
 
-const modules: { handlers: HandlerModule; init?: () => void }[] = [library, photo, misc, tags, people, geo, events, search, dupes, ai, importers, xmp, fileops, llm, memories]
+const modules: { handlers: HandlerModule; init?: () => void }[] = [library, photo, misc, tags, people, geo, events, search, dupes, ai, importers, xmp, fileops, llm, memories, stacks]
 const rendererHandlers: Record<string, Handler> = {}
 for (const m of modules) Object.assign(rendererHandlers, m.handlers)
 for (const m of modules) {

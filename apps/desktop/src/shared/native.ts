@@ -26,6 +26,19 @@ export interface AppInfo {
   arch: string
   userData: string
   offline: boolean
+  /** macOS accent colour as `#rrggbb` (System Settings › Appearance), null elsewhere. */
+  accent: string | null
+}
+
+export type ThemeSource = 'dark' | 'light' | 'system'
+
+/** A file or folder handed to the app by Finder ("Open With", dock drop, `open -a`). */
+export interface OpenedItem {
+  /** Display/lookup path. */
+  path: string
+  isDir: boolean
+  /** Token for the folder to add when it is outside the library: the folder itself, or a file's parent folder. */
+  folder: PathToken
 }
 
 export interface NativeOps {
@@ -41,12 +54,21 @@ export interface NativeOps {
   'shell.trash': { args: { ids: number[] }; result: { trashed: number; failed: number } | null }
   'shell.openExternal': { args: { url: string }; result: void }
   'menu.popup': { args: { items: MenuItemSpec[] }; result: string | null }
-  'drag.start': { args: { ids: number[] }; result: void }
+  /** `resized`: ⌥⇧-drag — Core renders resized JPEG copies (≤ 50) into a temp folder first. */
+  'drag.start': { args: { ids: number[]; resized?: boolean }; result: void }
   'app.info': { args: Record<string, never>; result: AppInfo }
   'app.egressLog': { args: { limit?: number }; result: unknown[] }
   'app.setOffline': { args: { on: boolean }; result: void }
   'window.fullscreen': { args: { on?: boolean }; result: boolean }
   'secrets.seal': { args: { plain: string }; result: string }
+  /** Files/folders opened from Finder since the last call (queued before the window was ready too). */
+  'app.takeOpened': { args: Record<string, never>; result: OpenedItem[] }
+  /** Native appearance (window chrome, `prefers-color-scheme`): follows the theme setting. */
+  'app.setTheme': { args: { mode: ThemeSource }; result: void }
+  /** Recently Deleted: reveal the item in the Trash (or open the Trash when it can't be located). */
+  'shell.showTrashed': { args: { id: number }; result: void }
+  /** System Settings › Privacy & Security › Full Disk Access (needed to list the Trash for Put Back). */
+  'shell.openFullDiskAccess': { args: Record<string, never>; result: void }
 }
 
 export type NativeOp = keyof NativeOps
@@ -83,3 +105,9 @@ export type MenuCommand =
   | 'tile-style'
   | 'preview-pane'
   | 'step-all'
+  /** Main queued Finder-opened paths: renderer fetches them with `app.takeOpened`. */
+  | 'open-pending'
+  /** macOS accent colour changed: renderer re-reads `app.info`. */
+  | 'accent-changed'
+  | 'tour'
+  | 'view-default-all-folders'

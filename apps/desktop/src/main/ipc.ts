@@ -1,9 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, systemPreferences, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
 import { randomBytes } from 'node:crypto'
 import { stat } from 'node:fs/promises'
-import { basename } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { z } from 'zod'
-import type { MenuItemSpec, NativeOp, NativeOps, PathToken } from '@shared/native'
+import type { MenuItemSpec, NativeOp, NativeOps, OpenedItem, PathToken } from '@shared/native'
 import { peer } from './supervisor'
 import { isOffline, readEgressLog, setOffline } from './net'
 import { sealSecret } from './secrets'
@@ -63,12 +63,16 @@ const Schemas: { [K in NativeOp]: z.ZodType<NativeOps[K]['args']> } = {
   'shell.trash': z.object({ ids: z.array(z.number().int().positive()).min(1).max(100000) }).strict(),
   'shell.openExternal': z.object({ url: z.string().url().max(2000) }).strict(),
   'menu.popup': z.object({ items: z.array(MenuItemSchema).max(80) }).strict(),
-  'drag.start': z.object({ ids: z.array(z.number().int().positive()).min(1).max(2000) }).strict(),
+  'drag.start': z.object({ ids: z.array(z.number().int().positive()).min(1).max(2000), resized: z.boolean().optional() }).strict(),
   'app.info': z.object({}).strict(),
   'app.egressLog': z.object({ limit: z.number().int().max(5000).optional() }).strict(),
   'app.setOffline': z.object({ on: z.boolean() }).strict(),
   'window.fullscreen': z.object({ on: z.boolean().optional() }).strict(),
-  'secrets.seal': z.object({ plain: z.string().max(4096) }).strict()
+  'secrets.seal': z.object({ plain: z.string().max(4096) }).strict(),
+  'app.takeOpened': z.object({}).strict(),
+  'app.setTheme': z.object({ mode: z.enum(['dark', 'light', 'system']) }).strict(),
+  'shell.showTrashed': z.object({ id: z.number().int().positive() }).strict(),
+  'shell.openFullDiskAccess': z.object({}).strict()
 }
 
 type Impl = { [K in NativeOp]: (args: NativeOps[K]['args'], e: IpcMainInvokeEvent) => Promise<NativeOps[K]['result']> | NativeOps[K]['result'] }
@@ -154,7 +158,7 @@ const impl: Impl = {
     const r = await dialog.showMessageBox(winOf(e)!, {
       type: 'warning',
       message: `Move ${paths.length} ${paths.length === 1 ? 'file' : 'files'} (${humanSize(total)}) to the Trash?`,
-      detail: `${sample}${more}\n\nOriginal files and their XMP sidecars are moved to the system Trash and removed from the catalog. You can restore them from the Trash.`,
+      detail: `${sample}${more}\n\nOriginal files and their XMP sidecars are moved to the system Trash and removed from the catalog. Recently Deleted keeps them for 30 days: Put Back restores the files with their ratings, labels, keywords and albums.`,
       buttons: ['Move to Trash', 'Cancel'],
       defaultId: 1,
       cancelId: 1
@@ -187,11 +191,14 @@ const impl: Impl = {
     menu.popup({ window: winOf(e), callback: () => setImmediate(() => resolve(chosen)) })
     return promise
   },
-  async 'drag.start'({ ids }, e) {
-    const paths = (await peer('core').call<PathInfo[]>('asset.paths', { ids })).filter((p) => p.online).map((p) => p.path)
-    if (!paths.length) return
-    const icon = nativeImage.createFromPath(paths[0]).resize({ width: 64 })
-    e.sender.startDrag({ file: paths[0], files: paths, icon: icon.isEmpty() ? nativeImage.createEmpty() : icon })
+  async 'drag.start'({ ids, resized }, e) {
+    // ⌥⇧-drag: Core renders resized copies first (the user keeps the mouse down while a toast shows progress).
+    const files = resized
+      ? await peer('core').call<string[]>('asset.dragCopies', { ids }, { timeoutMs: 180_000 })
+      : (await peer('core').call<PathInfo[]>('asset.paths', { ids })).filter((p) => p.online).map((p) => p.path)
+    if (!files.length) return
+    const icon = nativeImage.createFromPath(files[0]).resize({ width: 64 })
+    e.sender.startDrag({ file: files[0], files, icon: icon.isEmpty() ? nativeImage.createEmpty() : icon })
   },
   'app.info': () => ({
     version: app.getVersion(),
@@ -201,7 +208,8 @@ const impl: Impl = {
     platform: process.platform,
     arch: process.arch,
     userData: app.getPath('userData'),
-    offline: isOffline()
+    offline: isOffline(),
+    accent: accentColor()
   }),
   'app.egressLog': ({ limit }) => readEgressLog(limit),
   'app.setOffline': ({ on }) => setOffline(on),
@@ -213,6 +221,46 @@ const impl: Impl = {
   },
   async 'secrets.seal'({ plain }) {
     return (await sealSecret(plain)).toString('base64')
+  },
+  async 'app.takeOpened'() {
+    const out: OpenedItem[] = []
+    for (const path of openedQueue.splice(0)) {
+      const s = await stat(path).catch(() => null)
+      if (!s) continue
+      const isDir = s.isDirectory()
+      out.push({ path, isDir, folder: issueToken(isDir ? path : dirname(path), true) })
+    }
+    return out
+  },
+  'app.setTheme'({ mode }) {
+    nativeTheme.themeSource = mode
+    const bg = nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#f5f5f7'
+    for (const w of BrowserWindow.getAllWindows()) w.setBackgroundColor(bg)
+  },
+  async 'shell.showTrashed'({ id }) {
+    const r = await peer('core').call<{ path: string | null; dir: string }>('asset.trashPath', { id })
+    if (r.path) shell.showItemInFolder(r.path)
+    else await shell.openPath(r.dir)
+  },
+  async 'shell.openFullDiskAccess'() {
+    if (process.platform === 'darwin') await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles')
+  }
+}
+
+/** Paths Finder opened with the app (open-file / second instance), waiting for the renderer to take them. */
+const openedQueue: string[] = []
+export function queueOpened(paths: string[]): void {
+  for (const p of paths) if (!openedQueue.includes(p)) openedQueue.push(p)
+}
+
+/** macOS accent colour (`getAccentColor()` is `rrggbbaa`) as `#rrggbb`. */
+export function accentColor(): string | null {
+  if (process.platform !== 'darwin') return null
+  try {
+    const c = systemPreferences.getAccentColor()
+    return /^[0-9a-f]{6}/i.test(c) ? `#${c.slice(0, 6).toLowerCase()}` : null
+  } catch {
+    return null
   }
 }
 

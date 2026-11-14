@@ -15,9 +15,9 @@ export interface CoverCandidate {
   blur: number | null
 }
 
-/** Picks beat favorites beat stars; sharpness breaks ties (log scale, ≤ 1 point so it never outranks a star). */
+/** Picks beat favorites beat stars; sharpness breaks ties (log scale, capped below one star so it never outranks one). */
 export function coverScore(c: CoverCandidate): number {
-  const sharp = c.blur === null ? 0.3 : Math.min(1, Math.log10(1 + Math.max(0, c.blur)) / 3)
+  const sharp = c.blur === null ? 0.3 : Math.min(0.9, Math.log10(1 + Math.max(0, c.blur)) / 3)
   return (c.pick ? 8 : 0) + (c.favorite ? 4 : 0) + c.rating + sharp
 }
 

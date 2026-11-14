@@ -7,6 +7,9 @@ import type { DateBucket, QueryOpenResult } from '@shared/contract'
 import { thumbHashToB64 } from './util'
 import { core } from './ctx'
 import { builtinRule, compileRule, type Compiled } from './rules-sql'
+import { setting } from './settings'
+import { expandedStacks, membership } from './stacks/store'
+import { collapseStacks } from './stacks/collapse'
 
 /**
  * Query engine (DATABASE_DESIGN §8.1): materialise the ordered id list once per open query
@@ -32,13 +35,53 @@ export function registerSourceCompiler(kind: Source['kind'], fn: SourceCompiler)
   compilers.set(kind, fn)
 }
 
-interface OpenQuery {
-  id: string
-  spec: QuerySpec
+/** Materialised result before stack collapse (kept so inline expansion can re-collapse without re-querying). */
+interface BaseResult {
   ids: Int32Array
   taken: Float64Array
   scores: Float32Array | null
+  collapse: boolean
+}
+
+interface StackView {
+  ids: Int32Array
+  taken: Float64Array
+  scores: Float32Array | null
+  /** Head photo id → stack id + matching member count. */
+  heads: Map<number, { stackId: number; count: number }>
+  /** Photos shown because their stack is expanded inline. */
+  open: Set<number>
+}
+
+interface OpenQuery extends StackView {
+  id: string
+  spec: QuerySpec
+  /** null = stacks don't apply (stack source). */
+  base: BaseResult | null
   usedAt: number
+}
+
+/** Sources listing explicit photos: never collapsed (a stack's own members, a selection, a duplicate group). */
+const NO_COLLAPSE: Partial<Record<Source['kind'], true>> = { stack: true, ids: true, dupgroup: true }
+const STACK_LABEL = { raw_jpeg: 'RAW + JPEG', burst: 'Burst', manual: 'Stack' } as const
+
+/**
+ * Stack collapse (one tile per stack; expanded stacks inline after their head). Selections and actions on a
+ * collapsed tile therefore resolve to that tile only (the cover) — expand the stack to act on members.
+ */
+function applyStacks(base: BaseResult): StackView {
+  const m = membership()
+  const same: StackView = { ids: base.ids, taken: base.taken, scores: base.scores, heads: new Map(), open: new Set() }
+  if (!m.size) return same
+  const r = collapseStacks(base.ids, (id) => m.get(id), { collapse: base.collapse, expanded: expandedStacks })
+  if (r.order.length === base.ids.length && !r.open.size) return { ...same, heads: r.heads }
+  return {
+    ids: Int32Array.from(r.order, (i) => base.ids[i]),
+    taken: Float64Array.from(r.order, (i) => base.taken[i]),
+    scores: base.scores ? Float32Array.from(r.order, (i) => base.scores![i]) : null,
+    heads: r.heads,
+    open: r.open
+  }
 }
 
 const open = new Map<string, OpenQuery>()
@@ -85,6 +128,20 @@ function sourceRule(src: Source): { rule: RuleNode | null; order?: string; label
       }
     case 'bbox':
       return { rule: { field: 'bbox', cmp: 'in', value: [src.minLat, src.minLon, src.maxLat, src.maxLon] } }
+    case 'stack': {
+      const s = core.sql.q('SELECT kind, cover_photo_id FROM stacks WHERE id = ?').get(src.id) as
+        | { kind: keyof typeof STACK_LABEL; cover_photo_id: number | null }
+        | undefined
+      if (!s) throw new RpcError('NOT_FOUND', 'Stack not found')
+      const ids = (core.sql.q('SELECT id FROM photos WHERE stack_id = ?').raw(true).all(src.id) as [number][]).map((r) => r[0])
+      const cover = s.cover_photo_id === null ? null : Math.trunc(Number(s.cover_photo_id))
+      return {
+        rule: { field: 'ids', cmp: 'in', value: ids },
+        // cover is an integer read from the catalog, safe to inline
+        order: `${cover === null ? '' : `CASE WHEN p.id = ${cover} THEN 0 ELSE 1 END, `}p.taken_local ASC, p.id ASC`,
+        label: `${STACK_LABEL[s.kind]} · ${ids.length} photos`
+      }
+    }
     default: {
       const c = compilers.get(src.kind)
       if (!c) throw new RpcError('VALIDATION', `Source ${src.kind} not available`)
@@ -188,9 +245,29 @@ export async function openQuery(spec: QuerySpec, signal: AbortSignal, reuseId?: 
     }
   }
   const id = reuseId && open.has(reuseId) ? reuseId : randomUUID()
-  open.set(id, { id, spec, ids, taken, scores, usedAt: Date.now() })
+  const base: BaseResult | null =
+    src.kind === 'stack' ? null : { ids, taken, scores, collapse: !NO_COLLAPSE[src.kind] && (spec.collapseStacks ?? setting('grid.collapseStacks')) }
+  const view: StackView = base ? applyStacks(base) : { ids, taken, scores, heads: new Map(), open: new Set() }
+  open.set(id, { id, spec, ...view, base, usedAt: Date.now() })
   evict()
-  return { queryId: id, total: ids.length, ranked: !!ranked, label }
+  return { queryId: id, total: view.ids.length, ranked: !!ranked, label }
+}
+
+/** Re-apply stack collapse to an open query in place (after inline expand/collapse); returns the new total. */
+export function recollapse(queryId: string): number {
+  const q = get(queryId)
+  if (q.base) Object.assign(q, applyStacks(q.base))
+  return q.ids.length
+}
+
+/** Stacks with a head tile in an open query. */
+export function stacksInQuery(queryId: string): number[] {
+  return [...new Set([...get(queryId).heads.values()].map((h) => h.stackId))]
+}
+
+/** True when an open query shows one tile per stack. */
+export function isCollapsed(queryId: string): boolean {
+  return get(queryId).base?.collapse === true
 }
 
 function get(queryId: string): OpenQuery {
@@ -220,6 +297,8 @@ interface TileRow {
   name: string | null
   file_status: string | null
   root_status: string | null
+  stack_id: number | null
+  stack_kind: TileDTO['stackKind'] | null
 }
 
 export function tilesFor(ids: number[]): Map<number, TileDTO> {
@@ -228,11 +307,13 @@ export function tilesFor(ids: number[]): Map<number, TileDTO> {
   const rows = core.sql.db
     .prepare(
       `SELECT p.id, p.width, p.height, p.rating, p.color_label, p.flag, p.favorite, p.hidden, p.media_type, p.format, p.thumbhash,
-              p.dominant_rgb, p.thumb_rev, p.duration_ms, p.taken_local, p.has_live, f.name, f.status AS file_status, r.status AS root_status
+              p.dominant_rgb, p.thumb_rev, p.duration_ms, p.taken_local, p.has_live, f.name, f.status AS file_status, r.status AS root_status,
+              p.stack_id, st.kind AS stack_kind
        FROM photos p
        LEFT JOIN files f ON f.photo_id = p.id AND f.role = 'primary'
        LEFT JOIN folders d ON d.id = f.folder_id
        LEFT JOIN roots r ON r.id = d.root_id
+       LEFT JOIN stacks st ON st.id = p.stack_id
        WHERE p.id IN (SELECT value FROM json_each(?))`
     )
     .all(JSON.stringify(ids)) as TileRow[]
@@ -255,7 +336,8 @@ export function tilesFor(ids: number[]): Map<number, TileDTO> {
       off: r.file_status !== 'present' || r.root_status !== 'online',
       dur: r.duration_ms,
       taken: r.taken_local,
-      name: r.name ?? ''
+      name: r.name ?? '',
+      ...(r.stack_id !== null && r.stack_kind ? { stackId: r.stack_id, stackKind: r.stack_kind } : {})
     })
   return out
 }
@@ -269,6 +351,12 @@ export function windowOf(queryId: string, start: number, count: number): TileDTO
     const t = tiles.get(id)
     if (!t) return
     if (q.scores) t.score = q.scores[start + i]
+    const head = q.heads.get(id)
+    if (head) {
+      t.stackHead = true
+      t.stackCount = head.count
+    }
+    if (q.open.has(id)) t.stackOpen = true
     out.push(t)
   })
   return out

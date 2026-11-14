@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { tiles, useTilesVersion } from '../lib/tiles'
 import { rpc } from '../lib/rpc'
+import { setHoverPhoto } from '../lib/hover'
 import { useApp } from '../stores/app'
 import { TileSlot } from '../features/viewer/PhotoTile'
 import { DEFAULT_ASPECT, justify, masonry, pageNeighbor, verticalNeighbor, visibleRange, type PositionedLayout } from '../features/viewer/layout'
@@ -44,6 +45,17 @@ function useReportVisible(queryId: string | null, total: number, start: number, 
     const t = setTimeout(() => void rpc('query.visible', { queryId, start, count: Math.max(1, end - start) }).catch(() => undefined), 120)
     return () => clearTimeout(t)
   }, [queryId, total, start, end])
+}
+
+/** Grid → map hover sync: publish the photo under the pointer (tiles carry `data-photo-id`). */
+const hoverHandlers = {
+  onMouseOver(e: MouseEvent) {
+    const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-photo-id]') : null
+    setHoverPhoto(el ? Number(el.dataset.photoId) : null, 'grid')
+  },
+  onMouseLeave() {
+    setHoverPhoto(null, 'grid')
+  }
 }
 
 export function Grid() {
@@ -94,7 +106,16 @@ function UniformGrid({ cover }: { cover: boolean }) {
   }, [focusIndex, cols]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div ref={scrollRef} className="h-full overflow-y-auto overflow-x-hidden outline-none" role="grid" aria-rowcount={rows} aria-colcount={cols} tabIndex={0} id="ck-grid">
+    <div
+      ref={scrollRef}
+      className="h-full overflow-y-auto overflow-x-hidden outline-none"
+      role="grid"
+      aria-rowcount={rows}
+      aria-colcount={cols}
+      tabIndex={0}
+      id="ck-grid"
+      {...hoverHandlers}
+    >
       <div style={{ height: virt.getTotalSize(), position: 'relative' }}>
         {items.map((row) => (
           <div key={row.key} role="row" className="absolute left-0 flex" style={{ top: row.start, height: cell, left: PAD, gap: GAP }}>
@@ -219,7 +240,7 @@ function PositionedGrid({ kind }: { kind: 'justified' | 'masonry' }) {
   for (let i = first; i < end; i++)
     cells.push(<TileSlot key={i} index={i} size={layout.w[i]} height={layout.h[i]} square style={{ position: 'absolute', left: layout.x[i], top: layout.y[i] }} />)
   return (
-    <div ref={scrollRef} className="h-full overflow-y-auto overflow-x-hidden outline-none" role="grid" aria-rowcount={total} tabIndex={0} id="ck-grid">
+    <div ref={scrollRef} className="h-full overflow-y-auto overflow-x-hidden outline-none" role="grid" aria-rowcount={total} tabIndex={0} id="ck-grid" {...hoverHandlers}>
       <div style={{ height: layout.height, position: 'relative' }}>{cells}</div>
     </div>
   )

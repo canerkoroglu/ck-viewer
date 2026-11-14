@@ -85,6 +85,7 @@ export function buildAppMenu(): void {
         { label: 'Cycle Tile Style', accelerator: 'Shift+J', registerAccelerator: false, click: send('tile-style') },
         { label: 'Cycle Preview Pane', accelerator: 'CmdOrCtrl+Alt+P', click: send('preview-pane') },
         { label: 'Step Through Selection / All', accelerator: 'CmdOrCtrl+Shift+A', click: send('step-all') },
+        { label: 'Use View Options as Default for All Folders', click: send('view-default-all-folders') },
         { type: 'separator' },
         { role: 'togglefullscreen' },
         ...(process.env.CK_DEV ? [{ role: 'toggleDevTools' } as MenuItemConstructorOptions, { role: 'reload' } as MenuItemConstructorOptions] : [])
@@ -94,6 +95,7 @@ export function buildAppMenu(): void {
     {
       role: 'help',
       submenu: [
+        { label: 'Take the Tour', click: send('tour') },
         { label: 'Keyboard Shortcuts', accelerator: '?', registerAccelerator: false, click: send('shortcuts') },
         { label: 'Command Palette', accelerator: 'CmdOrCtrl+Shift+P', click: send('command-palette') },
         { label: 'OpenStreetMap Copyright', click: () => void shell.openExternal('https://www.openstreetmap.org/copyright') }

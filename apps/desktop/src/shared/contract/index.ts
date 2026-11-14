@@ -17,6 +17,7 @@ import { importersMethods } from './importers'
 import { fileopsMethods } from './fileops'
 import { llmMethods } from './llm'
 import { memoriesMethods } from './memories'
+import { stacksMethods } from './stacks'
 
 export const contract = {
   ...libraryMethods,
@@ -34,7 +35,8 @@ export const contract = {
   ...importersMethods,
   ...fileopsMethods,
   ...llmMethods,
-  ...memoriesMethods
+  ...memoriesMethods,
+  ...stacksMethods
 }
 
 export type Contract = typeof contract
@@ -75,6 +77,12 @@ export interface EventMap {
   'geo.changed': Record<string, never>
   /** Playable-copy (H.264 proxy) progress for ck://media/<id> ('media') or ck://live/<id> ('live'). */
   'media.proxy.progress': { id: number; part: 'media' | 'live'; state: ProxyStatusDTO['state']; progress: number | null; error: string | null }
+  /** Recently Deleted list changed (trashed, put back, forgotten, expired). */
+  'trash.changed': Record<string, never>
+  /** ⌥⇧-drag: resized copies prepared so far (done === total when the drag starts). */
+  'drag.progress': { done: number; total: number }
+  /** Stacks (RAW+JPEG pairs, bursts, manual) were created, changed or dissolved. */
+  'stacks.changed': Record<string, never>
 }
 export type EventName = keyof EventMap
 

@@ -3,7 +3,10 @@ import { def } from './def'
 import type { RuleNode, Source } from '../query'
 import type { EventDTO } from './events'
 
-/** "For You" start screen (On this day, trips, this month N years ago, people, best of) + saved-search helpers. */
+/**
+ * Finding: "For You" start screen (On this day, trips, this month N years ago, people, best of), saved-search
+ * helpers (latest import session) and map ↔ grid hover sync (photo coordinates).
+ */
 
 export interface MemoryCoverDTO {
   id: number
@@ -55,11 +58,19 @@ export interface ImportSessionDTO {
   count: number
 }
 
+export interface PhotoPointDTO {
+  id: number
+  lat: number
+  lon: number
+}
+
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
 export const memoriesMethods = {
   /** `today` is the renderer's local date (YYYY-MM-DD); taken dates are wall clock. */
   'memories.home': def<MemoriesHomeDTO>()(z.object({ today: Day }).strict()),
   /** Latest import session: photos added with no gap longer than 30 minutes before the newest one. */
-  'memories.lastImport': def<ImportSessionDTO | null>()(z.object({}).strict())
+  'find.lastImport': def<ImportSessionDTO | null>()(z.object({}).strict()),
+  /** Coordinates of these photos (those without a location are omitted) — hover sync finds their map marker. */
+  'find.locate': def<PhotoPointDTO[]>()(z.object({ ids: z.array(z.number().int()).max(1000) }).strict())
 }

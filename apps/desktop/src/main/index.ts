@@ -1,8 +1,9 @@
 import { app, BrowserWindow, powerMonitor, session, shell, systemPreferences, nativeTheme } from 'electron'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { registerScheme, handleScheme, handleAppScheme, APP_ORIGIN } from './protocol'
 import { startProcesses, stopProcesses, connectRenderer, peer, tryPeer } from './supervisor'
-import { registerIpc, resolvePathToken } from './ipc'
+import { queueOpened, registerIpc, resolvePathToken } from './ipc'
 import { buildAppMenu } from './menu'
 import { initNet, setOffline, gatewayFetch, isOffline } from './net'
 import { initSecrets, getVectorKey } from './secrets'
@@ -28,6 +29,25 @@ if (!app.requestSingleInstanceLock()) app.quit()
 
 let mainWindow: BrowserWindow | null = null
 
+/** Tell the renderer Finder handed us paths (it also takes the queue once on startup). */
+function notifyOpened(): void {
+  const w = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
+  if (!w) {
+    if (app.isReady()) mainWindow = createWindow()
+    return
+  }
+  if (w.isMinimized()) w.restore()
+  w.focus()
+  if (!w.webContents.isLoading()) w.webContents.send('ck:command', 'open-pending')
+}
+
+// Finder "Open With ▸ CK Viewer", dock drops, `open -a`: may arrive before `ready` (cold launch) — queue them.
+app.on('open-file', (e, path) => {
+  e.preventDefault()
+  queueOpened([path])
+  if (app.isReady()) notifyOpened()
+})
+
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1440,
@@ -50,7 +70,10 @@ function createWindow(): BrowserWindow {
     }
   })
   win.once('ready-to-show', () => win.show())
-  win.webContents.on('did-finish-load', () => connectRenderer(win.webContents))
+  win.webContents.on('did-finish-load', () => {
+    connectRenderer(win.webContents)
+    win.webContents.send('ck:command', 'open-pending')
+  })
   win.webContents.on('will-navigate', (e, url) => {
     if (!isAppUrl(url)) e.preventDefault()
   })
@@ -139,12 +162,14 @@ app.whenReady().then(async () => {
   }, 1500)
 
   if (process.platform === 'darwin') {
-    try {
-      process.env.CK_ACCENT = systemPreferences.getAccentColor()
-    } catch {
-      /* not available */
+    // Accent / highlight colour changes in System Settings › Appearance: the renderer re-reads app.info.
+    const accentChanged = () => {
+      for (const w of BrowserWindow.getAllWindows()) w.webContents.send('ck:command', 'accent-changed')
     }
+    systemPreferences.subscribeNotification('AppleColorPreferencesChangedNotification', accentChanged)
+    systemPreferences.subscribeNotification('AppleAquaColorVariantChanged', accentChanged)
   }
+  // Dark until the renderer applies the saved theme (app.setTheme), so a dark-theme launch never flashes white.
   nativeTheme.themeSource = 'dark'
   mainWindow = createWindow()
   app.on('activate', () => {
@@ -152,11 +177,10 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('second-instance', () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.focus()
-  }
+app.on('second-instance', (_e, argv) => {
+  // Packaged builds only: in development argv also carries the project path.
+  if (app.isPackaged) queueOpened(argv.slice(1).filter((a) => a.startsWith('/') && existsSync(a)))
+  notifyOpened()
 })
 
 let quitting = false

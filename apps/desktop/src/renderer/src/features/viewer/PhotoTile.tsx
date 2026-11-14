@@ -10,6 +10,8 @@ import { LABEL_COLORS, cx } from '../../components/ui'
 import { photoContextMenu } from '../../components/contextMenu'
 import { PHOTO_DRAG_TYPE } from '../../components/Grid'
 import { liveUrl, mediaUrl } from './media'
+import { useHover } from '../../lib/hover'
+import { StackBadge } from '../cull/StackBadge'
 
 /** Shared click/drag/context handling for photo tiles and rows (grid, list, timeline, filmstrip). */
 export function usePhotoHandlers(id: number, index: number) {
@@ -51,9 +53,9 @@ export function usePhotoHandlers(id: number, index: number) {
       const s = useApp.getState().sel
       const ids = s.all ? [id] : [...s.ids]
       if (e.altKey) {
-        // ⌥-drag: hand the original files to the OS (Finder, other apps).
+        // ⌥-drag: hand the original files to the OS (Finder, other apps); ⌥⇧-drag: resized JPEG copies.
         e.preventDefault()
-        void native('drag.start', { ids })
+        void native('drag.start', { ids, resized: e.shiftKey })
         return
       }
       e.dataTransfer.setData(PHOTO_DRAG_TYPE, JSON.stringify(ids))
@@ -64,7 +66,7 @@ export function usePhotoHandlers(id: number, index: number) {
   return { onClick, onDoubleClick, onContextMenu, onDragStart, draggable: true }
 }
 
-/** Tile for a query index: waits for the window cache, reads selection/focus and overlay preferences. */
+/** Tile for a query index: waits for the window cache, reads selection/focus, overlay preferences and cross-view hover. */
 export function TileSlot({ index, size, height, square, style }: { index: number; size: number; height?: number; square: boolean; style?: CSSProperties }) {
   const t = tiles.get(index)
   const selected = useApp((s) => (t ? isSelected(s.sel, t.id) : false))
@@ -72,9 +74,13 @@ export function TileSlot({ index, size, height, square, style }: { index: number
   const overlays = useApp((s) => s.tileOverlays)
   const showName = useApp((s) => s.showNames)
   const scrub = useApp((s) => s.hoverScrub)
+  // Map → grid hover sync: highlight the photo hovered on another surface (the grid publishes its own hover).
+  const hovered = useHover((s) => t !== undefined && s.photoId === t.id && s.origin !== null && s.origin !== 'grid')
   const h = height ?? size
   if (!t) return <div style={{ width: size, height: h, ...style }} className="shrink-0 rounded-[3px] bg-panel-2/60" />
-  return <PhotoTile t={t} index={index} w={size} h={h} cover={square} selected={selected} focused={focused} overlays={overlays} showName={showName} scrub={scrub} style={style} />
+  return (
+    <PhotoTile t={t} index={index} w={size} h={h} cover={square} selected={selected} focused={focused} hovered={hovered} overlays={overlays} showName={showName} scrub={scrub} style={style} />
+  )
 }
 
 const SCRUB_DELAY_MS = 600
@@ -88,6 +94,7 @@ export const PhotoTile = memo(function PhotoTile({
   cover,
   selected,
   focused,
+  hovered = false,
   overlays,
   showName,
   scrub,
@@ -101,6 +108,8 @@ export const PhotoTile = memo(function PhotoTile({
   cover: boolean
   selected: boolean
   focused: boolean
+  /** Hovered on another surface (map pin, filmstrip). */
+  hovered?: boolean
   overlays: OverlayMode
   showName: boolean
   scrub: boolean
@@ -120,6 +129,7 @@ export const PhotoTile = memo(function PhotoTile({
   const overlayClass = overlays === 'never' ? 'hidden' : overlays === 'hover' ? 'opacity-0 transition-opacity group-hover:opacity-100' : ''
   return (
     <div
+      data-photo-id={t.id}
       role="gridcell"
       aria-selected={selected}
       aria-label={`${t.name}, ${fmtTaken(t.taken, false)}${t.rating ? `, ${t.rating} stars` : ''}`}
@@ -142,7 +152,7 @@ export const PhotoTile = memo(function PhotoTile({
       }
       className={cx(
         'group relative shrink-0 overflow-hidden rounded-[3px]',
-        selected ? 'ring-2 ring-accent ring-offset-1 ring-offset-bg' : focused ? 'ring-1 ring-fg/50' : ''
+        selected ? 'ring-2 ring-accent ring-offset-1 ring-offset-bg' : hovered ? 'ring-2 ring-warn ring-offset-1 ring-offset-bg' : focused ? 'ring-1 ring-fg/50' : ''
       )}
       style={{ width: w, height: h, background: rgbHex(t.rgb) ?? 'var(--ck-panel-2)', ...style }}
     >
@@ -167,7 +177,11 @@ export const PhotoTile = memo(function PhotoTile({
           className={cx('pointer-events-none absolute inset-0 h-full w-full', fitClass)}
         />
       )}
+      {t.stackOpen && (
+        <div className={cx('pointer-events-none absolute inset-0 rounded-[3px] border-2 border-accent/70', !t.stackHead && 'bg-accent/20')} />
+      )}
       <div className={overlayClass}>
+        <StackBadge t={t} />
         {showName && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-9 bg-gradient-to-t from-black/60 to-transparent" />}
         {t.label && <div className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: LABEL_COLORS[t.label] }} />}
         <div className="pointer-events-none absolute inset-x-0 bottom-[3px] flex items-end justify-between gap-1 px-1.5 pb-1 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">

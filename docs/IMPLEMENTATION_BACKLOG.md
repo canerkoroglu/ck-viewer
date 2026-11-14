@@ -382,3 +382,9 @@ flowchart LR
 | E23.8 At-rest encryption of face embeddings (Keychain key) | S | P1 | FACE-20 | Done |
 | E23.9 3D globe map (OpenFreeMap, terrain, buildings, satellite) | M | P1 | GEO-11 | Done |
 | E23.10 Bulk duplicates (exact / size / visual / near) + find similar for selections | M | P1 | AI-02a, SRCH-05a | Done |
+| E23.11 Media compatibility helper (full RAW, ImageIO formats, Live Photos, video proxies) | L | P1 | BRW-15a, BRW-13a | Done |
+| E23.12 Preview styles, Quick Look, preview pane, viewer loupe/pre-load | M | P1 | BRW-18 | Done |
+| E23.13 Keyboard tree navigation, folder stepping, Go-to bar | M | P1 | BRW-19, SRCH-07 | Done |
+| E23.14 Stacks (RAW+JPEG, bursts) + culling mode | M | P1 | BRW-12 | Done |
+| E23.15 Memories / On this day, saved searches, map↔grid sync | M | P1 | BRW-20, SRCH-07 | Done |
+| E23.16 Session restore, per-folder views, tour, theme/accent, Finder integration, safety indicator, Recently Deleted | M | P1 | SYS-09 | Done |

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { def } from './def'
-import type { FolderDTO, RootDTO, CoreStatusDTO } from '../types'
+import type { FolderDTO, RootDTO, CoreStatusDTO, ColorLabel, MediaType } from '../types'
 import type { Source } from '../query'
 
 /** Folder or root reference for tree navigation. */
@@ -39,6 +39,40 @@ export type ResolvePathDTO =
   | { status: 'outside'; path: string; exists: boolean; isDir: boolean }
   | { status: 'invalid' }
 
+/** A photo moved to the macOS Trash by CK Viewer (Recently Deleted, kept 30 days). */
+export interface TrashItemDTO {
+  id: number
+  name: string
+  originalPath: string
+  size: number
+  deletedAt: number
+  mediaType: MediaType | null
+  width: number | null
+  height: number | null
+  takenAt: number | null
+  hasThumb: boolean
+  /** Catalog edits restored on Put Back. */
+  rating: number
+  label: ColorLabel | null
+  tagCount: number
+  albumCount: number
+  /** The library folder it came from is still catalogued (Put Back re-links it). */
+  inLibrary: boolean
+}
+
+export type PutBackDTO =
+  | { status: 'restored'; path: string; photoId: number | null; renamed: boolean; restoredTags: number; restoredAlbums: number }
+  /** Something now exists at the original path; retry with `onConflict: 'keepBoth'`. */
+  | { status: 'conflict'; path: string }
+  /** macOS refused to list the Trash (Full Disk Access); Finder's Put Back still works. */
+  | { status: 'needs-access'; trashDir: string }
+  | { status: 'not-found' }
+
+/** Path opened from Finder ("Open With", dock drop) → where it is in the library. */
+export type LocatePathDTO =
+  | { status: 'inside'; target: FolderTargetDTO; photoId: number | null }
+  | { status: 'outside'; isDir: boolean; exists: boolean }
+
 export const libraryMethods = {
   'core.status': def<CoreStatusDTO>()(z.object({}).strict()),
   /** pathToken is issued by main after a native folder dialog or a validated drop. */
@@ -74,5 +108,16 @@ export const libraryMethods = {
   /** Sorted query positions (and the ids there) of the given photos, absent ids dropped: viewer "step through selection". */
   'library.queryPositions': def<{ positions: number[]; ids: number[] }>()(
     z.object({ queryId: z.string().max(64), ids: z.array(z.number().int()).max(100000) }).strict()
-  )
+  ),
+  // Recently Deleted ------------------------------------------------------------------------------
+  'trash.list': def<{ items: TrashItemDTO[]; total: number }>()(z.object({ limit: z.number().int().min(1).max(5000).default(2000) }).strict()),
+  'trash.count': def<number>()(z.object({}).strict()),
+  /** Thumbnail kept at trash time as a data: URL (null if the photo never had one). */
+  'trash.thumb': def<string | null>()(z.object({ id: z.number().int() }).strict()),
+  /** Move the item back from the Trash to its original folder, rescan it and re-apply rating/label/tags/albums. */
+  'trash.putBack': def<PutBackDTO>()(z.object({ id: z.number().int(), onConflict: z.enum(['ask', 'keepBoth']).default('ask') }).strict()),
+  /** "Empty from list": forget items (the files in the Trash are not touched). */
+  'trash.forget': def<number>()(z.object({ ids: z.array(z.number().int()).min(1).max(5000) }).strict()),
+  /** Finder "Open With": a file or folder path → catalogued folder (+ photo), or outside the library. */
+  'library.locatePath': def<LocatePathDTO>()(z.object({ path: z.string().min(1).max(4096) }).strict())
 }

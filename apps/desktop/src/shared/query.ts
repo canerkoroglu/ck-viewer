@@ -172,7 +172,9 @@ export const SourceSchema = z.discriminatedUnion('kind', [
     })
     .strict(),
   z.object({ kind: z.literal('semantic'), text: z.string().min(1).max(500), minScore: z.number().optional() }).strict(),
-  z.object({ kind: z.literal('ids'), ids: z.array(z.number().int()).max(100000), label: z.string().max(200).optional() }).strict()
+  z.object({ kind: z.literal('ids'), ids: z.array(z.number().int()).max(100000), label: z.string().max(200).optional() }).strict(),
+  /** Members of one stack (RAW+JPEG pair, burst, manual), cover first. Never collapsed. */
+  z.object({ kind: z.literal('stack'), id: z.number().int() }).strict()
 ])
 export type Source = z.infer<typeof SourceSchema>
 
@@ -188,7 +190,12 @@ export const QuerySpecSchema = z
       .object({ key: z.enum(SORT_KEYS), dir: z.enum(['asc', 'desc']) })
       .strict()
       .optional(),
-    includeHidden: z.boolean().optional()
+    includeHidden: z.boolean().optional(),
+    /**
+     * One tile per stack (its cover, or the first matching member when the cover is filtered out). Omitted = the
+     * `grid.collapseStacks` setting. Never applies to `stack`, `ids` and `dupgroup` sources.
+     */
+    collapseStacks: z.boolean().optional()
   })
   .strict()
 export type QuerySpec = z.infer<typeof QuerySpecSchema>

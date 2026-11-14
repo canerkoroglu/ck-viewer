@@ -2,7 +2,7 @@ import type { FeatureModule } from '../types'
 import { SettingsView } from './SettingsView'
 import { GeneralPanel, LibraryPanel, MetadataPanel, PerformancePanel } from './panels'
 import { AboutPanel, MaintenancePanel, ModelsPanel, PrivacyPanel } from './system-panels'
-import { initTheme } from './theme'
+import { initTheme, refreshSystemAccent } from './theme'
 
 /**
  * Settings shell (UI_UX §4.12). Built-in section orders leave gaps for other features
@@ -21,5 +21,6 @@ export const feature: FeatureModule = {
     { order: 90, title: 'Maintenance', Component: MaintenancePanel },
     { order: 100, title: 'About', Component: AboutPanel }
   ],
+  commands: { 'accent-changed': () => void refreshSystemAccent() },
   init: initTheme
 }

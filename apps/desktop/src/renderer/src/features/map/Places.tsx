@@ -126,7 +126,7 @@ export function LocationPanel({ detail, count }: InspectorProps) {
       {loc && (
         <>
           <button onClick={showOnMap} className="mb-2 block w-full overflow-hidden rounded-md border border-line" title="Show on Map">
-            <MiniMap lat={loc.lat} lon={loc.lon} zoom={11} className="pointer-events-none h-36 w-full" />
+            <MiniMap lat={loc.lat} lon={loc.lon} zoom={11} hoverSync className="pointer-events-none h-36 w-full" />
           </button>
           {place && <div className="mb-1 truncate text-[13px]">{place}</div>}
           <Row k="Coordinates" v={formatCoords(loc.lat, loc.lon)} />

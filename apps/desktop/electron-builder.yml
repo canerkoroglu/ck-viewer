@@ -56,6 +56,21 @@ mac:
     NSDownloadsFolderUsageDescription: CK Viewer reads photos from folders you add to your library.
     NSRemovableVolumesUsageDescription: CK Viewer reads photos from external drives you add to your library.
     NSNetworkVolumesUsageDescription: CK Viewer reads photos from network folders you add to your library.
+    # Finder "Open With ▸ CK Viewer" for folders, images (incl. RAW and HEIC: they conform to public.image) and videos.
+    # Alternate rank: never takes over as the default app. Opened paths arrive as app 'open-file' events (main/index.ts).
+    CFBundleDocumentTypes:
+      - CFBundleTypeName: Folder
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Alternate
+        LSItemContentTypes: [public.folder]
+      - CFBundleTypeName: Image
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Alternate
+        LSItemContentTypes: [public.image, public.camera-raw-image, public.heic, public.heif]
+      - CFBundleTypeName: Movie
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Alternate
+        LSItemContentTypes: [public.movie]
 dmg:
   title: CK Viewer
 electronFuses:

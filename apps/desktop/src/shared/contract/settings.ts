@@ -1,6 +1,19 @@
 import { z } from 'zod'
 import { def } from './def'
-import { RuleNodeSchema, SourceSchema } from '../query'
+import { RuleNodeSchema, SORT_KEYS, SourceSchema } from '../query'
+
+/** Browse view options remembered per folder/root (`view.perSource`) and as the folder default. */
+export const ViewPrefsSchema = z
+  .object({
+    layout: z.enum(['grid', 'list', 'timeline']),
+    sort: z.object({ key: z.enum(SORT_KEYS), dir: z.enum(['asc', 'desc']) }).strict().nullable(),
+    tileStyle: z.enum(['square', 'fit', 'justified', 'masonry']),
+    thumbSize: z.number().int().min(64).max(480)
+  })
+  .strict()
+export type ViewPrefs = z.infer<typeof ViewPrefsSchema>
+/** Max folders remembered in `view.perSource` (least recently changed are dropped). */
+export const VIEW_MEMORY_CAP = 500
 
 /**
  * Catalog-scoped settings. Every key has a zod schema + default here (single source of truth).
@@ -65,8 +78,8 @@ export const SETTINGS_SCHEMA = {
   'media.fullCacheGB': z.number().min(0.5).max(256).default(4),
   /** Disk budget (GB) for H.264 playback proxies of videos Chromium cannot play (LRU). */
   'media.proxyCacheGB': z.number().min(0.5).max(512).default(8),
-  /** View shown on launch: the grid (All Photos) or the "For You" memories screen. */
-  'app.startScreen': z.enum(['browse', 'memories']).default('browse'),
+  /** View shown on launch: the last session (view, folder, filters, selection, scroll), All Photos, or "For You" memories. */
+  'app.startScreen': z.enum(['last', 'browse', 'memories']).default('last'),
   /**
    * Saved searches (Go to bar). `smartId` = backed by a smart album (state representable as rules); otherwise
    * the source + filters + search text are restored as-is (similar / semantic / selection sources).
@@ -86,7 +99,35 @@ export const SETTINGS_SCHEMA = {
         .strict()
     )
     .max(500)
-    .default([])
+    .default([]),
+  /** Grid shows one tile per stack (RAW+JPEG pair, burst, manual stack); off = "Show both RAW and JPEG" / every frame. */
+  'grid.collapseStacks': z.boolean().default(true),
+  /** Which file of a RAW+JPEG pair is the stack cover. */
+  'stacks.rawJpegCover': z.enum(['jpeg', 'raw']).default('jpeg'),
+  /** Stack RAW+JPEG pairs (same folder + same name) automatically. */
+  'stacks.autoRawJpeg': z.boolean().default(true),
+  /** Stack bursts (same camera, consecutive, visually similar) automatically. */
+  'stacks.autoBursts': z.boolean().default(true),
+  /** Max gap between consecutive burst frames, in seconds. */
+  'stacks.burstGapSec': z.number().min(0.5).max(10).default(2),
+  /** First-run tour (spotlight steps over the real UI) was shown or skipped. */
+  'app.tourDone': z.boolean().default(false),
+  /** Browse options per folder/root source, keyed by `sourceKey()` (`{"kind":"folder","id":7}`); `at` = last change. */
+  'view.perSource': z
+    .record(z.string().max(120), ViewPrefsSchema.extend({ at: z.number() }))
+    .refine((m) => Object.keys(m).length <= VIEW_MEMORY_CAP, `at most ${VIEW_MEMORY_CAP} folders`)
+    .default({}),
+  /** "Use as Default for All Folders": options for folders without their own. Null = folders inherit the general view. */
+  'view.folderDefault': ViewPrefsSchema.nullable().default(null),
+  /** ⌥⇧-drag to Finder / other apps: resized JPEG copies generated into a temp folder (≤ 50 photos). */
+  'drag.resized': z
+    .object({
+      longEdge: z.number().int().min(256).max(8192).default(2048),
+      quality: z.number().int().min(30).max(100).default(85),
+      metadata: z.enum(['all', 'strip_gps', 'none']).default('strip_gps')
+    })
+    .strict()
+    .default({ longEdge: 2048, quality: 85, metadata: 'strip_gps' })
 } as const
 
 export type SettingsKey = keyof typeof SETTINGS_SCHEMA

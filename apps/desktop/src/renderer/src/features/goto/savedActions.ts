@@ -32,7 +32,7 @@ export async function openSaved(ref: SavedRef): Promise<void> {
       if (!s) return st.toast('That saved search no longer exists', 'error')
       return openTarget(savedTarget(s, new Set(smart.map((x) => x.id))))
     }
-    const lastImport = ref.key === 'unrated_last_import' ? await rpc('memories.lastImport', {}) : null
+    const lastImport = ref.key === 'unrated_last_import' ? await rpc('find.lastImport', {}) : null
     const t = builtinTarget(ref, { now: new Date(), lastImport, people: [] })
     if (!t) return st.toast(ref.key === 'unrated_last_import' ? 'Nothing has been imported yet' : 'This search is not available', 'error')
     openTarget(t)

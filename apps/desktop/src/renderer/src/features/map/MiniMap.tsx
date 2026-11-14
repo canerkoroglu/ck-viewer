@@ -2,13 +2,21 @@ import { useEffect, useRef } from 'react'
 import { AttributionControl, Marker, NavigationControl } from 'maplibre-gl'
 import { MlMap } from './maplibre'
 import { buildStyle } from './style'
+import { setMarkerRing, useHoverPoint } from './hoverSync'
 
-/** Small map for the inspector (static) and the location picker (click/drag to pick). */
+const HOVER_FROM = ['grid', 'strip', 'map'] as const
+const NO_HOVER = [] as const
+
+/**
+ * Small map for the inspector (static) and the location picker (click/drag to pick). With `hoverSync`, a photo
+ * hovered in the grid / map strip shows as a pulsing dot (the map pans to it when it is out of view, and back after).
+ */
 export function MiniMap({
   lat,
   lon,
   zoom = 11,
   interactive = false,
+  hoverSync = false,
   onPick,
   className
 }: {
@@ -16,14 +24,18 @@ export function MiniMap({
   lon: number | null
   zoom?: number
   interactive?: boolean
+  hoverSync?: boolean
   onPick?: (lat: number, lon: number) => void
   className?: string
 }) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MlMap | null>(null)
   const pin = useRef<Marker | null>(null)
+  const hoverPin = useRef<Marker | null>(null)
+  const panned = useRef(false)
   const pick = useRef(onPick)
   pick.current = onPick
+  const hoverPt = useHoverPoint(hoverSync ? HOVER_FROM : NO_HOVER)
 
   useEffect(() => {
     let alive = true
@@ -53,6 +65,7 @@ export function MiniMap({
       map.current?.remove()
       map.current = null
       pin.current = null
+      hoverPin.current = null
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -75,6 +88,26 @@ export function MiniMap({
   }
 
   useEffect(() => place(lat, lon, true), [lat, lon]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const m = map.current
+    hoverPin.current?.remove()
+    hoverPin.current = null
+    if (!m) return
+    if (!hoverPt) {
+      if (panned.current && lat !== null && lon !== null) m.easeTo({ center: [lon, lat], duration: 400 })
+      panned.current = false
+      return
+    }
+    const el = document.createElement('div')
+    el.className = 'relative h-3.5 w-3.5 rounded-full border-2 border-white bg-warn shadow-[0_1px_4px_rgba(0,0,0,0.5)]'
+    setMarkerRing(el, true, false)
+    hoverPin.current = new Marker({ element: el, anchor: 'center' }).setLngLat([hoverPt.lon, hoverPt.lat]).addTo(m)
+    if (!m.getBounds().contains([hoverPt.lon, hoverPt.lat])) {
+      m.easeTo({ center: [hoverPt.lon, hoverPt.lat], duration: 400 })
+      panned.current = true
+    }
+  }, [hoverPt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div ref={box} className={className} />
 }

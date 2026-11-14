@@ -1,0 +1,127 @@
+import { ListChecks } from 'lucide-react'
+import type { MenuItemSpec } from '@shared/native'
+import { rpc } from '../../lib/rpc'
+import { isTypingTarget } from '../../lib/dom'
+import { registerPhotoMenu } from '../../components/contextMenu'
+import { SidebarItem, SidebarSection } from '../../components/Sidebar'
+import { selectionCount, useApp } from '../../stores/app'
+import type { FeatureModule } from '../types'
+import { CullView } from './CullView'
+import { StacksSettings } from './StacksSettings'
+import { startCull } from './actions'
+import {
+  focusedTile,
+  openStack,
+  removeSelectionFromStack,
+  setAllExpanded,
+  setCollapseStacks,
+  setFocusedAsCover,
+  stackSelection,
+  toggleFocusedStack,
+  toggleStack,
+  unstackSelection
+} from './stacks'
+
+/**
+ * Culling & stacks (BRW-12): pick/reject culling mode (view `cull`), stack badges/expansion in the grid (badge
+ * click or G; Shift+G opens the stack), manual stack / unstack / set cover, Settings → Stacks, status-bar menu
+ * (StacksMenuButton, mounted by the shell).
+ */
+
+function CullSidebar() {
+  return (
+    <SidebarSection title="Culling">
+      <SidebarItem icon={<ListChecks size={14} />} label="Pick & Reject" view="cull" />
+    </SidebarSection>
+  )
+}
+
+const MENU_PREFIX = 'cull:'
+
+function menuItems(): MenuItemSpec[] {
+  const st = useApp.getState()
+  const n = selectionCount(st)
+  const t = focusedTile()
+  const items: MenuItemSpec[] = [{ id: 'cull:start', label: n >= 2 ? `Cull These ${n} Photos…` : 'Cull These…' }]
+  if (t?.stackId !== undefined) {
+    const stack: MenuItemSpec[] = []
+    if (t.stackHead || t.stackOpen) stack.push({ id: 'cull:toggle', label: t.stackOpen ? 'Collapse Stack' : 'Expand Stack', accelerator: 'G' })
+    stack.push(
+      { id: 'cull:open', label: 'Open Stack', accelerator: 'Shift+G' },
+      { id: 'cull:stack-cull', label: 'Cull This Stack…' },
+      { id: 'cull:cover', label: 'Set as Stack Cover' },
+      { id: 'cull:remove', label: 'Remove from Stack' },
+      { id: 'cull:unstack', label: 'Unstack' }
+    )
+    items.push({ label: 'Stack', submenu: stack })
+  }
+  if (n >= 2) items.push({ id: 'cull:stack', label: `Stack ${n} Photos` })
+  return items
+}
+
+function runMenu(id: string): boolean {
+  if (!id.startsWith(MENU_PREFIX)) return false
+  const t = focusedTile()
+  switch (id) {
+    case 'cull:start':
+      void startCull()
+      break
+    case 'cull:toggle':
+      if (t) void toggleStack(t)
+      break
+    case 'cull:open':
+      if (t?.stackId !== undefined) openStack(t.stackId, t.stackKind)
+      break
+    case 'cull:stack-cull':
+      if (t?.stackId !== undefined) void startCull(t.stackId)
+      break
+    case 'cull:cover':
+      setFocusedAsCover()
+      break
+    case 'cull:remove':
+      removeSelectionFromStack()
+      break
+    case 'cull:unstack':
+      unstackSelection()
+      break
+    case 'cull:stack':
+      stackSelection()
+      break
+  }
+  return true
+}
+
+async function toggleCollapse(): Promise<void> {
+  const s = await rpc('settings.getAll', {})
+  await setCollapseStacks(!s['grid.collapseStacks'])
+}
+
+function onKey(e: KeyboardEvent): void {
+  if (isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey || (e.key !== 'g' && e.key !== 'G')) return
+  const st = useApp.getState()
+  if (st.nav.view !== 'browse' || st.viewerOpen || st.quickLook || st.palette || st.goto || st.shortcuts) return
+  e.preventDefault()
+  if (e.shiftKey) {
+    const t = focusedTile()
+    if (t?.stackId !== undefined) openStack(t.stackId, t.stackKind)
+  } else toggleFocusedStack()
+}
+
+export const feature: FeatureModule = {
+  id: 'cull',
+  sidebar: [{ order: 85, Component: CullSidebar }],
+  views: { cull: CullView },
+  settings: [{ order: 37, title: 'Stacks', Component: StacksSettings }],
+  commands: {
+    cull: () => void startCull(),
+    'toggle-stacks': () => void toggleCollapse(),
+    'stack-selection': stackSelection,
+    'unstack-selection': unstackSelection,
+    'expand-stacks': () => void setAllExpanded(true),
+    'collapse-stacks': () => void setAllExpanded(false)
+  },
+  init() {
+    registerPhotoMenu({ items: menuItems, run: runMenu })
+    window.addEventListener('keydown', onKey)
+  }
+}

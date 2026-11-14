@@ -1,0 +1,35 @@
+import { Layers } from 'lucide-react'
+import { native, rpc } from '../../lib/rpc'
+import { useApp } from '../../stores/app'
+import { IconButton } from '../../components/ui'
+import { setAllExpanded, setCollapseStacks } from './stacks'
+
+/** Status-bar menu for stacks (mounted by the shell next to the tile-style control). */
+
+export async function stacksMenu(): Promise<void> {
+  const [s, sum] = await Promise.all([rpc('settings.getAll', {}), rpc('stacks.summary', {})])
+  const collapsed = s['grid.collapseStacks']
+  const chosen = await native('menu.popup', {
+    items: [
+      { id: 'stacks:both', label: 'Show Both RAW and JPEG (All Stack Members)', type: 'checkbox', checked: !collapsed },
+      { type: 'separator' },
+      { id: 'stacks:expand', label: 'Expand All Stacks in View', enabled: collapsed },
+      { id: 'stacks:collapse', label: 'Collapse All Stacks in View', enabled: collapsed },
+      { type: 'separator' },
+      { label: `${sum.byKind.raw_jpeg} RAW+JPEG pairs · ${sum.byKind.burst} bursts · ${sum.byKind.manual} manual`, enabled: false },
+      { id: 'stacks:settings', label: 'Stack Settings…' }
+    ]
+  })
+  if (chosen === 'stacks:both') await setCollapseStacks(!collapsed)
+  else if (chosen === 'stacks:expand') await setAllExpanded(true)
+  else if (chosen === 'stacks:collapse') await setAllExpanded(false)
+  else if (chosen === 'stacks:settings') useApp.getState().go({ view: 'settings', label: 'Settings', params: { section: 'Stacks' } })
+}
+
+export function StacksMenuButton() {
+  return (
+    <IconButton label="Stacks (RAW+JPEG, bursts)" className="h-5 w-5" onClick={() => void stacksMenu()}>
+      <Layers size={12} />
+    </IconButton>
+  )
+}

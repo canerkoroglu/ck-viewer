@@ -10,12 +10,14 @@ import { thumbHashUrl, thumbUrl } from '../../lib/thumb'
 import { fmtCount, fmtTaken } from '../../lib/format'
 import { undoAction } from '../../lib/actions'
 import { isSelected, useApp } from '../../stores/app'
+import { setHoverPhoto, useHover } from '../../lib/hover'
 import { PHOTO_DRAG_TYPE } from '../../components/Grid'
 import { Button, IconButton, Tabs, Toggle, cx } from '../../components/ui'
 import { setSetting, useSettings } from '../settings/useSettings'
 import { MlMap } from './maplibre'
 import { buildStyle, type BaseStyle, type MapLook } from './style'
 import { currentSpec, openInViewer, selectPhoto, sourceLabel } from './state'
+import { markerFor, prefetchLocations, setMarkerRing, useHoverPoint, type ScreenMarker } from './hoverSync'
 
 /**
  * 3D globe map view (GEO-02, UI_UX §4.7): MapLibre globe projection with atmosphere, OpenFreeMap vector
@@ -23,11 +25,15 @@ import { currentSpec, openInViewer, selectPhoto, sourceLabel } from './state'
  * Photo layer = Core-side Supercluster over the current query (source + filters + search): count circles,
  * thumbnail markers at high zoom. Shift-drag draws an area; the bottom strip (Shift+M) lists the photos in
  * view/area and the photos without location, which can be dragged onto the map to geotag them.
+ * Hover sync (lib/hover.ts): a photo hovered in the grid / strip pulses its marker (or the cluster holding it);
+ * hovering a marker publishes its representative photo, which the strip highlights and scrolls to.
  */
 
 const WORLD: BBox = { west: -180, south: -90, east: 180, north: 90 }
 const THUMB_ZOOM = 11
 const STRIP_LIMIT = 300
+/** Surfaces whose hover the map highlights (its own marker hover only feeds the strip). */
+const HOVER_FROM = ['grid', 'strip'] as const
 
 interface Camera {
   key: string
@@ -56,10 +62,13 @@ function focusOf(params: Record<string, unknown> | undefined): Focus | null {
 
 const abbreviate = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n))
 
-function markerElement(item: MapItemDTO, thumbs: boolean, onClick: () => void): HTMLElement {
+function markerElement(item: MapItemDTO, thumbs: boolean, onClick: () => void, onHover: (on: boolean) => void): HTMLElement {
   const el = document.createElement('button')
   el.type = 'button'
   el.title = item.count === 1 ? 'Open photo' : `${fmtCount(item.count)} photos`
+  el.dataset.photo = String(item.photoId)
+  el.addEventListener('mouseenter', () => onHover(true))
+  el.addEventListener('mouseleave', () => onHover(false))
   el.addEventListener('click', (e) => {
     e.stopPropagation()
     onClick()
@@ -288,11 +297,40 @@ export function MapView() {
           void openInViewer(item.photoId).then((ok) => !ok && useApp.getState().toast('This photo is not in the current view', 'info'))
         }
       }
-      next.set(key, new Marker({ element: markerElement(item, thumbs, onClick), anchor: 'center' }).setLngLat([item.lon, item.lat]).addTo(map))
+      const onHover = (on: boolean) => setHoverPhoto(on ? item.photoId : null, 'map')
+      next.set(key, new Marker({ element: markerElement(item, thumbs, onClick, onHover), anchor: 'center' }).setLngLat([item.lon, item.lat]).addTo(map))
     }
     for (const m of markers.current.values()) m.remove()
     markers.current = next
   }, [data, zoom])
+
+  // Hover sync: pulse the marker (or cluster) of the photo hovered in the grid / strip.
+  const hoverPt = useHoverPoint(HOVER_FROM)
+  const ringed = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const map = mapRef.current
+    if (ringed.current) setMarkerRing(ringed.current, false, false)
+    ringed.current = null
+    if (!map || !hoverPt) return
+    const screen: ScreenMarker<Marker>[] = []
+    for (const m of markers.current.values()) {
+      const p = map.project(m.getLngLat())
+      screen.push({ key: m, x: p.x, y: p.y, photoId: Number(m.getElement().dataset.photo) })
+    }
+    const t = map.project([hoverPt.lon, hoverPt.lat])
+    const hit = markerFor(screen, { x: t.x, y: t.y, photoId: hoverPt.photoId })
+    if (!hit) return
+    ringed.current = hit.getElement()
+    setMarkerRing(ringed.current, true, zoom >= THUMB_ZOOM)
+  }, [hoverPt, data, zoom])
+  // Don't leave a stale map/strip hover behind when the map closes.
+  useEffect(
+    () => () => {
+      const o = useHover.getState().origin
+      if (o === 'map' || o === 'strip') setHoverPhoto(null, null)
+    },
+    []
+  )
 
   useEffect(() => localStorage.setItem('ck.map.split', split ? '1' : '0'), [split])
 
@@ -462,7 +500,14 @@ function AreaStrip({ area, viewport, specKey, rev, onClearArea }: { area: BBox |
     let alive = true
     const spec = currentSpec()
     const p = tab === 'area' ? rpc('geo.areaPhotos', { spec, bbox, limit: STRIP_LIMIT }) : rpc('geo.noLocation', { spec, limit: STRIP_LIMIT })
-    void p.then((r) => alive && setRes(r)).catch(() => alive && setRes(null))
+    void p
+      .then((r) => {
+        if (!alive) return
+        setRes(r)
+        // Hovering strip tiles then finds their markers without a lookup each.
+        if (tab === 'area') void prefetchLocations(r.tiles.map((x) => x.id)).catch(() => undefined)
+      })
+      .catch(() => alive && setRes(null))
     return () => {
       alive = false
     }
@@ -525,10 +570,17 @@ function AreaStrip({ area, viewport, specKey, rev, onClearArea }: { area: BBox |
 
 function StripTile({ t }: { t: TileDTO }) {
   const selected = useApp((s) => isSelected(s.sel, t.id))
+  // Highlighted when the same photo is hovered on the map (its marker) or in the grid.
+  const hovered = useHover((s) => s.photoId === t.id && s.origin !== 'strip')
+  const ref = useRef<HTMLDivElement>(null)
   const [loaded, setLoaded] = useState(false)
   const ph = thumbHashUrl(t.th)
+  useEffect(() => {
+    if (hovered) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+  }, [hovered])
   return (
     <div
+      ref={ref}
       draggable
       title={`${t.name} · ${fmtTaken(t.taken, false)}`}
       onDragStart={(e) => {
@@ -537,6 +589,8 @@ function StripTile({ t }: { t: TileDTO }) {
         e.dataTransfer.setData(PHOTO_DRAG_TYPE, JSON.stringify(ids))
         e.dataTransfer.effectAllowed = 'copyLink'
       }}
+      onMouseEnter={() => setHoverPhoto(t.id, 'strip')}
+      onMouseLeave={() => setHoverPhoto(null, 'strip')}
       onClick={(e) => void selectPhoto(t.id, e.metaKey || e.ctrlKey)}
       onDoubleClick={() => void openInViewer(t.id)}
       className={cx('relative h-full w-[132px] shrink-0 overflow-hidden rounded-[3px] bg-panel-2', selected && 'ring-2 ring-accent')}
@@ -550,6 +604,7 @@ function StripTile({ t }: { t: TileDTO }) {
         onLoad={() => setLoaded(true)}
         className={cx('absolute inset-0 h-full w-full object-cover transition-opacity', loaded ? 'opacity-100' : 'opacity-0')}
       />
+      {hovered && <span className="pointer-events-none absolute inset-0 rounded-[3px] border-[3px] border-warn" />}
     </div>
   )
 }

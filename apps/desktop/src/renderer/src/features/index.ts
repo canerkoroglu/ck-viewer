@@ -11,9 +11,14 @@ import { feature as viewer } from './viewer'
 import { feature as fileops } from './fileops'
 import { feature as llm } from './llm'
 import { feature as goto } from './goto'
+import { feature as memories } from './memories'
+import { feature as cull } from './cull'
+import { feature as tour } from './tour'
+import { feature as trash } from './trash'
+import { feature as finder } from './finder'
 
 /** All renderer feature modules. Order here only affects init order. */
-export const features: FeatureModule[] = [viewer, organize, people, map, events, search, dupes, importers, fileops, llm, goto, settings]
+export const features: FeatureModule[] = [viewer, organize, people, map, events, search, dupes, importers, fileops, llm, goto, memories, cull, tour, trash, finder, settings]
 
 let initialised = false
 export function initFeatures(): void {

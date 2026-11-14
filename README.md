@@ -3,7 +3,9 @@
 A fast, private, offline-first photo manager for macOS (Apple Silicon). It catalogs your folders in place and adds local AI: face recognition, natural-language search, duplicate detection, and a 3D globe of where your photos were taken. Photos, thumbnails, metadata, and face data never leave the Mac unless you explicitly send something to a provider you configured.
 
 - **Library**: add folders (local, external, network). Incremental scans, a live file watcher, move/rename detection by content fingerprint, offline volumes kept visible, missing-file handling.
-- **Browse**: virtualized grid with instant first tiles (embedded EXIF thumbnails + ThumbHash placeholders), list, timeline, full-screen viewer, slideshow, compare, keyboard-first culling.
+- **Media**: full RAW decode from sensor data (Fujifilm RAF incl. X-Trans, Canon CR2/CR3, Nikon NEF/NRW, Sony, Olympus, Panasonic, Pentax, Leica, Hasselblad, DNG/ProRAW) and every macOS ImageIO format (HEIC/HEIF, AVIF, JPEG XL, PSD, JPEG 2000, EXR, TGA…) through a bundled Swift helper; Live Photos; video posters and on-demand H.264 copies for codecs the viewer can't play (ProRes, MPEG-2, DV…).
+- **Browse**: virtualized grid (square / fit / justified / masonry) with instant first tiles (embedded EXIF thumbnails + ThumbHash placeholders), Quick Look on Space, preview pane and filmstrip modes, list, timeline, full-screen viewer with loupe and full-resolution zoom, slideshow, compare, RAW+JPEG and burst stacks, pick/reject culling mode, "For You" memories, and restore-where-you-left-off.
+- **Navigate**: arrow keys through the folder tree, Alt+↑/↓ next/previous folder, ⌘G "Go to" bar for any folder, album, person, place, event, tag, year, saved search or pasted path.
 - **Organize**: ratings, color labels, pick/reject, favorites, hierarchical tags, albums, smart albums, structured search (`rating:>=4 person:"Anna" year:2025 -tag:work`), XMP sidecars that Lightroom, darktable, digiKam, and Bridge can read.
 - **People**: on-device face detection and recognition (YuNet + SFace bundled; AuraFace for high accuracy), with two-stage indexing, review queue, and focus check for culling. Named faces are imported from Lightroom, digiKam, Picasa, and ACDSee XMP regions. Face vectors are encrypted at rest with a Keychain-held key.
 - **Places & events**: an OpenStreetMap 3D globe with terrain and buildings, offline reverse geocoding (GeoNames), places tree, and automatic events/trips ("Trip to Italy, May 2025").
@@ -11,7 +13,7 @@ A fast, private, offline-first photo manager for macOS (Apple Silicon). It catal
 - **Migrate**: read-only importers for Lightroom `.lrcat` and digiKam databases (ratings, keywords, collections, faces).
 - **Optional LLMs**: OpenAI, Anthropic, Gemini, Ollama, LM Studio for captions/tag suggestions, behind per-request consent and an egress log.
 
-All bundled and downloadable components are open source and free for commercial use (see `docs/THIRD_PARTY_LICENSES.md`). No paid licenses, accounts, or API keys are required.
+All bundled and downloadable components are open source and free for commercial use (see `docs/THIRD_PARTY_LICENSES.md`). No paid licenses, accounts, or API keys are required. The catalog is SQLite (WAL, single writer, integrity check at start, daily backups, XMP sidecars as a second copy of your edits); keep it on a local disk, not a network share.
 
 ## Run from source
 

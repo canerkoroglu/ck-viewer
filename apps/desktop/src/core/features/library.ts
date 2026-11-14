@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { RpcError } from '@shared/rpc'
 import type { FolderHitDTO, FolderRef, FolderTargetDTO, HandlerModule } from '@shared/contract'
 import type { RootDTO, FolderDTO } from '@shared/types'
@@ -12,6 +12,7 @@ import { watchRoot, unwatchRoot } from '../watcher'
 import { setting } from '../settings'
 import { chunks, qs } from '../util'
 import { log } from '../../node/log'
+import { forgetTrash, initTrash, listTrash, photoAt, putBack, trashCount, trashThumb } from '../trash'
 
 /**
  * In-memory folder index for the Go-to bar and folder navigation: fuzzy ranking over 50k folders runs in a few ms
@@ -151,6 +152,24 @@ async function resolveToken(token: string): Promise<string> {
 
 function startScan(rootId: number): void {
   void scanRoot(rootId).catch((err) => log.error('scan failed', err))
+}
+
+/** Deepest catalogued folder at or above `dir` (absolute) and whether it is `dir` itself. */
+function catalogFolderOf(dir: string): { idx: FolderIndex; folder: FolderEntry; exact: boolean; rel: string } | null {
+  const idx = getFolderIndex()
+  const hit = rootFor(idx, dir.replace(/\/+$/, ''))
+  if (!hit) return null
+  const segs = hit.rel ? hit.rel.split('/') : []
+  for (let n = segs.length; n >= 0; n--) {
+    const rel = segs.slice(0, n).join('/')
+    const f = idx.byPath.get(`${hit.root.id}\0${rel}`) ?? idx.byPathLower.get(`${hit.root.id}\0${rel.toLowerCase()}`)
+    if (f) return { idx, folder: f, exact: n === segs.length, rel: hit.rel }
+  }
+  return null
+}
+
+export function init(): void {
+  initTrash()
 }
 
 export const handlers: HandlerModule = {
@@ -365,5 +384,31 @@ export const handlers: HandlerModule = {
         found.push(all[i])
       }
     return { positions, ids: found }
+  },
+
+  // Recently Deleted ------------------------------------------------------------------------------
+  'trash.list': ({ limit }) => listTrash(limit),
+  'trash.count': () => trashCount(),
+  'trash.thumb': ({ id }) => trashThumb(id),
+  'trash.putBack': ({ id, onConflict }) => putBack(id, onConflict),
+  'trash.forget': ({ ids }) => forgetTrash(ids),
+
+  async 'library.locatePath'({ path }) {
+    const p = normalizeUserPath(path, homedir())
+    if (!p) return { status: 'outside', isDir: false, exists: false }
+    const s = await stat(p).catch(() => null)
+    const isDir = !!s?.isDirectory()
+    const dir = isDir ? p : dirname(p)
+    let at = catalogFolderOf(dir)
+    if (!at) return { status: 'outside', isDir, exists: !!s }
+    const fileIn = (a: NonNullable<typeof at>) => (!isDir && a.exact ? photoAt(a.folder.rootId, a.folder.relPath, basename(p)) : null)
+    let photoId = fileIn(at)
+    // Inside a library folder but not catalogued yet (watching off, brand-new file or folder): scan just that folder.
+    if (s && (!at.exact || (!isDir && photoId === null))) {
+      await scanRoot(at.folder.rootId, { folders: [at.rel] }).catch((err) => log.warn('open-file scan failed', String(err)))
+      at = catalogFolderOf(dir) ?? at
+      photoId = fileIn(at)
+    }
+    return { status: 'inside', target: targetOf(at.idx, at.folder), photoId }
   }
 }

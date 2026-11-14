@@ -290,3 +290,16 @@ New and re-tiered requirements from the planning review (docs/after-tasks.png) p
 | FACE-20 | Optional (default on) at-rest encryption of face embeddings and prototypes in `vectors.sqlite` (AES-256-GCM, key in the macOS Keychain via Electron `safeStorage`). | V |
 | AI-02a | Bulk duplicate operations: groups by exact content (BLAKE3), same size (bytes + pixels), visual content (dHash), and near-duplicates (SigLIP 2 similarity + time); keep-best / merge metadata / move others to Trash for one, selected, or all groups; "Find duplicates of selection". | V |
 | SRCH-05a | Find Similar for one photo or a whole selection (embedding centroid; perceptual-hash fallback without AI). | V |
+
+### 11.1 Revision 2026-11-14 — media compatibility, previews, navigation, daily-use list
+
+| ID | Requirement | Tier |
+|---|---|---|
+| BRW-15a | Full RAW decode (CoreImage `CIRAWFilter`, sensor data, lens correction) for Fujifilm (incl. X-Trans), Canon CR2/CR3, Nikon NEF/NRW, Sony, Olympus, Panasonic, Pentax, Leica, Hasselblad, DNG/ProRAW; every ImageIO format (HEIC/HEIF incl. HDR base, AVIF, JXL, PSD, JPEG 2000, TGA, EXR, BMP, ICO…) via a bundled Swift helper (`ck-imageio`); full-resolution viewing (`ck://full`). | V |
+| BRW-13a | iOS media: Live Photos paired with their motion clip (Apple content identifier, name fallback); video posters/metadata via AVFoundation; non-Chromium codecs (ProRes, MPEG-2, DV…) played through an on-demand H.264 proxy. | V |
+| BRW-18 | Preview styles: grid square / fit / justified rows / masonry, overlay modes, hover scrub; Quick Look (Space); preview pane (right/bottom) and filmstrip browse modes; viewer loupe, backgrounds, zoom presets, full-resolution swap with progress, direction-aware pre-loading. | V |
+| BRW-19 | Keyboard navigation: sidebar tree with arrow keys + type-ahead, previous/next folder (Alt+↑/↓), parent (Alt+←), stepping through the selection only in the viewer/Quick Look, clickable breadcrumbs. | V |
+| SRCH-07 | "Go to" bar (⌘G): fuzzy jump to folders, albums, smart albums, people, places, events, tags, years and pasted paths; saved and relative searches. | V |
+| BRW-12 | RAW+JPEG pairs and bursts shown as one stack tile (sharpest shot as cover), expandable; pick/reject culling mode (↑ keep, ↓ reject, → skip) with progress. | V |
+| BRW-20 | "On this day" / memories start screen; map ↔ grid hover sync. | V |
+| SYS-09 | Restore last session; per-folder sort and view memory; first-run tour; light theme + macOS accent colour; Finder "Open With" and resized drag-out; status-bar safety indicator (sidecars, last backup, offline, encryption); Recently Deleted with Put Back. | V |

@@ -32,7 +32,18 @@ export interface TileDTO {
   score?: number
   /** Live Photo (still with a paired motion file → ck://live/<id>). Filled from photos.has_live by the tile query. */
   live?: boolean
+  /** Stack (RAW+JPEG pair, burst, manual) this photo belongs to. */
+  stackId?: number
+  /** Members of the stack that match the query (shown when expanded). Set on the stack's head tile. */
+  stackCount?: number
+  stackKind?: StackKind
+  /** This tile represents its stack in the query (cover, or first matching member when the cover is filtered out). */
+  stackHead?: boolean
+  /** Member of a stack expanded inline in a collapsed query (tinted). */
+  stackOpen?: boolean
 }
+
+export type StackKind = 'raw_jpeg' | 'burst' | 'manual'
 
 export interface RootDTO {
   id: number

@@ -5,10 +5,10 @@ import { errMessage, native, onEvent, rpc } from '../../lib/rpc'
 import { addFolder } from '../../lib/actions'
 import { fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
-import { Button, Toggle } from '../../components/ui'
+import { Button, Input, Toggle, cx } from '../../components/ui'
 import { Badge, Choice, Field, Group } from './parts'
 import { setSetting, useSettings } from './useSettings'
-import { setThemeMode, themeMode, type ThemeMode } from './theme'
+import { ACCENT_PRESETS, accentChoice, currentSystemAccent, setAccentChoice, setThemeMode, themeMode, type ThemeMode } from './theme'
 
 /** Built-in settings panels: General, Library, Metadata, Performance. */
 
@@ -17,6 +17,10 @@ const toast = (m: string, kind: 'info' | 'error' | 'success' = 'info') => useApp
 export function GeneralPanel() {
   const s = useSettings()
   const [theme, setTheme] = useState<ThemeMode>(themeMode)
+  const [accent, setAccent] = useState(accentChoice)
+  const folderViews = useApp((st) => Object.keys(st.viewMemory).length)
+  const folderDefault = useApp((st) => st.folderDefault)
+  const drag = s?.['drag.resized']
   return (
     <>
       <Group title="Appearance">
@@ -29,10 +33,76 @@ export function GeneralPanel() {
           }}
           options={[
             { id: 'dark', title: 'Dark', description: 'Neutral dark grey so photos are not colour-shifted (recommended).' },
-            { id: 'light', title: 'Light' },
-            { id: 'system', title: 'System', description: 'Follow the macOS appearance setting.' }
+            { id: 'light', title: 'Light', description: 'The viewer, Quick Look and slideshow stay dark.' },
+            { id: 'system', title: 'System', description: 'Follow the macOS appearance setting, including automatic switching.' }
           ]}
         />
+        <Field label="Accent colour" description="Selection, focus rings and buttons. System follows System Settings › Appearance.">
+          <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Accent colour">
+            {[{ id: 'system', name: 'System' }, ...ACCENT_PRESETS].map((p) => (
+              <button
+                key={p.id}
+                role="radio"
+                aria-checked={accent === p.id}
+                aria-label={p.name}
+                title={p.name}
+                onClick={() => {
+                  setAccentChoice(p.id)
+                  setAccent(p.id)
+                }}
+                className={cx('h-5 w-5 rounded-full border border-line', accent === p.id && 'ring-2 ring-fg/70 ring-offset-1 ring-offset-panel')}
+                style={{
+                  background:
+                    p.id === 'system' ? `conic-gradient(${currentSystemAccent() ?? '#0a84ff'} 0 50%, #8e8e93 50% 100%)` : p.id
+                }}
+              />
+            ))}
+          </div>
+        </Field>
+      </Group>
+      <Group title="Startup">
+        <Choice<'last' | 'browse' | 'memories'>
+          label="Start with"
+          value={s?.['app.startScreen'] ?? 'last'}
+          disabled={!s}
+          onChange={(v) => void setSetting('app.startScreen', v)}
+          options={[
+            { id: 'last', title: 'Last session', description: 'The folder or view you had open, with its filters, search, selection and scroll position.' },
+            { id: 'browse', title: 'All Photos' },
+            { id: 'memories', title: 'Memories', description: 'The “For You” screen with trips and on-this-day photos.' }
+          ]}
+        />
+      </Group>
+      <Group title="Folder views">
+        <Field
+          label="Remembered per folder"
+          description={
+            <>
+              Layout, sort, tile style and thumbnail size are remembered for each folder you change them in
+              {folderViews > 0 ? ` (${fmtCount(folderViews)} remembered)` : ''}. Folders without their own options use{' '}
+              {folderDefault ? 'the folder default' : 'the same options as All Photos'}.
+            </>
+          }
+        >
+          <Button size="sm" onClick={() => useApp.getState().makeFolderDefault()}>
+            Use current as default for all folders
+          </Button>
+        </Field>
+        {(folderViews > 0 || folderDefault) && (
+          <Field label="Reset folder views" description="Forget every folder’s own options and the folder default.">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                useApp.getState().setViewMemory({}, null)
+                void setSetting('view.perSource', {})
+                void setSetting('view.folderDefault', null)
+              }}
+            >
+              Reset
+            </Button>
+          </Field>
+        )}
       </Group>
       <Group title="Viewer">
         <Field
@@ -41,6 +111,39 @@ export function GeneralPanel() {
         >
           <Toggle label="Auto-advance after rating" checked={s?.['viewer.autoAdvance'] ?? false} disabled={!s} onChange={(v) => void setSetting('viewer.autoAdvance', v)} />
         </Field>
+      </Group>
+      <Group title="Drag to other apps">
+        <Field
+          label="⌥-drag / ⌥⇧-drag"
+          description="⌥-drag photos to Finder, Mail or Messages to hand over the originals. ⌥⇧-drag hands over resized JPEG copies (up to 50 photos)."
+        />
+        <Field label="Resized copies: long edge" description="Pixels on the longer side.">
+          <Input
+            type="number"
+            min={256}
+            max={8192}
+            step={64}
+            className="w-24 tabular"
+            disabled={!drag}
+            defaultValue={drag?.longEdge ?? 2048}
+            key={drag?.longEdge ?? 'x'}
+            onBlur={(e) => {
+              const v = Math.round(Number(e.target.value))
+              if (drag && v >= 256 && v <= 8192 && v !== drag.longEdge) void setSetting('drag.resized', { ...drag, longEdge: v })
+            }}
+          />
+        </Field>
+        <Choice<'strip_gps' | 'all' | 'none'>
+          label="Resized copies: metadata"
+          value={drag?.metadata ?? 'strip_gps'}
+          disabled={!drag}
+          onChange={(v) => drag && void setSetting('drag.resized', { ...drag, metadata: v })}
+          options={[
+            { id: 'strip_gps', title: 'Keep metadata, remove location (recommended)' },
+            { id: 'all', title: 'Keep all metadata' },
+            { id: 'none', title: 'Remove all metadata' }
+          ]}
+        />
       </Group>
     </>
   )

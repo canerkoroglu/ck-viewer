@@ -14,10 +14,10 @@
   --color-muted: var(--ck-muted);
   --color-faint: var(--ck-faint);
   --color-accent: var(--ck-accent);
-  --color-accent-fg: #ffffff;
-  --color-ok: #46a758;
-  --color-warn: #f5a524;
-  --color-err: #e5484d;
+  --color-accent-fg: var(--ck-accent-fg);
+  --color-ok: var(--ck-ok);
+  --color-warn: var(--ck-warn);
+  --color-err: var(--ck-err);
   --color-lbl-red: #e5484d;
   --color-lbl-yellow: #f5d90a;
   --color-lbl-green: #46a758;
@@ -25,7 +25,14 @@
   --color-lbl-purple: #8e4ec6;
 }
 
+/*
+ * Tokens. `--ck-accent-base` is the macOS accent colour or the user's override (features/settings/theme.ts sets it
+ * on <html>), `--ck-accent-fg` the readable text colour on it. Light mode darkens the accent and the status colours
+ * so text in them meets WCAG AA (≥ 4.5:1) on every panel surface.
+ */
 :root {
+  --ck-accent-base: #0a84ff;
+  --ck-accent-fg: #ffffff;
   --ck-bg: #1c1c1e;
   --ck-panel: #232325;
   --ck-panel-2: #2a2a2d;
@@ -34,7 +41,10 @@
   --ck-fg: #ececef;
   --ck-muted: #a1a1aa;
   --ck-faint: #6b6b73;
-  --ck-accent: #0a84ff;
+  --ck-accent: var(--ck-accent-base);
+  --ck-ok: #46a758;
+  --ck-warn: #f5a524;
+  --ck-err: #e5484d;
   color-scheme: dark;
 }
 html.light {
@@ -42,11 +52,40 @@ html.light {
   --ck-panel: #ebebee;
   --ck-panel-2: #e2e2e6;
   --ck-elev: #ffffff;
-  --ck-line: #d0d0d6;
+  --ck-line: #c9c9d0;
   --ck-fg: #1c1c1e;
-  --ck-muted: #55555c;
-  --ck-faint: #8a8a92;
+  --ck-muted: #505057;
+  --ck-faint: #64646b;
+  --ck-accent: color-mix(in oklab, var(--ck-accent-base) 80%, #000000);
+  --ck-ok: #1f7a34;
+  --ck-warn: #975a00;
+  --ck-err: #c22a30;
   color-scheme: light;
+}
+
+/*
+ * Photo chrome stays dark in the light theme: viewer, compare, slideshow, Quick Look (neutral surround for judging
+ * photos). `.ck-dark` opts any other surface in.
+ */
+html.light :is([role='dialog'][aria-label='Viewer'], [role='dialog'][aria-label='Compare photos'], [role='dialog'][aria-label='Quick Look'], .fixed.inset-0.bg-black, .ck-dark) {
+  --ck-bg: #1c1c1e;
+  --ck-panel: #232325;
+  --ck-panel-2: #2a2a2d;
+  --ck-elev: #313135;
+  --ck-line: #3a3a3e;
+  --ck-fg: #ececef;
+  --ck-muted: #a1a1aa;
+  --ck-faint: #8b8b94;
+  --ck-accent: var(--ck-accent-base);
+  --ck-ok: #46a758;
+  --ck-warn: #f5a524;
+  --ck-err: #e5484d;
+  color-scheme: dark;
+}
+
+/* Primary buttons and other accent fills: readable text on light accents (yellow, graphite). */
+.bg-accent.text-white {
+  color: var(--ck-accent-fg);
 }
 
 html,
@@ -99,6 +138,32 @@ textarea,
 :focus-visible {
   outline: 2px solid var(--ck-accent);
   outline-offset: -2px;
+}
+
+/* Map controls (MapLibre) follow the theme instead of always-white boxes. */
+.maplibregl-ctrl-group {
+  background: var(--ck-elev) !important;
+  border: 1px solid var(--ck-line);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25) !important;
+}
+.maplibregl-ctrl-group button + button {
+  border-top-color: var(--ck-line) !important;
+}
+.maplibregl-ctrl-group button:not(:disabled):hover {
+  background-color: color-mix(in srgb, var(--ck-fg) 10%, transparent) !important;
+}
+html:not(.light) .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+  filter: invert(1) brightness(0.9);
+}
+.maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: color-mix(in srgb, var(--ck-panel) 85%, transparent);
+  color: var(--ck-muted);
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--ck-muted);
+}
+html:not(.light) .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
 }
 
 @media (prefers-reduced-motion: reduce) {

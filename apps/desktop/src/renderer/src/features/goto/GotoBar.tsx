@@ -10,7 +10,7 @@ import {
   FolderPlus,
   HardDrive,
   Hash,
-  History,
+  CalendarClock,
   MapPin,
   Navigation,
   Plane,
@@ -35,7 +35,7 @@ import { canSaveSearch, deleteSavedSearch, openSaved, renameSavedSearch, saveCur
  * "Go to" bar (Mod+G / Mod+Shift+O): jump straight to a folder (ranked fuzzy search in Core over every root),
  * album, smart album, person, place, event, tag, year/month, saved search, or a typed/pasted absolute path.
  * Recent picks are listed when empty and boost folder ranking. Saved searches: "Save current search…",
- * built-in relative searches (rules recomputed when opened), rename/delete via context menu, F2, ⌘⌫.
+ * built-in relative searches (rules recomputed when opened), rename/delete via context menu, F2, Shift+F10.
  */
 
 type Group = 'Folder' | 'Album' | 'Smart Album' | 'Person' | 'Place' | 'Event' | 'Tag' | 'Date' | 'Path' | 'Search'
@@ -147,7 +147,7 @@ async function loadCandidates(): Promise<Loaded> {
     rpc('tags.list', {}),
     rpc('library.listRoots', {}),
     rpc('settings.getAll', {}),
-    rpc('memories.lastImport', {})
+    rpc('find.lastImport', {})
   ])
   const list: Candidate[] = []
   const searches: Candidate[] = []
@@ -166,7 +166,7 @@ async function loadCandidates(): Promise<Loaded> {
   for (const b of builtinSearches({ now: new Date(), lastImport: lastImport.status === 'fulfilled' ? lastImport.value : null, people: top }))
     searches.push({
       ...cand({ key: refKey(b.ref), group: 'Search', label: b.name, sub: b.sub, view: 'browse', source: { kind: 'builtin', key: 'all' }, saved: b.ref }),
-      icon: <History size={14} />
+      icon: <CalendarClock size={14} />
     })
   list.push(...searches)
   if (albums.status === 'fulfilled')
@@ -226,28 +226,56 @@ async function loadCandidates(): Promise<Loaded> {
         ])
       )
     }
-  return { list, roots: roots.status === 'fulfilled' ? roots.value.filter((r) => r.status !== 'removed') : [] }
+  return { list, roots: roots.status === 'fulfilled' ? roots.value.filter((r) => r.status !== 'removed') : [], searches }
 }
 
 const MONTH_FMT = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const SAVE_LABEL = 'Save current search…'
+const SAVE_KEYS = [foldKey('save current search'), foldKey('bookmark')]
+
+function saveItem(score: number, section?: string): Item {
+  const st = useApp.getState()
+  const what = [st.queryLabel || st.nav.label, st.search.trim() && `“${st.search.trim()}”`, st.filters && 'filters'].filter(Boolean).join(' + ')
+  return {
+    key: 'save-search',
+    group: 'Search',
+    label: SAVE_LABEL,
+    sub: what,
+    view: 'browse',
+    source: st.nav.source,
+    score,
+    section,
+    icon: <BookmarkPlus size={14} />,
+    run: () => void saveCurrentSearch()
+  }
+}
 
 export function GotoBar() {
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
-  const [data, setData] = useState<{ list: Candidate[]; roots: RootDTO[] }>({ list: [], roots: [] })
+  const [data, setData] = useState<Loaded>({ list: [], roots: [], searches: [] })
+  const [loaded, setLoaded] = useState(false)
   const [folders, setFolders] = useState<{ q: string; hits: FolderHitDTO[] }>({ q: '', hits: [] })
   const [path, setPath] = useState<{ q: string; r: ResolvePathDTO } | null>(null)
-  const recent = useMemo(loadRecent, [])
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [recent, setRecent] = useState(loadRecent)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const seq = useRef(0)
 
+  const reload = useCallback(() => {
+    void loadCandidates().then((d) => {
+      setData(d)
+      setLoaded(true)
+    })
+  }, [])
+
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
     inputRef.current?.focus()
-    void loadCandidates().then(setData)
+    reload()
     return () => prev?.focus?.()
-  }, [])
+  }, [reload])
 
   // Folder search and path resolution run in Core (debounced; newest request wins).
   useEffect(() => {
@@ -271,14 +299,34 @@ export function GotoBar() {
 
   const items: Item[] = useMemo(() => {
     const text = q.trim()
+    // Recents pointing at deleted saved searches are dropped once the list is known.
+    const userIds = new Set(data.searches.flatMap((c) => (c.entry ? [c.entry.id] : [])))
+    const liveRecent = loaded ? recent.filter((r) => r.saved?.kind !== 'user' || userIds.has(r.saved.id)) : recent.filter((r) => !r.saved)
     if (!text) {
-      const rec: Item[] = recent.map((d) => ({ ...d, score: 0 }))
+      // Saved searches have their own section, so they are not repeated under Recent.
+      const rec: Item[] = liveRecent.filter((d) => !d.saved).map((d, i) => ({ ...d, score: 0, section: i === 0 ? 'Recent' : undefined }))
       const seen = new Set(rec.map((r) => r.key))
+      let firstRoot = true
       for (const r of data.roots) {
         const key = `root:${r.id}`
-        if (!seen.has(key))
-          rec.push({ key, group: 'Folder', label: r.name, sub: r.path, count: r.photoCount, view: 'browse', source: { kind: 'root', id: r.id }, score: 0, icon: <HardDrive size={14} /> })
+        if (seen.has(key)) continue
+        rec.push({
+          key,
+          group: 'Folder',
+          label: r.name,
+          sub: r.path,
+          count: r.photoCount,
+          view: 'browse',
+          source: { kind: 'root', id: r.id },
+          score: 0,
+          icon: <HardDrive size={14} />,
+          section: firstRoot && rec.length ? 'Library folders' : undefined
+        })
+        firstRoot = false
       }
+      const head = 'Saved searches'
+      if (canSaveSearch()) rec.push(saveItem(0, head))
+      data.searches.forEach((c, i) => rec.push({ ...c.dest, icon: c.icon, entry: c.entry, score: 0, section: i === 0 && !canSaveSearch() ? head : undefined }))
       return rec
     }
     if (looksLikePath(text)) {
@@ -319,16 +367,20 @@ export function GotoBar() {
     if (folders.q === text)
       for (const h of folders.hits) out.push({ ...folderDest(h), score: h.score, icon: h.relPath ? undefined : <HardDrive size={14} /> })
     const pq = prepareQuery(text)
-    const recentKeys = new Set(recent.map((r) => r.key))
+    const recentKeys = new Set(liveRecent.map((r) => r.key))
     for (const c of data.list) {
       const s = scoreFolder(pq, c.nameF, c.segF)
-      if (s !== null) out.push({ ...c.dest, icon: c.icon, score: s + (recentKeys.has(c.dest.key) ? 120 : 0) })
+      if (s !== null) out.push({ ...c.dest, icon: c.icon, entry: c.entry, score: s + (recentKeys.has(c.dest.key) ? 120 : 0) })
+    }
+    if (canSaveSearch()) {
+      const s = Math.max(...SAVE_KEYS.map((k) => scoreFolder(pq, k, []) ?? -Infinity))
+      if (s > -Infinity) out.push(saveItem(s))
     }
     out.sort((a, b) => b.score - a.score || GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group))
     return out.slice(0, 60)
-  }, [q, data, folders, path, recent])
+  }, [q, data, loaded, folders, path, recent])
 
-  useEffect(() => setActive(0), [items])
+  useEffect(() => setActive((a) => (renaming ? a : 0)), [items, renaming])
   useEffect(() => {
     listRef.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [active])
@@ -339,9 +391,38 @@ export function GotoBar() {
     if (it.run) return void setTimeout(it.run, 0)
     pushRecent(it)
     setTimeout(() => {
-      if (it.folder) goFolderTarget({ source: it.source as Extract<Source, { kind: 'folder' | 'root' }>, label: it.label, rootId: it.folder.rootId, ancestors: it.folder.ancestors })
+      if (it.saved) void openSaved(it.saved)
+      else if (it.folder) goFolderTarget({ source: it.source as Extract<Source, { kind: 'folder' | 'root' }>, label: it.label, rootId: it.folder.rootId, ancestors: it.folder.ancestors })
       else useApp.getState().go({ view: it.view, source: it.source, label: it.label })
     }, 0)
+  }
+
+  /** Manage a user saved search (context menu, Shift+F10 / Menu key). */
+  const manage = async (it: Item) => {
+    const entry = it.entry
+    if (!entry) return
+    const r = await native('menu.popup', {
+      items: [
+        { id: 'open', label: 'Open' },
+        { type: 'separator' },
+        { id: 'rename', label: 'Rename…', accelerator: 'F2' },
+        { id: 'delete', label: 'Delete…' }
+      ]
+    })
+    if (r === 'open') choose(it)
+    else if (r === 'rename') setRenaming(entry.id)
+    else if (r === 'delete' && (await deleteSavedSearch(entry))) {
+      setRecent((rs) => rs.filter((d) => d.key !== it.key))
+      reload()
+      inputRef.current?.focus()
+    }
+  }
+
+  const commitRename = async (entry: SavedSearch, name: string) => {
+    setRenaming(null)
+    await renameSavedSearch(entry, name)
+    reload()
+    inputRef.current?.focus()
   }
 
   const empty = !q.trim()
@@ -354,7 +435,7 @@ export function GotoBar() {
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Go to folder, album, person, place, event, tag, year — or paste a path"
+            placeholder="Go to folder, album, person, place, event, tag, year, saved search — or paste a path"
             role="combobox"
             aria-expanded
             aria-controls="ck-goto-list"
@@ -363,47 +444,87 @@ export function GotoBar() {
             spellCheck={false}
             className="h-full flex-1 bg-transparent text-[14px] outline-none placeholder:text-faint"
             onKeyDown={(e) => {
+              const it = items[active]
               if (e.key === 'Escape') return void (e.preventDefault(), close())
               if (e.key === 'ArrowDown') return void (e.preventDefault(), setActive((a) => Math.min(items.length - 1, a + 1)))
               if (e.key === 'ArrowUp') return void (e.preventDefault(), setActive((a) => Math.max(0, a - 1)))
               if (e.key === 'PageDown') return void (e.preventDefault(), setActive((a) => Math.min(items.length - 1, a + 8)))
               if (e.key === 'PageUp') return void (e.preventDefault(), setActive((a) => Math.max(0, a - 8)))
+              if (e.key === 'F2' && it?.entry) return void (e.preventDefault(), setRenaming(it.entry.id))
+              if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && it?.entry) return void (e.preventDefault(), void manage(it))
               if (e.key === 'Enter') {
                 e.preventDefault()
-                const it = items[active]
                 if (it) choose(it)
               }
             }}
           />
         </div>
-        <div ref={listRef} id="ck-goto-list" role="listbox" aria-label={empty ? 'Recent destinations' : 'Destinations'} className="max-h-[55vh] overflow-y-auto py-1">
-          {empty && recent.length > 0 && <div className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-faint">Recent</div>}
+        <div ref={listRef} id="ck-goto-list" role="listbox" aria-label={empty ? 'Recent destinations and saved searches' : 'Destinations'} className="max-h-[55vh] overflow-y-auto py-1">
           {!items.length && <div className="px-4 py-6 text-center text-muted">{empty ? 'Type to search the library' : 'No matches'}</div>}
           {items.map((it, i) => (
-            <div
-              key={it.key}
-              id={`ck-goto-${i}`}
-              data-i={i}
-              role="option"
-              aria-selected={i === active}
-              onMouseMove={() => setActive(i)}
-              onClick={() => choose(it)}
-              className={cx('flex h-10 cursor-default items-center gap-3 px-3 text-[13px]', i === active ? 'bg-accent text-white' : '')}
-            >
-              <span className={cx('flex w-4 shrink-0 justify-center', i === active ? 'text-white' : 'text-muted')}>
-                {it.icon ?? ICONS[it.group]}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{it.label}</span>
-                {it.sub && <span className={cx('block truncate text-[11px]', i === active ? 'text-white/75' : 'text-faint')}>{it.sub}</span>}
-              </span>
-              {it.count !== undefined && it.count !== null && <span className={cx('tabular text-[11px]', i === active ? 'text-white/80' : 'text-faint')}>{fmtCount(it.count)}</span>}
-              <span className={cx('w-20 shrink-0 text-right text-[11px]', i === active ? 'text-white/80' : 'text-faint')}>{it.group}</span>
-              {i === active && <CornerDownLeft size={12} className="shrink-0 text-white/80" />}
+            <div key={it.key} role="presentation">
+              {it.section && <div className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-faint">{it.section}</div>}
+              <div
+                id={`ck-goto-${i}`}
+                data-i={i}
+                role="option"
+                aria-selected={i === active}
+                onMouseMove={() => setActive(i)}
+                onClick={() => renaming !== it.entry?.id && choose(it)}
+                onContextMenu={(e) => {
+                  if (!it.entry) return
+                  e.preventDefault()
+                  setActive(i)
+                  void manage(it)
+                }}
+                className={cx('flex min-h-10 cursor-default items-center gap-3 px-3 py-1.5 text-[13px] leading-tight', i === active ? 'bg-accent text-white' : '')}
+              >
+                <span className={cx('flex w-4 shrink-0 justify-center', i === active ? 'text-white' : 'text-muted')}>{it.icon ?? ICONS[it.group]}</span>
+                <span className="min-w-0 flex-1">
+                  {it.entry && renaming === it.entry.id ? (
+                    <RenameInput entry={it.entry} onDone={(name) => (name === null ? (setRenaming(null), inputRef.current?.focus()) : void commitRename(it.entry!, name))} />
+                  ) : (
+                    <span className="block truncate">{it.label}</span>
+                  )}
+                  {it.sub && <span className={cx('block truncate text-[11px]', i === active ? 'text-white/75' : 'text-faint')}>{it.sub}</span>}
+                </span>
+                {it.count !== undefined && it.count !== null && <span className={cx('tabular text-[11px]', i === active ? 'text-white/80' : 'text-faint')}>{fmtCount(it.count)}</span>}
+                <span className={cx('w-20 shrink-0 text-right text-[11px]', i === active ? 'text-white/80' : 'text-faint')}>{it.group}</span>
+                {i === active && <CornerDownLeft size={12} className="shrink-0 text-white/80" />}
+              </div>
             </div>
           ))}
         </div>
       </div>
     </div>
+  )
+}
+
+/** Inline rename of a saved search: Enter commits, Escape / blur-without-change cancels. */
+function RenameInput({ entry, onDone }: { entry: SavedSearch; onDone: (name: string | null) => void }) {
+  const [v, setV] = useState(entry.name)
+  const done = useRef(false)
+  const finish = (name: string | null) => {
+    if (done.current) return
+    done.current = true
+    onDone(name)
+  }
+  return (
+    <input
+      autoFocus
+      value={v}
+      aria-label="Saved search name"
+      onChange={(e) => setV(e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={() => finish(v.trim() && v.trim() !== entry.name ? v : null)}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') return void (e.preventDefault(), finish(v))
+        if (e.key === 'Escape') return void (e.preventDefault(), finish(null))
+      }}
+      maxLength={200}
+      className="h-5 w-full rounded border border-white/40 bg-black/30 px-1 text-[13px] text-white outline-none"
+    />
   )
 }
