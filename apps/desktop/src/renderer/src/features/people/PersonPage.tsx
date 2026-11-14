@@ -1,0 +1,143 @@
+import { useEffect, useState } from 'react'
+import { Images, UserRoundSearch } from 'lucide-react'
+import type { FaceItemDTO, PersonDTO } from '@shared/contract/people'
+import { rpc } from '../../lib/rpc'
+import { fmtCount } from '../../lib/format'
+import { useApp } from '../../stores/app'
+import { Button, Empty, Input, Tabs } from '../../components/ui'
+import { act, personPhotos, useLive, useSummary } from './data'
+import { FaceThumb } from './parts'
+import { FaceGrid } from './FaceGrid'
+import { personMenu } from './PeopleHome'
+
+/** Person page (UI_UX §4.6): header + Photos | Faces | Suggestions. */
+
+const PAGE = 400
+
+export function PersonPage() {
+  const id = useApp((s) => (typeof s.nav.params?.id === 'number' ? s.nav.params.id : null))
+  const go = useApp((s) => s.go)
+  const [tab, setTab] = useState<'photos' | 'faces' | 'suggestions'>('faces')
+  const [limit, setLimit] = useState(PAGE)
+  const { data: p } = useLive<PersonDTO | null>(() => (id ? rpc('people.get', { id }) : Promise.resolve(null)), ['people.changed'], null, [id])
+  const { data: faces } = useLive<{ total: number; items: FaceItemDTO[] }>(
+    () => (id ? rpc('people.faces', { personId: id, limit }) : Promise.resolve({ total: 0, items: [] })),
+    ['people.changed'],
+    { total: 0, items: [] },
+    [id, limit]
+  )
+  const { data: sugg } = useLive<{ total: number; items: FaceItemDTO[] }>(
+    () => (id ? rpc('people.suggestions', { personId: id, limit: 500 }) : Promise.resolve({ total: 0, items: [] })),
+    ['people.changed'],
+    { total: 0, items: [] },
+    [id]
+  )
+  const { data: summary } = useSummary()
+  const [name, setName] = useState('')
+  const [birth, setBirth] = useState('')
+  useEffect(() => {
+    setName(p?.name ?? '')
+    setBirth(p?.birthDate ?? '')
+  }, [p?.name, p?.birthDate])
+  useEffect(() => setLimit(PAGE), [id])
+  if (!id) return <Empty title="No person selected" />
+  if (!p) return null
+  const saveName = () => {
+    const n = name.trim()
+    if (n && n !== p.name) void act(() => rpc('people.update', { id: p.id, name: n }), `Renamed to “${n}”`)
+    else setName(p.name)
+  }
+  const saveBirth = () => {
+    const v = birth.trim()
+    if (v === (p.birthDate ?? '')) return
+    if (v && !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(v)) return setBirth(p.birthDate ?? '')
+    void act(() => rpc('people.update', { id: p.id, birthDate: v || null }), 'Birthday saved')
+  }
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex items-center gap-4 border-b border-line px-5 py-4">
+        <FaceThumb faceId={p.coverFaceId} size={72} />
+        <div className="min-w-0 flex-1">
+          <input
+            value={name}
+            aria-label="Name"
+            onChange={(e) => setName(e.target.value)}
+            onBlur={saveName}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+              if (e.key === 'Escape') setName(p.name)
+            }}
+            className="w-full bg-transparent text-[18px] font-semibold outline-none focus:underline"
+          />
+          <div className="mt-1 flex items-center gap-3 text-[12px] text-muted">
+            <span className="tabular">
+              {fmtCount(p.photoCount)} photos · {fmtCount(p.faceCount)} faces
+            </span>
+            <label className="flex items-center gap-1.5">
+              Born
+              <Input
+                value={birth}
+                placeholder="YYYY-MM-DD"
+                onChange={(e) => setBirth(e.target.value)}
+                onBlur={saveBirth}
+                onKeyDown={(e) => (e.stopPropagation(), e.key === 'Enter' && (e.target as HTMLInputElement).blur())}
+                className="h-6 w-28 text-[12px]"
+              />
+            </label>
+            {p.hidden && <span className="text-warn">Hidden</span>}
+          </div>
+        </div>
+        <Button onClick={() => personPhotos(p)}>
+          <Images size={13} /> Photos
+        </Button>
+        {p.suggestions > 0 && (
+          <Button variant="primary" onClick={() => go({ view: 'review', label: 'Review Suggestions', params: { personId: p.id } })}>
+            <UserRoundSearch size={13} /> Review {p.suggestions}
+          </Button>
+        )}
+        <Button variant="ghost" onClick={() => void personMenu(p, () => document.querySelector<HTMLInputElement>('input[aria-label="Name"]')?.focus())}>
+          •••
+        </Button>
+      </header>
+      <div className="flex items-center gap-3 px-5 py-2">
+        <Tabs
+          value={tab}
+          onChange={(t) => (t === 'photos' ? personPhotos(p) : setTab(t))}
+          tabs={[
+            { id: 'photos', label: `Photos (${fmtCount(p.photoCount)})` },
+            { id: 'faces', label: `Faces (${fmtCount(faces.total)})` },
+            { id: 'suggestions', label: `Suggestions (${fmtCount(sugg.total)})` }
+          ]}
+        />
+        <div className="flex-1" />
+        {tab === 'suggestions' && sugg.total > 0 && summary && (
+          <Button
+            size="sm"
+            onClick={() =>
+              void act(() => rpc('people.acceptAbove', { personId: p.id, minConfidence: summary.acceptThreshold }), (n) => `Accepted ${n} suggestions`)
+            }
+          >
+            Accept all ≥ {Math.round(summary.acceptThreshold * 100)}%
+          </Button>
+        )}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
+        {tab === 'faces' ? (
+          <>
+            <FaceGrid faces={faces.items} personId={p.id} />
+            {faces.total > faces.items.length && (
+              <div className="mt-4 flex justify-center">
+                <Button onClick={() => setLimit(limit + PAGE)}>Show more ({fmtCount(faces.total - faces.items.length)})</Button>
+              </div>
+            )}
+          </>
+        ) : sugg.items.length ? (
+          <FaceGrid faces={sugg.items} personId={p.id} actions={['confirm', 'reject', 'move', 'ignore']} />
+        ) : (
+          <Empty title="No suggestions">Faces that look like {p.name} appear here for review.</Empty>
+        )}
+      </div>
+    </div>
+  )
+}

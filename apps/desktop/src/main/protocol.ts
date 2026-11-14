@@ -1,8 +1,8 @@
 import { protocol } from 'electron'
 import Database from 'better-sqlite3'
 import { createReadStream, existsSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
+import { extname, join, normalize, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { peer } from './supervisor'
 import { mapResource } from './net'
@@ -14,10 +14,43 @@ import { log } from '../node/log'
  *   ck://region/<id>?x&y&w&h&s   ck://map/<source>/<path>
  */
 
+/** Origin the packaged renderer is served from (file:// has no extra privileges once the fuse is flipped). */
+export const APP_ORIGIN = 'app://ckviewer'
+
 export function registerScheme(): void {
   protocol.registerSchemesAsPrivileged([
-    { scheme: 'ck', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, codeCache: false } }
+    { scheme: 'ck', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, codeCache: false } },
+    { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, codeCache: true } }
   ])
+}
+
+const APP_MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm'
+}
+
+/** Serves the built renderer (inside app.asar) at app://ckviewer/…; paths are confined to `rendererDir`. */
+export function handleAppScheme(rendererDir: string): void {
+  const root = normalize(rendererDir + sep)
+  protocol.handle('app', async (req) => {
+    const url = new URL(req.url)
+    const rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)
+    const file = normalize(join(root, rel))
+    if (!file.startsWith(root)) return new Response('forbidden', { status: 403 })
+    try {
+      const data = await readFile(file)
+      return new Response(new Uint8Array(data), { headers: { 'Content-Type': APP_MIME[extname(file)] ?? 'application/octet-stream' } })
+    } catch {
+      return new Response('not found', { status: 404 })
+    }
+  })
 }
 
 let thumbsDb: Database.Database | null = null

@@ -67,13 +67,14 @@ function writeMetadata(photoId: number, r: MetadataRecord): boolean {
     )
   // XMP user state (rating/label/pick/title/caption) is imported only while the catalog holds no user edits (META-06).
   if (prev.user_rev === 0) {
-    const reject = r.rating === -1 || r.pick === -1
+    // digiKam PickLabel: 0 none, 1 rejected, 2 pending, 3 accepted.
+    const reject = r.rating === -1 || r.pick === 1
     const label = r.label ? mapLabel(r.label) : null
     core.sql
       .q(
         `UPDATE photos SET rating = ?, color_label = coalesce(?, color_label), flag = ?, title = coalesce(?, title), caption = coalesce(?, caption) WHERE id = ?`
       )
-      .run(r.rating && r.rating > 0 ? r.rating : 0, label, reject ? 'reject' : r.pick === 1 ? 'pick' : null, r.title, r.description, photoId)
+      .run(r.rating && r.rating > 0 ? r.rating : 0, label, reject ? 'reject' : r.pick === 3 ? 'pick' : null, r.title, r.description, photoId)
   }
   // Effective location: never overrides a manual/GPX location.
   const loc = core.sql.q('SELECT source FROM photo_location WHERE photo_id = ?').get(photoId) as { source: string } | undefined

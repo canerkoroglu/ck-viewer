@@ -1,4 +1,4 @@
-import { net } from 'electron'
+import { session, type Session } from 'electron'
 import { appendFile, mkdir, readFile, stat, writeFile, rename } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join, dirname } from 'node:path'
@@ -25,12 +25,23 @@ export function setOffline(v: boolean): void {
 }
 export const isOffline = (): boolean => offline
 
+/**
+ * Gateway traffic uses its own session: the default session (renderer) blocks every non-app request,
+ * and gateway requests must not share cookies/cache with the renderer.
+ */
+let gw: Session | null = null
+function gatewaySession(): Session {
+  gw ??= session.fromPartition('ck-gateway', { cache: false })
+  return gw
+}
+
 /** Map sources: key → upstream base URL. Only these hosts can be reached for maps. */
 export const MAP_SOURCES: Record<string, string> = {
   ofm: 'https://tiles.openfreemap.org',
   osm: 'https://tile.openstreetmap.org',
   terrain: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium',
-  esri: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile'
+  // Sentinel-2 cloudless 2016 by EOX (CC BY 4.0): openly licensed satellite imagery.
+  eox: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g'
 }
 
 /** Hosts allowed for non-map traffic (model downloads); extended by feature modules. */
@@ -74,7 +85,7 @@ export async function gatewayFetch(url: string, init: RequestInit & { purpose: s
   if (u.protocol !== 'https:') throw new Error('https only')
   if (!hostAllowed(u.hostname)) throw new Error(`host not allowed: ${u.hostname}`)
   const { purpose, ...rest } = init
-  const res = await net.fetch(url, { ...rest, headers: { 'User-Agent': UA, ...(rest.headers ?? {}) } })
+  const res = await gatewaySession().fetch(url, { ...rest, headers: { 'User-Agent': UA, ...(rest.headers ?? {}) } })
   void logEgress({ host: u.hostname, purpose, bytes: Number(res.headers.get('content-length') ?? 0), status: String(res.status) })
   return res
 }
@@ -112,7 +123,7 @@ export async function mapResource(source: string, path: string, search: string):
     if (offline) return null
     try {
       const url = `${base}${path}${search}`
-      const res = await net.fetch(url, { headers: { 'User-Agent': UA } })
+      const res = await gatewaySession().fetch(url, { headers: { 'User-Agent': UA } })
       void logEgress({ host: new URL(url).hostname, purpose: 'map', bytes: Number(res.headers.get('content-length') ?? 0), status: String(res.status) })
       if (!res.ok) return cached ? { data: await readFile(file), type: await readFile(meta, 'utf8').catch(() => 'application/octet-stream') } : null
       const type = res.headers.get('content-type') ?? 'application/octet-stream'
@@ -130,4 +141,9 @@ export async function mapResource(source: string, path: string, search: string):
   })().finally(() => inflight.delete(key))
   inflight.set(key, p)
   return p
+}
+
+/** Unchecked fetch on the gateway session; callers enforce offline/allowlist/logging (LLM loopback/LAN endpoints). */
+export function gatewayFetchRaw(url: string, init?: RequestInit): Promise<Response> {
+  return gatewaySession().fetch(url, init)
 }

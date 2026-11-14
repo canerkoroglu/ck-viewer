@@ -353,3 +353,17 @@ Packaging: separate arm64 and x64 DMGs (smaller than universal; sharp/ORT need p
 - **Models are not in the app installer** except the fast face tier (≈ 10–40 MB). Offline installer bundle = installer + `.ckmodel` files + map packs in one archive.
 
 Installer size budget (≤ 180 MB) — estimate `[INFERENCE]`: Electron ≈ 100 MB compressed; sharp+libvips ≈ 8–10 MB; ORT (one platform, pruned) ≈ 20–35 MB; ExifTool (Windows exe incl. Perl ≈ 35 MB; mac/Linux pl ≈ 10 MB); fast face models ≈ 10–40 MB; geonames.sqlite ≈ 15 MB; low-zoom basemap → may push over budget → ship as first-run optional pack if > 40 MB.
+
+## ADR-021 Implementation notes for v0.1 (2026-11-13)
+
+Where v0.1 deviates from the plan above, and why:
+
+| Topic | Plan | v0.1 | Reason |
+|---|---|---|---|
+| Licensing | InsightFace BYOM; Esri imagery | No BYOM; EOX Sentinel-2 cloudless 2016 (CC BY 4.0) for satellite | No paid or non-commercial licenses (Q5) |
+| Thumbs DB writer | Media process | **Core** writes `thumbs.sqlite` (Media returns encoded tiers) | One writer per DB, Media stays stateless and restartable |
+| Map tiles | Bundled low-zoom PMTiles + regional packs | OpenFreeMap vector tiles (OSM, ODbL), AWS Terrain Tiles DEM, EOX imagery, all fetched by main's NetGateway and cached on disk (`ck://map/<source>/…`), so the renderer never touches the network and viewed areas keep working offline | Installer size; packs can be added later behind the same `ck://map` scheme |
+| HEIC / RAW fallback / video posters | Small ImageIO/WIC N-API addons, ffmpeg | macOS `sips` (ImageIO) and `qlmanage` (QuickLook) invoked with argument arrays from the Media process | No native addon to build/sign; OS-licensed codecs only |
+| UI components | shadcn/ui on Base UI | Small in-house primitives (`components/ui`) on Tailwind 4 tokens | Fewer dependencies; desktop density |
+| Vector search | usearch HNSW | Exact in-memory matrix search in the AI process (int8/float32) | Sufficient up to ~200k images; usearch remains the upgrade path |
+| Signing / updates | Developer ID, notarization, electron-updater | Ad-hoc signature (`identity: "-"`), fuses flipped, no auto-update | No paid Apple Developer membership |

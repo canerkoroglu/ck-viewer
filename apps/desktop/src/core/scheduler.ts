@@ -286,6 +286,7 @@ export function jobList(): JobDTO[] {
       state
     })
   }
+  for (const [kind, job] of externalJobs) out.push({ kind, ...job })
   return out
 }
 
@@ -296,6 +297,16 @@ function publish(): void {
   if (key === lastPublished) return
   lastPublished = key
   core.emit('jobs.progress', list)
+}
+
+/** Library-wide passes that are not per-photo tasks (duplicate scans, event recompute, imports). */
+const externalJobs = new Map<string, Omit<JobDTO, 'kind'>>()
+
+/** Show (or clear with null) a non-task job in the job center; publishes immediately. */
+export function setExternalJob(kind: string, job: Omit<JobDTO, 'kind'> | null): void {
+  if (job) externalJobs.set(kind, job)
+  else externalJobs.delete(kind)
+  publish()
 }
 
 export function startScheduler(): void {

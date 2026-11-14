@@ -1,12 +1,13 @@
 import { app, BrowserWindow, powerMonitor, session, shell, systemPreferences, nativeTheme } from 'electron'
 import { join } from 'node:path'
-import { registerScheme, handleScheme } from './protocol'
+import { registerScheme, handleScheme, handleAppScheme, APP_ORIGIN } from './protocol'
 import { startProcesses, stopProcesses, connectRenderer, peer, tryPeer } from './supervisor'
 import { registerIpc, resolvePathToken } from './ipc'
 import { buildAppMenu } from './menu'
 import { initNet, setOffline, gatewayFetch, isOffline } from './net'
 import { initSecrets, getVectorKey } from './secrets'
 import { download } from './download'
+import { llmMainHandlers } from './llm'
 import { initLog, log } from '../node/log'
 
 /** Main process: thin broker (SYSTEM_ARCHITECTURE §2.1). No SQL except thumbs PK lookups; no decoding. */
@@ -21,7 +22,7 @@ registerScheme()
 const outDir = import.meta.dirname
 const resourcesDir = dev ? join(outDir, '../../resources') : join(process.resourcesPath, 'resources')
 const rendererUrl = process.env.ELECTRON_RENDERER_URL
-const isAppUrl = (url: string) => (rendererUrl ? url.startsWith(rendererUrl) : url.startsWith('file://'))
+const isAppUrl = (url: string) => (rendererUrl ? url.startsWith(rendererUrl) : url.startsWith(APP_ORIGIN + '/'))
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -58,7 +59,7 @@ function createWindow(): BrowserWindow {
     return { action: 'deny' }
   })
   if (rendererUrl) void win.loadURL(rendererUrl)
-  else void win.loadFile(join(outDir, '../renderer/index.html'))
+  else void win.loadURL(`${APP_ORIGIN}/index.html`)
   return win
 }
 
@@ -71,7 +72,7 @@ function hardenSession(): void {
     const u = details.url
     const ok =
       u.startsWith('ck://') ||
-      u.startsWith('file://') ||
+      u.startsWith('app://') ||
       u.startsWith('data:') ||
       u.startsWith('blob:') ||
       u.startsWith('devtools://') ||
@@ -88,6 +89,7 @@ app.whenReady().then(async () => {
   initSecrets(userData)
   hardenSession()
   handleScheme(join(userData, 'cache'))
+  handleAppScheme(join(outDir, '../renderer'))
   registerIpc(isAppUrl)
   buildAppMenu()
 
@@ -95,6 +97,7 @@ app.whenReady().then(async () => {
     outDir,
     env: { CK_USER_DATA: userData, CK_RESOURCES: resourcesDir, ...(dev ? { CK_DEV: '1' } : {}) },
     mainHandlers: {
+      ...llmMainHandlers,
       'main.resolvePathToken': ({ token }: { token: string }) => resolvePathToken(token),
       'main.vectorKey': async () => {
         const k = await getVectorKey()

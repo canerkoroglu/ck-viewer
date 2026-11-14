@@ -1,0 +1,158 @@
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { Sparkles, User } from 'lucide-react'
+import type { PersonDTO } from '@shared/contract/people'
+import { faceUrl } from '../../lib/thumb'
+import { rpc } from '../../lib/rpc'
+import { cx } from '../../components/ui'
+
+/** Shared people UI parts: face crops, name autocomplete, confidence chip. */
+
+export const PERSON_DRAG_TYPE = 'application/x-ck-person'
+
+export function FaceThumb({
+  faceId,
+  size = 96,
+  round = true,
+  className,
+  title
+}: {
+  faceId: number | null
+  size?: number
+  round?: boolean
+  className?: string
+  title?: string
+}) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [faceId])
+  const px = Math.min(384, Math.round(size * (window.devicePixelRatio || 1)))
+  return (
+    <div
+      title={title}
+      className={cx('flex shrink-0 items-center justify-center overflow-hidden bg-elev text-faint', round ? 'rounded-full' : 'rounded-md', className)}
+      style={{ width: size, height: size }}
+    >
+      {faceId !== null && !failed ? (
+        <img src={faceUrl(faceId, px)} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} className="h-full w-full object-cover" />
+      ) : (
+        <User size={size * 0.45} />
+      )}
+    </div>
+  )
+}
+
+/** AI-derived value chip: dashed outline + Sparkles + confidence (UI_UX: AI output visually distinct). */
+export function AiChip({ children, confidence }: { children: ReactNode; confidence?: number | null }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded border border-dashed border-accent/60 px-1.5 py-px text-[11px] text-fg">
+      <Sparkles size={10} className="text-accent" />
+      {children}
+      {confidence !== null && confidence !== undefined && <span className="tabular text-muted">{Math.round(confidence * 100)}%</span>}
+    </span>
+  )
+}
+
+export type PickResult = { personId: number; name: string } | { name: string; personId?: undefined }
+
+/** "Who is this?" autocomplete: Enter picks the highlighted person or creates a new one from the text. */
+export function NamePicker({
+  onPick,
+  placeholder = 'Who is this?',
+  autoFocus,
+  exclude,
+  className
+}: {
+  onPick: (r: PickResult) => void
+  placeholder?: string
+  autoFocus?: boolean
+  exclude?: number[]
+  className?: string
+}) {
+  const [text, setText] = useState('')
+  const [list, setList] = useState<PersonDTO[]>([])
+  const [hi, setHi] = useState(0)
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    let alive = true
+    const t = window.setTimeout(
+      () =>
+        void rpc('people.search', { text, limit: 8 }).then((r) => {
+          if (!alive) return
+          setList(r.filter((p) => !exclude?.includes(p.id)))
+          setHi(0)
+        }),
+      text ? 80 : 0
+    )
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [text, exclude])
+  const exact = list.find((p) => p.name.toLowerCase() === text.trim().toLowerCase())
+  const options: PickResult[] = [...list.map((p) => ({ personId: p.id, name: p.name })), ...(text.trim() && !exact ? [{ name: text.trim() }] : [])]
+  const pick = (o: PickResult | undefined) => {
+    if (!o) return
+    onPick(o)
+    setText('')
+    setOpen(false)
+  }
+  return (
+    <div className={cx('relative', className)}>
+      <input
+        ref={ref}
+        value={text}
+        autoFocus={autoFocus}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        onFocus={() => setOpen(true)}
+        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+        onChange={(e) => (setText(e.target.value), setOpen(true))}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          if (e.key === 'ArrowDown') (e.preventDefault(), setHi((h) => Math.min(options.length - 1, h + 1)))
+          else if (e.key === 'ArrowUp') (e.preventDefault(), setHi((h) => Math.max(0, h - 1)))
+          else if (e.key === 'Enter') {
+            e.preventDefault()
+            pick(options[hi] ?? (text.trim() ? { name: text.trim() } : undefined))
+          } else if (e.key === 'Escape') (setText(''), ref.current?.blur())
+        }}
+        className="h-7 w-full rounded-md border border-line bg-bg px-2 text-[13px] text-fg placeholder:text-faint outline-none focus:border-accent"
+      />
+      {open && options.length > 0 && (
+        <div className="absolute left-0 right-0 top-8 z-30 max-h-64 overflow-auto rounded-md border border-line bg-panel shadow-xl" role="listbox">
+          {options.map((o, i) => (
+            <button
+              key={o.personId ?? `new:${o.name}`}
+              role="option"
+              aria-selected={i === hi}
+              onMouseDown={(e) => (e.preventDefault(), pick(o))}
+              className={cx('flex w-full items-center gap-2 px-2 py-1 text-left text-[13px]', i === hi ? 'bg-accent/30' : 'hover:bg-elev')}
+            >
+              {o.personId ? (
+                <FaceThumb faceId={list.find((p) => p.id === o.personId)?.coverFaceId ?? null} size={20} />
+              ) : (
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-elev text-[11px] text-accent">+</span>
+              )}
+              <span className="flex-1 truncate">{o.personId ? o.name : `Create “${o.name}”`}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Drop target for dragged people (merge by drag onto another person). */
+export function personDrop(onDrop: (personId: number) => void) {
+  return {
+    onDragOver: (e: DragEvent) => {
+      if (e.dataTransfer.types.includes(PERSON_DRAG_TYPE)) e.preventDefault()
+    },
+    onDrop: (e: DragEvent) => {
+      const raw = e.dataTransfer.getData(PERSON_DRAG_TYPE)
+      if (!raw) return
+      e.preventDefault()
+      onDrop(Number(raw))
+    }
+  }
+}

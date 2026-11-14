@@ -1,0 +1,67 @@
+# electron-builder 26 (ADR-001/020). macOS Apple Silicon build: `pnpm dist:mac`.
+# Signing: ad-hoc ("-") — no paid Apple Developer ID. Gatekeeper requires right-click → Open on first launch
+# (or `xattr -dr com.apple.quarantine "/Applications/CK Viewer.app"`).
+appId: app.ckviewer.desktop
+productName: CK Viewer
+copyright: Copyright © 2026 CK
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+  - '!**/{test,tests,__tests__,docs,example,examples}/**'
+  - '!**/*.{md,markdown,ts,tsx,d.ts,cts,mts}'
+  - '!**/onnxruntime-node/bin/napi-v6/{linux,win32}/**'
+  - '!**/onnxruntime-node/bin/napi-v6/darwin/x64/**'
+  - '!**/better-sqlite3/{deps,src}/**'
+  - '!**/better-sqlite3/prebuilds/{linux*,win32*,darwin-x64*}'
+  - '!**/exiftool-vendored.exe/**'
+extraResources:
+  - from: resources
+    to: resources
+    filter:
+      - models/*.onnx
+      - geo/*.sqlite
+      - licenses/**
+asar: true
+asarUnpack:
+  - '**/*.node'
+  - '**/*.dylib'
+  - '**/better-sqlite3/**'
+  - '**/sharp/**'
+  - '**/@img/**'
+  - '**/onnxruntime-node/**'
+  - '**/@parcel/watcher*/**'
+  - '**/exiftool-vendored.pl/**'
+npmRebuild: false
+mac:
+  category: public.app-category.photography
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
+  identity: '-'
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  minimumSystemVersion: '14.0'
+  extendInfo:
+    NSPhotoLibraryUsageDescription: CK Viewer reads photos from folders you add to your library.
+    NSDesktopFolderUsageDescription: CK Viewer reads photos from folders you add to your library.
+    NSDocumentsFolderUsageDescription: CK Viewer reads photos from folders you add to your library.
+    NSDownloadsFolderUsageDescription: CK Viewer reads photos from folders you add to your library.
+    NSRemovableVolumesUsageDescription: CK Viewer reads photos from external drives you add to your library.
+    NSNetworkVolumesUsageDescription: CK Viewer reads photos from network folders you add to your library.
+dmg:
+  title: CK Viewer
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+publish: null

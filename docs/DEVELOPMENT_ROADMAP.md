@@ -212,3 +212,9 @@ gantt
 ## 6. Post-V1 (future)
 
 OCR indexing; local captioning VLM (opt-in model download); best-shot selection in bursts; GPX geotagging; plugin SDK (sandboxed, data-only extensions first); multiple catalogs; non-destructive basic edits (crop/rotate/exposure) written as XMP crs-compatible settings; portable catalog on external drive; additional locales.
+
+## 7. Revision 2026-11-13
+
+- Review additions #1–#4 (named-face import, two-stage face indexing, EXIF-thumbnail first grid, ThumbHash) moved into the MVP: **+3–4 ew → MVP ≈ 51 ew**. Additions #5–#8 (events/trips, focus check, Lightroom/digiKam importers, face-vector encryption) are V1 (+5–7 ew). The 3D globe and bulk duplicate/similar operations extend Phases 5 and 8.
+- Decisions: no paid licenses (InsightFace path dropped, Esri imagery replaced by EOX Sentinel-2 cloudless 2016, CC BY 4.0); macOS Apple Silicon is the first and only built target for v0.1; latest stable Electron (45.3.2, verified on npm 2026-11-13).
+- Status: v0.1 implements the MVP and V1 feature set on macOS arm64 except auto-update (no paid code-signing identity: builds are ad-hoc signed and not notarized), Windows/Linux packaging, full RAW decode (embedded previews + macOS ImageIO instead of LibRaw), and offline regional map packs (tiles are cached on demand instead).

@@ -114,10 +114,11 @@ const Tile = memo(function Tile({
   selected: boolean
   focused: boolean
 }) {
-  const [loaded, setLoaded] = useState(false)
   const placeholder = thumbHashUrl(t.th)
   const src = thumbUrl(t.id, tierFor(size), t.tv)
-  useEffect(() => setLoaded(false), [src])
+  // Keyed by src: a cached image can fire `load` before effects run, so a reset-on-change effect would hide it forever.
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
+  const loaded = loadedSrc === src
 
   const onClick = useCallback(
     (e: MouseEvent) => {
@@ -190,7 +191,7 @@ const Tile = memo(function Tile({
         decoding="async"
         loading="lazy"
         draggable={false}
-        onLoad={() => setLoaded(true)}
+        onLoad={() => setLoadedSrc(src)}
         className={cx('absolute inset-0 h-full w-full transition-opacity duration-150', square ? 'object-cover' : 'object-contain', loaded ? 'opacity-100' : 'opacity-0', t.off && 'grayscale opacity-60')}
       />
       {t.label && <div className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: LABEL_COLORS[t.label] }} />}

@@ -39,6 +39,7 @@ Related: [PRODUCT_REQUIREMENTS](PRODUCT_REQUIREMENTS.md) (requirement IDs) · [D
 | 20 | E20 Performance hardening at 500k | 8 | P1 | 3 |
 | 21 | E21 Production readiness (auto-update, a11y, i18n) | 9b | P1 | 5 |
 | 22 | E22 Future: OCR, local VLM captions, best-shot, GPX, plugins | — | P3 | — |
+| 23 | E23 Review additions (2026-11-13) — see section E23 | 4–8 | P0/P1 | 9–11 |
 
 ---
 
@@ -238,6 +239,7 @@ Related: [PRODUCT_REQUIREMENTS](PRODUCT_REQUIREMENTS.md) (requirement IDs) · [D
 **E11.8 Privacy controls: opt-in, per-root disable, delete-all (S)** — FACE-15/16
 - AC: delete-all leaves no face rows, no embeddings, no crops; DB VACUUMed + WAL truncated.
 **E11.9 MWG face region import/export (M, P1)** — FACE-14
+- 2026-11-13: import half moved to MVP as E23.1 (seeds recognition from named regions).
 
 ## E12 — Model manager core (P0)
 
@@ -365,3 +367,18 @@ flowchart LR
 | 8 | E1.9 UI shell | D + E1 | Design tokens from UI_UX §6 |
 | 9 | E2.3 Scanner | E2 | |
 | 10 | E3.1/E3.2 Media process & thumbnails | E1 | |
+
+## E23 — Review additions (2026-11-13)
+
+| Story | Size | Priority | Requirement | Status (v0.1) |
+|---|---|---|---|---|
+| E23.1 Import named face regions (MWG, MP, ACDSee) and seed recognition | M | P0 | FACE-14a | Done |
+| E23.2 Two-stage face indexing: SFace now, AuraFace background re-embed + silent refinement | M | P0 | FACE-17 | Done |
+| E23.3 First grid from embedded EXIF thumbnails (scanner fast path) | S | P0 | BRW-16 | Done |
+| E23.4 ThumbHash placeholders | S | P0 | BRW-17 | Done |
+| E23.5 Automatic events & trips | M | P1 | GEO-10 | Done |
+| E23.6 Face-based focus check for culling | M | P1 | FACE-19 | Done |
+| E23.7 Lightroom `.lrcat` + digiKam importers (read-only, undoable) | L | P1 | LIB-14 | Done |
+| E23.8 At-rest encryption of face embeddings (Keychain key) | S | P1 | FACE-20 | Done |
+| E23.9 3D globe map (OpenFreeMap, terrain, buildings, satellite) | M | P1 | GEO-11 | Done |
+| E23.10 Bulk duplicates (exact / size / visual / near) + find similar for selections | M | P1 | AI-02a, SRCH-05a | Done |

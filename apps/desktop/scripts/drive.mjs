@@ -57,7 +57,10 @@ for (let t = 0; t < wait; t += 5) {
 await win.screenshot({ path: join(shots, '01-grid.png') })
 let k = 2
 for (const code of evals) {
-  const r = await win.evaluate(code).catch((e) => `ERR ${e.message}`)
+  // `key:Shift+F` presses real keys (Playwright keyboard) instead of evaluating code.
+  const r = code.startsWith('key:')
+    ? await win.keyboard.press(code.slice(4)).then(() => code)
+    : await win.evaluate(code).catch((e) => `ERR ${e.message}`)
   if (r !== undefined) console.log(`eval ${k}:`, typeof r === 'string' ? r : JSON.stringify(r).slice(0, 2000))
   await win.waitForTimeout(2500)
   await win.screenshot({ path: join(shots, `${String(k).padStart(2, '0')}-step.png`) })

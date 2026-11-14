@@ -4,6 +4,7 @@ import { mkdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { log } from '../node/log'
+import { applyPendingRestore } from './fileops/restore'
 
 const migrationFiles = import.meta.glob('../../migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<
   string,
@@ -90,6 +91,8 @@ export class Sql {
 }
 
 export function openCatalog(dir: string, backupDir: string): Sql {
+  // LIB-11: swap in a backup the user chose to restore (before migrations, which then upgrade it).
+  applyPendingRestore(dir, backupDir, loadMigrations().at(-1)?.version ?? 0)
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'catalog.sqlite')
   const fresh = !existsSync(file)

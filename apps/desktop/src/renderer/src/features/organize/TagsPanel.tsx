@@ -1,0 +1,255 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Check, Sparkles, X } from 'lucide-react'
+import type { SelectionTagDTO, SuggestionDTO, TagDTO } from '@shared/contract/tags'
+import { onEvent, rpc } from '../../lib/rpc'
+import { selectionDto, useApp } from '../../stores/app'
+import type { InspectorProps } from '../types'
+import { Section, cx } from '../../components/ui'
+import { prettyPath, pushRecentTags, recentTags, run, useQuickSlots, useTags } from './data'
+
+/** Inspector "Tags" panel (UI_UX §4.10 #3): chips, autocomplete input (T), AI suggestions review. */
+
+export const FOCUS_TAGS_EVENT = 'ck:focus-tags'
+
+interface Chip {
+  id: number
+  path: string
+  name: string
+  color: string | null
+  count: number
+}
+
+interface SuggestionGroup {
+  tagId: number
+  path: string
+  name: string
+  confidence: number | null
+  source: string
+  photos: number
+}
+
+function groupSuggestions(rows: SuggestionDTO[]): SuggestionGroup[] {
+  const m = new Map<number, SuggestionGroup>()
+  for (const r of rows) {
+    const g = m.get(r.tagId)
+    if (g) {
+      g.photos++
+      g.confidence = Math.max(g.confidence ?? 0, r.confidence ?? 0)
+    } else m.set(r.tagId, { tagId: r.tagId, path: r.path, name: r.name, confidence: r.confidence, source: r.source, photos: 1 })
+  }
+  return [...m.values()].sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
+}
+
+function TagInput({ onApply }: { onApply: (t: { tagId?: number; path?: string }) => void }) {
+  const [q, setQ] = useState('')
+  const [sugs, setSugs] = useState<TagDTO[]>([])
+  const [hi, setHi] = useState(0)
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const focus = () => {
+      useApp.getState().set('inspector', true)
+      setTimeout(() => ref.current?.focus(), 0)
+    }
+    window.addEventListener(FOCUS_TAGS_EVENT, focus)
+    return () => window.removeEventListener(FOCUS_TAGS_EVENT, focus)
+  }, [])
+  useEffect(() => {
+    if (!q.trim()) return setSugs([])
+    let alive = true
+    void rpc('tags.search', { text: q, limit: 8 }).then((r) => alive && (setSugs(r), setHi(0)))
+    return () => {
+      alive = false
+    }
+  }, [q])
+  const submit = (t?: TagDTO) => {
+    const text = q.trim()
+    if (t) onApply({ tagId: t.id })
+    else if (text) onApply({ path: text })
+    setQ('')
+    setSugs([])
+  }
+  const exact = sugs.find((s) => s.path.toLowerCase() === q.trim().toLowerCase().replace(/\s*[>/]\s*/g, '|') || s.name.toLowerCase() === q.trim().toLowerCase())
+  return (
+    <div className="relative mt-2">
+      <input
+        ref={ref}
+        value={q}
+        placeholder="Add tag…  (T)"
+        aria-label="Add tag"
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' && sugs.length) {
+            e.preventDefault()
+            setHi((hi + 1) % sugs.length)
+          } else if (e.key === 'ArrowUp' && sugs.length) {
+            e.preventDefault()
+            setHi((hi - 1 + sugs.length) % sugs.length)
+          } else if (e.key === 'Enter') {
+            e.preventDefault()
+            // Exact match wins; a typed hierarchy creates the path; otherwise the highlighted suggestion.
+            submit(exact ?? (/[|>]/.test(q) ? undefined : sugs[hi]))
+          } else if (e.key === 'Escape') {
+            setQ('')
+            ref.current?.blur()
+          }
+        }}
+        className="h-7 w-full rounded-md border border-line bg-bg px-2 text-[13px] text-fg outline-none placeholder:text-faint focus:border-accent"
+      />
+      {sugs.length > 0 && (
+        <div className="absolute left-0 right-0 top-8 z-20 overflow-hidden rounded-md border border-line bg-panel shadow-xl" role="listbox">
+          {sugs.map((s, i) => (
+            <button
+              key={s.id}
+              role="option"
+              aria-selected={i === hi}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                submit(s)
+              }}
+              className={cx('flex w-full items-center gap-2 px-2 py-1 text-left text-[13px]', i === hi ? 'bg-accent/30' : 'hover:bg-elev')}
+            >
+              <span className="flex-1 truncate">{prettyPath(s.path)}</span>
+              <span className="text-[11px] text-faint">{s.count}</span>
+            </button>
+          ))}
+          {!exact && q.trim() && (
+            <button
+              onMouseDown={(e) => {
+                e.preventDefault()
+                onApply({ path: q.trim() })
+                setQ('')
+                setSugs([])
+              }}
+              className="block w-full px-2 py-1 text-left text-[12px] text-accent hover:bg-elev"
+            >
+              Create “{q.trim()}”
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function TagsPanel({ detail, count, refresh }: InspectorProps) {
+  const [chips, setChips] = useState<Chip[]>([])
+  const [suggestions, setSuggestions] = useState<SuggestionGroup[]>([])
+  const { data: slots } = useQuickSlots()
+  const { data: allTags } = useTags()
+  const multi = count > 1
+  const load = useCallback(() => {
+    const sel = selectionDto()
+    if (!sel) {
+      setChips([])
+      setSuggestions([])
+      return
+    }
+    if (!multi && detail) {
+      setChips(detail.tags.filter((t) => t.status === 'accepted').map((t) => ({ id: t.id, path: t.path, name: t.name, color: null, count: 1 })))
+      setSuggestions(
+        detail.tags
+          .filter((t) => t.status === 'suggested')
+          .map((t) => ({ tagId: t.id, path: t.path, name: t.name, confidence: t.confidence, source: t.source, photos: 1 }))
+          .sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
+      )
+      return
+    }
+    void rpc('tags.forSelection', { sel }).then((r: SelectionTagDTO[]) => setChips(r))
+    void rpc('tags.suggestions', { sel }).then((r) => setSuggestions(groupSuggestions(r)))
+  }, [detail, multi])
+  useEffect(() => {
+    load()
+    if (!multi) return
+    const offs = [onEvent('tags.changed', load), onEvent('photo.changed', load)]
+    return () => offs.forEach((o) => o())
+  }, [load, multi])
+  if (!detail) return null
+  const colors = new Map(allTags.map((t) => [t.id, t.color]))
+  const after = () => (multi ? load() : refresh())
+  const apply = async (t: { tagId?: number; path?: string }) => {
+    const sel = selectionDto()
+    if (!sel) return
+    if (t.tagId) pushRecentTags([t.tagId])
+    await run(() => rpc('tags.apply', { sel, tagIds: t.tagId ? [t.tagId] : undefined, paths: t.path ? [t.path] : undefined }))
+    after()
+  }
+  const remove = async (id: number) => {
+    const sel = selectionDto()
+    if (sel) await run(() => rpc('tags.remove', { sel, tagIds: [id] }))
+    after()
+  }
+  const review = async (action: 'accept' | 'reject', tagIds?: number[], minConfidence?: number) => {
+    const sel = selectionDto()
+    if (sel) await run(() => rpc('tags.review', { sel, action, tagIds, minConfidence }))
+    after()
+  }
+  const slotOf = new Map(slots.map((id, i) => [id, i + 1]))
+  const recent = recentTags()
+    .filter((id) => !chips.some((c) => c.id === id))
+    .map((id) => allTags.find((t) => t.id === id))
+    .filter((t): t is TagDTO => !!t)
+    .slice(0, 6)
+  const highConf = suggestions.filter((s) => (s.confidence ?? 0) >= 0.8).length
+  return (
+    <Section title={multi ? `Tags · ${count} selected` : 'Tags'}>
+      <div className="flex flex-wrap gap-1">
+        {chips.map((c) => (
+          <span key={c.id} className="group flex max-w-full items-center gap-1 rounded-md bg-elev px-1.5 py-0.5 text-[12px]" title={prettyPath(c.path)}>
+            {colors.get(c.id) && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colors.get(c.id) ?? undefined }} />}
+            <button className="truncate hover:underline" onClick={() => useApp.getState().go({ view: 'browse', source: { kind: 'tag', id: c.id }, label: c.name })}>
+              {c.name}
+            </button>
+            {multi && <span className="text-faint">{c.count}/{count}</span>}
+            {slotOf.has(c.id) && <span className="text-[10px] text-faint">⌥{slotOf.get(c.id)}</span>}
+            <button aria-label={`Remove ${c.name}`} className="text-faint hover:text-fg" onClick={() => void remove(c.id)}>
+              <X size={11} />
+            </button>
+          </span>
+        ))}
+        {!chips.length && <span className="text-[12px] text-faint">No tags</span>}
+      </div>
+      <TagInput onApply={(t) => void apply(t)} />
+      {recent.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {recent.map((t) => (
+            <button key={t.id} onClick={() => void apply({ tagId: t.id })} className="rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-elev hover:text-fg" title={`Add ${prettyPath(t.path)}`}>
+              + {t.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {suggestions.length > 0 && (
+        <div className="mt-3">
+          <div className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+            <Sparkles size={11} /> Suggested
+            <div className="flex-1" />
+            {highConf > 0 && (
+              <button className="normal-case text-accent hover:underline" onClick={() => void review('accept', undefined, 0.8)}>
+                Accept all ≥ 80% ({highConf})
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {suggestions.map((s) => (
+              <span
+                key={s.tagId}
+                className="flex items-center gap-1 rounded-md border border-dashed border-accent/60 px-1.5 py-0.5 text-[12px]"
+                title={`${prettyPath(s.path)} · ${s.source === 'ai_cloud' ? 'cloud AI' : 'on-device AI'}${multi ? ` · ${s.photos} photos` : ''}`}
+              >
+                <Sparkles size={10} className="text-accent" />
+                {s.name}
+                {s.confidence !== null && <span className="tabular text-faint">{Math.round(s.confidence * 100)}%</span>}
+                <button aria-label={`Accept ${s.name}`} className="text-ok hover:brightness-125" onClick={() => void review('accept', [s.tagId])}>
+                  <Check size={11} />
+                </button>
+                <button aria-label={`Reject ${s.name}`} className="text-faint hover:text-err" onClick={() => void review('reject', [s.tagId])}>
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </Section>
+  )
+}

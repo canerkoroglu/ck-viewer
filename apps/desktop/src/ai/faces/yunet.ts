@@ -1,0 +1,205 @@
+/**
+ * YuNet 2023mar face detector (OpenCV Zoo, MIT): fixed 1×3×640×640 BGR float input (0–255, no mean/scale),
+ * 12 outputs cls/obj/bbox/kps for strides 8/16/32. Decoding follows OpenCV FaceDetectorYN (face_detect.cpp).
+ * Pure functions here; the ONNX session is supplied by the caller.
+ */
+
+export interface RgbImage {
+  w: number
+  h: number
+  data: Uint8Array
+}
+
+/** Detection in source-image pixels: box + 5 landmarks (right eye, left eye, nose, right mouth, left mouth as seen in the image: image-left first). */
+export interface Detection {
+  x: number
+  y: number
+  w: number
+  h: number
+  score: number
+  /** 10 numbers: x0,y0,…,x4,y4 */
+  kps: number[]
+}
+
+export const YUNET_SIZE = 640
+const STRIDES = [8, 16, 32] as const
+
+export interface Letterbox {
+  tensor: Float32Array
+  /** source px = model px / scale + offset */
+  scale: number
+  offX: number
+  offY: number
+}
+
+/**
+ * Crop (sx, sy, sw, sh) of the RGB image → BGR CHW float tensor fitted into 640×640, padded bottom/right with 0
+ * (the model was trained on padded inputs; OpenCV pads to the input size the same way).
+ */
+export function letterbox(img: RgbImage, sx = 0, sy = 0, sw = img.w, sh = img.h): Letterbox {
+  const S = YUNET_SIZE
+  const scale = Math.min(S / sw, S / sh)
+  const tw = Math.max(1, Math.min(S, Math.round(sw * scale)))
+  const th = Math.max(1, Math.min(S, Math.round(sh * scale)))
+  const t = new Float32Array(3 * S * S)
+  const plane = S * S
+  const src = img.data
+  const inv = 1 / scale
+  // Area-averaging when shrinking by ≥ 2× (keeps small faces crisp), bilinear otherwise.
+  const box = inv >= 2 ? Math.floor(inv) : 1
+  for (let y = 0; y < th; y++) {
+    const fy = sy + (y + 0.5) * inv - 0.5
+    for (let x = 0; x < tw; x++) {
+      const fx = sx + (x + 0.5) * inv - 0.5
+      let r = 0
+      let g = 0
+      let b = 0
+      if (box > 1) {
+        const x0 = Math.max(0, Math.min(img.w - box, Math.round(fx - box / 2 + 0.5)))
+        const y0 = Math.max(0, Math.min(img.h - box, Math.round(fy - box / 2 + 0.5)))
+        for (let yy = 0; yy < box; yy++) {
+          let o = ((y0 + yy) * img.w + x0) * 3
+          for (let xx = 0; xx < box; xx++, o += 3) {
+            r += src[o]
+            g += src[o + 1]
+            b += src[o + 2]
+          }
+        }
+        const n = box * box
+        r /= n
+        g /= n
+        b /= n
+      } else {
+        const x0 = Math.max(0, Math.min(img.w - 1, Math.floor(fx)))
+        const y0 = Math.max(0, Math.min(img.h - 1, Math.floor(fy)))
+        const x1 = Math.min(img.w - 1, x0 + 1)
+        const y1 = Math.min(img.h - 1, y0 + 1)
+        const ax = Math.max(0, Math.min(1, fx - x0))
+        const ay = Math.max(0, Math.min(1, fy - y0))
+        const o00 = (y0 * img.w + x0) * 3
+        const o01 = (y0 * img.w + x1) * 3
+        const o10 = (y1 * img.w + x0) * 3
+        const o11 = (y1 * img.w + x1) * 3
+        const w00 = (1 - ax) * (1 - ay)
+        const w01 = ax * (1 - ay)
+        const w10 = (1 - ax) * ay
+        const w11 = ax * ay
+        r = src[o00] * w00 + src[o01] * w01 + src[o10] * w10 + src[o11] * w11
+        g = src[o00 + 1] * w00 + src[o01 + 1] * w01 + src[o10 + 1] * w10 + src[o11 + 1] * w11
+        b = src[o00 + 2] * w00 + src[o01 + 2] * w01 + src[o10 + 2] * w10 + src[o11 + 2] * w11
+      }
+      const i = y * S + x
+      t[i] = b
+      t[plane + i] = g
+      t[2 * plane + i] = r
+    }
+  }
+  return { tensor: t, scale, offX: sx, offY: sy }
+}
+
+/** Raw model outputs by name (cls_8 … kps_32). */
+export type YunetOutputs = Record<string, Float32Array>
+
+export function decode(out: YunetOutputs, lb: Pick<Letterbox, 'scale' | 'offX' | 'offY'>, scoreThreshold: number): Detection[] {
+  const res: Detection[] = []
+  const inv = 1 / lb.scale
+  for (const s of STRIDES) {
+    const cls = out[`cls_${s}`]
+    const obj = out[`obj_${s}`]
+    const bbox = out[`bbox_${s}`]
+    const kps = out[`kps_${s}`]
+    if (!cls || !obj || !bbox || !kps) throw new Error(`YuNet output for stride ${s} missing`)
+    const cols = YUNET_SIZE / s
+    const rows = YUNET_SIZE / s
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const idx = r * cols + c
+        const cs = Math.min(1, Math.max(0, cls[idx]))
+        const os = Math.min(1, Math.max(0, obj[idx]))
+        const score = Math.sqrt(cs * os)
+        if (score < scoreThreshold) continue
+        const cx = (c + bbox[idx * 4]) * s
+        const cy = (r + bbox[idx * 4 + 1]) * s
+        const w = Math.exp(bbox[idx * 4 + 2]) * s
+        const h = Math.exp(bbox[idx * 4 + 3]) * s
+        const k: number[] = new Array(10)
+        for (let n = 0; n < 5; n++) {
+          k[2 * n] = (kps[idx * 10 + 2 * n] + c) * s * inv + lb.offX
+          k[2 * n + 1] = (kps[idx * 10 + 2 * n + 1] + r) * s * inv + lb.offY
+        }
+        res.push({ x: (cx - w / 2) * inv + lb.offX, y: (cy - h / 2) * inv + lb.offY, w: w * inv, h: h * inv, score, kps: k })
+      }
+    }
+  }
+  return res
+}
+
+export function iou(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): number {
+  const x1 = Math.max(a.x, b.x)
+  const y1 = Math.max(a.y, b.y)
+  const x2 = Math.min(a.x + a.w, b.x + b.w)
+  const y2 = Math.min(a.y + a.h, b.y + b.h)
+  const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1)
+  const u = a.w * a.h + b.w * b.h - inter
+  return u > 0 ? inter / u : 0
+}
+
+/** Greedy NMS by score (ties broken by position for determinism). */
+export function nms(dets: Detection[], threshold = 0.4): Detection[] {
+  const sorted = [...dets].sort((a, b) => b.score - a.score || a.x - b.x || a.y - b.y)
+  const keep: Detection[] = []
+  for (const d of sorted) if (keep.every((k) => iou(k, d) <= threshold)) keep.push(d)
+  return keep
+}
+
+export interface DetectOptions {
+  scoreThreshold: number
+  nmsThreshold?: number
+  /** Allow the 2×2 tiled second pass for group photos / small faces. */
+  tiles?: boolean
+}
+
+export type RunYunet = (input: Float32Array) => Promise<YunetOutputs>
+
+/**
+ * Pass 1 on the whole image at 640; tiled 2×2 pass (15% overlap) when pass 1 suggests a group shot or tiny faces
+ * and the image has enough resolution for tiling to help (AI_ARCHITECTURE §3.1). Results in source pixels.
+ */
+export async function detectFaces(img: RgbImage, run: RunYunet, opts: DetectOptions): Promise<Detection[]> {
+  const lb = letterbox(img)
+  let dets = decode(await run(lb.tensor), lb, opts.scoreThreshold)
+  dets = nms(dets, opts.nmsThreshold ?? 0.4)
+  const long = Math.max(img.w, img.h)
+  const smallFace = dets.some((d) => d.w * lb.scale < 24)
+  if ((opts.tiles ?? true) && long >= YUNET_SIZE * 1.6 && (dets.length >= 3 || smallFace)) {
+    const tw = Math.round(img.w * 0.575)
+    const th = Math.round(img.h * 0.575)
+    const all = [...dets]
+    for (const [tx, ty] of [
+      [0, 0],
+      [img.w - tw, 0],
+      [0, img.h - th],
+      [img.w - tw, img.h - th]
+    ]) {
+      const t = letterbox(img, tx, ty, tw, th)
+      for (const d of decode(await run(t.tensor), t, opts.scoreThreshold)) {
+        // Drop detections cut by an inner tile edge; the neighbouring tile or pass 1 sees them whole.
+        const m = 2
+        const cut =
+          (d.x < tx + m && tx > 0) || (d.y < ty + m && ty > 0) || (d.x + d.w > tx + tw - m && tx + tw < img.w) || (d.y + d.h > ty + th - m && ty + th < img.h)
+        if (!cut) all.push(d)
+      }
+    }
+    dets = nms(all, opts.nmsThreshold ?? 0.4)
+  }
+  return dets
+    .map((d) => clampDet(d, img.w, img.h))
+    .filter((d) => d.w >= 6 && d.h >= 6)
+    .sort((a, b) => a.x - b.x || a.y - b.y)
+}
+
+function clampDet(d: Detection, W: number, H: number): Detection {
+  const x = Math.max(0, d.x)
+  const y = Math.max(0, d.y)
+  return { ...d, x, y, w: Math.min(W, d.x + d.w) - x, h: Math.min(H, d.y + d.h) - y }
+}

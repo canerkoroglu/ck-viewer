@@ -98,19 +98,59 @@ const META = (col: string) => `(SELECT m.${col} FROM photo_metadata m WHERE m.ph
 const LOC = (col: string) => `(SELECT l.${col} FROM photo_location l WHERE l.photo_id = p.id)`
 const PRIMARY_FILE = (col: string) => `(SELECT f.${col} FROM files f WHERE f.photo_id = p.id AND f.role = 'primary' LIMIT 1)`
 
+let countryNames: [string, string][] | null = null
+/** ISO 3166 alpha-2 codes whose English (ICU) name matches `text`. */
+function countryCodes(text: string, mode: 'equals' | 'contains' | 'starts'): string[] {
+  if (!countryNames) {
+    const dn = new Intl.DisplayNames(['en'], { type: 'region' })
+    countryNames = []
+    for (let a = 65; a <= 90; a++)
+      for (let b = 65; b <= 90; b++) {
+        const cc = String.fromCharCode(a, b)
+        try {
+          const name = dn.of(cc)
+          if (name && name !== cc) countryNames.push([cc, name.toLowerCase()])
+        } catch {
+          /* not a region code */
+        }
+      }
+  }
+  const t = text.toLowerCase().trim()
+  return countryNames
+    .filter(([, n]) => (mode === 'equals' ? n === t : mode === 'starts' ? n.startsWith(t) : n.includes(t)))
+    .map(([cc]) => cc)
+}
+
+/**
+ * Tag ids by id, folded name, full path ('A|B' or 'A/B', compared segment-wise on name_fold so non-ASCII
+ * case folding matches), or synonym.
+ */
 function tagIds(l: RuleLeaf): Compiled {
   const vals = asList(l)
   const ids = vals.filter((v): v is number => typeof v === 'number')
-  const names = vals.filter((v): v is string => typeof v === 'string').map((s) => s.normalize('NFC').toLowerCase())
+  const raw = vals.filter((v): v is string => typeof v === 'string').map((s) => s.normalize('NFC').trim())
+  const names = raw.map((s) => s.toLowerCase())
   const parts: string[] = []
   const params: unknown[] = []
   if (ids.length) {
     parts.push(`id IN (${placeholders(ids.length)})`)
     params.push(...ids)
   }
+  // Path-looking values are also tried as plain names (a tag may be named "AC/DC").
   if (names.length) {
-    parts.push(`name_fold IN (${placeholders(names.length)}) OR lower(path) IN (${placeholders(names.length)})`)
-    params.push(...names, ...names.map((n) => n.replace(/\//g, '|')))
+    parts.push(`name_fold IN (${placeholders(names.length)})`)
+    params.push(...names)
+  }
+  for (const n of names.filter((x) => /[|/]/.test(x))) {
+    const segs = n.split(/\s*[|/]\s*/).filter(Boolean)
+    parts.push(
+      `(name_fold = ? AND (SELECT group_concat(a.name_fold, '|' ORDER BY c.depth DESC) FROM tag_closure c JOIN tags a ON a.id = c.ancestor_id WHERE c.descendant_id = tags.id) = ?)`
+    )
+    params.push(segs[segs.length - 1] ?? '', segs.join('|'))
+  }
+  if (raw.length) {
+    parts.push(`EXISTS (SELECT 1 FROM json_each(tags.synonyms) j WHERE lower(j.value) IN (${placeholders(names.length)}) OR j.value IN (${placeholders(raw.length)}))`)
+    params.push(...names, ...raw)
   }
   return { sql: `SELECT id FROM tags WHERE ${parts.join(' OR ') || '0'}`, params }
 }
@@ -147,15 +187,20 @@ function leaf(l: RuleLeaf): Compiled {
   switch (l.field) {
     case 'rating':
       return numeric('p.rating', l)
-    case 'label':
-      if (l.cmp === 'is_null' || l.value === null || l.value === 'none') return { sql: 'p.color_label IS NULL', params: [] }
+    case 'label': {
+      // 'none'/null mean "no label"; `!=`/not_null invert it.
+      const none = l.cmp === 'is_null' || l.cmp === 'not_null' || l.value === null || l.value === 'none'
+      if (none) return { sql: l.cmp === 'not_null' || l.cmp === '!=' ? 'p.color_label IS NOT NULL' : 'p.color_label IS NULL', params: [] }
       if (l.cmp === 'in') return { sql: `p.color_label IN (${placeholders(asList(l).length)})`, params: asList(l) }
       if (l.cmp === '!=') return { sql: `coalesce(p.color_label,'') <> ?`, params: [asStr(l)] }
       return { sql: 'p.color_label = ?', params: [asStr(l)] }
-    case 'flag':
-      if (l.value === null || l.value === 'none' || l.cmp === 'is_null') return { sql: 'p.flag IS NULL', params: [] }
+    }
+    case 'flag': {
+      const none = l.cmp === 'is_null' || l.cmp === 'not_null' || l.value === null || l.value === 'none'
+      if (none) return { sql: l.cmp === 'not_null' || l.cmp === '!=' ? 'p.flag IS NOT NULL' : 'p.flag IS NULL', params: [] }
       if (l.cmp === '!=') return { sql: `coalesce(p.flag,'') <> ?`, params: [asStr(l)] }
       return { sql: 'p.flag = ?', params: [asStr(l)] }
+    }
     case 'favorite':
       return { sql: 'p.favorite = ?', params: [asBool(l) ? 1 : 0] }
     case 'hidden':
@@ -198,10 +243,14 @@ function leaf(l: RuleLeaf): Compiled {
       }
     }
     case 'album': {
-      const ids = asList(l).map(Number)
+      // Numbers are album ids; strings match album names (case-insensitive), e.g. album:"Trip".
+      const vals = asList(l)
+      const ids = vals.filter((v): v is number => typeof v === 'number')
+      const names = vals.filter((v): v is string => typeof v === 'string').map((s) => s.normalize('NFC').trim().toLowerCase())
+      const byName = names.length ? ` OR ap.album_id IN (SELECT a.id FROM albums a WHERE lower(a.name) IN (${placeholders(names.length)}))` : ''
       return {
-        sql: `p.id ${l.cmp === 'not_in' ? 'NOT IN' : 'IN'} (SELECT ap.photo_id FROM album_photos ap WHERE ap.album_id IN (${placeholders(ids.length)}))`,
-        params: ids
+        sql: `p.id ${l.cmp === 'not_in' ? 'NOT IN' : 'IN'} (SELECT ap.photo_id FROM album_photos ap WHERE ap.album_id IN (${placeholders(ids.length)})${byName})`,
+        params: [...ids, ...names]
       }
     }
     case 'folder': {
@@ -233,7 +282,19 @@ function leaf(l: RuleLeaf): Compiled {
       }
     case 'country': {
       const v = asStr(l)
-      return v.length <= 3 ? { sql: `${LOC('country_cc')} = ? COLLATE NOCASE`, params: [v] } : textCmp(LOC('country_cc'), l)
+      if (l.cmp === 'is_null' || l.cmp === 'not_null') return textCmp(LOC('country_cc'), l)
+      if (v.length <= 3) {
+        const sql = `${LOC('country_cc')} = ? COLLATE NOCASE`
+        return l.cmp === '!=' ? { sql: `NOT coalesce(${sql}, 0)`, params: [v] } : { sql, params: [v] }
+      }
+      // Country names: match ISO codes whose English (ICU) name fits, plus the IPTC country field.
+      // No matching code → previous behaviour (text comparison on the stored code).
+      const positive: RuleLeaf = l.cmp === '!=' ? { ...l, cmp: '=' } : l
+      const codes = countryCodes(v, l.cmp === 'contains' ? 'contains' : l.cmp === 'starts' ? 'starts' : 'equals')
+      const loc = codes.length ? { sql: `${LOC('country_cc')} IN (${placeholders(codes.length)})`, params: codes } : textCmp(LOC('country_cc'), positive)
+      const iptc = textCmp(META('iptc_country'), positive)
+      const sql = `(coalesce(${loc.sql}, 0) OR coalesce(${iptc.sql}, 0))`
+      return { sql: l.cmp === '!=' ? `NOT ${sql}` : sql, params: [...loc.params, ...iptc.params] }
     }
     case 'admin1':
       return textCmp(LOC('admin1'), l)

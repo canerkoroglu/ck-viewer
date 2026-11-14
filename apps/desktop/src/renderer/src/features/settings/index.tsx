@@ -1,3 +1,25 @@
 import type { FeatureModule } from '../types'
+import { SettingsView } from './SettingsView'
+import { GeneralPanel, LibraryPanel, MetadataPanel, PerformancePanel } from './panels'
+import { AboutPanel, MaintenancePanel, ModelsPanel, PrivacyPanel } from './system-panels'
+import { initTheme } from './theme'
 
-export const feature: FeatureModule = { id: 'settings' }
+/**
+ * Settings shell (UI_UX §4.12). Built-in section orders leave gaps for other features
+ * (e.g. Faces ≈ 30, Maps ≈ 40, AI Providers ≈ 75, Shortcuts ≈ 85).
+ */
+export const feature: FeatureModule = {
+  id: 'settings',
+  views: { settings: SettingsView },
+  settings: [
+    { order: 0, title: 'General', Component: GeneralPanel },
+    { order: 10, title: 'Library', Component: LibraryPanel },
+    { order: 20, title: 'Metadata', Component: MetadataPanel },
+    { order: 50, title: 'Performance', Component: PerformancePanel },
+    { order: 60, title: 'Privacy', Component: PrivacyPanel },
+    { order: 70, title: 'AI Models', Component: ModelsPanel },
+    { order: 90, title: 'Maintenance', Component: MaintenancePanel },
+    { order: 100, title: 'About', Component: AboutPanel }
+  ],
+  init: initTheme
+}

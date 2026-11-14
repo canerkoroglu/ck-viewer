@@ -1,0 +1,226 @@
+import { useEffect, useState, type DragEvent } from 'react'
+import type { AlbumDTO } from '@shared/contract/tags'
+import type { TileDTO } from '@shared/types'
+import { errMessage, rpc } from '../../lib/rpc'
+import { fmtCount, fmtTaken } from '../../lib/format'
+import { thumbUrl } from '../../lib/thumb'
+import { selectionCount, selectionDto, useApp } from '../../stores/app'
+import { Button, Input, Sheet, Tabs, cx } from '../../components/ui'
+import { SmartEditor } from './RuleBuilder'
+import { run, toast, useOverlay, type PromptSpec } from './data'
+
+/** Feature-owned modal sheets, rendered in their own root so they work in every view. */
+
+function PromptSheet({ spec }: { spec: PromptSpec }) {
+  const [v, setV] = useState(spec.initial ?? '')
+  const done = (val: string | null) => {
+    useOverlay.getState().set('prompt', null)
+    spec.resolve(val)
+  }
+  return (
+    <Sheet
+      title={spec.title}
+      onClose={() => done(null)}
+      width={420}
+      footer={
+        <>
+          <Button onClick={() => done(null)}>Cancel</Button>
+          <Button variant="primary" disabled={!v.trim()} onClick={() => done(v.trim())}>
+            {spec.okLabel ?? 'OK'}
+          </Button>
+        </>
+      }
+    >
+      {spec.label && <label className="mb-1 block text-[12px] text-muted">{spec.label}</label>}
+      <Input
+        autoFocus
+        value={v}
+        placeholder={spec.placeholder}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && v.trim() && done(v.trim())}
+        className="w-full"
+      />
+    </Sheet>
+  )
+}
+
+/** 'YYYY-MM-DDTHH:MM' (datetime-local) ↔ local-as-UTC ms. */
+const toInput = (ms: number) => new Date(ms).toISOString().slice(0, 16)
+const fromInput = (s: string) => Date.parse(`${s}:00Z`)
+
+/** META-07: shift by ±days/hours/minutes (camera clock / timezone errors) or set an exact date. */
+function DateShiftSheet() {
+  const close = () => useOverlay.getState().set('dateShift', false)
+  const count = useApp((s) => selectionCount(s)) || (useApp.getState().focusId !== null ? 1 : 0)
+  const focusId = useApp((s) => s.focusId)
+  const [mode, setMode] = useState<'shift' | 'set'>('shift')
+  const [sign, setSign] = useState<1 | -1>(1)
+  const [d, setD] = useState(0)
+  const [h, setH] = useState(0)
+  const [m, setM] = useState(0)
+  const [taken, setTaken] = useState<number | null>(null)
+  const [exact, setExact] = useState('')
+  useEffect(() => {
+    if (focusId === null) return
+    void rpc('photo.detail', { id: focusId }).then((p) => {
+      setTaken(p.taken)
+      if (p.taken) setExact(toInput(p.taken))
+    })
+  }, [focusId])
+  const delta = sign * (d * 1440 + h * 60 + m)
+  const preview = taken === null ? null : mode === 'shift' ? taken + delta * 60000 : exact ? fromInput(exact) : null
+  const apply = async () => {
+    const sel = selectionDto()
+    if (!sel) return
+    const r = await run(() =>
+      rpc('organize.shiftDate', mode === 'shift' ? { sel, deltaMinutes: delta } : { sel, setLocal: fromInput(exact) })
+    )
+    if (r) close()
+  }
+  const num = (v: number, set: (n: number) => void, label: string) => (
+    <label className="flex items-center gap-1">
+      <Input type="number" min={0} value={v} onChange={(e) => set(Math.max(0, Math.round(Number(e.target.value) || 0)))} className="w-20" aria-label={label} />
+      <span className="text-muted">{label}</span>
+    </label>
+  )
+  return (
+    <Sheet
+      title={`Adjust Date & Time · ${fmtCount(count)} photo${count === 1 ? '' : 's'}`}
+      onClose={close}
+      width={520}
+      footer={
+        <>
+          <Button onClick={close}>Cancel</Button>
+          <Button variant="primary" disabled={!count || (mode === 'shift' ? delta === 0 : !exact)} onClick={() => void apply()}>
+            Adjust
+          </Button>
+        </>
+      }
+    >
+      <div className="mb-3">
+        <Tabs
+          value={mode}
+          onChange={setMode}
+          tabs={[
+            { id: 'shift', label: 'Shift by' },
+            { id: 'set', label: 'Set to' }
+          ]}
+        />
+      </div>
+      {mode === 'shift' ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <select value={sign} onChange={(e) => setSign(e.target.value === '-1' ? -1 : 1)} className="h-7 rounded-md border border-line bg-bg px-1 text-[13px]" aria-label="Direction">
+            <option value="1">Later (+)</option>
+            <option value="-1">Earlier (−)</option>
+          </select>
+          {num(d, setD, 'days')}
+          {num(h, setH, 'hours')}
+          {num(m, setM, 'minutes')}
+        </div>
+      ) : (
+        <div>
+          <Input type="datetime-local" value={exact} onChange={(e) => setExact(e.target.value)} className="w-60" aria-label="Date and time" />
+          {count > 1 && <div className="mt-1 text-[12px] text-warn">All {fmtCount(count)} selected photos will get this exact date and time.</div>}
+        </div>
+      )}
+      {taken !== null && (
+        <div className="mt-4 text-[13px] text-muted">
+          Focused photo: <span className="text-fg">{fmtTaken(taken)}</span> → <span className="text-fg">{preview === null ? '—' : fmtTaken(preview)}</span>
+        </div>
+      )}
+      <div className="mt-2 text-[12px] text-faint">Only the catalog changes; with sidecar sync the new date is written to the XMP sidecar, never into the original.</div>
+    </Sheet>
+  )
+}
+
+const ARRANGE_LIMIT = 1000
+
+/** Manual order for an album: drag thumbnails; positions are fractional so only moved photos change. */
+function ArrangeSheet({ album }: { album: AlbumDTO }) {
+  const close = () => useOverlay.getState().set('arrangeAlbum', null)
+  const [tiles, setTiles] = useState<TileDTO[]>([])
+  const [total, setTotal] = useState(0)
+  const [drag, setDrag] = useState<number | null>(null)
+  const [over, setOver] = useState<number | 'end' | null>(null)
+  const load = async () => {
+    try {
+      const q = await rpc('query.open', { spec: { source: { kind: 'album', id: album.id }, includeHidden: true } })
+      setTotal(q.total)
+      const out: TileDTO[] = []
+      for (let s = 0; s < Math.min(q.total, ARRANGE_LIMIT); s += 500) out.push(...(await rpc('query.window', { queryId: q.queryId, start: s, count: 500 })))
+      void rpc('query.close', { queryId: q.queryId }).catch(() => undefined)
+      setTiles(out)
+    } catch (e) {
+      toast(errMessage(e), 'error')
+    }
+  }
+  useEffect(() => void load(), [album.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const drop = async (beforeId: number | null) => {
+    const moved = drag
+    setDrag(null)
+    setOver(null)
+    if (moved === null || moved === beforeId) return
+    // Optimistic local reorder.
+    const t = tiles.find((x) => x.id === moved)!
+    const rest = tiles.filter((x) => x.id !== moved)
+    const at = beforeId === null ? rest.length : rest.findIndex((x) => x.id === beforeId)
+    setTiles([...rest.slice(0, at), t, ...rest.slice(at)])
+    try {
+      await rpc('albums.reorder', { albumId: album.id, photoIds: [moved], beforeId })
+    } catch (e) {
+      toast(errMessage(e), 'error')
+      void load()
+    }
+  }
+  const onOver = (e: DragEvent, k: number | 'end') => {
+    if (drag === null) return
+    e.preventDefault()
+    setOver(k)
+  }
+  return (
+    <Sheet title={`Arrange “${album.name}”`} onClose={close} width={860} footer={<Button variant="primary" onClick={close}>Done</Button>}>
+      <div className="mb-2 text-[12px] text-muted">
+        Drag photos to change the album order.{total > ARRANGE_LIMIT && ` Showing the first ${fmtCount(ARRANGE_LIMIT)} of ${fmtCount(total)}.`}
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-2">
+        {tiles.map((t) => (
+          <div
+            key={t.id}
+            draggable
+            onDragStart={() => setDrag(t.id)}
+            onDragEnd={() => (setDrag(null), setOver(null))}
+            onDragOver={(e) => onOver(e, t.id)}
+            onDrop={() => void drop(t.id)}
+            className={cx('relative aspect-square overflow-hidden rounded bg-elev', drag === t.id && 'opacity-40', over === t.id && 'ring-2 ring-accent ring-offset-2 ring-offset-panel')}
+            title={t.name}
+          >
+            <img src={thumbUrl(t.id, 160, t.tv)} alt={t.name} className="h-full w-full object-cover" draggable={false} />
+            {album.coverPhotoId === t.id && <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px]">Cover</span>}
+          </div>
+        ))}
+        <div
+          onDragOver={(e) => onOver(e, 'end')}
+          onDrop={() => void drop(null)}
+          className={cx('flex aspect-square items-center justify-center rounded border border-dashed border-line text-[11px] text-faint', over === 'end' && 'border-accent text-accent')}
+        >
+          Move to end
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
+export function Overlays() {
+  const prompt = useOverlay((s) => s.prompt)
+  const smart = useOverlay((s) => s.smart)
+  const dateShift = useOverlay((s) => s.dateShift)
+  const arrange = useOverlay((s) => s.arrangeAlbum)
+  return (
+    <>
+      {smart && <SmartEditor key={smart.id ?? 'new'} draft={smart} />}
+      {dateShift && <DateShiftSheet />}
+      {arrange && <ArrangeSheet album={arrange} />}
+      {prompt && <PromptSheet key={prompt.title} spec={prompt} />}
+    </>
+  )
+}

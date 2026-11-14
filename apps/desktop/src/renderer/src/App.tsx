@@ -25,6 +25,9 @@ import { StatusBar, Toasts } from './components/StatusBar'
 import { Viewer } from './components/Viewer'
 import { FirstRun } from './components/FirstRun'
 import { Empty, Button } from './components/ui'
+import { COMMAND_EVENT } from './features/viewer/Palette'
+import { SemanticResultsHeader } from './features/search'
+import { isTypingTarget } from './lib/dom'
 
 initFeatures()
 
@@ -151,10 +154,6 @@ function command(cmd: string) {
       return st.set('inspector', !st.inspector)
     case 'job-center':
       return st.set('jobCenter', !st.jobCenter)
-    case 'zoom-in':
-      return st.set('thumbSize', Math.min(420, st.thumbSize + 40))
-    case 'zoom-out':
-      return st.set('thumbSize', Math.max(96, st.thumbSize - 40))
     case 'shortcuts':
       return st.set('shortcuts', !st.shortcuts)
     case 'command-palette':
@@ -165,12 +164,13 @@ function command(cmd: string) {
 function useKeyboard() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement
-      if (target?.closest('input, textarea, select, [contenteditable]')) return
+      if (isTypingTarget(e.target)) return
       const st = useApp.getState()
       const mod = e.metaKey || e.ctrlKey
       if (st.palette || st.shortcuts) return
-      // Shortcuts valid in grid and viewer.
+      // Rating/label/flag keys act on photos: only in photo views (grid/list/timeline, viewer, culling, person pages).
+      const photoView = st.viewerOpen || ['browse', 'culling', 'person', 'cluster', 'review', 'duplicates'].includes(st.nav.view)
+      if (!photoView) return
       if (!mod && !e.altKey) {
         if (/^[0-5]$/.test(e.key)) return void (setRating(Number(e.key)), e.preventDefault())
         if (e.key === '6' || e.code === 'Digit6') return void setLabel(e.shiftKey ? 'purple' : 'red')
@@ -186,7 +186,7 @@ function useKeyboard() {
       }
       if (st.viewerOpen) return
       if (st.nav.view !== 'browse') return
-      const cols = st.layout === 'grid' ? gridMetrics.cols : 1
+      const cols = st.layout === 'list' ? 1 : gridMetrics.cols
       if (mod && (e.key === 'Backspace' || e.key === 'Delete')) return void (e.preventDefault(), trashSelection())
       if (e.key === 'Delete') return void (e.preventDefault(), trashSelection())
       if (mod && e.key === 'r') return void (e.preventDefault(), revealFocused())
@@ -232,6 +232,9 @@ function useKeyboard() {
       }
     }
     window.addEventListener('keydown', onKey)
+    // Commands chosen in the command palette arrive as DOM events.
+    const onPaletteCommand = (e: Event) => command((e as CustomEvent<string>).detail)
+    window.addEventListener(COMMAND_EVENT, onPaletteCommand)
     const offCmd = window.ck.onCommand(command)
     const onMouse = (e: MouseEvent) => {
       if (e.button === 3) useApp.getState().goBack()
@@ -240,6 +243,7 @@ function useKeyboard() {
     window.addEventListener('mouseup', onMouse)
     return () => {
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener(COMMAND_EVENT, onPaletteCommand)
       window.removeEventListener('mouseup', onMouse)
       offCmd()
     }
@@ -260,6 +264,7 @@ function Center() {
   return (
     <div className="flex h-full flex-col">
       {filterBar && <FilterBar />}
+      <SemanticResultsHeader />
       <div className="min-h-0 flex-1">
         {queryId && total === 0 ? (
           <EmptyLibrary />

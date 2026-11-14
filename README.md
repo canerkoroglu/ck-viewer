@@ -1,0 +1,64 @@
+# CK Viewer
+
+A fast, private, offline-first photo manager for macOS (Apple Silicon). It catalogs your folders in place and adds local AI: face recognition, natural-language search, duplicate detection, and a 3D globe of where your photos were taken. Photos, thumbnails, metadata, and face data never leave the Mac unless you explicitly send something to a provider you configured.
+
+- **Library**: add folders (local, external, network). Incremental scans, a live file watcher, move/rename detection by content fingerprint, offline volumes kept visible, missing-file handling.
+- **Browse**: virtualized grid with instant first tiles (embedded EXIF thumbnails + ThumbHash placeholders), list, timeline, full-screen viewer, slideshow, compare, keyboard-first culling.
+- **Organize**: ratings, color labels, pick/reject, favorites, hierarchical tags, albums, smart albums, structured search (`rating:>=4 person:"Anna" year:2025 -tag:work`), XMP sidecars that Lightroom, darktable, digiKam, and Bridge can read.
+- **People**: on-device face detection and recognition (YuNet + SFace bundled; AuraFace for high accuracy), with two-stage indexing, review queue, and focus check for culling. Named faces are imported from Lightroom, digiKam, Picasa, and ACDSee XMP regions. Face vectors are encrypted at rest with a Keychain-held key.
+- **Places & events**: an OpenStreetMap 3D globe with terrain and buildings, offline reverse geocoding (GeoNames), places tree, and automatic events/trips ("Trip to Italy, May 2025").
+- **Find**: semantic search with SigLIP 2 ("sunset over mountains"), Find Similar, and duplicates (exact content, same size, visually identical, near-duplicates) with bulk keep-best/merge/trash.
+- **Migrate**: read-only importers for Lightroom `.lrcat` and digiKam databases (ratings, keywords, collections, faces).
+- **Optional LLMs**: OpenAI, Anthropic, Gemini, Ollama, LM Studio for captions/tag suggestions, behind per-request consent and an egress log.
+
+All bundled and downloadable components are open source and free for commercial use (see `docs/THIRD_PARTY_LICENSES.md`). No paid licenses, accounts, or API keys are required.
+
+## Run from source
+
+Requirements: macOS 14+ on Apple Silicon, Node ≥ 22, pnpm 12, Xcode command-line tools (for `sips`/`qlmanage`, already part of macOS).
+
+```sh
+pnpm install
+pnpm --filter @ck/desktop fetch:models     # YuNet + SFace face models (≈ 40 MB, SHA-256 verified)
+pnpm --filter @ck/desktop build:geonames   # offline reverse-geocoding DB from GeoNames (CC BY 4.0)
+pnpm dev                                    # Electron + Vite dev mode
+```
+
+Larger models (AuraFace ≈ 260 MB, SigLIP 2 ≈ 410 MB) are downloaded on demand from Settings → AI Models.
+
+## Build the macOS app
+
+```sh
+pnpm dist:mac        # → apps/desktop/dist/CK Viewer-<version>-arm64.dmg (+ .zip)
+```
+
+The app is ad-hoc signed; without a paid Developer ID it is not notarized. On first launch, right-click the app and choose **Open**, or run `xattr -dr com.apple.quarantine "/Applications/CK Viewer.app"`.
+
+## Test
+
+```sh
+pnpm typecheck
+pnpm test                                     # vitest unit/integration tests
+node apps/desktop/scripts/make-fixtures.mjs   # public-domain test library (NASA crew portraits)
+node apps/desktop/scripts/drive.mjs           # drives the built app with Playwright (isolated profile)
+```
+
+## Architecture
+
+```mermaid
+flowchart LR
+  R[Renderer<br/>React · sandboxed] -- MessagePort RPC --> C[Core<br/>catalog · scheduler · scanner]
+  R -- ck:// --> M[Main<br/>protocol · dialogs · NetGateway · Keychain]
+  C -- MessagePort --> ME[Media<br/>sharp · ExifTool · sips]
+  C -- MessagePort --> A[AI<br/>ONNX Runtime · vectors]
+  M -. spawns/supervises .-> C & ME & A
+```
+
+- `apps/desktop/src/main`: thin broker (windows, `ck://` protocol, privileged IPC allowlist, offline-switch NetGateway with map-tile cache, Keychain secrets, process supervisor).
+- `apps/desktop/src/core`: single writer of `catalog.sqlite` and `thumbs.sqlite`, plus domain logic, zod-validated RPC, job scheduler, scanner/watcher, query engine, and feature modules.
+- `apps/desktop/src/media`: stateless decoders (sharp/libvips, ExifTool, macOS ImageIO via `sips`, QuickLook posters).
+- `apps/desktop/src/ai`: ONNX Runtime (CoreML → CPU), face pipeline, SigLIP 2, `vectors.sqlite`.
+- `apps/desktop/src/shared`: RPC, zod contract, rule AST, search syntax, DTOs.
+- `apps/desktop/src/renderer`: React 19 + Tailwind 4 + Zustand + TanStack Virtual; features register sidebar sections, views, inspector panels, and settings.
+
+Planning and design documents live in [`docs/`](docs).

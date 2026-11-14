@@ -18,6 +18,22 @@ export interface DateBucket {
   count: number
 }
 
+/** Per-row columns for the list view (camera, exposure, file) that tiles don't carry. */
+export interface RowDetailDTO {
+  id: number
+  size: number | null
+  ext: string | null
+  /** Root display name + folder path relative to the root. */
+  folder: string | null
+  make: string | null
+  model: string | null
+  lens: string | null
+  iso: number | null
+  fNumber: number | null
+  exposure: number | null
+  focal: number | null
+}
+
 export const queryMethods = {
   'query.open': def<QueryOpenResult>()(z.object({ spec: QuerySpecSchema }).strict()),
   'query.window': def<TileDTO[]>()(
@@ -35,5 +51,7 @@ export const queryMethods = {
   /** Visible range hint: boosts thumbnail generation for these indexes. */
   'query.visible': def<void>()(
     z.object({ queryId: z.string(), start: z.number().int().min(0), count: z.number().int().min(0).max(2000) }).strict()
-  )
+  ),
+  /** List-view columns for a batch of photo ids (renderer caches by id). */
+  'query.rowDetails': def<RowDetailDTO[]>()(z.object({ ids: z.array(z.number().int()).max(1000) }).strict())
 }

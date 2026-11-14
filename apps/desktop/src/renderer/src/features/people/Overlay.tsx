@@ -1,0 +1,137 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { isTypingTarget } from '../../lib/dom'
+import { Plus, Sparkles } from 'lucide-react'
+import type { FaceItemDTO } from '@shared/contract/people'
+import type { ViewerOverlayProps } from '../../components/Viewer'
+import { rpc } from '../../lib/rpc'
+import { cx } from '../../components/ui'
+import { act, pct, useLive } from './data'
+import { NamePicker } from './parts'
+import { useFaceUi } from './store'
+
+/** Viewer overlay: face boxes + names (toggle ⇧F) and draw-a-box to add a missing face (source 'manual'). */
+export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
+  const boxes = useFaceUi((s) => s.boxes)
+  const hover = useFaceUi((s) => s.hover)
+  const drawing = useFaceUi((s) => s.drawing)
+  const setUi = useFaceUi((s) => s.set)
+  const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
+  const [pending, setPending] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+  const ref = useRef<HTMLDivElement>(null)
+  const { data: faces } = useLive<FaceItemDTO[]>(
+    () => (boxes || hover !== null ? rpc('people.photoFaces', { photoId: detail.id }) : Promise.resolve([])),
+    ['people.changed'],
+    [],
+    [detail.id, boxes || hover !== null]
+  )
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target)) return
+      if (e.key.toLowerCase() === 'f' && e.shiftKey && !e.metaKey) {
+        e.preventDefault()
+        setUi({ boxes: !useFaceUi.getState().boxes, drawing: false })
+      } else if (e.key === 'Escape' && (useFaceUi.getState().drawing || pending)) {
+        e.stopImmediatePropagation()
+        setUi({ drawing: false })
+        setPending(null)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [setUi, pending])
+  useEffect(() => {
+    setPending(null)
+    setDrag(null)
+  }, [detail.id])
+
+  if (!boxes && hover === null) return null
+  const norm = (e: PointerEvent) => {
+    const r = ref.current!.getBoundingClientRect()
+    return { x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) }
+  }
+  const save = (box: { x: number; y: number; w: number; h: number }, target?: { personId?: number; name?: string }) => {
+    setPending(null)
+    setUi({ drawing: false })
+    void act(
+      () => rpc('people.addFace', { photoId: detail.id, ...box, ...(target?.personId ? { personId: target.personId } : target?.name ? { name: target.name } : {}) }),
+      target?.name ? `Added “${target.name}”` : 'Face added'
+    )
+  }
+  const live = drag && { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) }
+  return (
+    <div ref={ref} className="pointer-events-none absolute inset-0" style={{ width: rect.w, height: rect.h }}>
+      {faces
+        .filter((f) => boxes || f.id === hover)
+        .map((f) => {
+          const ai = f.assignment === 'auto' || f.assignment === 'suggested'
+          const name = f.personName ?? f.suggestedPersonName
+          return (
+            <div
+              key={f.id}
+              className={cx('absolute rounded-sm border-2', f.id === hover ? 'border-accent' : ai ? 'border-dashed border-white/80' : 'border-white/90')}
+              style={{ left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%` }}
+            >
+              <div className="absolute left-0 top-full mt-0.5 flex items-center gap-1 whitespace-nowrap rounded bg-black/70 px-1.5 py-px text-[11px] text-white">
+                {ai && <Sparkles size={10} className="text-accent" />}
+                {name ?? 'Unknown'}
+                {ai && <span className="text-white/60 tabular">{pct(f.confidence)}</span>}
+              </div>
+            </div>
+          )
+        })}
+      {boxes && (
+        <button
+          className={cx(
+            'pointer-events-auto absolute right-2 top-2 flex items-center gap-1 rounded bg-black/70 px-2 py-1 text-[11px] text-white hover:bg-black/90',
+            drawing && 'ring-2 ring-accent'
+          )}
+          onClick={() => setUi({ drawing: !drawing })}
+        >
+          <Plus size={11} /> {drawing ? 'Drag over a face…' : 'Add face'}
+        </button>
+      )}
+      {drawing && (
+        <div
+          className="pointer-events-auto absolute inset-0 cursor-crosshair"
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            e.currentTarget.setPointerCapture(e.pointerId)
+            const p = norm(e)
+            setDrag({ x0: p.x, y0: p.y, x1: p.x, y1: p.y })
+          }}
+          onPointerMove={(e) => drag && setDrag({ ...drag, x1: norm(e).x, y1: norm(e).y })}
+          onPointerUp={() => {
+            if (live && live.w > 0.01 && live.h > 0.01) setPending(live)
+            setDrag(null)
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+        />
+      )}
+      {(live ?? pending) && (
+        <div
+          className="absolute rounded-sm border-2 border-accent"
+          style={{ left: `${(live ?? pending)!.x * 100}%`, top: `${(live ?? pending)!.y * 100}%`, width: `${(live ?? pending)!.w * 100}%`, height: `${(live ?? pending)!.h * 100}%` }}
+        />
+      )}
+      {pending && (
+        <div
+          className="pointer-events-auto absolute z-10 w-56 rounded-md bg-panel p-2 shadow-xl ring-1 ring-line"
+          style={{ left: `${Math.min(pending.x, 0.75) * 100}%`, top: `${Math.min(pending.y + pending.h, 0.9) * 100}%` }}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <NamePicker autoFocus onPick={(r) => save(pending, r)} />
+          <div className="mt-1.5 flex justify-end gap-2 text-[11px]">
+            <button className="text-muted hover:text-fg" onClick={() => setPending(null)}>
+              Cancel
+            </button>
+            <button className="text-accent hover:underline" onClick={() => save(pending)}>
+              Add without name
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

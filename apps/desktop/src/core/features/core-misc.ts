@@ -1,4 +1,4 @@
-import type { HandlerModule } from '@shared/contract'
+import type { HandlerModule, RowDetailDTO } from '@shared/contract'
 import { core } from '../ctx'
 import { openQuery, windowOf, closeQuery, positionOf, idsOf, dateBuckets } from '../query'
 import { boost, jobList, setPaused, retryFailed } from '../scheduler'
@@ -35,5 +35,23 @@ export const handlers: HandlerModule = {
   'jobs.retryFailed': ({ task }) => retryFailed(task),
 
   'settings.getAll': () => allSettings(),
-  'settings.set': ({ key, value }) => setSetting(key, value)
+  'settings.set': ({ key, value }) => setSetting(key, value),
+
+  'query.rowDetails': ({ ids }) => {
+    if (!ids.length) return []
+    return core.sql
+      .q(
+        `SELECT p.id, f.size, f.ext,
+           CASE WHEN r.id IS NULL THEN NULL WHEN d.rel_path = '' THEN r.display_name ELSE r.display_name || '/' || d.rel_path END AS folder,
+           m.camera_make AS make, m.camera_model AS model, m.lens_model AS lens, m.iso, m.f_number AS fNumber,
+           m.exposure_s AS exposure, m.focal_mm AS focal
+         FROM photos p
+         LEFT JOIN files f ON f.photo_id = p.id AND f.role = 'primary'
+         LEFT JOIN folders d ON d.id = f.folder_id
+         LEFT JOIN roots r ON r.id = d.root_id
+         LEFT JOIN photo_metadata m ON m.photo_id = p.id
+         WHERE p.id IN (SELECT value FROM json_each(?))`
+      )
+      .all(JSON.stringify(ids)) as RowDetailDTO[]
+  }
 }

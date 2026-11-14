@@ -270,3 +270,23 @@ Cloud sync/hosted catalog, mobile apps, multi-user server, social sharing, pixel
 | Q2 | Ship HEIC decoding on Linux given HEVC patent exposure? | Ship OS-native on macOS/Windows; Linux uses system libheif if present (see ADR-009). |
 | Q3 | Should face recognition be enabled by default? | No — opt-in at first run (BIPA/GDPR posture). |
 | Q4 | Is DNG/RAW full-quality rendering required at V1, or embedded previews sufficient? | Embedded previews at MVP; LibRaw full decode V1. |
+| Q5 | Paid licenses allowed? | **No** (decided 2026-11-13). Only open-source, commercially usable, free components and model weights. The InsightFace "bring your own model" path is dropped; AuraFace-v1 (Apache-2.0) is the high-accuracy tier. |
+| Q6 | First platform? | **macOS on Apple Silicon** (arm64, macOS 14+). Windows/Linux stay in scope architecturally but are not built or tested in v0.1. |
+
+## 11. Revision 2026-11-13 — review additions (approved: "apply all")
+
+New and re-tiered requirements from the planning review (docs/after-tasks.png) plus the follow-up request (3D globe, bulk duplicate/similar operations). All are implemented in v0.1.
+
+| ID | Requirement | Tier (was) |
+|---|---|---|
+| FACE-14a | Import existing named face regions (MWG / Lightroom / digiKam / Picasa, Microsoft Photo `RegionInfoMP`, ACDSee `RegionInfoACDSee`) during metadata extraction and use the names to seed recognition (named people + prototypes on day one). | **M** (V) |
+| FACE-17 | Two-stage face indexing by default: bundled SFace produces clusters within minutes; when "High accuracy" is on, AuraFace re-embeds in the background and silently refines clusters/suggestions (confirmed assignments never change). | **M** |
+| BRW-16 | Instant first grid: use the embedded EXIF/IFD1 thumbnail (~160 px) read during the scanner's fingerprint pass, before any decode. | **M** |
+| BRW-17 | ThumbHash placeholders (~30 bytes/photo) instead of a single dominant colour. | **M** |
+| GEO-10 | Automatic events and trips from capture-time gaps + GPS distance from home, titled from offline geocoding ("Trip to Italy, May 2025"); user renames are kept across recomputes. | V |
+| GEO-11 | 3D globe map (OpenStreetMap data via OpenFreeMap vector tiles, terrain, 3D buildings, openly licensed satellite imagery) with clustered photos; tiles cached on disk through the NetGateway so viewed areas work offline. | V |
+| FACE-19 | Face-based focus check while culling: zoomed face and eye crops with a per-face sharpness score; feeds best-shot selection. | V |
+| LIB-14 | Read-only migration importers for Lightroom Classic `.lrcat` and digiKam `digikam4.db`: ratings, labels, flags, keywords, collections, captions, named faces; dry-run preview; undoable. | V |
+| FACE-20 | Optional (default on) at-rest encryption of face embeddings and prototypes in `vectors.sqlite` (AES-256-GCM, key in the macOS Keychain via Electron `safeStorage`). | V |
+| AI-02a | Bulk duplicate operations: groups by exact content (BLAKE3), same size (bytes + pixels), visual content (dHash), and near-duplicates (SigLIP 2 similarity + time); keep-best / merge metadata / move others to Trash for one, selected, or all groups; "Find duplicates of selection". | V |
+| SRCH-05a | Find Similar for one photo or a whole selection (embedding centroid; perceptual-hash fallback without AI). | V |

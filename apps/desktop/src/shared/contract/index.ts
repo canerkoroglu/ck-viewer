@@ -65,6 +65,12 @@ export interface EventMap {
   'import.progress': { kind: string; done: number; total: number; message: string }
   toast: { message: string; kind?: 'info' | 'error' | 'success' }
   'settings.changed': { key: string; value: unknown }
+  'fileops.progress': { op: 'rename' | 'undo' | 'export' | 'backup'; done: number; total: number; message: string }
+  'fileops.changed': Record<string, never>
+  'llm.progress': { purpose: string; done: number; total: number; message: string }
+  'llm.changed': Record<string, never>
+  /** Locations/places changed (geocoding, manual edits): places tree and map refresh. */
+  'geo.changed': Record<string, never>
 }
 export type EventName = keyof EventMap
 

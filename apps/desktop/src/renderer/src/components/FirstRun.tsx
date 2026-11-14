@@ -69,7 +69,8 @@ export function FirstRun() {
       <h1 className="mb-2 text-xl font-semibold">Face recognition</h1>
       <p className="mb-4 leading-relaxed text-muted">
         Find people across your library. Faces are detected and recognized entirely on this Mac with open-source models; face data is encrypted with a key
-        kept in your Keychain and is never transmitted. You can delete all face data at any time in Settings.
+        kept in your Keychain and is never transmitted. Results appear within minutes with the bundled fast model; a high-accuracy model (AuraFace, ≈ 260 MB,
+        Apache-2.0) is then downloaded once and refines them in the background — you can turn that off in Settings › Faces. You can delete all face data at any time.
       </p>
       <label className="flex items-center gap-3">
         <Toggle checked={faces} onChange={setFaces} label="Enable face recognition" />

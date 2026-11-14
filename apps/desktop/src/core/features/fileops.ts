@@ -1,6 +1,40 @@
 import type { HandlerModule } from '@shared/contract'
+import { core } from '../ctx'
+import { resolveSelection } from '../query'
+import { log } from '../../node/log'
+import { notifyChanged } from '../tasks/media-tasks'
+import { recoverBatches } from '../fileops/journal'
+import { applyRename, listBatches, previewRename, undoBatch } from '../fileops/rename'
+import { cancelExport, exportInfo, runExport } from '../fileops/export'
+import { backupNow, cancelRestore, deleteBackup, listBackups, maybeScheduledBackup, requestRestore, restoreStatus } from '../fileops/backup'
 
-/** Batch rename, export, catalog backup/restore, date shift — feature module (handlers + init). */
-export const handlers: HandlerModule = {}
+/** Batch rename, export, catalog backup/restore — feature module (handlers + init). */
+export const handlers: HandlerModule = {
+  'fileops.renamePreview': ({ sel, options, limit }) => previewRename(resolveSelection(sel), options, limit),
+  'fileops.rename': ({ sel, options }) => applyRename(resolveSelection(sel), options),
+  'fileops.batches': ({ limit }) => listBatches(limit),
+  'fileops.undoBatch': ({ batchId }) => undoBatch(batchId),
+  'fileops.exportInfo': ({ sel }) => exportInfo(resolveSelection(sel)),
+  'fileops.export': ({ sel, destToken, options }) => runExport(resolveSelection(sel), destToken, options),
+  'fileops.cancelExport': () => cancelExport(),
+  'fileops.backups': () => listBackups(),
+  'fileops.backupNow': () => backupNow(),
+  'fileops.deleteBackup': ({ name }) => deleteBackup(name),
+  'fileops.restoreBackup': ({ name }) => requestRestore(name),
+  'fileops.cancelRestore': () => cancelRestore(),
+  'fileops.restoreStatus': () => restoreStatus()
+}
 
-export function init(): void {}
+export function init(): void {
+  // Crash recovery for renames interrupted by a quit/crash/power loss (before watchers and scans start).
+  try {
+    const r = recoverBatches(core.sql.db)
+    if (r.batches.length) {
+      log.warn('recovered interrupted file operations', r)
+      notifyChanged(r.photoIds)
+    }
+  } catch (err) {
+    log.error('file operation recovery failed', err)
+  }
+  core.hooks.on('idle.tick', () => maybeScheduledBackup())
+}

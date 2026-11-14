@@ -131,7 +131,7 @@ function keyed(key: string, raw: string): RuleLeaf | RuleNode | null {
     case 'faces':
       return Number.isFinite(num) ? { field: 'face_count', cmp, value: num } : null
     case 'album':
-      return Number.isFinite(num) ? { field: 'album', cmp: 'in', value: [num] } : null
+      return { field: 'album', cmp: 'in', value: [Number.isFinite(num) && rest !== '' ? num : v] }
     case 'event':
       return Number.isFinite(num) ? { field: 'event', cmp: '=', value: num } : null
     case 'is':

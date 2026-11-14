@@ -22,6 +22,7 @@ import {
 } from './decode'
 import { endExiftool, readMetadata, writeSidecar, type MetadataRecord } from './metadata'
 import type { WriteTags } from 'exiftool-vendored'
+import { exportFile, jpegForUpload } from './fileops'
 
 /**
  * Media utility process: stateless decoders/encoders. Never writes the catalog; Core persists results.
@@ -116,7 +117,12 @@ const handlers = {
     return Promise.all(p.boxes.map((b) => cropRegion(a, b, p.size, 0.05)))
   },
 
-  writeSidecar: (p: { path: string; tags: WriteTags }) => writeSidecar(p.path, p.tags)
+  writeSidecar: (p: { path: string; tags: WriteTags }) => writeSidecar(p.path, p.tags),
+
+  /** Export one photo (copy original or resized JPEG) with metadata options (LIB-10). */
+  exportFile,
+  /** LLM upload: ≤1024 px JPEG with all metadata stripped (AI_ARCHITECTURE §6.3). */
+  jpegForUpload
 }
 
 export type MediaHandlers = typeof handlers

@@ -1,6 +1,40 @@
 import type { HandlerModule } from '@shared/contract'
+import { resolveSelection } from '../query'
+import { classifyEndpoint } from '../llm/locality'
+import {
+  cancelLlm,
+  deleteProvider,
+  describe,
+  descriptions,
+  detectLocal,
+  egressLog,
+  exportEgressLog,
+  listProviders,
+  rejectDescription,
+  rewriteSearch,
+  saveProvider,
+  suggestTags,
+  testProvider,
+  useDescription
+} from '../llm/service'
 
 /** LLM providers, consent, AI descriptions/tag suggestions — feature module (handlers + init). */
-export const handlers: HandlerModule = {}
+export const handlers: HandlerModule = {
+  'llm.providers': () => listProviders(),
+  'llm.saveProvider': (p) => saveProvider(p),
+  'llm.deleteProvider': ({ id }) => deleteProvider(id),
+  'llm.classify': ({ kind, baseUrl }) => classifyEndpoint(kind, baseUrl),
+  'llm.test': ({ id }) => testProvider(id),
+  'llm.detectLocal': () => detectLocal(),
+  'llm.describe': ({ sel, providerId, kind, fields, lang }) => describe(resolveSelection(sel), providerId, kind, fields, lang),
+  'llm.suggestTags': ({ sel, providerId, fields, max }) => suggestTags(resolveSelection(sel), providerId, fields, max),
+  'llm.rewriteSearch': ({ providerId, text, includePeople }) => rewriteSearch(providerId, text, includePeople),
+  'llm.cancel': () => cancelLlm(),
+  'llm.descriptions': ({ photoId }) => descriptions(photoId),
+  'llm.useDescription': ({ id }) => useDescription(id),
+  'llm.rejectDescription': ({ id }) => rejectDescription(id),
+  'llm.egressLog': ({ limit, offset }) => egressLog(limit, offset),
+  'llm.exportEgressLog': ({ destToken }) => exportEgressLog(destToken)
+}
 
 export function init(): void {}

@@ -162,7 +162,15 @@ export const SourceSchema = z.discriminatedUnion('kind', [
     })
     .strict(),
   z.object({ kind: z.literal('dupgroup'), id: z.number().int() }).strict(),
-  z.object({ kind: z.literal('similar'), photoId: z.number().int(), minScore: z.number().optional() }).strict(),
+  z
+    .object({
+      kind: z.literal('similar'),
+      photoId: z.number().int(),
+      /** Multi-selection "Find similar to selection": ranks by the centroid of these photos. */
+      photoIds: z.array(z.number().int()).max(1000).optional(),
+      minScore: z.number().optional()
+    })
+    .strict(),
   z.object({ kind: z.literal('semantic'), text: z.string().min(1).max(500), minScore: z.number().optional() }).strict(),
   z.object({ kind: z.literal('ids'), ids: z.array(z.number().int()).max(100000), label: z.string().max(200).optional() }).strict()
 ])
