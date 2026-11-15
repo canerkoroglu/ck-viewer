@@ -34,15 +34,23 @@ Larger models (AuraFace ≈ 260 MB, SigLIP 2 ≈ 410 MB) are downloaded on deman
 pnpm dist:mac        # → apps/desktop/dist/CK Viewer-<version>-arm64.dmg (+ .zip)
 ```
 
-The app is ad-hoc signed; without a paid Developer ID it is not notarized. On first launch, right-click the app and choose **Open**, or run `xattr -dr com.apple.quarantine "/Applications/CK Viewer.app"`.
+`scripts/dist-mac.mjs` signs with the best identity in your login Keychain, always with the hardened runtime (`build/entitlements.mac.plist`):
+
+| Identity found | Result |
+|---|---|
+| Developer ID Application (paid) | Signed, notarized and stapled when a `ck-notary` notarytool profile (or `APPLE_KEYCHAIN_PROFILE` / `APPLE_API_KEY*`) exists; runs on any Mac |
+| Apple Development (free Apple ID) | Signed; runs on this Mac, Gatekeeper rejects it elsewhere |
+| none | Ad-hoc signed |
+
+Without notarization, open the app the first time with right-click → **Open**, or run `xattr -dr com.apple.quarantine "/Applications/CK Viewer.app"`. The release build also regenerates `resources/licenses/THIRD_PARTY_NOTICES.txt` from the production dependency tree (`scripts/gen-notices.mjs`).
 
 ## Test
 
 ```sh
-pnpm typecheck
-pnpm test                                     # vitest unit/integration tests
-node apps/desktop/scripts/make-fixtures.mjs   # public-domain test library (NASA crew portraits)
-node apps/desktop/scripts/drive.mjs           # drives the built app with Playwright (isolated profile)
+pnpm --filter @ck/desktop check      # typecheck + oxlint + prettier --check + vitest (CI runs the same)
+pnpm --filter @ck/desktop fixtures   # public-domain test library (NASA crew portraits) + media fixtures
+pnpm --filter @ck/desktop test:e2e   # Playwright _electron against the built app (out/), isolated profile
+pnpm --filter @ck/desktop bench      # synthetic 100k-photo catalog: query timings + index-use assertions
 ```
 
 ## Architecture
