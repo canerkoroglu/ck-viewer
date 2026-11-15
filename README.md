@@ -38,7 +38,7 @@ pnpm dist:mac        # → apps/desktop/dist/CK Viewer-<version>-arm64.dmg (+ .z
 
 | Identity found | Result |
 |---|---|
-| Developer ID Application (paid) | Signed, notarized and stapled when a `ck-notary` notarytool profile (or `APPLE_KEYCHAIN_PROFILE` / `APPLE_API_KEY*`) exists; runs on any Mac |
+| Developer ID Application (paid) | App signed, notarized and stapled; the DMG is signed, notarized and stapled too. Needs a `ck-notary` notarytool profile (or `APPLE_KEYCHAIN_PROFILE` / `APPLE_API_KEY*`); runs on any Mac |
 | Apple Development (free Apple ID) | Signed; runs on this Mac, Gatekeeper rejects it elsewhere |
 | none | Ad-hoc signed |
 
