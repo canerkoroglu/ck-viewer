@@ -2,6 +2,7 @@ import { Layers } from 'lucide-react'
 import { native, rpc } from '../../lib/rpc'
 import { useApp } from '../../stores/app'
 import { IconButton } from '../../components/ui'
+import { toastError } from '../../lib/report'
 import { setAllExpanded, setCollapseStacks } from './stacks'
 
 /** Status-bar menu for stacks (mounted by the shell next to the tile-style control). */
@@ -28,7 +29,7 @@ export async function stacksMenu(): Promise<void> {
 
 export function StacksMenuButton() {
   return (
-    <IconButton label="Stacks (RAW+JPEG, bursts)" className="h-5 w-5" onClick={() => void stacksMenu()}>
+    <IconButton label="Stacks (RAW+JPEG, bursts)" className="h-5 w-5" onClick={() => void stacksMenu().catch((e: unknown) => toastError(e, 'stacks.menu'))}>
       <Layers size={12} />
     </IconButton>
   )

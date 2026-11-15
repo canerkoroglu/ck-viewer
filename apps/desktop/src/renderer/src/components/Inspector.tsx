@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import type { PhotoDetailDTO } from '@shared/types'
 import { native, onEvent, rpc } from '../lib/rpc'
+import { toastError } from '../lib/report'
 import { fmtBytes, fmtExposure, fmtTaken } from '../lib/format'
 import { thumbUrl } from '../lib/thumb'
 import { setFlag, setLabel, setRating, toggleFavorite } from '../lib/actions'
@@ -14,10 +15,17 @@ import { Empty, FavButton, Input, LabelPicker, Row, Section, Stars, cx } from '.
 
 export function usePhotoDetail(id: number | null): { detail: PhotoDetailDTO | null; refresh: () => void } {
   const [detail, setDetail] = useState<PhotoDetailDTO | null>(null)
+  // Losing focus clears the detail at once; a new photo keeps the previous detail until its own arrives.
+  const [prevId, setPrevId] = useState(id)
+  if (id !== prevId) {
+    setPrevId(id)
+    if (id === null) setDetail(null)
+  }
   const refresh = useCallback(() => {
-    if (id === null) return setDetail(null)
+    if (id === null) return
     void rpc('photo.detail', { id })
       .then(setDetail)
+      // Photo removed / core restarting: show nothing rather than stale data.
       .catch(() => setDetail(null))
   }, [id])
   useEffect(() => {
@@ -67,15 +75,20 @@ function RatingPanel({ detail, count }: InspectorProps) {
 }
 
 function DescriptionPanel({ detail, count }: InspectorProps) {
-  const [title, setTitle] = useState('')
-  const [caption, setCaption] = useState('')
-  useEffect(() => {
-    setTitle(detail?.title ?? '')
-    setCaption(detail?.caption ?? '')
-  }, [detail?.id, detail?.title, detail?.caption])
+  const source = { id: detail?.id, title: detail?.title ?? '', caption: detail?.caption ?? '' }
+  const [synced, setSynced] = useState(source)
+  const [title, setTitle] = useState(source.title)
+  const [caption, setCaption] = useState(source.caption)
+  // The photo (or its saved text) changed: drop local edits and show the stored text.
+  if (synced.id !== source.id || synced.title !== source.title || synced.caption !== source.caption) {
+    setSynced(source)
+    setTitle(source.title)
+    setCaption(source.caption)
+  }
   if (!detail || count > 1) return null
   const save = () => {
-    if (title !== (detail.title ?? '') || caption !== (detail.caption ?? '')) void rpc('photo.setText', { id: detail.id, title, caption })
+    if (title !== (detail.title ?? '') || caption !== (detail.caption ?? ''))
+      void rpc('photo.setText', { id: detail.id, title, caption }).catch((e: unknown) => toastError(e, 'photo.setText'))
   }
   return (
     <Section title="Description">
@@ -146,12 +159,22 @@ function AllMetadata({ detail, count }: InspectorProps) {
   const [raw, setRaw] = useState<Record<string, unknown> | null>(null)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
-  useEffect(() => setRaw(null), [detail?.id])
+  const [rawFor, setRawFor] = useState(detail?.id)
+  if (rawFor !== detail?.id) {
+    setRawFor(detail?.id)
+    setRaw(null)
+  }
   if (!detail || count > 1) return null
+  const showAll = () => {
+    setOpen(true)
+    void rpc('photo.metadataRaw', { id: detail.id })
+      .then(setRaw)
+      .catch((e: unknown) => toastError(e, 'inspector.metadataRaw'))
+  }
   return (
     <Section title="All Metadata" defaultOpen={false}>
       {!open ? (
-        <button className="text-accent hover:underline" onClick={() => (setOpen(true), void rpc('photo.metadataRaw', { id: detail.id }).then(setRaw))}>
+        <button className="text-accent hover:underline" onClick={showAll}>
           Show all fields
         </button>
       ) : (

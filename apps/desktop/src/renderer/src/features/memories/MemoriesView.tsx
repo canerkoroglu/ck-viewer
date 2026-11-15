@@ -1,12 +1,13 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CalendarHeart, Images, Plane, RotateCw, Trophy, User } from 'lucide-react'
 import type { MemoryCardDTO } from '@shared/contract/memories'
 import { faceUrl, thumbUrl } from '../../lib/thumb'
 import { fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Button, Empty, IconButton, cx } from '../../components/ui'
-import { eventDates } from '../events/data'
+import { eventDates } from '../events/format'
 import { openCard, useMemories } from './data'
+import { dayDate, localToday } from './day'
 
 /** "For You" start screen: On this day, recent trips & events, this month in past years, people, best of. */
 
@@ -125,11 +126,13 @@ const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3'
 export function MemoriesView() {
   const { data, error, reload } = useMemories()
   const go = useApp((s) => s.go)
+  // The day the cards are for (Core echoes the requested day); the mount day until they arrive.
+  const [mountDay] = useState(localToday)
   const header = (
     <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line px-4">
       <CalendarHeart size={15} className="text-muted" />
       <h1 className="text-[13px] font-semibold">For You</h1>
-      <span className="text-[12px] text-faint">{TODAY_FMT.format(new Date())}</span>
+      <span className="text-[12px] text-faint">{TODAY_FMT.format(dayDate(data?.today ?? mountDay))}</span>
       <div className="flex-1" />
       <IconButton label="Refresh" onClick={reload}>
         <RotateCw size={13} />
@@ -147,6 +150,7 @@ export function MemoriesView() {
     )
   if (!data) return <div className="flex h-full flex-col">{header}</div>
   const nothing = !data.onThisDay.length && !data.trips.length && !data.months.length && !data.people.length && !data.bestOf
+  const otdAll = data.onThisDayAll
   return (
     <div className="flex h-full flex-col">
       {header}
@@ -168,10 +172,10 @@ export function MemoriesView() {
               title="On this day"
               icon={<CalendarHeart size={15} />}
               right={
-                data.onThisDayAll &&
+                otdAll &&
                 data.onThisDay.length > 1 && (
-                  <Button size="sm" variant="ghost" onClick={() => openCard(data.onThisDayAll!)}>
-                    Show all {fmtCount(data.onThisDayAll.count)}
+                  <Button size="sm" variant="ghost" onClick={() => openCard(otdAll)}>
+                    Show all {fmtCount(otdAll.count)}
                   </Button>
                 )
               }

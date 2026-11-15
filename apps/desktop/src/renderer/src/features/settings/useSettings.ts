@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import type { Settings, SettingsKey } from '@shared/contract'
-import { errMessage, onEvent, rpc } from '../../lib/rpc'
-import { useApp } from '../../stores/app'
+import { SETTINGS_SCHEMA, type Settings, type SettingsKey } from '@shared/contract/settings'
+import { onEvent, rpc } from '../../lib/rpc'
+import { reportError, toastError } from '../../lib/report'
 
 /** Shared catalog-settings snapshot for settings panels (one fetch, kept current by `settings.changed`). */
 
@@ -15,11 +15,16 @@ function publish(next: Settings): void {
   for (const s of subs) s()
 }
 
+const isKey = (k: string): k is SettingsKey => k in SETTINGS_SCHEMA
+
 function ensure(): void {
   if (!wired) {
     wired = true
     onEvent('settings.changed', ({ key, value }) => {
-      if (snapshot && key in snapshot) publish({ ...snapshot, [key]: value } as Settings)
+      if (!snapshot || !isKey(key)) return
+      const r = SETTINGS_SCHEMA[key].safeParse(value)
+      if (r.success) publish({ ...snapshot, [key]: r.data })
+      else reportError(`settings.changed ${key}`, r.error)
     })
     window.ck.on('core.reconnected', () => void load())
   }
@@ -54,6 +59,6 @@ export async function setSetting<K extends SettingsKey>(key: K, value: Settings[
     publish(await rpc('settings.set', { key, value }))
   } catch (e) {
     if (prev) publish(prev)
-    useApp.getState().toast(errMessage(e), 'error')
+    toastError(e, `settings.set ${key}`)
   }
 }

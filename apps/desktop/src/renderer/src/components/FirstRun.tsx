@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { FolderPlus, ScanFace, ShieldCheck } from 'lucide-react'
 import type { RootDTO } from '@shared/types'
-import { rpc } from '../lib/rpc'
+import { onEvent, rpc } from '../lib/rpc'
+import { logged, toastError } from '../lib/report'
 import { addFolder } from '../lib/actions'
-import { onEvent } from '../lib/rpc'
 import { Button, Toggle, cx } from './ui'
 
 /** First-run flow (UI_UX §4.13): privacy statement, folders, write policy, face recognition opt-in. */
@@ -14,17 +14,23 @@ export function FirstRun() {
   const [policy, setPolicy] = useState<'sidecar' | 'catalog'>('sidecar')
   const [faces, setFaces] = useState(false)
   useEffect(() => {
-    void rpc('core.status', {}).then((s) => setShow(s.firstRun))
-    const load = () => void rpc('library.listRoots', {}).then(setRoots)
+    void rpc('core.status', {})
+      .then((s) => setShow(s.firstRun))
+      .catch(logged('firstRun.status'))
+    const load = () => void rpc('library.listRoots', {}).then(setRoots).catch(logged('firstRun.roots'))
     load()
     return onEvent('library.changed', load)
   }, [])
   if (!show) return null
   const finish = async () => {
-    await rpc('settings.set', { key: 'metadata.writePolicy', value: policy })
-    await rpc('settings.set', { key: 'faces.enabled', value: faces })
-    await rpc('settings.set', { key: 'app.firstRunDone', value: true })
-    setShow(false)
+    try {
+      await rpc('settings.set', { key: 'metadata.writePolicy', value: policy })
+      await rpc('settings.set', { key: 'faces.enabled', value: faces })
+      await rpc('settings.set', { key: 'app.firstRunDone', value: true })
+      setShow(false)
+    } catch (e) {
+      toastError(e, 'firstRun.finish')
+    }
   }
   const steps = [
     <div key="0">

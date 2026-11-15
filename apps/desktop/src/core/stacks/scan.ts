@@ -63,11 +63,11 @@ export function recordBurstTags(photoId: number, raw: Record<string, unknown>): 
 /** Burst tags for photos whose metadata was read before stacks existed (once per photo). */
 async function backfillBurstTags(): Promise<number> {
   let n = 0
-  const pick = core.sql.q(
+  const pick = core.sql.q<{ photo_id: number; data: Buffer }>(
     `SELECT m.photo_id, m.data FROM metadata_raw m WHERE NOT EXISTS (SELECT 1 FROM photo_burst b WHERE b.photo_id = m.photo_id) LIMIT 500`
   )
   for (;;) {
-    const rows = pick.all() as { photo_id: number; data: Buffer }[]
+    const rows = pick.all()
     if (!rows.length) return n
     core.sql.tx(() => {
       for (const r of rows) {
@@ -76,7 +76,7 @@ async function backfillBurstTags(): Promise<number> {
           const v: unknown = JSON.parse(inflateSync(r.data).toString('utf8'))
           if (v && typeof v === 'object') raw = v as Record<string, unknown> // flattened ExifTool tags (media/metadata.ts clean())
         } catch {
-          /* unreadable blob: record "none" */
+          // Expected: corrupt/undecodable metadata blob → record "no burst tags" so it is not retried every pass.
         }
         recordBurstTags(r.photo_id, raw)
       }
@@ -102,9 +102,16 @@ async function embeddingPairs(photos: { id: number; t: number | null }[], gapMs:
     )
     for (const [a, b] of pairs) out.add(a < b ? `${a}:${b}` : `${b}:${a}`)
   } catch (err) {
+    // Optional AI index (process down / model missing): bursts are segmented without embedding similarity.
     log.warn('stack embedding pairs unavailable', String(err))
   }
   return out
+}
+
+interface FaceFocusRow {
+  photo_id: number
+  sharpness: number | null
+  eyes_sharpness: number | null
 }
 
 /** Best face focus per photo (eyes when available), for burst cover choice. */
@@ -112,8 +119,8 @@ function faceFocus(ids: number[]): Map<number, number> {
   const out = new Map<number, number>()
   for (const c of chunks(ids)) {
     const rows = core.sql.db
-      .prepare(`SELECT photo_id, sharpness, eyes_sharpness FROM faces WHERE assignment <> 'ignored' AND photo_id IN (${qs(c.length)})`)
-      .all(...c) as { photo_id: number; sharpness: number | null; eyes_sharpness: number | null }[]
+      .prepare<unknown[], FaceFocusRow>(`SELECT photo_id, sharpness, eyes_sharpness FROM faces WHERE assignment <> 'ignored' AND photo_id IN (${qs(c.length)})`)
+      .all(...c)
     for (const r of rows) {
       const f = r.eyes_sharpness !== null ? focusScore(r.eyes_sharpness, true) : focusScore(r.sharpness, false)
       if (f !== null) out.set(r.photo_id, Math.max(out.get(r.photo_id) ?? -1, f))
@@ -216,7 +223,7 @@ async function runPass(showJob: boolean): Promise<void> {
     const tags = await backfillBurstTags()
     job(1)
     const sig = signature()
-    const rows = core.sql.q(ROWS_SQL).all() as Row[]
+    const rows = core.sql.all<Row>(ROWS_SQL)
     const gapMs = setting('stacks.burstGapSec') * 1000
     const autoBursts = setting('stacks.autoBursts')
     let similar: ((a: number, b: number) => boolean) | undefined

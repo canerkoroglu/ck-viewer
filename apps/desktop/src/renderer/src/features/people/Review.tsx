@@ -2,14 +2,18 @@ import { useCallback, useEffect, useState } from 'react'
 import { isTypingTarget } from '../../lib/dom'
 import { Check, SkipForward, X } from 'lucide-react'
 import type { FaceItemDTO, ReviewItemDTO } from '@shared/contract/people'
-import { errMessage, rpc } from '../../lib/rpc'
+import { rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { thumbUrl } from '../../lib/thumb'
 import { fmtTaken } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Button, Empty, Kbd, cx } from '../../components/ui'
-import { act, pct, useSummary } from './data'
+import { act, useSummary } from './data'
+import { pct, pickPerson, reviewKey, reviewStep } from './logic'
 import { AiChip, FaceThumb } from './parts'
 import { openFacePhoto } from './FaceGrid'
+
+const NO_FACES: readonly FaceItemDTO[] = []
 
 /**
  * Review suggestions (UI_UX §4.6), one person at a time: Y accept, N reject (not this person), S skip,
@@ -20,25 +24,41 @@ export function ReviewView() {
   const { data: summary } = useSummary()
   const [queue, setQueue] = useState<ReviewItemDTO[] | null>(null)
   const [personId, setPersonId] = useState<number | null>(wanted)
-  const [faces, setFaces] = useState<FaceItemDTO[]>([])
+  // Suggestions tagged with the person they were loaded for: never shown (or acted on) under another person.
+  const [loaded, setLoaded] = useState<{ personId: number; faces: readonly FaceItemDTO[] } | null>(null)
   const [idx, setIdx] = useState(0)
   const [busy, setBusy] = useState(false)
+  const ready = personId !== null && loaded?.personId === personId
+  const faces = ready ? loaded.faces : NO_FACES
 
-  const loadQueue = useCallback(async (prefer: number | null) => {
-    const q = await rpc('people.reviewQueue', {})
-    setQueue(q)
-    const next = q.find((x) => x.personId === prefer) ?? q[0] ?? null
-    setPersonId(next?.personId ?? null)
-  }, [])
-  useEffect(() => void loadQueue(wanted).catch(() => setQueue([])), [loadQueue, wanted])
   useEffect(() => {
-    if (personId === null) return setFaces([])
     let alive = true
-    void rpc('people.suggestions', { personId, limit: 300 }).then((r) => {
-      if (!alive) return
-      setFaces(r.items)
-      setIdx(0)
-    })
+    void rpc('people.reviewQueue', {}).then(
+      (q) => {
+        if (!alive) return
+        setQueue(q)
+        setPersonId(pickPerson(q, wanted))
+      },
+      (e) => {
+        toastError(e, 'people.reviewQueue')
+        if (alive) setQueue([])
+      }
+    )
+    return () => {
+      alive = false
+    }
+  }, [wanted])
+  useEffect(() => {
+    if (personId === null) return
+    let alive = true
+    void rpc('people.suggestions', { personId, limit: 300 }).then(
+      (r) => {
+        if (!alive) return
+        setLoaded({ personId, faces: r.items })
+        setIdx(0)
+      },
+      (e) => toastError(e, 'people.suggestions')
+    )
     return () => {
       alive = false
     }
@@ -50,20 +70,24 @@ export function ReviewView() {
     if (!queue) return
     const rest = queue.filter((q) => q.personId !== personId)
     setQueue(rest)
-    void loadQueue(rest[0]?.personId ?? null)
-  }, [queue, personId, loadQueue])
+    void rpc('people.reviewQueue', {}).then(
+      (q) => {
+        setQueue(q)
+        setPersonId(pickPerson(q, rest[0]?.personId ?? null))
+      },
+      (e) => toastError(e, 'people.reviewQueue')
+    )
+  }, [queue, personId])
 
   const advance = useCallback(
     (removed: boolean) => {
-      if (removed) {
-        const rest = faces.filter((_, i) => i !== idx)
-        setFaces(rest)
-        if (!rest.length) return nextPerson()
-        setIdx(Math.min(idx, rest.length - 1))
-      } else if (idx + 1 < faces.length) setIdx(idx + 1)
-      else nextPerson()
+      if (personId === null) return
+      const step = reviewStep(faces, idx, removed)
+      if (step.faces !== faces) setLoaded({ personId, faces: step.faces })
+      if (step.done) nextPerson()
+      else setIdx(step.idx)
     },
-    [faces, idx, nextPerson]
+    [faces, idx, personId, nextPerson]
   )
 
   const decide = useCallback(
@@ -76,7 +100,7 @@ export function ReviewView() {
         else await rpc('people.rejectFaces', { faceIds: [current.id], personId })
         advance(true)
       } catch (e) {
-        useApp.getState().toast(errMessage(e), 'error')
+        toastError(e, 'people.review')
       } finally {
         setBusy(false)
       }
@@ -92,21 +116,21 @@ export function ReviewView() {
     )
     if (n === null) return
     const left = faces.filter((f) => (f.confidence ?? 0) < summary.acceptThreshold)
-    setFaces(left)
+    setLoaded({ personId, faces: left })
     setIdx(0)
     if (!left.length) nextPerson()
   }, [personId, summary, faces, nextPerson])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
-      const k = e.key.toLowerCase()
-      if (k === 'y' && e.shiftKey) (e.preventDefault(), void acceptAll())
-      else if (k === 'y') (e.preventDefault(), void decide('accept'))
-      else if (k === 'n') (e.preventDefault(), void decide('reject'))
-      else if (k === 's') (e.preventDefault(), void decide('skip'))
-      else if (e.key === 'ArrowRight') (e.preventDefault(), setIdx((i) => Math.min(faces.length - 1, i + 1)))
-      else if (e.key === 'ArrowLeft') (e.preventDefault(), setIdx((i) => Math.max(0, i - 1)))
+      if (isTypingTarget(e.target)) return
+      const k = reviewKey(e)
+      if (!k) return
+      e.preventDefault()
+      if (k === 'acceptAll') void acceptAll()
+      else if (k === 'next') setIdx((i) => Math.min(faces.length - 1, i + 1))
+      else if (k === 'prev') setIdx((i) => Math.max(0, i - 1))
+      else void decide(k)
     }
     // Capture phase: these keys mean review actions here, not the global rating/flag shortcuts.
     window.addEventListener('keydown', onKey, true)
@@ -170,9 +194,9 @@ export function ReviewView() {
             ))}
           </div>
         </div>
-      ) : (
+      ) : ready ? (
         <Empty title={`All suggestions for ${person?.name ?? 'this person'} reviewed`} action={<Button onClick={nextPerson}>Next person</Button>} />
-      )}
+      ) : null}
     </div>
   )
 }

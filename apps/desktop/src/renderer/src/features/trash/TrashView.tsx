@@ -1,22 +1,21 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Film, FolderOpen, RotateCcw, Trash2, X } from 'lucide-react'
 import type { TrashItemDTO } from '@shared/contract'
 import { native, onEvent, rpc } from '../../lib/rpc'
+import { logged, reportError } from '../../lib/report'
 import { fmtBytes, fmtCount } from '../../lib/format'
 import { isTypingTarget } from '../../lib/dom'
 import { Button, Empty, LABEL_COLORS, Stars, cx } from '../../components/ui'
 import { forget, putBack, showInTrash } from './actions'
+import { KEEP_DAYS, daysLeft, fmtAgo, folderOf, pruneSelection, rangeIds } from './logic'
 
 /** Recently Deleted (view `trash`): photos moved to the Trash by CK Viewer in the last 30 days. */
 
-const DAY = 86400000
-const KEEP_DAYS = 30
-
-function fmtAgo(ms: number): string {
-  const d = Math.floor((Date.now() - ms) / DAY)
-  if (d <= 0) return 'Today'
-  if (d === 1) return 'Yesterday'
-  return `${d} days ago`
+interface TrashList {
+  items: TrashItemDTO[]
+  total: number
+  /** When the list was read: ages and days left are shown as of then. */
+  at: number
 }
 
 function Thumb({ item }: { item: TrashItemDTO }) {
@@ -31,7 +30,7 @@ function Thumb({ item }: { item: TrashItemDTO }) {
       io.disconnect()
       void rpc('trash.thumb', { id: item.id })
         .then((u) => !cancelled && setSrc(u))
-        .catch(() => undefined)
+        .catch(logged('trash.thumb'))
     })
     io.observe(el)
     return () => {
@@ -54,30 +53,34 @@ function Thumb({ item }: { item: TrashItemDTO }) {
 }
 
 export function TrashView() {
-  const [data, setData] = useState<{ items: TrashItemDTO[]; total: number } | null>(null)
+  const [data, setData] = useState<TrashList | null>(null)
   const [sel, setSel] = useState<Set<number>>(new Set())
   const [anchor, setAnchor] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(
     () =>
       void rpc('trash.list', {})
-        .then(setData)
-        .catch(() => setData({ items: [], total: 0 })),
+        .then((d) => setData({ ...d, at: Date.now() }))
+        .catch((e: unknown) => {
+          reportError('trash.list', e)
+          setData({ items: [], total: 0, at: Date.now() })
+        }),
     []
   )
   useEffect(() => {
     load()
     return onEvent('trash.changed', load)
   }, [load])
-  useEffect(() => {
-    if (!data) return
-    const live = new Set(data.items.map((i) => i.id))
-    setSel((s) => new Set([...s].filter((id) => live.has(id))))
-  }, [data])
+  // A new list drops selected items that are gone.
+  const [seenData, setSeenData] = useState(data)
+  if (seenData !== data) {
+    setSeenData(data)
+    if (data) setSel((s) => pruneSelection(s, data.items))
+  }
 
   const items = data?.items ?? []
+  const listedAt = data?.at ?? 0
   const chosen = items.filter((i) => sel.has(i.id))
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -90,8 +93,7 @@ export function TrashView() {
 
   const click = (e: MouseEvent, it: TrashItemDTO, index: number) => {
     if (e.shiftKey && anchor !== null) {
-      const [a, b] = anchor < index ? [anchor, index] : [index, anchor]
-      setSel(new Set(items.slice(a, b + 1).map((i) => i.id)))
+      setSel(rangeIds(items, anchor, index))
       return
     }
     setAnchor(index)
@@ -123,19 +125,13 @@ export function TrashView() {
     else if (r === 'forget') void forget(target)
   }
 
-  useEffect(() => {
-    const el = rootRef.current
-    if (!el) return
-    const onKey = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target)) return
-      if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
-        e.preventDefault()
-        setSel(new Set(items.map((i) => i.id)))
-      } else if (e.key === 'Escape') setSel(new Set())
-    }
-    el.addEventListener('keydown', onKey)
-    return () => el.removeEventListener('keydown', onKey)
-  }, [items])
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (isTypingTarget(e.target)) return
+    if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
+      e.preventDefault()
+      setSel(new Set(items.map((i) => i.id)))
+    } else if (e.key === 'Escape') setSel(new Set())
+  }
 
   if (data && !items.length)
     return (
@@ -146,7 +142,7 @@ export function TrashView() {
     )
 
   return (
-    <div ref={rootRef} className="flex h-full flex-col outline-none" tabIndex={-1}>
+    <div className="flex h-full flex-col outline-none" tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
         <Trash2 size={16} className="text-muted" />
         <div className="min-w-0 flex-1">
@@ -175,8 +171,8 @@ export function TrashView() {
           aria-label="Recently deleted photos"
         >
           {items.map((it, index) => {
-            const left = Math.max(0, KEEP_DAYS - Math.floor((Date.now() - it.deletedAt) / DAY))
-            const folder = it.originalPath.slice(0, it.originalPath.length - it.name.length - 1)
+            const left = daysLeft(it.deletedAt, listedAt)
+            const folder = folderOf(it)
             return (
               <div
                 key={it.id}
@@ -199,7 +195,7 @@ export function TrashView() {
                   {folder || '/'}
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-faint tabular">
-                  <span title={new Date(it.deletedAt).toLocaleString()}>{fmtAgo(it.deletedAt)}</span>
+                  <span title={new Date(it.deletedAt).toLocaleString()}>{fmtAgo(it.deletedAt, listedAt)}</span>
                   <span>·</span>
                   <span>{left === 1 ? '1 day left' : `${left} days left`}</span>
                   <span className="flex-1" />

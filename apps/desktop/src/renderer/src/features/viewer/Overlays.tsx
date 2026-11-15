@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { useApp } from '../../stores/app'
+import { PanelBoundary } from '../../components/ErrorBoundary'
 import { CommandPalette } from './Palette'
 import { ShortcutSheet } from './ShortcutSheet'
 import { Slideshow } from './Slideshow'
@@ -14,10 +15,26 @@ export function Overlays() {
   const compare = useUx((s) => s.compare)
   return (
     <>
-      {compare && <Compare ids={compare} />}
-      {slideshow && <Slideshow run={slideshow} />}
-      {shortcuts && <ShortcutSheet />}
-      {palette && <CommandPalette />}
+      {compare && (
+        <PanelBoundary name="Compare" overlay onDismiss={() => useUx.getState().set('compare', null)}>
+          <Compare ids={compare} />
+        </PanelBoundary>
+      )}
+      {slideshow && (
+        <PanelBoundary name="the slideshow" overlay onDismiss={() => useUx.getState().set('slideshow', null)}>
+          <Slideshow run={slideshow} />
+        </PanelBoundary>
+      )}
+      {shortcuts && (
+        <PanelBoundary name="Keyboard Shortcuts" overlay onDismiss={() => useApp.getState().set('shortcuts', false)}>
+          <ShortcutSheet />
+        </PanelBoundary>
+      )}
+      {palette && (
+        <PanelBoundary name="the command palette" overlay onDismiss={() => useApp.getState().set('palette', false)}>
+          <CommandPalette />
+        </PanelBoundary>
+      )}
     </>
   )
 }

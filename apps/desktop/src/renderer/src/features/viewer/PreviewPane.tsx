@@ -1,9 +1,9 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { rpc } from '../../lib/rpc'
 import { tiles, useTilesVersion } from '../../lib/tiles'
 import { useApp } from '../../stores/app'
 import { gridMetrics } from '../../components/Grid'
+import { useLatest, useVisibleHint } from './hooks'
 import { PhotoPreview } from './MediaParts'
 import { TileSlot } from './PhotoTile'
 import { warmAround } from './prefetch'
@@ -62,6 +62,7 @@ function Splitter({ axis, containerRef }: { axis: 'x' | 'y'; containerRef: RefOb
     el.addEventListener('pointerup', up)
   }
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/interactive-supports-focus -- pointer-only resize handle (double-click resets); the pane works at its current size from the keyboard
     <div
       role="separator"
       aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'}
@@ -117,14 +118,13 @@ function FilmstripMode() {
   gridMetrics.vertical = null
   gridMetrics.page = null
   useEffect(() => tiles.ensure(first - 20, last + 60), [first, last, queryId])
+  useVisibleHint(queryId, total, first, last - first + 1)
+  // Scroll only when the focus moves out of view, not when the strip itself scrolls.
+  const visible = useLatest({ first, last })
   useEffect(() => {
-    if (!queryId || !total) return
-    const t = setTimeout(() => void rpc('query.visible', { queryId, start: first, count: last - first + 1 }).catch(() => undefined), 120)
-    return () => clearTimeout(t)
-  }, [first, last, queryId, total])
-  useEffect(() => {
-    if (focusIndex <= first || focusIndex >= last) virt.scrollToIndex(focusIndex, { align: 'center' })
-  }, [focusIndex]) // eslint-disable-line react-hooks/exhaustive-deps
+    const { first: a, last: b } = visible.current
+    if (focusIndex <= a || focusIndex >= b) virt.scrollToIndex(focusIndex, { align: 'center' })
+  }, [focusIndex, virt, visible])
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1">

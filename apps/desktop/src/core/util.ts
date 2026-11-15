@@ -10,7 +10,11 @@ export function* chunks<T>(arr: T[], size = 500): Generator<T[]> {
   for (let i = 0; i < arr.length; i += size) yield arr.slice(i, i + size)
 }
 
+/** Case/Unicode-insensitive key for names typed by people (tags, people, albums): NFC, lower-case, trimmed. */
 export const fold = (s: string): string => s.normalize('NFC').toLowerCase().trim()
+
+/** Case-insensitive key for file names (`files.name_fold`): NFC + lower-case, NOT trimmed (spaces are significant). */
+export const nameKey = (name: string): string => name.normalize('NFC').toLowerCase()
 
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
 /** ISO 3166 alpha-2 → English country name (ICU, offline). */
@@ -18,6 +22,7 @@ export function countryNameOf(cc: string): string | null {
   try {
     return regionNames.of(cc.toUpperCase()) ?? null
   } catch {
+    // RangeError for codes ICU doesn't know (bad EXIF/GeoNames data): caller falls back to the raw code.
     return null
   }
 }

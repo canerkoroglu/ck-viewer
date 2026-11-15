@@ -2,23 +2,17 @@ import { create } from 'zustand'
 import type { Source, RuleNode, SortKey } from '@shared/query'
 import type { JobDTO, SelectionDTO } from '@shared/types'
 import type { ViewPrefs } from '@shared/contract/settings'
-import { rpc, errMessage } from '../lib/rpc'
+import { rpc } from '../lib/rpc'
+import { logged, toastError } from '../lib/report'
 import { prefsFor, rememberPrefs, samePrefs, sourceKey, type SessionSnapshot, type ViewKey, type ViewMemory } from './session'
+import { parseUiPrefs, UI_PREFS_KEY, type Layout, type OverlayMode, type PreviewPane, type TileStyle } from './uiPrefs'
 
 /**
  * UI state (ADR-016: Zustand for UI state). Selection is a descriptor: `all` + exclusions, or explicit ids,
  * so selecting 100k photos never materialises ids in the renderer.
  */
 
-export type Layout = 'grid' | 'list' | 'timeline'
-/** Grid tile styles: cropped squares, whole image in square cells, justified rows, masonry columns. */
-export type TileStyle = 'square' | 'fit' | 'justified' | 'masonry'
-export const TILE_STYLES: TileStyle[] = ['square', 'fit', 'justified', 'masonry']
-/** When tile overlays (name, stars, label, badges) show. */
-export type OverlayMode = 'always' | 'hover' | 'never'
-/** Browse preview layout: none, pane beside / below the grid, or filmstrip mode (big preview + strip). */
-export type PreviewPane = 'off' | 'right' | 'bottom' | 'filmstrip'
-export const PREVIEW_PANES: PreviewPane[] = ['off', 'right', 'bottom', 'filmstrip']
+export { PREVIEW_PANES, TILE_STYLES, type Layout, type OverlayMode, type PreviewPane, type TileStyle } from './uiPrefs'
 /** Center-panel views (keys listed in stores/session.ts VIEW_KEYS). Feature modules register components for their keys. */
 export type View = ViewKey
 
@@ -134,46 +128,8 @@ export interface AppState {
 const ALL: Source = { kind: 'builtin', key: 'all' }
 let toastSeq = 1
 
-const persisted = (() => {
-  try {
-    return JSON.parse(localStorage.getItem('ck.ui') ?? '{}') as Partial<
-      Pick<
-        AppState,
-        | 'thumbSize'
-        | 'square'
-        | 'sidebar'
-        | 'inspector'
-        | 'layout'
-        | 'tileStyle'
-        | 'tileOverlays'
-        | 'showNames'
-        | 'hoverScrub'
-        | 'previewPane'
-        | 'previewSize'
-        | 'stepAll'
-      > & { general: unknown }
-    >
-  } catch {
-    return {}
-  }
-})()
-
-const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback)
-const persistedStyle = pick(persisted.tileStyle, TILE_STYLES, persisted.square === false ? 'fit' : 'square')
-const initialLayout = pick(persisted.layout, ['grid', 'list', 'timeline'] as const, 'grid')
-const initialThumb = typeof persisted.thumbSize === 'number' ? Math.max(64, Math.min(480, Math.round(persisted.thumbSize))) : 180
-const initialGeneral = ((): ViewPrefs => {
-  const g = persisted.general
-  const fallback: ViewPrefs = { layout: initialLayout, sort: null, tileStyle: persistedStyle, thumbSize: initialThumb }
-  if (!g || typeof g !== 'object') return fallback
-  const v = g as Partial<ViewPrefs>
-  return {
-    layout: pick(v.layout, ['grid', 'list', 'timeline'] as const, fallback.layout),
-    sort: v.sort && typeof v.sort === 'object' && typeof v.sort.key === 'string' ? v.sort : null,
-    tileStyle: pick(v.tileStyle, TILE_STYLES, fallback.tileStyle),
-    thumbSize: typeof v.thumbSize === 'number' ? Math.max(64, Math.min(480, Math.round(v.thumbSize))) : fallback.thumbSize
-  }
-})()
+const persisted = parseUiPrefs(localStorage.getItem(UI_PREFS_KEY))
+const initialGeneral = persisted.general
 let revealSeq = 1
 
 const prefsOf = (s: Pick<AppState, 'layout' | 'sort' | 'tileStyle' | 'thumbSize'>): ViewPrefs => ({
@@ -208,8 +164,8 @@ export const useApp = create<AppState>((set, get) => ({
   focusId: null,
   thumbSize: initialGeneral.thumbSize,
   square: initialGeneral.tileStyle !== 'fit',
-  sidebar: persisted.sidebar ?? true,
-  inspector: persisted.inspector ?? true,
+  sidebar: persisted.sidebar,
+  inspector: persisted.inspector,
   filterBar: false,
   viewerOpen: false,
   jobs: [],
@@ -218,13 +174,13 @@ export const useApp = create<AppState>((set, get) => ({
   palette: false,
   shortcuts: false,
   tileStyle: initialGeneral.tileStyle,
-  tileOverlays: pick(persisted.tileOverlays, ['always', 'hover', 'never'] as const, 'always'),
-  showNames: persisted.showNames === true,
-  hoverScrub: persisted.hoverScrub !== false,
-  previewPane: pick(persisted.previewPane, PREVIEW_PANES, 'off'),
-  previewSize: typeof persisted.previewSize === 'number' ? Math.max(200, Math.min(1400, persisted.previewSize)) : 420,
+  tileOverlays: persisted.tileOverlays,
+  showNames: persisted.showNames,
+  hoverScrub: persisted.hoverScrub,
+  previewPane: persisted.previewPane,
+  previewSize: persisted.previewSize,
   quickLook: false,
-  stepAll: persisted.stepAll === true,
+  stepAll: persisted.stepAll,
   goto: false,
   sidebarReveal: null,
   booted: false,
@@ -300,7 +256,11 @@ export const useApp = create<AppState>((set, get) => ({
   selectAll: () => set({ sel: { all: true, ids: new Set(), exclude: new Set(), anchor: null } }),
   selectNone: () => set({ sel: { all: false, ids: new Set(), exclude: new Set(), anchor: null } }),
   setFocus: (focusIndex, focusId) => set({ focusIndex, focusId }),
-  set: (k, v) => set({ [k]: v } as Partial<AppState>),
+  set(k, v) {
+    const patch: Partial<AppState> = {}
+    patch[k] = v
+    set(patch)
+  },
   toast(message, kind = 'info', action) {
     const id = toastSeq++
     set({ toasts: [...get().toasts.slice(-2), { id, message, kind, action }] })
@@ -346,14 +306,14 @@ function saveViewSettings(memory: ViewMemory, folderDefault: ViewPrefs | null): 
   void Promise.all([
     rpc('settings.set', { key: 'view.perSource', value: memory }),
     rpc('settings.set', { key: 'view.folderDefault', value: folderDefault })
-  ]).catch((e) => useApp.getState().toast(errMessage(e), 'error'))
+  ]).catch((e: unknown) => toastError(e, 'settings.viewDefaults'))
 }
 
-let memoryTimer: ReturnType<typeof setTimeout> | null = null
+let memoryTimer = 0
 
 useApp.subscribe((s, prev) => {
   localStorage.setItem(
-    'ck.ui',
+    UI_PREFS_KEY,
     JSON.stringify({
       thumbSize: s.generalView.thumbSize,
       square: s.square,
@@ -380,10 +340,9 @@ useApp.subscribe((s, prev) => {
     return
   }
   useApp.setState({ viewMemory: rememberPrefs(s.viewMemory, key, p) })
-  clearTimeout(memoryTimer ?? undefined)
-  memoryTimer = setTimeout(() => {
-    memoryTimer = null
-    void rpc('settings.set', { key: 'view.perSource', value: useApp.getState().viewMemory }).catch(() => undefined)
+  window.clearTimeout(memoryTimer)
+  memoryTimer = window.setTimeout(() => {
+    void rpc('settings.set', { key: 'view.perSource', value: useApp.getState().viewMemory }).catch(logged('settings.viewMemory'))
   }, 800)
 })
 

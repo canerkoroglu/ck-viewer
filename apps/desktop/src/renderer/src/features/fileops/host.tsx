@@ -1,6 +1,7 @@
-import { Fragment, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { create } from 'zustand'
+import { PanelBoundary } from '../../components/ErrorBoundary'
 
 /**
  * Modal host for sheets opened from menus/commands (rename, export, AI requests). Mounted once into its own
@@ -30,7 +31,9 @@ function Host() {
   return (
     <>
       {sheets.map((s) => (
-        <Fragment key={s.id}>{s.render(() => close(s.id))}</Fragment>
+        <PanelBoundary key={s.id} name="this sheet" overlay onDismiss={() => close(s.id)}>
+          {s.render(() => close(s.id))}
+        </PanelBoundary>
       ))}
     </>
   )

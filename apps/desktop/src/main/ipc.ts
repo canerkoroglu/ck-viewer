@@ -1,99 +1,19 @@
-import {
-  app,
-  BrowserWindow,
-  dialog,
-  ipcMain,
-  Menu,
-  nativeImage,
-  nativeTheme,
-  shell,
-  systemPreferences,
-  type IpcMainInvokeEvent,
-  type MenuItemConstructorOptions
-} from 'electron'
-import { randomBytes } from 'node:crypto'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, systemPreferences, type IpcMainInvokeEvent } from 'electron'
 import { stat } from 'node:fs/promises'
-import { basename, dirname } from 'node:path'
-import { z } from 'zod'
-import type { MenuItemSpec, NativeOp, NativeOps, OpenedItem, PathToken } from '@shared/native'
+import { dirname } from 'node:path'
+import type { NativeOp, NativeOps, OpenedItem } from '@shared/native'
 import { peer } from './supervisor'
 import { isOffline, readEgressLog, setOffline } from './net'
 import { sealSecret } from './secrets'
+import { issueToken } from './path-tokens'
+import { accentHex, buildMenu, checkNativeOp, parseNativeArgs, trashPrompt } from './native-ops'
 import { log } from '../node/log'
 
 /**
  * Privileged renderer → main operations (SYSTEM_ARCHITECTURE §3.4): fixed allowlist, zod-validated,
- * sender-frame checked. Paths never cross from the renderer as capabilities: they become short-lived tokens.
+ * sender-frame checked (policy in native-ops.ts). Paths never cross from the renderer as capabilities: they become
+ * short-lived tokens (path-tokens.ts).
  */
-
-const TOKEN_TTL = 60_000
-const tokens = new Map<string, { path: string; at: number }>()
-
-function issueToken(path: string, isDir: boolean): PathToken {
-  const token = randomBytes(16).toString('hex')
-  tokens.set(token, { path, at: Date.now() })
-  for (const [k, v] of tokens) if (Date.now() - v.at > TOKEN_TTL) tokens.delete(k)
-  return { token, path, isDir }
-}
-
-export function resolvePathToken(token: string): string | null {
-  const t = tokens.get(token)
-  if (!t || Date.now() - t.at > TOKEN_TTL) return null
-  tokens.delete(token)
-  return t.path
-}
-
-const MenuItemSchema: z.ZodType<MenuItemSpec> = z.lazy(() =>
-  z
-    .object({
-      id: z.string().max(100).optional(),
-      label: z.string().max(200).optional(),
-      type: z.enum(['normal', 'separator', 'checkbox']).optional(),
-      checked: z.boolean().optional(),
-      enabled: z.boolean().optional(),
-      accelerator: z.string().max(40).optional(),
-      submenu: z.array(MenuItemSchema).max(80).optional()
-    })
-    .strict()
-)
-
-const Schemas: { [K in NativeOp]: z.ZodType<NativeOps[K]['args']> } = {
-  'dialog.addFolder': z.object({}).strict(),
-  'dialog.openFile': z
-    .object({
-      title: z.string().max(200).optional(),
-      filters: z
-        .array(z.object({ name: z.string().max(80), extensions: z.array(z.string().max(16)).max(20) }))
-        .max(10)
-        .optional(),
-      directory: z.boolean().optional()
-    })
-    .strict(),
-  'dialog.confirm': z
-    .object({
-      message: z.string().max(500),
-      detail: z.string().max(4000).optional(),
-      buttons: z.array(z.string().max(60)).max(4).optional(),
-      destructive: z.boolean().optional()
-    })
-    .strict(),
-  'drop.token': z.object({ path: z.string().min(1).max(4096) }).strict(),
-  'shell.reveal': z.object({ id: z.number().int().positive() }).strict(),
-  'shell.openDefault': z.object({ id: z.number().int().positive() }).strict(),
-  'shell.trash': z.object({ ids: z.array(z.number().int().positive()).min(1).max(100000) }).strict(),
-  'shell.openExternal': z.object({ url: z.string().url().max(2000) }).strict(),
-  'menu.popup': z.object({ items: z.array(MenuItemSchema).max(80) }).strict(),
-  'drag.start': z.object({ ids: z.array(z.number().int().positive()).min(1).max(2000), resized: z.boolean().optional() }).strict(),
-  'app.info': z.object({}).strict(),
-  'app.egressLog': z.object({ limit: z.number().int().max(5000).optional() }).strict(),
-  'app.setOffline': z.object({ on: z.boolean() }).strict(),
-  'window.fullscreen': z.object({ on: z.boolean().optional() }).strict(),
-  'secrets.seal': z.object({ plain: z.string().max(4096) }).strict(),
-  'app.takeOpened': z.object({}).strict(),
-  'app.setTheme': z.object({ mode: z.enum(['dark', 'light', 'system']) }).strict(),
-  'shell.showTrashed': z.object({ id: z.number().int().positive() }).strict(),
-  'shell.openFullDiskAccess': z.object({}).strict()
-}
 
 type Impl = { [K in NativeOp]: (args: NativeOps[K]['args'], e: IpcMainInvokeEvent) => Promise<NativeOps[K]['result']> | NativeOps[K]['result'] }
 
@@ -106,25 +26,7 @@ interface PathInfo {
 }
 
 const winOf = (e: IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender) ?? undefined
-
-function buildMenu(items: MenuItemSpec[], pick: (id: string) => void): MenuItemConstructorOptions[] {
-  return items.map((i) =>
-    i.type === 'separator'
-      ? { type: 'separator' }
-      : {
-          label: i.label,
-          type: i.type === 'checkbox' ? 'checkbox' : 'normal',
-          checked: i.checked,
-          enabled: i.enabled !== false,
-          accelerator: i.accelerator,
-          registerAccelerator: false,
-          submenu: i.submenu ? buildMenu(i.submenu, pick) : undefined,
-          click: i.id ? () => pick(i.id!) : undefined
-        }
-  )
-}
-
-const humanSize = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`)
+const pathsOf = (ids: number[]) => peer('core').call<PathInfo[]>('asset.paths', { ids })
 
 const impl: Impl = {
   async 'dialog.addFolder'(_a, e) {
@@ -156,31 +58,24 @@ const impl: Impl = {
     return r.response
   },
   async 'drop.token'({ path }) {
-    const s = await stat(path).catch(() => null)
+    const s = await stat(path).catch(() => null) // dropped item vanished meanwhile: nothing to hand out
     if (!s) return null
     return issueToken(path, s.isDirectory())
   },
   async 'shell.reveal'({ id }) {
-    const [p] = await peer('core').call<PathInfo[]>('asset.paths', { ids: [id] })
+    const [p] = await pathsOf([id])
     if (p?.online) shell.showItemInFolder(p.path)
   },
   async 'shell.openDefault'({ id }) {
-    const [p] = await peer('core').call<PathInfo[]>('asset.paths', { ids: [id] })
+    const [p] = await pathsOf([id])
     if (p?.online) await shell.openPath(p.path)
   },
   async 'shell.trash'({ ids }, e) {
-    const paths = (await peer('core').call<PathInfo[]>('asset.paths', { ids })).filter((p) => p.online)
+    const paths = (await pathsOf(ids)).filter((p) => p.online)
     if (!paths.length) return { trashed: 0, failed: 0 }
-    const total = paths.reduce((s, p) => s + p.size, 0)
-    const sample = paths
-      .slice(0, 6)
-      .map((p) => `• ${basename(p.path)}`)
-      .join('\n')
-    const more = paths.length > 6 ? `\n… and ${paths.length - 6} more` : ''
     const r = await dialog.showMessageBox(winOf(e)!, {
       type: 'warning',
-      message: `Move ${paths.length} ${paths.length === 1 ? 'file' : 'files'} (${humanSize(total)}) to the Trash?`,
-      detail: `${sample}${more}\n\nOriginal files and their XMP sidecars are moved to the system Trash and removed from the catalog. Recently Deleted keeps them for 30 days: Put Back restores the files with their ratings, labels, keywords and albums.`,
+      ...trashPrompt(paths),
       buttons: ['Move to Trash', 'Cancel'],
       defaultId: 1,
       cancelId: 1
@@ -191,7 +86,8 @@ const impl: Impl = {
     for (const p of paths) {
       try {
         await shell.trashItem(p.path)
-        if (p.sidecar) await shell.trashItem(p.sidecar).catch(() => undefined)
+        // The photo itself is gone; a sidecar left behind is only worth a warning.
+        if (p.sidecar) await shell.trashItem(p.sidecar).catch((err: unknown) => log.warn('sidecar trash failed', { id: p.id, err: String(err) }))
         done.push(p.id)
       } catch (err) {
         failed++
@@ -217,7 +113,7 @@ const impl: Impl = {
     // ⌥⇧-drag: Core renders resized copies first (the user keeps the mouse down while a toast shows progress).
     const files = resized
       ? await peer('core').call<string[]>('asset.dragCopies', { ids }, { timeoutMs: 180_000 })
-      : (await peer('core').call<PathInfo[]>('asset.paths', { ids })).filter((p) => p.online).map((p) => p.path)
+      : (await pathsOf(ids)).filter((p) => p.online).map((p) => p.path)
     if (!files.length) return
     const icon = nativeImage.createFromPath(files[0]).resize({ width: 64 })
     e.sender.startDrag({ file: files[0], files, icon: icon.isEmpty() ? nativeImage.createEmpty() : icon })
@@ -247,7 +143,7 @@ const impl: Impl = {
   async 'app.takeOpened'() {
     const out: OpenedItem[] = []
     for (const path of openedQueue.splice(0)) {
-      const s = await stat(path).catch(() => null)
+      const s = await stat(path).catch(() => null) // moved/deleted since Finder handed it over: skip
       if (!s) continue
       const isDir = s.isDirectory()
       out.push({ path, isDir, folder: issueToken(isDir ? path : dirname(path), true) })
@@ -275,24 +171,22 @@ export function queueOpened(paths: string[]): void {
   for (const p of paths) if (!openedQueue.includes(p)) openedQueue.push(p)
 }
 
-/** macOS accent colour (`getAccentColor()` is `rrggbbaa`) as `#rrggbb`. */
-export function accentColor(): string | null {
+/** macOS accent colour as `#rrggbb` (null elsewhere). */
+function accentColor(): string | null {
   if (process.platform !== 'darwin') return null
   try {
-    const c = systemPreferences.getAccentColor()
-    return /^[0-9a-f]{6}/i.test(c) ? `#${c.slice(0, 6).toLowerCase()}` : null
-  } catch {
+    return accentHex(systemPreferences.getAccentColor())
+  } catch (err) {
+    log.debug('accent colour unavailable', String(err)) // falls back to the app's own accent
     return null
   }
 }
 
+/** Runs one op with its validated args (generic so `impl[op]` keeps the op ↔ args correlation). */
+function invoke<K extends NativeOp>(op: K, args: unknown, e: IpcMainInvokeEvent): Promise<NativeOps[K]['result']> | NativeOps[K]['result'] {
+  return impl[op](parseNativeArgs(op, args), e)
+}
+
 export function registerIpc(isAppUrl: (url: string) => boolean): void {
-  ipcMain.handle('ck:invoke', async (e, op: unknown, args: unknown) => {
-    if (!e.senderFrame || !isAppUrl(e.senderFrame.url)) throw new Error('forbidden sender')
-    if (typeof op !== 'string' || !(op in Schemas)) throw new Error('unknown op')
-    const key = op as NativeOp // checked against the allowlist above
-    const parsed = Schemas[key].safeParse(args ?? {})
-    if (!parsed.success) throw new Error(`invalid args for ${op}`)
-    return (impl[key] as (a: unknown, e: IpcMainInvokeEvent) => unknown)(parsed.data, e)
-  })
+  ipcMain.handle('ck:invoke', async (e, op: unknown, args: unknown) => invoke(checkNativeOp(e.senderFrame?.url, isAppUrl, op), args, e))
 }

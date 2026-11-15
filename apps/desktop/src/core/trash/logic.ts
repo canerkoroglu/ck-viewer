@@ -2,6 +2,7 @@ import type { Database } from 'better-sqlite3'
 import { lstat, readdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { z } from 'zod'
+import { nameKey } from '../util'
 
 /**
  * Recently Deleted building blocks without Core context (unit-tested): the user-data snapshot taken when a photo is
@@ -53,16 +54,18 @@ interface PhotoRow {
 /** User state of each photo (suggested tags are left out: AI re-suggests them). */
 export function captureSnapshots(db: Database, ids: number[]): Map<number, TrashSnapshot> {
   const out = new Map<number, TrashSnapshot>()
-  const photo = db.prepare(
+  const photo = db.prepare<unknown[], PhotoRow>(
     `SELECT id, rating, color_label, flag, favorite, hidden, title, caption, taken_local, taken_offset_min, taken_source FROM photos WHERE id = ?`
   )
-  const tags = db.prepare(
+  const tags = db.prepare<unknown[], TrashSnapshot['tags'][number]>(
     `SELECT t.id, t.path, pt.status, pt.source, pt.confidence FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
      WHERE pt.photo_id = ? AND pt.status <> 'suggested' ORDER BY t.path`
   )
-  const albums = db.prepare(`SELECT a.id, a.uuid, ap.position FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE ap.photo_id = ? ORDER BY a.id`)
+  const albums = db.prepare<unknown[], TrashSnapshot['albums'][number]>(
+    `SELECT a.id, a.uuid, ap.position FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE ap.photo_id = ? ORDER BY a.id`
+  )
   for (const id of ids) {
-    const p = photo.get(id) as PhotoRow | undefined
+    const p = photo.get(id)
     if (!p) continue
     out.set(id, {
       v: 1,
@@ -74,8 +77,8 @@ export function captureSnapshots(db: Database, ids: number[]): Map<number, Trash
       title: p.title,
       caption: p.caption,
       taken: p.taken_source === 'user' ? { local: p.taken_local, offsetMin: p.taken_offset_min } : null,
-      tags: tags.all(id) as TrashSnapshot['tags'],
-      albums: albums.all(id) as TrashSnapshot['albums']
+      tags: tags.all(id),
+      albums: albums.all(id)
     })
   }
   return out
@@ -86,6 +89,7 @@ export function parseSnapshot(json: string): TrashSnapshot | null {
     const r = TrashSnapshotSchema.safeParse(JSON.parse(json))
     return r.success ? r.data : null
   } catch {
+    // Corrupt snapshot JSON: treated like a missing snapshot (Put Back still restores the file).
     return null
   }
 }
@@ -103,13 +107,13 @@ export interface ApplyResult {
  */
 export function applySnapshot(db: Database, photoId: number, s: TrashSnapshot, now = Date.now()): ApplyResult {
   const res: ApplyResult = { tags: 0, albums: 0, missing: 0 }
-  const tagById = db.prepare('SELECT id FROM tags WHERE id = ? AND path = ?')
-  const tagByPath = db.prepare('SELECT id FROM tags WHERE path = ? ORDER BY id LIMIT 1')
+  const tagById = db.prepare<unknown[], { id: number }>('SELECT id FROM tags WHERE id = ? AND path = ?')
+  const tagByPath = db.prepare<unknown[], { id: number }>('SELECT id FROM tags WHERE path = ? ORDER BY id LIMIT 1')
   const insTag = db.prepare(
     `INSERT INTO photo_tags(photo_id, tag_id, status, source, confidence, model_id, created_at) VALUES (?,?,?,?,?,NULL,?)
      ON CONFLICT(photo_id, tag_id) DO NOTHING`
   )
-  const album = db.prepare('SELECT id FROM albums WHERE uuid = ?')
+  const album = db.prepare<unknown[], { id: number }>('SELECT id FROM albums WHERE uuid = ?')
   const insAlbum = db.prepare(`INSERT INTO album_photos(album_id, photo_id, position, added_at) VALUES (?,?,?,?) ON CONFLICT(album_id, photo_id) DO NOTHING`)
   db.transaction(() => {
     db.prepare(
@@ -120,7 +124,7 @@ export function applySnapshot(db: Database, photoId: number, s: TrashSnapshot, n
       db.prepare(`UPDATE photos SET taken_local = ?, taken_offset_min = ?, taken_source = 'user' WHERE id = ?`).run(s.taken.local, s.taken.offsetMin, photoId)
     }
     for (const t of s.tags) {
-      const hit = (tagById.get(t.id, t.path) ?? tagByPath.get(t.path)) as { id: number } | undefined
+      const hit = tagById.get(t.id, t.path) ?? tagByPath.get(t.path)
       if (!hit) {
         res.missing++
         continue
@@ -128,7 +132,7 @@ export function applySnapshot(db: Database, photoId: number, s: TrashSnapshot, n
       res.tags += insTag.run(photoId, hit.id, t.status, t.source, t.confidence, now).changes
     }
     for (const a of s.albums) {
-      const hit = album.get(a.uuid) as { id: number } | undefined
+      const hit = album.get(a.uuid)
       if (!hit) {
         res.missing++
         continue
@@ -151,8 +155,8 @@ const SUFFIX = new RegExp(
 
 /** 0 = exact name, 1 = the name with a Trash collision suffix, -1 = a different file. */
 export function trashNameRank(original: string, candidate: string): number {
-  const o = original.normalize('NFC').toLowerCase()
-  const c = candidate.normalize('NFC').toLowerCase()
+  const o = nameKey(original)
+  const c = nameKey(candidate)
   if (c === o) return 0
   const ext = extname(o)
   const stem = o.slice(0, o.length - ext.length)
@@ -181,6 +185,7 @@ export async function findInTrash(dirs: string[], name: string, size: number, tr
     try {
       names = await readdir(dir)
     } catch (err) {
+      // Missing Trash folder (ENOENT) is skipped; a denied listing is reported as `access`.
       const code = (err as NodeJS.ErrnoException).code
       if ((code === 'EPERM' || code === 'EACCES') && !denied) denied = dir
       continue
@@ -189,6 +194,7 @@ export async function findInTrash(dirs: string[], name: string, size: number, tr
       const rank = trashNameRank(name, n)
       if (rank < 0) continue
       const p = join(dir, n)
+      // Vanished between readdir and lstat: not a candidate.
       const s = await lstat(p).catch(() => null)
       if (!s?.isFile() || s.size !== size) continue
       const dt = Math.abs(s.ctimeMs - trashedAt)

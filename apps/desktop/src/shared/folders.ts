@@ -225,7 +225,7 @@ export function normalizeUserPath(input: string, home: string): string | null {
     try {
       p = decodeURIComponent(p.slice(7))
     } catch {
-      return null
+      return null // malformed %-escape in a pasted file:// URL: not a usable path
     }
   }
   if (p === '~' || p.startsWith('~/')) p = home.replace(/\/+$/, '') + p.slice(1)

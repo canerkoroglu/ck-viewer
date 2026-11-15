@@ -3,6 +3,7 @@ import { core } from './ctx'
 import type { DecodeInput, RgbImage } from '../media/decode'
 import type { MediaType } from '@shared/types'
 import { RpcError } from '@shared/rpc'
+import { chunks, qs } from './util'
 
 export interface PhotoLocator {
   photoId: number
@@ -48,8 +49,7 @@ const LOCATOR_SQL = `
 export const absPath = (rootPath: string, relPath: string, name: string) => (relPath ? join(rootPath, relPath, name) : join(rootPath, name))
 
 function toLocator(r: LocatorRow): PhotoLocator {
-  const sc = core.sql.q(`SELECT name FROM files WHERE photo_id = ? AND role = 'sidecar_xmp' AND status = 'present' LIMIT 1`).get(r.photo_id) as
-    { name: string } | undefined
+  const sidecar = core.sql.val<string>(`SELECT name FROM files WHERE photo_id = ? AND role = 'sidecar_xmp' AND status = 'present' LIMIT 1`, r.photo_id)
   return {
     photoId: r.photo_id,
     fileId: r.file_id,
@@ -61,23 +61,22 @@ function toLocator(r: LocatorRow): PhotoLocator {
     rootId: r.root_id,
     rootStatus: r.root_status,
     fileStatus: r.file_status,
-    sidecar: sc ? absPath(r.root_path, r.rel_path, sc.name) : null,
+    sidecar: sidecar !== undefined ? absPath(r.root_path, r.rel_path, sidecar) : null,
     quickHash: r.quick_hash,
     size: r.size
   }
 }
 
 export function locate(photoId: number): PhotoLocator | null {
-  const r = core.sql.q(`${LOCATOR_SQL} WHERE p.id = ?`).get(photoId) as LocatorRow | undefined
+  const r = core.sql.get<LocatorRow>(`${LOCATOR_SQL} WHERE p.id = ?`, photoId)
   return r ? toLocator(r) : null
 }
 
 export function locateMany(ids: number[]): PhotoLocator[] {
   if (!ids.length) return []
   const out: PhotoLocator[] = []
-  for (let i = 0; i < ids.length; i += 500) {
-    const chunk = ids.slice(i, i + 500)
-    const rows = core.sql.db.prepare(`${LOCATOR_SQL} WHERE p.id IN (${chunk.map(() => '?').join(',')})`).all(...chunk) as LocatorRow[]
+  for (const chunk of chunks(ids)) {
+    const rows = core.sql.db.prepare<unknown[], LocatorRow>(`${LOCATOR_SQL} WHERE p.id IN (${qs(chunk.length)})`).all(...chunk)
     for (const r of rows) out.push(toLocator(r))
   }
   return out

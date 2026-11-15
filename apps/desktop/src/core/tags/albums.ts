@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Database } from 'better-sqlite3'
 import { RpcError } from '@shared/rpc'
+import { insertCollections, type CollectionRow } from './collections'
 
 /**
  * Manual albums and album folders (COL-01). Ordering uses fractional `position` values so a move
@@ -24,7 +25,20 @@ export interface AlbumRow {
 const EPS = 1e-9
 
 export function getAlbum(db: Database, id: number): AlbumRow | undefined {
-  return db.prepare('SELECT * FROM albums WHERE id = ?').get(id) as AlbumRow | undefined
+  return db.prepare<unknown[], AlbumRow>('SELECT * FROM albums WHERE id = ?').get(id)
+}
+
+/** User-typed album/folder name: NFC, trimmed, capped. */
+const cleanName = (name: string): string => name.normalize('NFC').trim().slice(0, 300)
+
+/** First member in album order, or null for an empty album. */
+function firstPhoto(db: Database, albumId: number): number | null {
+  return db.prepare<unknown[], number>('SELECT photo_id FROM album_photos WHERE album_id = ? ORDER BY position LIMIT 1').pluck().get(albumId) ?? null
+}
+
+interface PositionRow {
+  id: number
+  position: number
 }
 
 function mustAlbum(db: Database, id: number): AlbumRow {
@@ -46,35 +60,37 @@ export function createAlbum(
   kind: 'album' | 'folder' = 'album',
   source: string | null = null
 ): number {
-  const n = name.normalize('NFC').trim().slice(0, 300)
+  const n = cleanName(name)
   if (!n) throw new RpcError('VALIDATION', 'Album name is empty')
   checkParent(db, parentId)
   const now = Date.now()
-  const last = db.prepare('SELECT max(position) AS m FROM albums WHERE ifnull(parent_id, 0) = ?').get(parentId ?? 0) as { m: number | null }
+  const last = db
+    .prepare<unknown[], number | null>('SELECT max(position) AS m FROM albums WHERE ifnull(parent_id, 0) = ?')
+    .pluck()
+    .get(parentId ?? 0)
   return Number(
     db
       .prepare('INSERT INTO albums(uuid, parent_id, kind, name, position, source, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)')
-      .run(randomUUID(), parentId, kind, n, (last.m ?? 0) + 1, source, now, now).lastInsertRowid
+      .run(randomUUID(), parentId, kind, n, (last ?? 0) + 1, source, now, now).lastInsertRowid
   )
 }
 
 export function renameAlbum(db: Database, id: number, name: string): void {
-  const n = name.normalize('NFC').trim().slice(0, 300)
+  const n = cleanName(name)
   if (!n) throw new RpcError('VALIDATION', 'Album name is empty')
   db.prepare('UPDATE albums SET name = ?, updated_at = ? WHERE id = ?').run(n, Date.now(), mustAlbum(db, id).id)
 }
 
 /** Ids of an album and every album nested below it. */
 export function albumSubtree(db: Database, id: number): number[] {
-  return (
-    db.prepare(`WITH RECURSIVE t(id) AS (SELECT ? UNION ALL SELECT a.id FROM albums a JOIN t ON a.parent_id = t.id) SELECT id FROM t`).all(id) as {
-      id: number
-    }[]
-  ).map((r) => r.id)
+  return db
+    .prepare<unknown[], number>(`WITH RECURSIVE t(id) AS (SELECT ? UNION ALL SELECT a.id FROM albums a JOIN t ON a.parent_id = t.id) SELECT id FROM t`)
+    .pluck()
+    .all(id)
 }
 
 /** Position strictly between the neighbours around `beforeId` (null = append) among `rows`. */
-function slot(rows: { id: number; position: number }[], beforeId: number | null, count: number): { lo: number; hi: number } | null {
+function slot(rows: PositionRow[], beforeId: number | null, count: number): { lo: number; hi: number } | null {
   if (beforeId === null) {
     const lo = rows.length ? rows[rows.length - 1].position : 0
     return { lo, hi: lo + count + 1 }
@@ -93,10 +109,9 @@ export function moveAlbum(db: Database, id: number, parentId: number | null, bef
   checkParent(db, parentId)
   if (parentId !== null && albumSubtree(db, id).includes(parentId)) throw new RpcError('VALIDATION', 'A folder cannot be moved into itself')
   const sibs = () =>
-    db.prepare('SELECT id, position FROM albums WHERE ifnull(parent_id, 0) = ? AND id <> ? ORDER BY position, id').all(parentId ?? 0, id) as {
-      id: number
-      position: number
-    }[]
+    db
+      .prepare<unknown[], PositionRow>('SELECT id, position FROM albums WHERE ifnull(parent_id, 0) = ? AND id <> ? ORDER BY position, id')
+      .all(parentId ?? 0, id)
   let rows = sibs()
   let s = slot(rows, beforeId, 1)
   if (!s) {
@@ -112,7 +127,7 @@ export function moveAlbum(db: Database, id: number, parentId: number | null, bef
 export function addToAlbum(db: Database, albumId: number, photoIds: number[]): number {
   const a = mustAlbum(db, albumId)
   if (a.kind !== 'album') throw new RpcError('VALIDATION', 'Photos can only be added to albums, not folders')
-  let pos = (db.prepare('SELECT max(position) AS m FROM album_photos WHERE album_id = ?').get(albumId) as { m: number | null }).m ?? 0
+  let pos = db.prepare<unknown[], number | null>('SELECT max(position) AS m FROM album_photos WHERE album_id = ?').pluck().get(albumId) ?? 0
   const ins = db.prepare('INSERT OR IGNORE INTO album_photos(album_id, photo_id, position, added_at) VALUES (?,?,?,?)')
   const now = Date.now()
   let n = 0
@@ -126,8 +141,8 @@ export function addToAlbum(db: Database, albumId: number, photoIds: number[]): n
   if (n) {
     db.prepare('UPDATE albums SET updated_at = ? WHERE id = ?').run(now, albumId)
     if (a.cover_photo_id === null) {
-      const first = db.prepare('SELECT photo_id FROM album_photos WHERE album_id = ? ORDER BY position LIMIT 1').get(albumId) as { photo_id: number }
-      db.prepare('UPDATE albums SET cover_photo_id = ? WHERE id = ?').run(first.photo_id, albumId)
+      // Rows were just inserted in this transaction, so the album has a first photo.
+      db.prepare('UPDATE albums SET cover_photo_id = ? WHERE id = ?').run(firstPhoto(db, albumId), albumId)
     }
   }
   return n
@@ -142,8 +157,8 @@ export interface AlbumPhotoRow {
 
 export function albumPhotoRows(db: Database, albumId: number, photoIds: number[]): AlbumPhotoRow[] {
   return db
-    .prepare('SELECT * FROM album_photos WHERE album_id = ? AND photo_id IN (SELECT value FROM json_each(?))')
-    .all(albumId, JSON.stringify(photoIds)) as AlbumPhotoRow[]
+    .prepare<unknown[], AlbumPhotoRow>('SELECT * FROM album_photos WHERE album_id = ? AND photo_id IN (SELECT value FROM json_each(?))')
+    .all(albumId, JSON.stringify(photoIds))
 }
 
 export function removeFromAlbum(db: Database, albumId: number, photoIds: number[]): AlbumPhotoRow[] {
@@ -151,8 +166,7 @@ export function removeFromAlbum(db: Database, albumId: number, photoIds: number[
   db.prepare('DELETE FROM album_photos WHERE album_id = ? AND photo_id IN (SELECT value FROM json_each(?))').run(albumId, JSON.stringify(photoIds))
   const a = getAlbum(db, albumId)
   if (a?.cover_photo_id !== null && a?.cover_photo_id !== undefined && photoIds.includes(a.cover_photo_id)) {
-    const first = db.prepare('SELECT photo_id FROM album_photos WHERE album_id = ? ORDER BY position LIMIT 1').get(albumId) as { photo_id: number } | undefined
-    db.prepare('UPDATE albums SET cover_photo_id = ? WHERE id = ?').run(first?.photo_id ?? null, albumId)
+    db.prepare('UPDATE albums SET cover_photo_id = ? WHERE id = ?').run(firstPhoto(db, albumId), albumId)
   }
   return rows
 }
@@ -167,18 +181,16 @@ export function reorderAlbum(db: Database, albumId: number, photoIds: number[], 
   const moving = new Set(photoIds)
   if (beforeId !== null && moving.has(beforeId)) return
   const others = () =>
-    (
-      db.prepare('SELECT photo_id AS id, position FROM album_photos WHERE album_id = ? ORDER BY position, photo_id').all(albumId) as {
-        id: number
-        position: number
-      }[]
-    ).filter((r) => !moving.has(r.id))
+    db
+      .prepare<unknown[], PositionRow>('SELECT photo_id AS id, position FROM album_photos WHERE album_id = ? ORDER BY position, photo_id')
+      .all(albumId)
+      .filter((r) => !moving.has(r.id))
   let rows = others()
   let s = slot(rows, beforeId, photoIds.length)
   if (!s) {
-    const all = db.prepare('SELECT photo_id FROM album_photos WHERE album_id = ? ORDER BY position, photo_id').all(albumId) as { photo_id: number }[]
+    const all = db.prepare<unknown[], number>('SELECT photo_id FROM album_photos WHERE album_id = ? ORDER BY position, photo_id').pluck().all(albumId)
     const up = db.prepare('UPDATE album_photos SET position = ? WHERE album_id = ? AND photo_id = ?')
-    all.forEach((r, i) => up.run(i + 1, albumId, r.photo_id))
+    all.forEach((photoId, i) => up.run(i + 1, albumId, photoId))
     rows = others()
     s = slot(rows, beforeId, photoIds.length)!
   }
@@ -191,7 +203,7 @@ export function reorderAlbum(db: Database, albumId: number, photoIds: number[], 
 export interface AlbumSnapshot {
   albums: AlbumRow[]
   photos: AlbumPhotoRow[]
-  collections: Record<string, unknown>[]
+  collections: CollectionRow[]
 }
 
 /** Capture an album subtree (albums, memberships, smart albums inside folders) for undo of delete. */
@@ -199,13 +211,13 @@ export function snapshotAlbum(db: Database, id: number): AlbumSnapshot {
   const ids = JSON.stringify(albumSubtree(db, id))
   return {
     albums: db
-      .prepare(
+      .prepare<unknown[], AlbumRow>(
         `WITH RECURSIVE t(id, d) AS (SELECT ?, 0 UNION ALL SELECT a.id, t.d + 1 FROM albums a JOIN t ON a.parent_id = t.id)
          SELECT a.* FROM albums a JOIN t ON t.id = a.id ORDER BY t.d`
       )
-      .all(id) as AlbumRow[],
-    photos: db.prepare('SELECT * FROM album_photos WHERE album_id IN (SELECT value FROM json_each(?))').all(ids) as AlbumPhotoRow[],
-    collections: db.prepare('SELECT * FROM collections WHERE parent_album_id IN (SELECT value FROM json_each(?))').all(ids) as Record<string, unknown>[]
+      .all(id),
+    photos: db.prepare<unknown[], AlbumPhotoRow>('SELECT * FROM album_photos WHERE album_id IN (SELECT value FROM json_each(?))').all(ids),
+    collections: db.prepare<unknown[], CollectionRow>('SELECT * FROM collections WHERE parent_album_id IN (SELECT value FROM json_each(?))').all(ids)
   }
 }
 
@@ -219,11 +231,7 @@ export function restoreAlbum(db: Database, s: AlbumSnapshot): void {
     'INSERT OR IGNORE INTO album_photos(album_id, photo_id, position, added_at) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM photos WHERE id = ?)'
   )
   for (const p of s.photos) insP.run(p.album_id, p.photo_id, p.position, p.added_at, p.photo_id)
-  const insC = db.prepare(
-    `INSERT INTO collections(id, uuid, parent_album_id, name, rule_json, rule_version, sort_json, builtin_key, position, created_at, updated_at)
-     VALUES (@id, @uuid, @parent_album_id, @name, @rule_json, @rule_version, @sort_json, @builtin_key, @position, @created_at, @updated_at)`
-  )
-  for (const c of s.collections) insC.run(c)
+  insertCollections(db, s.collections)
 }
 
 export function deleteAlbum(db: Database, id: number): void {

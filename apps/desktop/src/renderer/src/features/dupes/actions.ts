@@ -1,5 +1,6 @@
 import type { DupKind } from '@shared/contract/dupes'
-import { errMessage, native, rpc } from '../../lib/rpc'
+import { native, rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { selectedIds, undoAction } from '../../lib/actions'
 import { useApp } from '../../stores/app'
 
@@ -22,7 +23,7 @@ export async function trashOthers(target: DupTarget): Promise<void> {
       r.failed ? 'error' : 'success'
     )
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'dupes.trashOthers')
   }
 }
 
@@ -32,7 +33,7 @@ export async function mergeMetadata(target: DupTarget): Promise<void> {
     if (!r.groups) return toast('Nothing to merge')
     toast(`Merged metadata into ${r.keepers} ${r.keepers === 1 ? 'keeper' : 'keepers'}`, 'success', true)
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'dupes.merge')
   }
 }
 
@@ -41,7 +42,7 @@ export async function notDuplicates(target: DupTarget): Promise<void> {
     const r = await rpc('dupes.resolve', target)
     if (r.groups) toast(r.groups === 1 ? 'Marked as not duplicates' : `${r.groups} groups marked as not duplicates`, 'success', true)
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'dupes.resolve')
   }
 }
 
@@ -53,6 +54,6 @@ export async function findDuplicates(ofSelection: boolean): Promise<void> {
     if (ofSelection && !photoIds?.length) return
     st.go({ view: 'duplicates', label: 'Duplicates', params: { photoIds, scan: Date.now() } })
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'dupes.find')
   }
 }

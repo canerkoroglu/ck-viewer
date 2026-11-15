@@ -1,5 +1,6 @@
 import { inflateSync } from 'node:zlib'
 import type { Database as DB } from 'better-sqlite3'
+import { z } from 'zod'
 import { RpcError } from '@shared/rpc'
 import { columnsOf, hasTable } from './open'
 import {
@@ -46,7 +47,7 @@ export function readLightroom(db: DB, path: string): SourceCatalog {
   const notes: string[] = []
   const ic = columnsOf(db, 'Adobe_images')
   const rows = db
-    .prepare(
+    .prepare<unknown[], ImageRow>(
       `SELECT i.id_local AS id, ${col(ic, 'i', 'rating')}, ${col(ic, 'i', 'colorLabels', 'label')}, ${col(ic, 'i', 'pick')},
               ${col(ic, 'i', 'orientation')}, ${col(ic, 'i', 'captureTime')}, ${col(ic, 'i', 'fileWidth')}, ${col(ic, 'i', 'fileHeight')},
               ${col(ic, 'i', 'masterImage')}, f.baseName, f.extension, fo.pathFromRoot, r.absolutePath
@@ -55,7 +56,7 @@ export function readLightroom(db: DB, path: string): SourceCatalog {
        JOIN AgLibraryFolder fo ON fo.id_local = f.folder
        JOIN AgLibraryRootFolder r ON r.id_local = fo.rootFolder`
     )
-    .all() as ImageRow[]
+    .all()
 
   const images = new Map<number, SourceImage>()
   const orientation = new Map<number, number>()
@@ -99,11 +100,11 @@ export function readLightroom(db: DB, path: string): SourceCatalog {
 function readText(db: DB, images: Map<number, SourceImage>): void {
   if (hasTable(db, 'AgLibraryIPTC')) {
     const c = columnsOf(db, 'AgLibraryIPTC')
-    const rows = db.prepare(`SELECT image, ${col(c, 't', 'caption')}, ${col(c, 't', 'title')} FROM AgLibraryIPTC t`).all() as {
-      image: number
-      caption: string | null
-      title: string | null
-    }[]
+    const rows = db
+      .prepare<unknown[], { image: number; caption: string | null; title: string | null }>(
+        `SELECT image, ${col(c, 't', 'caption')}, ${col(c, 't', 'title')} FROM AgLibraryIPTC t`
+      )
+      .all()
     for (const r of rows) {
       const img = images.get(r.image)
       if (!img) continue
@@ -113,16 +114,24 @@ function readText(db: DB, images: Map<number, SourceImage>): void {
   }
   // Title (and caption when IPTC row is empty) also live in the per-image XMP packet LR keeps in the catalog.
   if (!hasTable(db, 'Adobe_AdditionalMetadata') || !columnsOf(db, 'Adobe_AdditionalMetadata').has('xmp')) return
-  const stmt = db.prepare(`SELECT image, xmp FROM Adobe_AdditionalMetadata`)
-  for (const r of stmt.iterate() as Iterable<{ image: number; xmp: string | Buffer | null }>) {
+  const stmt = db.prepare<unknown[], { image: number; xmp: unknown }>(`SELECT image, xmp FROM Adobe_AdditionalMetadata`)
+  for (const r of stmt.iterate()) {
     const img = images.get(r.image)
-    if (!img || (img.title && img.caption) || !r.xmp) continue
-    const xmp = xmpText(r.xmp)
+    if (!img || (img.title && img.caption)) continue
+    const raw = XmpColumn.parse(r.xmp)
+    if (!raw) continue
+    const xmp = xmpText(raw)
     if (!xmp) continue
     img.title ??= altText(xmp, 'dc:title')
     img.caption ??= altText(xmp, 'dc:description')
   }
 }
+
+/** Text, compressed blob, or NULL; any other storage class (foreign/corrupt catalog) is treated as no XMP. */
+const XmpColumn = z
+  .union([z.string(), z.instanceof(Buffer)])
+  .nullable()
+  .catch(null)
 
 /** The XMP column is plain text in older catalogs and zlib-compressed (optionally length-prefixed) in newer ones. */
 function xmpText(v: string | Buffer): string | null {
@@ -133,7 +142,7 @@ function xmpText(v: string | Buffer): string | null {
     try {
       return inflateSync(v.subarray(off)).toString('utf8')
     } catch {
-      /* try next layout */
+      /* not zlib at this offset: try the next layout */
     }
   }
   return null
@@ -154,12 +163,11 @@ function readKeywords(db: DB, images: Map<number, SourceImage>): Map<number, Sou
   const keywords = new Map<number, SourceKeyword>()
   if (!hasTable(db, 'AgLibraryKeyword')) return keywords
   const kc = columnsOf(db, 'AgLibraryKeyword')
-  const rows = db.prepare(`SELECT id_local AS id, name, parent, ${col(kc, 'k', 'keywordType')} FROM AgLibraryKeyword k`).all() as {
-    id: number
-    name: string | null
-    parent: number | null
-    keywordType: string | null
-  }[]
+  const rows = db
+    .prepare<unknown[], { id: number; name: string | null; parent: number | null; keywordType: string | null }>(
+      `SELECT id_local AS id, name, parent, ${col(kc, 'k', 'keywordType')} FROM AgLibraryKeyword k`
+    )
+    .all()
   const person = new Set<number>()
   for (const r of rows) {
     // The root keyword (AgLibraryKeyword_rootTagID) has a NULL name: its children become top-level tags.
@@ -170,7 +178,7 @@ function readKeywords(db: DB, images: Map<number, SourceImage>): Map<number, Sou
   }
   for (const k of keywords.values()) if (k.parent !== null && !keywords.has(k.parent)) k.parent = null
   if (hasTable(db, 'AgLibraryKeywordImage')) {
-    for (const r of db.prepare(`SELECT image, tag FROM AgLibraryKeywordImage`).iterate() as Iterable<{ image: number; tag: number }>) {
+    for (const r of db.prepare<unknown[], { image: number; tag: number }>(`SELECT image, tag FROM AgLibraryKeywordImage`).iterate()) {
       const img = images.get(r.image)
       // Person keywords become people through their face regions, not tags.
       if (img && keywords.has(r.tag) && !person.has(r.tag) && !img.keywords.includes(r.tag)) img.keywords.push(r.tag)
@@ -179,11 +187,24 @@ function readKeywords(db: DB, images: Map<number, SourceImage>): Map<number, Sou
   return keywords
 }
 
+interface FaceRow {
+  face: number
+  image: number
+  tl_x: number
+  tl_y: number
+  br_x: number
+  br_y: number
+  imageOrientation: string | null
+  name: string
+  userPick: number | null
+  userReject: number | null
+}
+
 function readFaces(db: DB, images: Map<number, SourceImage>, imageOrientation: Map<number, number>): void {
   const fc = columnsOf(db, 'AgLibraryFace')
   const kfc = columnsOf(db, 'AgLibraryKeywordFace')
   const rows = db
-    .prepare(
+    .prepare<unknown[], FaceRow>(
       `SELECT f.id_local AS face, f.image, f.tl_x, f.tl_y, f.br_x, f.br_y, ${col(fc, 'f', 'imageOrientation')}, k.name,
               ${col(kfc, 'kf', 'userPick')}, ${col(kfc, 'kf', 'userReject')}
        FROM AgLibraryFace f
@@ -192,18 +213,7 @@ function readFaces(db: DB, images: Map<number, SourceImage>, imageOrientation: M
        WHERE f.tl_x IS NOT NULL AND f.tl_y IS NOT NULL AND f.br_x IS NOT NULL AND f.br_y IS NOT NULL AND k.name IS NOT NULL
        ORDER BY f.id_local${kfc.has('userPick') ? ', coalesce(kf.userPick, 0) DESC' : ''}`
     )
-    .all() as {
-    face: number
-    image: number
-    tl_x: number
-    tl_y: number
-    br_x: number
-    br_y: number
-    imageOrientation: string | null
-    name: string
-    userPick: number | null
-    userReject: number | null
-  }[]
+    .all()
   const seen = new Set<number>()
   for (const r of rows) {
     if (seen.has(r.face) || r.userReject === 1) continue
@@ -226,13 +236,11 @@ function readFaces(db: DB, images: Map<number, SourceImage>, imageOrientation: M
 
 function readCollections(db: DB, images: Map<number, SourceImage>, notes: string[]): SourceCollection[] {
   const cc = columnsOf(db, 'AgLibraryCollection')
-  const rows = db.prepare(`SELECT id_local AS id, creationId, name, parent, ${col(cc, 'c', 'systemOnly')} FROM AgLibraryCollection c`).all() as {
-    id: number
-    creationId: string | null
-    name: string | null
-    parent: number | null
-    systemOnly: number | string | null
-  }[]
+  const rows = db
+    .prepare<unknown[], { id: number; creationId: string | null; name: string | null; parent: number | null; systemOnly: number | string | null }>(
+      `SELECT id_local AS id, creationId, name, parent, ${col(cc, 'c', 'systemOnly')} FROM AgLibraryCollection c`
+    )
+    .all()
   const out = new Map<number, SourceCollection>()
   let smart = 0
   for (const r of rows) {
@@ -246,10 +254,9 @@ function readCollections(db: DB, images: Map<number, SourceImage>, notes: string
   if (hasTable(db, 'AgLibraryCollectionImage')) {
     const ci = columnsOf(db, 'AgLibraryCollectionImage')
     const order = ci.has('positionInCollection') ? 'positionInCollection, id_local' : 'id_local'
-    for (const r of db.prepare(`SELECT collection, image FROM AgLibraryCollectionImage ORDER BY collection, ${order}`).iterate() as Iterable<{
-      collection: number
-      image: number
-    }>) {
+    for (const r of db
+      .prepare<unknown[], { collection: number; image: number }>(`SELECT collection, image FROM AgLibraryCollectionImage ORDER BY collection, ${order}`)
+      .iterate()) {
       const c = out.get(r.collection)
       if (c?.kind === 'album' && images.has(r.image)) c.images.push(r.image)
     }

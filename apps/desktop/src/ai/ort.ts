@@ -36,7 +36,7 @@ async function create(path: string, opts: SessionOpts): Promise<Session> {
     try {
       const s = await ort.InferenceSession.create(path, {
         ...base,
-        executionProviders: ep === 'coreml' ? [{ name: 'coreml', coreMlFlags: 0 } as ort.InferenceSession.ExecutionProviderConfig, 'cpu'] : [ep]
+        executionProviders: ep === 'coreml' ? [{ name: 'coreml', coreMlFlags: 0 } satisfies ort.InferenceSession.CoreMLExecutionProviderOption, 'cpu'] : [ep]
       })
       log.info('onnx session', { path: path.split('/').pop(), ep })
       return s
@@ -53,10 +53,16 @@ export function session(path: string, opts: SessionOpts = {}): Promise<Session> 
   let s = sessions.get(key)
   if (!s) {
     s = create(path, opts)
-    s.catch(() => sessions.delete(key))
+    s.catch(() => sessions.delete(key)) // evict the failed load so the next call retries; callers still get the rejection
     sessions.set(key, s)
   }
   return s
+}
+
+/** Float32 payload of an output tensor (all bundled/downloaded models emit float32; anything else is a model bug). */
+export function floatData(t: ort.Tensor): Float32Array {
+  if (t.data instanceof Float32Array) return t.data
+  throw new Error(`expected a float32 tensor, got ${t.type}`)
 }
 
 export async function releaseSession(path: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { cullReducer, EMPTY_CULL, type CullAction, type CullState } from './logic'
+import { cullReducer, EMPTY_CULL, parseCullPrefs, type CullAction, type CullState } from './logic'
 
 /** Culling sessions (per source, kept for the app session) and culling preferences (persisted). */
 
@@ -15,18 +15,12 @@ interface CullStore {
 }
 
 const PREFS = 'ck.cull'
-const saved = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { autoAdvance?: unknown; onlyUnreviewed?: unknown }
-  } catch {
-    return {}
-  }
-})()
+const saved = parseCullPrefs(localStorage.getItem(PREFS))
 
 export const useCull = create<CullStore>((set, get) => ({
   sessions: {},
-  autoAdvance: saved.autoAdvance !== false,
-  onlyUnreviewed: saved.onlyUnreviewed === true,
+  autoAdvance: saved.autoAdvance,
+  onlyUnreviewed: saved.onlyUnreviewed,
   finished: null,
   dispatch(key, a) {
     const cur = get().sessions[key] ?? EMPTY_CULL
@@ -34,7 +28,7 @@ export const useCull = create<CullStore>((set, get) => ({
     if (next !== cur) set({ sessions: { ...get().sessions, [key]: next } })
   },
   setPref(k, v) {
-    set({ [k]: v } as Pick<CullStore, typeof k>)
+    set(k === 'autoAdvance' ? { autoAdvance: v } : { onlyUnreviewed: v })
     const { autoAdvance, onlyUnreviewed } = get()
     localStorage.setItem(PREFS, JSON.stringify({ autoAdvance, onlyUnreviewed }))
   },

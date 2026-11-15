@@ -204,6 +204,7 @@ export function extractJson(text: string): unknown {
   try {
     return JSON.parse(src.slice(start, end + 1)) as unknown
   } catch {
+    // Malformed model answer → typed provider error for the caller.
     throw new ProviderError('Answer contained malformed JSON')
   }
 }

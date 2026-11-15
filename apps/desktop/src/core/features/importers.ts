@@ -49,6 +49,7 @@ function progress(kind: ImportKind, done: number, total: number, message: string
 async function resolveFile(token: string): Promise<string> {
   const path = await core.main.call<string | null>('main.resolvePathToken', { token })
   if (!path) throw new RpcError('PERMISSION', 'File access token expired; choose the catalog again')
+  // Missing/unreadable path is reported as "not a catalog file" just below.
   const s = await stat(path).catch(() => null)
   if (!s?.isFile()) throw new RpcError('VALIDATION', 'Not a catalog file')
   return path
@@ -86,7 +87,7 @@ function runDto(r: RunRow): ImportRunDTO {
 }
 
 const getRun = (id: number): ImportRunDTO => {
-  const r = core.sql.q(`SELECT * FROM import_runs WHERE id = ?`).get(id) as RunRow | undefined
+  const r = core.sql.get<RunRow>(`SELECT * FROM import_runs WHERE id = ?`, id)
   if (!r) throw new RpcError('NOT_FOUND', 'Import run not found')
   return runDto(r)
 }
@@ -170,7 +171,7 @@ export const handlers: HandlerModule = {
     }),
 
   'importers.history': ({ limit }) =>
-    (core.sql.q(`SELECT * FROM import_runs WHERE kind IN ('lightroom', 'digikam') ORDER BY id DESC LIMIT ?`).all(limit ?? 50) as RunRow[]).map(runDto)
+    core.sql.all<RunRow>(`SELECT * FROM import_runs WHERE kind IN ('lightroom', 'digikam') ORDER BY id DESC LIMIT ?`, limit ?? 50).map(runDto)
 }
 
 export function init(): void {

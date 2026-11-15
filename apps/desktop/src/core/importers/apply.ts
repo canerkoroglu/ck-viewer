@@ -96,7 +96,10 @@ export type Progress = (done: number, total: number, message: string) => void
 
 const CHUNK = 400
 const LIBRARY_FOLDER: Record<'lightroom' | 'digikam', string> = { lightroom: 'Imported from Lightroom', digikam: 'Imported from digiKam' }
-const maxId = (table: 'tags' | 'faces' | 'people' | 'albums'): number => (core.sql.q(`SELECT coalesce(max(id), 0) AS m FROM ${table}`).get() as { m: number }).m
+type IdTable = 'tags' | 'faces' | 'people' | 'albums'
+const maxId = (table: IdTable): number => core.sql.val(`SELECT coalesce(max(id), 0) AS m FROM ${table}`) ?? 0
+/** Rows created since `maxId(table)` returned `after` (ids are monotonic). */
+const idsAfter = (table: Exclude<IdTable, 'faces'>, after: number): number[] => core.sql.col(`SELECT id FROM ${table} WHERE id > ? ORDER BY id`, after)
 
 /** Apply a plan to the catalog in batches. `rec` accumulates what changed (also on failure). */
 export async function applyPlan(plan: ImportPlan, opts: ImportOptions, sinks: ImportSinks, rec: AppliedRecord, progress: Progress): Promise<void> {
@@ -134,9 +137,10 @@ export async function applyPlan(plan: ImportPlan, opts: ImportOptions, sinks: Im
 function applyUserFields(batch: PlanItem[], overwrite: boolean, rec: AppliedRecord, bumped: Set<number>): void {
   const ids = batch.map((i) => i.photo.id)
   const current = new Map(
-    (core.sql.db.prepare(`SELECT id, rating, color_label, flag, title, caption FROM photos WHERE id IN (${qs(ids.length)})`).all(...ids) as UserRow[]).map(
-      (r) => [r.id, r]
-    )
+    core.sql.db
+      .prepare<unknown[], UserRow>(`SELECT id, rating, color_label, flag, title, caption FROM photos WHERE id IN (${qs(ids.length)})`)
+      .all(...ids)
+      .map((r) => [r.id, r])
   )
   const upd = core.sql.q(
     `UPDATE photos SET rating = ?, color_label = ?, flag = ?, title = ?, caption = ?, user_rev = user_rev + 1, updated_at = ? WHERE id = ?`
@@ -190,7 +194,7 @@ function ensureKeywordTags(plan: ImportPlan, sinks: ImportSinks, rec: AppliedRec
         segments.unshift(k.name)
       if (segments.length) out.set(id, sinks.ensureTagPath(segments, 'imported'))
     }
-    const created = (core.sql.q(`SELECT id FROM tags WHERE id > ? ORDER BY id`).all(before) as { id: number }[]).map((r) => r.id)
+    const created = idsAfter('tags', before)
     rec.createdTags.push(...created)
     rec.stats.tagsCreated += created.length
   })
@@ -201,8 +205,10 @@ function applyKeywords(batch: PlanItem[], tagOf: Map<number, number>, sinks: Imp
   const ids = batch.map((i) => i.photo.id)
   const existing = new Map<string, PhotoTagRow>()
   for (const r of core.sql.db
-    .prepare(`SELECT photo_id, tag_id, status, source, confidence, model_id, created_at FROM photo_tags WHERE photo_id IN (${qs(ids.length)})`)
-    .all(...ids) as PhotoTagRow[])
+    .prepare<unknown[], PhotoTagRow>(
+      `SELECT photo_id, tag_id, status, source, confidence, model_id, created_at FROM photo_tags WHERE photo_id IN (${qs(ids.length)})`
+    )
+    .all(...ids))
     existing.set(`${r.photo_id}:${r.tag_id}`, r)
   const byTag = new Map<number, number[]>()
   for (const { src, photo } of batch) {
@@ -232,8 +238,10 @@ function applyFaces(batch: PlanItem[], sinks: ImportSinks, rec: AppliedRecord): 
   const withFaces = batch.filter((i) => i.src.faces.length)
   if (!withFaces.length) return
   const ids = withFaces.map((i) => i.photo.id)
-  const faceSql = `SELECT id, person_id, assignment, imported_name, suggested_person_id, match_score FROM faces WHERE photo_id IN (${qs(ids.length)})`
-  const before = new Map((core.sql.db.prepare(faceSql).all(...ids) as FaceState[]).map((f) => [f.id, f]))
+  const faceStmt = core.sql.db.prepare<unknown[], FaceState>(
+    `SELECT id, person_id, assignment, imported_name, suggested_person_id, match_score FROM faces WHERE photo_id IN (${qs(ids.length)})`
+  )
+  const before = new Map(faceStmt.all(...ids).map((f) => [f.id, f]))
   const maxFace = maxId('faces')
   const maxPerson = maxId('people')
   for (const { src, photo } of withFaces) {
@@ -243,7 +251,7 @@ function applyFaces(batch: PlanItem[], sinks: ImportSinks, rec: AppliedRecord): 
     sinks.seedNamedFaces(photo.id, regions)
     rec.touched.add(photo.id)
   }
-  for (const f of core.sql.db.prepare(faceSql).all(...ids) as FaceState[]) {
+  for (const f of faceStmt.all(...ids)) {
     if (f.id > maxFace) {
       rec.createdFaces.push(f.id)
       rec.stats.faces++
@@ -255,7 +263,7 @@ function applyFaces(batch: PlanItem[], sinks: ImportSinks, rec: AppliedRecord): 
       rec.stats.faces++
     }
   }
-  const people = (core.sql.q(`SELECT id FROM people WHERE id > ? ORDER BY id`).all(maxPerson) as { id: number }[]).map((r) => r.id)
+  const people = idsAfter('people', maxPerson)
   rec.createdPeople.push(...people)
   rec.stats.peopleCreated += people.length
 }
@@ -266,13 +274,13 @@ function applyCollections(plan: ImportPlan, sinks: ImportSinks, rec: AppliedReco
   const byId = new Map(plan.catalog.collections.map((c) => [c.id, c]))
   const catKey = createHash('sha1').update(pathKey(plan.catalog.path)).digest('hex').slice(0, 12)
   const before = maxId('albums')
-  const findBySource = core.sql.q(`SELECT id FROM albums WHERE source = ? AND kind = ? LIMIT 1`)
+  const findBySource = core.sql.q<{ id: number }>(`SELECT id FROM albums WHERE source = ? AND kind = ? LIMIT 1`)
   const albumIds = new Map<number, number>()
   let root: number | null = null
   const rootFolder = (): number => {
     if (root !== null) return root
     const src = `${kind}:root`
-    const hit = findBySource.get(src, 'folder') as { id: number } | undefined
+    const hit = findBySource.get(src, 'folder')
     root = hit ? hit.id : sinks.createAlbumFolder(LIBRARY_FOLDER[kind], null, src)
     return root
   }
@@ -282,25 +290,24 @@ function applyCollections(plan: ImportPlan, sinks: ImportSinks, rec: AppliedReco
     const parentC = c.parent !== null && depth < 32 ? byId.get(c.parent) : undefined
     const parent = parentC ? ensure(parentC, depth + 1) : rootFolder()
     const src = `${kind}:${catKey}:${c.id}`
-    const hit = findBySource.get(src, c.kind) as { id: number } | undefined
+    const hit = findBySource.get(src, c.kind)
     const id = hit ? hit.id : c.kind === 'folder' ? sinks.createAlbumFolder(c.name, parent, src) : sinks.createAlbum(c.name, parent, src)
     albumIds.set(c.id, id)
     return id
   }
-  const members = core.sql.q(`SELECT photo_id FROM album_photos WHERE album_id = ?`)
   for (const c of plan.catalog.collections) {
     if (c.kind !== 'album') continue
     const photos = [...new Set(c.images.map((i) => photoOf.get(i)).filter((p): p is number => p !== undefined))]
     if (!photos.length) continue
     const album = ensure(c)
-    const have = new Set((members.all(album) as { photo_id: number }[]).map((r) => r.photo_id))
+    const have = new Set(core.sql.col('SELECT photo_id FROM album_photos WHERE album_id = ?', album))
     const add = photos.filter((p) => !have.has(p))
     if (!add.length) continue
     sinks.addToAlbum(album, add)
     for (const p of add) rec.addedAlbumItems.push([album, p])
     rec.stats.albumItems += add.length
   }
-  const created = (core.sql.q(`SELECT id FROM albums WHERE id > ? ORDER BY id`).all(before) as { id: number }[]).map((r) => r.id)
+  const created = idsAfter('albums', before)
   rec.createdAlbums.push(...created)
   rec.stats.albumsCreated += created.length
 }
@@ -336,21 +343,20 @@ export async function revertApplied(rec: AppliedRecord, sinks: ImportSinks): Pro
     const photoIds = new Set<number>()
     if (rec.createdFaces.length || rec.changedFaces.length) {
       for (const chunk of chunks(rec.createdFaces)) {
-        for (const f of core.sql.db.prepare(`SELECT photo_id, person_id FROM faces WHERE id IN (${qs(chunk.length)})`).all(...chunk) as {
-          photo_id: number
-          person_id: number | null
-        }[]) {
+        for (const f of core.sql.db
+          .prepare<unknown[], { photo_id: number; person_id: number | null }>(`SELECT photo_id, person_id FROM faces WHERE id IN (${qs(chunk.length)})`)
+          .all(...chunk)) {
           photoIds.add(f.photo_id)
           if (f.person_id !== null) personIds.add(f.person_id)
         }
         core.sql.db.prepare(`DELETE FROM faces WHERE id IN (${qs(chunk.length)})`).run(...chunk)
       }
-      const getFace = core.sql.q(`SELECT photo_id, person_id FROM faces WHERE id = ?`)
+      const getFace = core.sql.q<{ photo_id: number; person_id: number | null }>(`SELECT photo_id, person_id FROM faces WHERE id = ?`)
       const resetFace = core.sql.q(
         `UPDATE faces SET person_id = ?, assignment = ?, imported_name = ?, suggested_person_id = ?, match_score = ?, updated_at = ? WHERE id = ?`
       )
       for (const f of rec.changedFaces) {
-        const cur = getFace.get(f.id) as { photo_id: number; person_id: number | null } | undefined
+        const cur = getFace.get(f.id)
         if (!cur) continue
         photoIds.add(cur.photo_id)
         if (cur.person_id !== null) personIds.add(cur.person_id)

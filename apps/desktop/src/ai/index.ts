@@ -1,6 +1,7 @@
 import { RpcPeer, type Handler } from '@shared/rpc'
 import { parentEndpoint, portEndpoint, onPortHandoff } from '../node/endpoints'
 import { initLog, log } from '../node/log'
+import { installCrashHandlers } from '../node/crash'
 import { procEnv } from '../node/env'
 import { ai } from './ctx'
 import { openVectors } from './vectors'
@@ -14,6 +15,9 @@ import * as clip from './features/clip'
 
 ai.env = procEnv()
 initLog(ai.env.logsDir, 'ai')
+const checkpoint = () => ai.vectors.pragma('wal_checkpoint(TRUNCATE)')
+// exit(1) on anything unhandled (the supervisor restarts us); flush vectors.sqlite's WAL first, best effort.
+installCrashHandlers({ cleanup: checkpoint })
 ai.vectors = openVectors(ai.env.catalogDir)
 
 const modules = [faces, clip]
@@ -30,12 +34,13 @@ for (const m of modules) {
 const onErr = (m: string, err: unknown) => log.warn(`ai.${m} failed`, err)
 ai.main = new RpcPeer(parentEndpoint(), handlers, { onInternalError: onErr, name: 'ai<-main' })
 onPortHandoff((h, port) => {
+  // oxlint-disable-next-line no-new -- the peer lives on through its endpoint listener
   if (h.name === 'core') new RpcPeer(portEndpoint(port), handlers, { onInternalError: onErr, name: 'ai<-core' })
 })
 process.parentPort.on('message', (e) => {
-  const d = e.data as { ctl?: string }
-  if (d?.ctl === 'shutdown') {
-    ai.vectors.pragma('wal_checkpoint(TRUNCATE)')
+  const d: unknown = e.data
+  if (d && typeof d === 'object' && 'ctl' in d && d.ctl === 'shutdown') {
+    checkpoint()
     process.exit(0)
   }
 })

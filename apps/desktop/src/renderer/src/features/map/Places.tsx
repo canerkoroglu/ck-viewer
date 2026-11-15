@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Globe, LocateFixed, MapPin, MapPinOff, RotateCcw } from 'lucide-react'
 import type { PlaceTreeCountry } from '@shared/contract/geo'
 import type { Source } from '@shared/query'
-import { errMessage, native, onEvent, rpc } from '../../lib/rpc'
+import { native, onEvent, rpc } from '../../lib/rpc'
+import { logged, toastError } from '../../lib/report'
 import { undoAction } from '../../lib/actions'
 import { useApp, selectionDto } from '../../stores/app'
 import { SidebarItem, SidebarSection } from '../../components/Sidebar'
@@ -25,7 +26,7 @@ export function usePlaces(): PlaceTreeCountry[] {
           placesCache = t
           setTree(t)
         })
-        .catch(() => undefined),
+        .catch(logged('places.tree')),
     []
   )
   useEffect(() => {
@@ -58,7 +59,17 @@ function PlaceItem({
     const r = await native('menu.popup', { items: [{ id: 'map', label: 'Show on Map' }] })
     if (r === 'map') useApp.getState().go({ view: 'map', source, label })
   }
-  return <SidebarItem icon={icon} label={label} count={count} depth={depth} source={source} expander={expander} onContextMenu={() => void menu()} />
+  return (
+    <SidebarItem
+      icon={icon}
+      label={label}
+      count={count}
+      depth={depth}
+      source={source}
+      expander={expander}
+      onContextMenu={() => void menu().catch(logged('places.menu'))}
+    />
+  )
 }
 
 function CountryNode({ c }: { c: PlaceTreeCountry }) {
@@ -131,21 +142,23 @@ export function PlacesSection() {
 
 const SOURCE_LABEL: Record<string, string> = { exif: 'Camera', xmp: 'XMP sidecar', manual: 'Set manually', gpx: 'GPX track', inferred: 'Inferred' }
 
+/** Remove the location of the selection (success toast with Undo; failures toast). */
+export async function removeLocation(): Promise<void> {
+  const sel = selectionDto()
+  if (!sel) return
+  try {
+    const n = await rpc('geo.clearLocation', { selection: sel })
+    if (n)
+      useApp.getState().toast(n === 1 ? 'Location removed' : `Location removed from ${n} photos`, 'success', { label: 'Undo', run: () => void undoAction() })
+  } catch (e) {
+    toastError(e, 'map.clearLocation')
+  }
+}
+
 /** Inspector "Location" panel (order 50): mini-map, place, coordinates, edit actions. */
 export function LocationPanel({ detail, count }: InspectorProps) {
   if (!detail) return null
   const loc = count > 1 ? null : detail.location
-  const remove = async () => {
-    const sel = selectionDto()
-    if (!sel) return
-    try {
-      const n = await rpc('geo.clearLocation', { selection: sel })
-      if (n)
-        useApp.getState().toast(n === 1 ? 'Location removed' : `Location removed from ${n} photos`, 'success', { label: 'Undo', run: () => void undoAction() })
-    } catch (e) {
-      useApp.getState().toast(errMessage(e), 'error')
-    }
-  }
   const revert = async () => {
     const sel = selectionDto()
     if (!sel) return
@@ -187,12 +200,17 @@ export function LocationPanel({ detail, count }: InspectorProps) {
           </Button>
         )}
         {(loc || count > 1) && (
-          <Button size="sm" variant="ghost" onClick={() => void remove()}>
+          <Button size="sm" variant="ghost" onClick={() => void removeLocation()}>
             <MapPinOff size={12} /> Remove
           </Button>
         )}
         {loc?.source === 'manual' && (
-          <Button size="sm" variant="ghost" onClick={() => void revert()} title="Restore the location recorded by the camera">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void revert().catch((e) => toastError(e, 'map.revertLocation'))}
+            title="Restore the location recorded by the camera"
+          >
             <RotateCcw size={12} /> Revert
           </Button>
         )}

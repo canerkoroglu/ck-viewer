@@ -1,6 +1,8 @@
 import { ExifTool } from 'exiftool-vendored'
 import type { Tags, WriteTags } from 'exiftool-vendored'
 import { cpus } from 'node:os'
+import { z } from 'zod'
+import { log } from '../node/log'
 
 /** A face region imported from XMP (MWG, Microsoft Photo, ACDSee). Coordinates are top-left based, normalised 0–1. */
 export interface ImportedRegion {
@@ -147,68 +149,86 @@ function clean(raw: Record<string, unknown>): Record<string, unknown> {
   return out
 }
 
+/** ExifTool usually returns struct numbers as numbers, sometimes as strings: both are accepted (as JS arithmetic did). */
+const Coord = z.union([z.number(), z.string()]).transform(Number)
+/** Centre-based normalised area (MWG Area, ACDSee ALGArea/DLYArea). */
+const Area = z.object({ X: Coord, Y: Coord, W: Coord, H: Coord, Unit: z.unknown().optional() })
+type Area = z.infer<typeof Area>
+/** RegionInfo / RegionInfoMP / RegionInfoACDSee containers; malformed parts are dropped rather than failing the file. */
+const Regions = z.object({
+  AppliedToDimensions: z.object({ W: z.unknown(), H: z.unknown() }).partial().optional().catch(undefined),
+  RegionList: z.array(z.unknown()).optional().catch(undefined),
+  Regions: z.array(z.unknown()).optional().catch(undefined)
+})
+type Regions = z.infer<typeof Regions>
+const MwgRegion = z.object({ Type: z.unknown().optional(), Name: z.unknown().optional(), Area })
+const MpRegion = z.object({ Rectangle: z.unknown().optional(), PersonDisplayName: z.unknown().optional() })
+const AcdRegion = z.object({ Name: z.unknown().optional(), ALGArea: Area.optional(), DLYArea: Area.optional() })
+
+const clamp = (n: number) => Math.min(1, Math.max(0, n))
+
+/** Top-left box from a centre-based area. */
+function fromCentre(a: Area, name: unknown, source: 'mwg' | 'acdsee', c: Regions): ImportedRegion {
+  return {
+    name: str(name),
+    x: clamp(a.X - a.W / 2),
+    y: clamp(a.Y - a.H / 2),
+    w: clamp(a.W),
+    h: clamp(a.H),
+    source,
+    appliedW: num(c.AppliedToDimensions?.W),
+    appliedH: num(c.AppliedToDimensions?.H)
+  }
+}
+
 function regionsFrom(t: Record<string, unknown>): ImportedRegion[] {
   const out: ImportedRegion[] = []
-  const clamp = (n: number) => Math.min(1, Math.max(0, n))
   // MWG: Area X/Y is the region centre, normalised.
-  const mwg = t.RegionInfo as { AppliedToDimensions?: { W?: number; H?: number }; RegionList?: Array<Record<string, unknown>> } | undefined
-  for (const r of mwg?.RegionList ?? []) {
-    const type = String(r.Type ?? 'Face')
-    if (type && type.toLowerCase() !== 'face') continue
-    const a = r.Area as { X?: number; Y?: number; W?: number; H?: number; Unit?: string } | undefined
-    if (!a || a.W === undefined || a.H === undefined || a.X === undefined || a.Y === undefined) continue
-    if (a.Unit && a.Unit !== 'normalized') continue
-    out.push({
-      name: str(r.Name),
-      x: clamp(a.X - a.W / 2),
-      y: clamp(a.Y - a.H / 2),
-      w: clamp(a.W),
-      h: clamp(a.H),
-      source: 'mwg',
-      appliedW: num(mwg?.AppliedToDimensions?.W),
-      appliedH: num(mwg?.AppliedToDimensions?.H)
-    })
-  }
+  const mwg = Regions.safeParse(t.RegionInfo)
+  if (mwg.success)
+    for (const item of mwg.data.RegionList ?? []) {
+      const r = MwgRegion.safeParse(item)
+      if (!r.success) continue
+      const type = String(r.data.Type ?? 'Face')
+      if (type && type.toLowerCase() !== 'face') continue
+      if (r.data.Area.Unit && r.data.Area.Unit !== 'normalized') continue
+      out.push(fromCentre(r.data.Area, r.data.Name, 'mwg', mwg.data))
+    }
   // Microsoft Photo (Windows Live Photo Gallery): Rectangle "x, y, w, h" top-left normalised.
-  const mp = t.RegionInfoMP as { Regions?: Array<Record<string, unknown>> } | undefined
-  for (const r of mp?.Regions ?? []) {
-    const rect = String(r.Rectangle ?? '')
-      .split(',')
-      .map((s) => Number(s.trim()))
-    if (rect.length !== 4 || rect.some((n) => !Number.isFinite(n))) continue
-    out.push({
-      name: str(r.PersonDisplayName),
-      x: clamp(rect[0]),
-      y: clamp(rect[1]),
-      w: clamp(rect[2]),
-      h: clamp(rect[3]),
-      source: 'mp',
-      appliedW: null,
-      appliedH: null
-    })
-  }
+  const mp = Regions.safeParse(t.RegionInfoMP)
+  if (mp.success)
+    for (const item of mp.data.Regions ?? []) {
+      const r = MpRegion.safeParse(item)
+      if (!r.success) continue
+      const rect = String(r.data.Rectangle ?? '')
+        .split(',')
+        .map((s) => Number(s.trim()))
+      if (rect.length !== 4 || rect.some((n) => !Number.isFinite(n))) continue
+      out.push({
+        name: str(r.data.PersonDisplayName),
+        x: clamp(rect[0]),
+        y: clamp(rect[1]),
+        w: clamp(rect[2]),
+        h: clamp(rect[3]),
+        source: 'mp',
+        appliedW: null,
+        appliedH: null
+      })
+    }
   // ACDSee: RegionInfoACDSee.RegionList[].ALGArea (centre-based like MWG) or DLYArea.
-  const ac = t.RegionInfoACDSee as { AppliedToDimensions?: { W?: number; H?: number }; RegionList?: Array<Record<string, unknown>> } | undefined
-  for (const r of ac?.RegionList ?? []) {
-    const a = (r.ALGArea ?? r.DLYArea) as { X?: number; Y?: number; W?: number; H?: number } | undefined
-    if (!a || a.W === undefined || a.H === undefined || a.X === undefined || a.Y === undefined) continue
-    out.push({
-      name: str(r.Name),
-      x: clamp(a.X - a.W / 2),
-      y: clamp(a.Y - a.H / 2),
-      w: clamp(a.W),
-      h: clamp(a.H),
-      source: 'acdsee',
-      appliedW: num(ac?.AppliedToDimensions?.W),
-      appliedH: num(ac?.AppliedToDimensions?.H)
-    })
-  }
+  const ac = Regions.safeParse(t.RegionInfoACDSee)
+  if (ac.success)
+    for (const item of ac.data.RegionList ?? []) {
+      const r = AcdRegion.safeParse(item)
+      const a = r.success ? (r.data.ALGArea ?? r.data.DLYArea) : undefined
+      if (r.success && a) out.push(fromCentre(a, r.data.Name, 'acdsee', ac.data))
+    }
   return out.filter((r) => r.w > 0.002 && r.h > 0.002)
 }
 
 /** Normalise ExifTool output into our record. Sidecar values win over embedded ones (META-02). */
 export function normalise(embedded: Tags, sidecar: Tags | null, version: string): MetadataRecord {
-  const t = { ...(embedded as Record<string, unknown>), ...((sidecar ?? {}) as Record<string, unknown>) }
+  const t: Record<string, unknown> = { ...embedded, ...sidecar }
   const g = (k: string) => t[k]
 
   let taken: { local: number; offset: number | null } | null = null
@@ -310,8 +330,15 @@ export function normalise(embedded: Tags, sidecar: Tags | null, version: string)
 
 export async function readMetadata(path: string, sidecar: string | null): Promise<MetadataRecord> {
   const tool = exiftool()
-  const [embedded, side, version] = await Promise.all([tool.read(path), sidecar ? tool.read(sidecar).catch(() => null) : Promise.resolve(null), tool.version()])
-  return normalise(embedded, side, version)
+  const side = sidecar
+    ? tool.read(sidecar).catch((err: unknown) => {
+        // Unreadable sidecar: embedded metadata still loads, but the sidecar's ratings/keywords are missing from this read.
+        log.warn('sidecar unreadable', { sidecar, err: String(err) })
+        return null
+      })
+    : null
+  const [embedded, sideTags, version] = await Promise.all([tool.read(path), side, tool.version()])
+  return normalise(embedded, sideTags, version)
 }
 
 export async function writeSidecar(path: string, tags: WriteTags): Promise<void> {

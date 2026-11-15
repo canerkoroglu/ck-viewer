@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { tiles } from '../../lib/tiles'
 import { selectionCount, useApp } from '../../stores/app'
 import { stepIndex, stepOrdinal, stepsSelection } from '../goto/logic'
@@ -37,7 +38,7 @@ export function useSelectionSteps(): { active: boolean; ordinal: number; count: 
     const ids = sel.ids
     void rpc('library.queryPositions', { queryId, ids: [...ids] })
       .then((r) => useSteps.setState({ queryId, ids, positions: r.positions, idsAt: r.ids }))
-      .catch(() => undefined)
+      .catch(logged('viewer.steps'))
   }, [explicit, queryId, sel.ids])
   const ready = explicit && steps.queryId === queryId && steps.ids === sel.ids
   return { active, ordinal: ready ? stepOrdinal(steps.positions, focusIndex) : 0, count }

@@ -49,6 +49,7 @@ function defaultMounts(): string[] {
   try {
     return ['/', ...readdirSync('/Volumes').map((v) => join('/Volumes', v))]
   } catch {
+    // No /Volumes (non-macOS or unreadable): only the root filesystem is probed.
     return ['/']
   }
 }
@@ -72,18 +73,16 @@ export function readDigikam(db: DB, path: string, mounts?: string[]): SourceCata
   for (const t of ['AlbumRoots', 'Albums', 'Images', 'Tags']) if (!hasTable(db, t)) throw new RpcError('VALIDATION', 'Not a digiKam database (digikam4.db)')
   const notes = ['digiKam albums are folders on disk, so they are not recreated as albums; tags, ratings, labels and faces are imported.']
   const roots = new Map<number, string>()
-  for (const r of db.prepare(`SELECT id, identifier, specificPath FROM AlbumRoots`).all() as {
-    id: number
-    identifier: string | null
-    specificPath: string | null
-  }[])
+  for (const r of db
+    .prepare<unknown[], { id: number; identifier: string | null; specificPath: string | null }>(`SELECT id, identifier, specificPath FROM AlbumRoots`)
+    .all())
     roots.set(r.id, resolveAlbumRoot(r.identifier, r.specificPath, mounts))
 
   const info = hasTable(db, 'ImageInformation')
   const iic = info ? columnsOf(db, 'ImageInformation') : new Set<string>()
   const ic = (name: string) => (iic.has(name) ? `ii.${name}` : 'NULL')
   const rows = db
-    .prepare(
+    .prepare<unknown[], ImageRow>(
       `SELECT i.id, i.name, i.fileSize, a.albumRoot AS root, a.relativePath,
               ${ic('rating')} AS rating, ${ic('creationDate')} AS creationDate, ${ic('orientation')} AS orientation,
               ${ic('width')} AS width, ${ic('height')} AS height, ${ic('colorLabel')} AS colorLabel, ${ic('pickLabel')} AS pickLabel
@@ -91,7 +90,7 @@ export function readDigikam(db: DB, path: string, mounts?: string[]): SourceCata
        ${info ? 'LEFT JOIN ImageInformation ii ON ii.imageid = i.id' : ''}
        WHERE i.album IS NOT NULL AND coalesce(i.status, 1) IN (1, 2)`
     )
-    .all() as ImageRow[]
+    .all()
 
   const images = new Map<number, SourceImage>()
   const geometry = new Map<number, { w: number; h: number; o: number }>()
@@ -120,7 +119,7 @@ export function readDigikam(db: DB, path: string, mounts?: string[]): SourceCata
   }
 
   const tags = readTagTree(db)
-  for (const r of db.prepare(`SELECT imageid, tagid FROM ImageTags`).iterate() as Iterable<{ imageid: number; tagid: number }>) {
+  for (const r of db.prepare<unknown[], { imageid: number; tagid: number }>(`SELECT imageid, tagid FROM ImageTags`).iterate()) {
     const img = images.get(r.imageid)
     if (!img) continue
     const label = tags.colorTags.get(r.tagid)
@@ -141,11 +140,11 @@ export function readDigikam(db: DB, path: string, mounts?: string[]): SourceCata
   }
 
   if (hasTable(db, 'ImageTagProperties')) {
-    for (const r of db.prepare(`SELECT imageid, tagid, value FROM ImageTagProperties WHERE property = 'tagRegion'`).iterate() as Iterable<{
-      imageid: number
-      tagid: number
-      value: string | null
-    }>) {
+    for (const r of db
+      .prepare<unknown[], { imageid: number; tagid: number; value: string | null }>(
+        `SELECT imageid, tagid, value FROM ImageTagProperties WHERE property = 'tagRegion'`
+      )
+      .iterate()) {
       const img = images.get(r.imageid)
       const g = geometry.get(r.imageid)
       const name = tags.people.get(r.tagid)
@@ -163,11 +162,11 @@ export function readDigikam(db: DB, path: string, mounts?: string[]): SourceCata
   if (hasTable(db, 'ImageComments')) {
     // DatabaseComment::Type: 1 = Comment (caption), 3 = Title. Prefer x-default / unset language.
     for (const r of db
-      .prepare(
+      .prepare<unknown[], { imageid: number; type: number; comment: string | null }>(
         `SELECT imageid, type, comment FROM ImageComments WHERE type IN (1, 3)
          ORDER BY imageid, CASE WHEN language IS NULL OR language = '' OR language = 'x-default' THEN 0 ELSE 1 END`
       )
-      .iterate() as Iterable<{ imageid: number; type: number; comment: string | null }>) {
+      .iterate()) {
       const img = images.get(r.imageid)
       if (!img) continue
       if (r.type === 1) img.caption ??= cleanText(r.comment)
@@ -186,11 +185,13 @@ interface TagTree {
 }
 
 function readTagTree(db: DB): TagTree {
-  const rows = db.prepare(`SELECT id, pid, name FROM Tags`).all() as { id: number; pid: number | null; name: string | null }[]
+  const rows = db.prepare<unknown[], { id: number; pid: number | null; name: string | null }>(`SELECT id, pid, name FROM Tags`).all()
   const byId = new Map(rows.map((r) => [r.id, r]))
   const props = new Map<number, Map<string, string | null>>()
   if (hasTable(db, 'TagProperties')) {
-    for (const p of db.prepare(`SELECT tagid, property, value FROM TagProperties`).all() as { tagid: number; property: string; value: string | null }[]) {
+    for (const p of db
+      .prepare<unknown[], { tagid: number; property: string; value: string | null }>(`SELECT tagid, property, value FROM TagProperties`)
+      .all()) {
       let m = props.get(p.tagid)
       if (!m) props.set(p.tagid, (m = new Map()))
       m.set(p.property, p.value)

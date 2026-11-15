@@ -4,8 +4,11 @@ import { join } from 'node:path'
 type Level = 'debug' | 'info' | 'warn' | 'error'
 const ORDER: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 }
 
+const isLevel = (s: string | undefined): s is Level => !!s && Object.hasOwn(ORDER, s)
+const envLevel = process.env.CK_LOG_LEVEL
+
 let file: string | null = null
-let minLevel: Level = (process.env.CK_LOG_LEVEL as Level) || 'info'
+let minLevel: Level = isLevel(envLevel) ? envLevel : 'info'
 let proc = 'proc'
 
 /** Tiny JSON-lines logger (no deps). One file per process, rotated at 10 MB. */
@@ -20,6 +23,7 @@ export function initLog(dir: string, name: string): void {
       /* no previous log */
     }
   } catch {
+    // Unwritable logs dir: keep logging to stderr only (the supervisor forwards it); nowhere else to report.
     file = null
   }
 }

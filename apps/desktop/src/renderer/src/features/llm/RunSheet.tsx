@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react'
 import { Cloud, HardDrive, Sparkles } from 'lucide-react'
 import type { SelectionDTO } from '@shared/types'
 import { PayloadFieldsSchema, type LlmProviderDTO, type PayloadFields } from '@shared/contract/llm'
-import { errMessage, onEvent, rpc } from '../../lib/rpc'
+import { onEvent, rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { Button, Input, Progress, Sheet, Tabs } from '../../components/ui'
 import { Field, Select, ToggleRow } from '../fileops/form'
 import { openSheet } from '../fileops/host'
 import { localityLabel, usable, useProviders } from './providers'
-import { openProviderEditor } from './ProvidersSettings'
+import { openProviderEditor } from './ProviderEditor'
 
 /** Request sheet for "Describe photos" and "Suggest tags": provider, payload toggles (LLM-07 defaults), progress. */
 
@@ -54,7 +55,9 @@ function ProviderPicker({ list, value, onChange }: { list: LlmProviderDTO[]; val
 function RunSheet({ purpose, sel, count, onClose }: { purpose: Purpose; sel: SelectionDTO; count: number; onClose: () => void }) {
   const { list: all, defaultId } = useProviders()
   const list = usable(all, defaultId, true)
-  const [providerId, setProviderId] = useState<number | null>(list[0]?.id ?? null)
+  // Until the user picks one, follow the best usable provider (the list may still be loading when the sheet opens).
+  const [picked, setPicked] = useState<number | null>(list[0]?.id ?? null)
+  const providerId = picked ?? list[0]?.id ?? null
   const [fields, setFields] = useState<PayloadFields>(PayloadFieldsSchema.parse({}))
   const [kind, setKind] = useState<'caption' | 'detailed'>('caption')
   const [lang, setLang] = useState('')
@@ -62,10 +65,13 @@ function RunSheet({ purpose, sel, count, onClose }: { purpose: Purpose; sel: Sel
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const toast = useApp((s) => s.toast)
 
-  useEffect(() => {
-    if (providerId === null && list[0]) setProviderId(list[0].id)
-  }, [list, providerId])
-  useEffect(() => onEvent('llm.progress', (p) => p.message !== 'done' && setProgress({ done: p.done, total: p.total })), [])
+  useEffect(
+    () =>
+      onEvent('llm.progress', (p) => {
+        if (p.message !== 'done') setProgress({ done: p.done, total: p.total })
+      }),
+    []
+  )
 
   const run = async () => {
     if (providerId === null) return
@@ -80,7 +86,7 @@ function RunSheet({ purpose, sel, count, onClose }: { purpose: Purpose; sel: Sel
       if (r.errors[0]) toast(r.errors[0].error, 'error')
       if (!r.denied) onClose()
     } catch (e) {
-      toast(errMessage(e), 'error')
+      toastError(e, `llm.${purpose}`)
     } finally {
       setProgress(null)
     }
@@ -116,7 +122,7 @@ function RunSheet({ purpose, sel, count, onClose }: { purpose: Purpose; sel: Sel
         </div>
       ) : (
         <>
-          <ProviderPicker list={list} value={providerId} onChange={setProviderId} />
+          <ProviderPicker list={list} value={providerId} onChange={setPicked} />
           {purpose === 'describe' ? (
             <div className="grid grid-cols-2 gap-3">
               <Field label="Style">
@@ -179,7 +185,6 @@ function RewriteSheet({ text, onClose }: { text: string; onClose: () => void }) 
   const [people, setPeople] = useState(false)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ query: string; explanation: string | null } | null>(null)
-  const toast = useApp((s) => s.toast)
 
   const rewrite = async () => {
     if (providerId === null) return
@@ -187,7 +192,7 @@ function RewriteSheet({ text, onClose }: { text: string; onClose: () => void }) 
     try {
       setResult(await rpc('llm.rewriteSearch', { providerId, text, includePeople: people }))
     } catch (e) {
-      toast(errMessage(e), 'error')
+      toastError(e, 'llm.rewriteSearch')
     } finally {
       setBusy(false)
     }

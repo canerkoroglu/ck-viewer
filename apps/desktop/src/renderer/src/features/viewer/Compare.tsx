@@ -3,11 +3,14 @@ import { Link2, Link2Off, X } from 'lucide-react'
 import { thumbUrl } from '../../lib/thumb'
 import { fmtExposure, fmtTaken } from '../../lib/format'
 import { rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
+import { isTypingTarget } from '../../lib/dom'
 import { useApp } from '../../stores/app'
 import { fitUrl } from './media'
 import { usePhotoDetail } from '../../components/Inspector'
 import { IconButton, LABEL_COLORS, Stars, cx } from '../../components/ui'
-import { cullKeyFor, focusPhoto, isTypingTarget } from './actions'
+import { cullKeyFor, focusPhoto } from './actions'
+import { useElementSize, useResetOnChange } from './hooks'
 import { compareGrid, zoomStep } from './logic'
 import { useUx, zoomBus } from './store'
 
@@ -35,10 +38,11 @@ export function Compare({ ids }: { ids: number[] }) {
   const fits = useRef<number[]>([])
   const { cols, rows } = compareGrid(ids.length)
 
-  useEffect(() => {
+  // Removing a pane keeps the remaining panes' views by position and clamps the focus.
+  useResetOnChange(ids, () => {
     setOwn((o) => ids.map((_, i) => o[i] ?? FIT))
     setFocus((f) => Math.min(f, ids.length - 1))
-  }, [ids])
+  })
 
   const viewOf = (i: number) => (linked ? shared : (own[i] ?? FIT))
   const setView = useCallback(
@@ -147,18 +151,10 @@ function Pane({
 }) {
   const { detail } = usePhotoDetail(id)
   const ref = useRef<HTMLDivElement>(null)
-  const [box, setBox] = useState({ w: 1, h: 1 })
+  const box = useElementSize(ref, { w: 1, h: 1 })
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
   const [loaded, setLoaded] = useState(false)
   const drag = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null)
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
 
   const nw = natural?.w ?? detail?.w ?? 1
   const nh = natural?.h ?? detail?.h ?? 1
@@ -171,7 +167,7 @@ function Pane({
   const top = (box.h - dh) / 2 + view.y * dh
 
   const onWheel = (e: WheelEvent) => {
-    const r = ref.current!.getBoundingClientRect()
+    const r = e.currentTarget.getBoundingClientRect()
     const cx0 = e.clientX - r.left - box.w / 2
     const cy0 = e.clientY - r.top - box.h / 2
     const f = Math.exp(-e.deltaY * 0.0025)
@@ -263,7 +259,7 @@ function Pane({
           {detail.flag && <span className={cx('text-[11px] uppercase', detail.flag === 'reject' ? 'text-err' : 'text-white/80')}>{detail.flag}</span>}
           <Stars
             value={detail.rating}
-            onChange={(rating) => void rpc('photo.setRating', { sel: { include: [id] }, rating }).catch(() => undefined)}
+            onChange={(rating) => void rpc('photo.setRating', { sel: { include: [id] }, rating }).catch((e: unknown) => toastError(e, 'compare.rating'))}
             size={13}
           />
         </div>

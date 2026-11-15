@@ -1,6 +1,7 @@
 import { ListChecks } from 'lucide-react'
 import type { MenuItemSpec } from '@shared/native'
 import { rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { isTypingTarget } from '../../lib/dom'
 import { registerPhotoMenu } from '../../components/contextMenu'
 import { SidebarItem, SidebarSection } from '../../components/Sidebar'
@@ -92,8 +93,12 @@ function runMenu(id: string): boolean {
 }
 
 async function toggleCollapse(): Promise<void> {
-  const s = await rpc('settings.getAll', {})
-  await setCollapseStacks(!s['grid.collapseStacks'])
+  try {
+    const s = await rpc('settings.getAll', {})
+    await setCollapseStacks(!s['grid.collapseStacks'])
+  } catch (e) {
+    toastError(e, 'stacks.collapse')
+  }
 }
 
 function onKey(e: KeyboardEvent): void {

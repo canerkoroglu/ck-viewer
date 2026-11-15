@@ -1,6 +1,7 @@
 import type { JobDTO } from '@shared/types'
 import { core } from './ctx'
 import { log } from '../node/log'
+import { chunks, qs } from './util'
 
 /**
  * Job scheduler (SYSTEM_ARCHITECTURE §6). Work items are (task, photo) rows in processing_state;
@@ -86,11 +87,8 @@ export function enqueue(task: string, ids?: number[], force = false): void {
     core.sql.db.prepare(`${base} ON CONFLICT(task, photo_id) ${conflict}`).run(task, def.version, now)
   } else {
     core.sql.tx(() => {
-      for (let i = 0; i < ids.length; i += 500) {
-        const chunk = ids.slice(i, i + 500)
-        core.sql.db
-          .prepare(`${base} AND p.id IN (${chunk.map(() => '?').join(',')}) ON CONFLICT(task, photo_id) ${conflict}`)
-          .run(task, def.version, now, ...chunk)
+      for (const chunk of chunks(ids)) {
+        core.sql.db.prepare(`${base} AND p.id IN (${qs(chunk.length)}) ON CONFLICT(task, photo_id) ${conflict}`).run(task, def.version, now, ...chunk)
       }
     })
   }
@@ -164,26 +162,28 @@ function pick(def: TaskDef): number[] {
       .filter((id) => !busy.has(id))
       .slice(0, 400)
     if (recent.length) {
-      const rows = core.sql.db
-        .prepare(
+      const pending = core.sql.db
+        .prepare<unknown[], number>(
           `SELECT s.photo_id AS id FROM processing_state s WHERE s.task = ? AND s.status = 'pending'
-           AND s.photo_id IN (${recent.map(() => '?').join(',')}) ${depsSql(def)}`
+           AND s.photo_id IN (${qs(recent.length)}) ${depsSql(def)}`
         )
-        .all(def.name, ...recent) as { id: number }[]
-      const set = new Set(rows.map((r) => r.id))
+        .pluck()
+        .all(def.name, ...recent)
+      const set = new Set(pending)
       for (const id of recent) if (set.has(id) && out.length < def.batch) out.push(id)
     }
   }
   if (out.length < def.batch) {
     const exclude = [...busy, ...out]
-    const rows = core.sql.db
-      .prepare(
+    const ids = core.sql.db
+      .prepare<unknown[], number>(
         `SELECT s.photo_id AS id FROM processing_state s WHERE s.task = ? AND s.status = 'pending' ${depsSql(def)}
-         ${exclude.length ? `AND s.photo_id NOT IN (${exclude.map(() => '?').join(',')})` : ''}
+         ${exclude.length ? `AND s.photo_id NOT IN (${qs(exclude.length)})` : ''}
          ORDER BY s.photo_id DESC LIMIT ?`
       )
-      .all(def.name, ...exclude, def.batch - out.length) as { id: number }[]
-    for (const r of rows) out.push(r.id)
+      .pluck()
+      .all(def.name, ...exclude, def.batch - out.length)
+    for (const id of ids) out.push(id)
   }
   return out
 }
@@ -256,7 +256,7 @@ async function runBatch(def: TaskDef, ids: number[]): Promise<void> {
 }
 
 function refreshRemaining(): void {
-  const rows = core.sql.q(`SELECT task, count(*) AS n FROM processing_state WHERE status = 'pending' GROUP BY task`).all() as { task: string; n: number }[]
+  const rows = core.sql.all<{ task: string; n: number }>(`SELECT task, count(*) AS n FROM processing_state WHERE status = 'pending' GROUP BY task`)
   const m = new Map(rows.map((r) => [r.task, r.n]))
   for (const [name, st] of stats) {
     st.remaining = m.get(name) ?? 0

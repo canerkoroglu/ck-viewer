@@ -1,12 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { DateBucket } from '@shared/contract'
 import { tiles, useTilesVersion } from '../../lib/tiles'
 import { fmtCount } from '../../lib/format'
 import { rpc } from '../../lib/rpc'
+import { reportError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { gridMetrics } from '../../components/Grid'
 import { Tabs, cx } from '../../components/ui'
+import { useElementSize, useVisibleHint } from './hooks'
 import { TileSlot } from './PhotoTile'
 import { bucketLabel, buildTimeline, lastAtOrBefore, rowOfIndex, scrubberTicks, type Density } from './logic'
 
@@ -34,25 +36,19 @@ export function TimelineView() {
   const focusIndex = useApp((s) => s.focusIndex)
   const [density, setDensity] = useState<Density>(loadDensity)
   const [buckets, setBuckets] = useState<DateBucket[]>([])
-  const [box, setBox] = useState({ w: 800, h: 600 })
   const scrollRef = useRef<HTMLDivElement>(null)
+  const box = useElementSize(scrollRef, { w: 800, h: 600 })
   useTilesVersion()
-
-  useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }))
-    ro.observe(el)
-    setBox({ w: el.clientWidth, h: el.clientHeight })
-    return () => ro.disconnect()
-  }, [])
 
   useEffect(() => {
     if (!queryId) return setBuckets([])
     let live = true
     void rpc('query.dateBuckets', { queryId, granularity: density })
       .then((b) => live && setBuckets(b))
-      .catch(() => live && setBuckets([]))
+      .catch((e: unknown) => {
+        reportError('timeline.buckets', e)
+        if (live) setBuckets([])
+      })
     return () => {
       live = false
     }
@@ -84,14 +80,7 @@ export function TimelineView() {
   gridMetrics.rowsVisible = Math.max(1, Math.floor(box.h / (cell + GAP)))
 
   useEffect(() => tiles.ensure(firstIdx - cols * 2, lastIdx + cols * 4), [firstIdx, lastIdx, cols, queryId])
-  useEffect(() => {
-    if (!queryId || !total) return
-    const t = setTimeout(
-      () => void rpc('query.visible', { queryId, start: firstIdx, count: Math.min(2000, lastIdx - firstIdx + 1) }).catch(() => undefined),
-      120
-    )
-    return () => clearTimeout(t)
-  }, [firstIdx, lastIdx, queryId, total])
+  useVisibleHint(queryId, total, firstIdx, Math.min(2000, lastIdx - firstIdx + 1))
 
   useEffect(() => {
     const r = rowOfIndex(layout.rows, focusIndex)
@@ -99,7 +88,7 @@ export function TimelineView() {
     const el = scrollRef.current
     const row = layout.rows[r]
     if (el && (row.top < el.scrollTop + 40 || row.top + row.height > el.scrollTop + el.clientHeight)) virt.scrollToIndex(r, { align: 'auto' })
-  }, [focusIndex, layout]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focusIndex, layout, virt])
 
   const [scrollTop, setScrollTop] = useState(0)
   const stickyBucket = layout.rows.length ? (layout.rows[lastAtOrBefore(rowTops, scrollTop)]?.bucket ?? 0) : -1
@@ -150,6 +139,7 @@ export function TimelineView() {
                     className="absolute flex items-end pb-1.5 text-[17px] font-semibold"
                     style={{ top: row.top, height: row.height, left: PAD, right: PAD }}
                   >
+                    {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- the heading is the row header of its grid row; heading semantics keep screen-reader heading navigation */}
                     <h2 role="rowheader">{bucketLabel(row.key, 'major', density)}</h2>
                   </div>
                 )
@@ -162,6 +152,7 @@ export function TimelineView() {
                     className="absolute flex items-end gap-2 pb-1"
                     style={{ top: row.top, height: row.height, left: PAD, right: PAD }}
                   >
+                    {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- the heading is the row header of its grid row; heading semantics keep screen-reader heading navigation */}
                     <h3 role="rowheader" className={cx(big ? 'text-[15px] font-semibold' : 'text-[12px] font-medium text-muted')}>
                       {bucketLabel(row.key, 'minor', density)}
                     </h3>
@@ -220,18 +211,9 @@ function Scrubber({
   onJump: (offset: number) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [trackH, setTrackH] = useState(400)
+  const trackH = useElementSize(ref, { w: SCRUB_W, h: 400 }).h
   const [hover, setHover] = useState<{ y: number; label: string } | null>(null)
   const dragging = useRef(false)
-
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setTrackH(el.clientHeight))
-    ro.observe(el)
-    setTrackH(el.clientHeight)
-    return () => ro.disconnect()
-  }, [])
 
   const ticks = useMemo(() => scrubberTicks(buckets, bucketTops, contentHeight, trackH), [buckets, bucketTops, contentHeight, trackH])
   const tops = useMemo(() => Float64Array.from(bucketTops), [bucketTops])

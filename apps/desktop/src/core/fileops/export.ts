@@ -36,24 +36,30 @@ export function exportInfo(ids: number[]): ExportInfoDTO {
   return info
 }
 
+interface ExportTagRow {
+  photo_id: number
+  name: string
+  path: string
+}
+
 function catalogFields(ids: number[]): { meta: Map<number, MetaRow>; tags: Map<number, { keywords: string[]; hierarchical: string[] }> } {
   const meta = new Map<number, MetaRow>()
   const tags = new Map<number, { keywords: string[]; hierarchical: string[] }>()
   for (const c of chunks(ids)) {
     const rows = core.sql.db
-      .prepare(
+      .prepare<unknown[], MetaRow>(
         `SELECT p.id AS photo_id, p.taken_local, m.camera_make, m.camera_model, p.rating, p.color_label, p.title, p.caption, l.city
          FROM photos p LEFT JOIN photo_metadata m ON m.photo_id = p.id LEFT JOIN photo_location l ON l.photo_id = p.id
          WHERE p.id IN (${qs(c.length)})`
       )
-      .all(...c) as MetaRow[]
+      .all(...c)
     for (const r of rows) meta.set(r.photo_id, r)
     const tr = core.sql.db
-      .prepare(
+      .prepare<unknown[], ExportTagRow>(
         `SELECT pt.photo_id, t.name, t.path FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
          WHERE pt.status = 'accepted' AND t.exportable = 1 AND t.kind <> 'category' AND pt.photo_id IN (${qs(c.length)})`
       )
-      .all(...c) as { photo_id: number; name: string; path: string }[]
+      .all(...c)
     for (const t of tr) {
       let e = tags.get(t.photo_id)
       if (!e) tags.set(t.photo_id, (e = { keywords: [], hierarchical: [] }))
@@ -64,10 +70,11 @@ function catalogFields(ids: number[]): { meta: Map<number, MetaRow>; tags: Map<n
   return { meta, tags }
 }
 
-let cancelRequested = false
+/** Aborted by `cancelExport`; a fresh controller per run (a cancel before a run starts has no effect). */
+let abort = new AbortController()
 let running = false
 export function cancelExport(): void {
-  cancelRequested = true
+  abort.abort()
 }
 
 export async function runExport(ids: number[], destToken: string, opts: ExportOptions): Promise<ExportResultDTO> {
@@ -78,7 +85,8 @@ export async function runExport(ids: number[], destToken: string, opts: ExportOp
   if (!statSync(dest).isDirectory()) throw new RpcError('VALIDATION', 'Destination is not a folder')
   const parts = parseTemplate(opts.template)
   running = true
-  cancelRequested = false
+  abort = new AbortController()
+  const { signal } = abort
   const out: ExportResultDTO = { done: 0, failed: 0, skipped: 0, bytes: 0, dest, cancelled: false, errors: [] }
   try {
     const locs = locateMany(ids)
@@ -123,7 +131,7 @@ export async function runExport(ids: number[], destToken: string, opts: ExportOp
     progress()
     let next = 0
     const worker = async () => {
-      while (next < plan.length && !cancelRequested) {
+      while (next < plan.length && !signal.aborted) {
         const p = plan[next++]
         const l = byId.get(p.key)!
         if (p.status === 'blocked' || p.status === 'skipped') {
@@ -163,7 +171,7 @@ export async function runExport(ids: number[], destToken: string, opts: ExportOp
       }
     }
     await Promise.all(Array.from({ length: opts.mode === 'jpeg' ? 3 : 2 }, worker))
-    out.cancelled = cancelRequested
+    out.cancelled = signal.aborted
     out.errors = out.errors.slice(0, 100)
     return out
   } finally {

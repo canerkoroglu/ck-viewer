@@ -32,7 +32,16 @@ interface CoverRow {
 const toCandidates = (rows: CoverRow[]): CoverCandidate[] =>
   rows.map((r) => ({ id: r.id, tv: r.tv, t: r.t, rating: r.rating, pick: r.pick === 1, favorite: r.favorite === 1, blur: r.blur }))
 
-const count = (sql: string, ...params: unknown[]): number => (core.sql.q(sql).get(...params) as { n: number }).n
+/** First column of an aggregate (`count(*)` always yields one row). */
+const count = (sql: string, ...params: unknown[]): number => core.sql.val(sql, ...params) ?? 0
+
+/** Visible photos taken in `[w[0], w[1])` (optionally narrowed by an extra condition such as BEST). */
+const countInRange = (w: [number, number], extra = ''): number =>
+  count(`SELECT count(*) AS n FROM photos p WHERE ${IN_RANGE}${extra && ` AND ${extra}`}`, w[0], w[1])
+
+/** Pre-ranked cover candidates; `from` must alias photos as `p`. SQL is built from constants only (cached statements). */
+const coverCandidates = (from: string, where: string, ...params: unknown[]): CoverCandidate[] =>
+  toCandidates(core.sql.all<CoverRow>(`SELECT ${COVER_COLS} FROM ${from} WHERE ${where} ${COVER_TAIL}`, ...params))
 
 const rangeRule = ([a, b]: [number, number]): RuleNode => and({ field: 'taken', cmp: '>=', value: a }, { field: 'taken', cmp: '<', value: b })
 
@@ -40,18 +49,14 @@ const ALL = { kind: 'builtin', key: 'all' } as const
 
 const MONTH_FMT = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
-function rangeCandidates(r: [number, number]): CoverCandidate[] {
-  return toCandidates(core.sql.q(`SELECT ${COVER_COLS} FROM photos p WHERE ${IN_RANGE} ${COVER_TAIL}`).all(r[0], r[1]) as CoverRow[])
-}
-
 function onThisDay(today: Ymd, years: number[]): { cards: MemoryCardDTO[]; all: MemoryCardDTO | null } {
   const cards: MemoryCardDTO[] = []
   const pool: CoverCandidate[] = []
   for (const y of years) {
     const w = onThisDayWindow(today, y)
-    const n = count(`SELECT count(*) AS n FROM photos p WHERE ${IN_RANGE}`, w[0], w[1])
+    const n = countInRange(w)
     if (!n) continue
-    const cands = rangeCandidates(w)
+    const cands = coverCandidates('photos p', IN_RANGE, w[0], w[1])
     if (!cands.length) continue
     pool.push(...cands)
     const ago = today.y - y
@@ -90,9 +95,9 @@ function months(today: Ymd, years: number[]): MemoryCardDTO[] {
   for (const y of years) {
     if (out.length >= MAX_YEARS) break
     const w = monthWindow(today, y)
-    const n = count(`SELECT count(*) AS n FROM photos p WHERE ${IN_RANGE}`, w[0], w[1])
+    const n = countInRange(w)
     if (!n) continue
-    const cands = rangeCandidates(w)
+    const cands = coverCandidates('photos p', IN_RANGE, w[0], w[1])
     if (!cands.length) continue
     const title = MONTH_FMT.format(new Date(w[0]))
     out.push({
@@ -117,7 +122,7 @@ function recentEvents(list: EventDTO[]): MemoryCardDTO[] {
   for (const e of list) {
     if (out.length >= MAX_EVENTS) break
     if (e.photoCount < MIN_EVENT_PHOTOS) continue
-    const cands = toCandidates(core.sql.q(`SELECT ${COVER_COLS} FROM photos p WHERE p.event_id = ? AND p.hidden = 0 ${COVER_TAIL}`).all(e.id) as CoverRow[])
+    const cands = coverCandidates('photos p', 'p.event_id = ? AND p.hidden = 0', e.id)
     if (!cands.length) continue
     out.push({
       key: `event:${e.id}`,
@@ -145,23 +150,19 @@ function recentWindow(today: Ymd, maxTaken: number): { w: [number, number]; year
 }
 
 function people(w: [number, number], year: number | null): MemoryCardDTO[] {
-  const rows = core.sql
-    .q(
-      `SELECT pe.id, pe.name, count(*) AS count, max(p.taken_local) AS last
+  const rows = core.sql.all<PersonActivity>(
+    `SELECT pe.id, pe.name, count(*) AS count, max(p.taken_local) AS last
        FROM photos p JOIN photo_people pp ON pp.photo_id = p.id JOIN people pe ON pe.id = pp.person_id
        WHERE ${IN_RANGE} AND pe.hidden = 0 AND pe.name <> ''
-       GROUP BY pe.id`
-    )
-    .all(w[0], w[1]) as PersonActivity[]
+       GROUP BY pe.id`,
+    w[0],
+    w[1]
+  )
   const out: MemoryCardDTO[] = []
   for (const r of rankPeople(rows, w[1])) {
-    const cands = toCandidates(
-      core.sql
-        .q(`SELECT ${COVER_COLS} FROM photo_people pp JOIN photos p ON p.id = pp.photo_id WHERE pp.person_id = ? AND ${IN_RANGE} ${COVER_TAIL}`)
-        .all(r.id, w[0], w[1]) as CoverRow[]
-    )
+    const cands = coverCandidates('photo_people pp JOIN photos p ON p.id = pp.photo_id', `pp.person_id = ? AND ${IN_RANGE}`, r.id, w[0], w[1])
     if (!cands.length) continue
-    const face = core.sql.q('SELECT cover_face_id AS f FROM people WHERE id = ?').get(r.id) as { f: number | null } | undefined
+    const faceId = core.sql.val<number | null>('SELECT cover_face_id AS f FROM people WHERE id = ?', r.id) ?? null
     out.push({
       key: `person:${r.id}`,
       kind: 'person',
@@ -173,16 +174,16 @@ function people(w: [number, number], year: number | null): MemoryCardDTO[] {
       source: { kind: 'person', id: r.id },
       rules: rangeRule(w),
       label: year === null ? `${r.name} · last 12 months` : `${r.name} · ${year}`,
-      faceId: face?.f ?? null
+      faceId
     })
   }
   return out
 }
 
 function bestOf(w: [number, number], year: number | null): MemoryCardDTO | null {
-  const n = count(`SELECT count(*) AS n FROM photos p WHERE ${IN_RANGE} AND ${BEST}`, w[0], w[1])
+  const n = countInRange(w, BEST)
   if (!n) return null
-  const cands = toCandidates(core.sql.q(`SELECT ${COVER_COLS} FROM photos p WHERE ${IN_RANGE} AND ${BEST} ${COVER_TAIL}`).all(w[0], w[1]) as CoverRow[])
+  const cands = coverCandidates('photos p', `${IN_RANGE} AND ${BEST}`, w[0], w[1])
   if (!cands.length) return null
   const title = year === null ? 'Best of the last 12 months' : `Best of ${year}`
   return {
@@ -214,12 +215,12 @@ export function memoriesHome(todayStr: string, events: EventDTO[]): MemoriesHome
   const libraryCount = count('SELECT count(*) AS n FROM photos p WHERE p.hidden = 0')
   const empty: MemoriesHomeDTO = { today: todayStr, onThisDay: [], onThisDayAll: null, trips: [], months: [], people: [], bestOf: null, libraryCount }
   // Separate min / max queries: each uses SQLite's single-aggregate index shortcut.
-  const lo = core.sql.q('SELECT min(p.taken_local) AS v FROM photos p WHERE p.hidden = 0').get() as { v: number | null }
-  const hi = core.sql.q('SELECT max(p.taken_local) AS v FROM photos p WHERE p.hidden = 0').get() as { v: number | null }
-  if (lo.v === null || hi.v === null) return { ...empty, trips: recentEvents(events) }
-  const years = candidateYears(today, lo.v, hi.v)
+  const lo = core.sql.val<number | null>('SELECT min(p.taken_local) AS v FROM photos p WHERE p.hidden = 0') ?? null
+  const hi = core.sql.val<number | null>('SELECT max(p.taken_local) AS v FROM photos p WHERE p.hidden = 0') ?? null
+  if (lo === null || hi === null) return { ...empty, trips: recentEvents(events) }
+  const years = candidateYears(today, lo, hi)
   const otd = onThisDay(today, years)
-  const recent = recentWindow(today, hi.v)
+  const recent = recentWindow(today, hi)
   return {
     ...empty,
     onThisDay: otd.cards,
@@ -236,7 +237,7 @@ export function lastImportSession(gapMs = 30 * 60_000): ImportSessionDTO | null 
   let end: number | null = null
   let start = 0
   let n = 0
-  for (const r of core.sql.q('SELECT imported_at AS t FROM photos ORDER BY imported_at DESC').iterate() as Iterable<{ t: number }>) {
+  for (const r of core.sql.q<{ t: number }>('SELECT imported_at AS t FROM photos ORDER BY imported_at DESC').iterate()) {
     if (end === null) end = r.t
     else if (start - r.t > gapMs) break
     start = r.t
@@ -248,7 +249,8 @@ export function lastImportSession(gapMs = 30 * 60_000): ImportSessionDTO | null 
 /** Coordinates for hover sync (photos without a location are omitted). */
 export function locatePhotos(ids: number[]): PhotoPointDTO[] {
   if (!ids.length) return []
-  return core.sql
-    .q('SELECT photo_id AS id, lat, lon FROM photo_location WHERE photo_id IN (SELECT value FROM json_each(?))')
-    .all(JSON.stringify(ids)) as PhotoPointDTO[]
+  return core.sql.all<PhotoPointDTO>(
+    'SELECT photo_id AS id, lat, lon FROM photo_location WHERE photo_id IN (SELECT value FROM json_each(?))',
+    JSON.stringify(ids)
+  )
 }

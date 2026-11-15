@@ -6,6 +6,7 @@ import { decodeInput, locateMany, putAnalysis } from '../photos'
 import type { MetadataRecord } from '../../media/metadata'
 import type { RenderResult } from '../../media'
 import { log } from '../../node/log'
+import { qs } from '../util'
 
 /** Core tasks backed by the Media process: metadata extraction and thumbnail rendering. */
 
@@ -28,10 +29,9 @@ export function notifyChanged(ids: number[]): void {
 
 function writeMetadata(photoId: number, r: MetadataRecord): boolean {
   const now = Date.now()
-  const prev = core.sql.q('SELECT user_rev, taken_source FROM photos WHERE id = ?').get(photoId) as
-    { user_rev: number; taken_source: string | null } | undefined
+  const prev = core.sql.get<{ user_rev: number; taken_source: string | null }>('SELECT user_rev, taken_source FROM photos WHERE id = ?', photoId)
   if (!prev) return false
-  const first = !(core.sql.q('SELECT 1 FROM photo_metadata WHERE photo_id = ?').get(photoId) as unknown)
+  const first = !core.sql.val('SELECT 1 FROM photo_metadata WHERE photo_id = ?', photoId)
   core.sql
     .q(
       `INSERT INTO photo_metadata(photo_id, camera_make, camera_model, lens_model, serial, exposure_s, f_number, iso, focal_mm, focal_35mm,
@@ -118,7 +118,7 @@ function writeMetadata(photoId: number, r: MetadataRecord): boolean {
       .run(r.rating && r.rating > 0 ? r.rating : 0, label, reject ? 'reject' : r.pick === 3 ? 'pick' : null, r.title, r.description, photoId)
   }
   // Effective location: never overrides a manual/GPX location.
-  const loc = core.sql.q('SELECT source FROM photo_location WHERE photo_id = ?').get(photoId) as { source: string } | undefined
+  const loc = core.sql.get<{ source: string }>('SELECT source FROM photo_location WHERE photo_id = ?', photoId)
   if (r.gps && (!loc || loc.source === 'exif' || loc.source === 'xmp')) {
     core.sql
       .q(
@@ -225,7 +225,7 @@ async function renderBatch(ids: number[]): Promise<Map<number, string | null>> {
   const found = new Set(locs.map((l) => l.photoId))
   for (const id of ids) if (!found.has(id)) errors.set(id, 'not found')
   const wantAnalysisQ = core.sql.q(
-    `SELECT 1 FROM processing_state WHERE photo_id = ? AND status = 'pending' AND task IN (${ANALYSIS_TASKS.map(() => '?').join(',')}) LIMIT 1`
+    `SELECT 1 FROM processing_state WHERE photo_id = ? AND status = 'pending' AND task IN (${qs(ANALYSIS_TASKS.length)}) LIMIT 1`
   )
   await Promise.all(
     locs.map(async (l) => {
@@ -243,6 +243,7 @@ async function renderBatch(ids: number[]): Promise<Map<number, string | null>> {
         if (r.analysis) putAnalysis(l.photoId, r.analysis)
         storeRender(l.photoId, r)
       } catch (err) {
+        // Reported as this photo's task error (the scheduler records it in processing_state).
         errors.set(l.photoId, err instanceof Error ? err.message : String(err))
       }
     })

@@ -1,6 +1,6 @@
 import { core } from '../ctx'
 import { enqueue } from '../scheduler'
-import { boxStoredToDisplay, clampBox, iou, isRotated, type Box } from './geom'
+import { boxStoredToDisplay, clampBox, iou, isRotated, parseAltBox, type Box } from './geom'
 import { ensurePerson, inTx, refreshFaceCounts } from './people'
 import { announce } from './notify'
 
@@ -39,12 +39,12 @@ const DEDUPE_IOU = 0.3
 export function seedNamedFaces(photoId: number, regions: SeedRegion[]): void {
   const clean = regions.map((r) => ({ ...clampBox(r), name: r.name?.normalize('NFC').trim() || null })).filter((r) => r.w > 0.002 && r.h > 0.002)
   if (!clean.length) return
-  const photo = core.sql.q('SELECT orientation FROM photos WHERE id = ?').get(photoId) as { orientation: number | null } | undefined
+  const photo = core.sql.get<{ orientation: number | null }>('SELECT orientation FROM photos WHERE id = ?', photoId)
   if (!photo) return
   const persons = new Set<number>()
   let changed = false
   inTx(() => {
-    const existing = core.sql.q('SELECT id, x, y, w, h, alt_box, assignment, person_id, imported_name FROM faces WHERE photo_id = ?').all(photoId) as FaceRow[]
+    const existing = core.sql.all<FaceRow>('SELECT id, x, y, w, h, alt_box, assignment, person_id, imported_name FROM faces WHERE photo_id = ?', photoId)
     const now = Date.now()
     const rejected = core.sql.q('SELECT 1 FROM face_rejections WHERE face_id = ? AND person_id = ?')
     for (const r of clean) {
@@ -52,10 +52,13 @@ export function seedNamedFaces(photoId: number, regions: SeedRegion[]): void {
       let best: FaceRow | null = null
       let bestIou = DEDUPE_IOU
       for (const f of existing) {
-        const altF = f.alt_box ? (JSON.parse(f.alt_box) as number[]) : null
-        const cands: Box[] = [f, ...(altF ? [{ x: altF[0], y: altF[1], w: altF[2], h: altF[3] }] : [])]
+        const altF = parseAltBox(f.alt_box)
+        const cands: Box[] = altF ? [f, altF] : [f]
         const o = Math.max(...cands.flatMap((c) => [iou(c, r), alt ? iou(c, alt) : 0]))
-        if (o > bestIou) ((bestIou = o), (best = f))
+        if (o > bestIou) {
+          bestIou = o
+          best = f
+        }
       }
       const personId = r.name ? ensurePerson(r.name) : null
       if (best) {

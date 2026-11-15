@@ -76,6 +76,7 @@ export function classifyEndpoint(kind: ProviderKind, baseUrl: string | null): Cl
   try {
     u = new URL(url)
   } catch {
+    // User-entered URL: reported as a validation error.
     return { scope: 'cloud', host: '', baseUrl: url, error: 'Invalid URL' }
   }
   if (u.protocol !== 'https:' && u.protocol !== 'http:')

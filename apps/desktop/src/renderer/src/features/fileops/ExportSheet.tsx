@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { SelectionDTO } from '@shared/types'
 import type { ExportInfoDTO, ExportOptions, ExportResultDTO } from '@shared/contract/fileops'
-import { errMessage, native, onEvent, rpc } from '../../lib/rpc'
+import { native, onEvent, rpc } from '../../lib/rpc'
+import { logged, toastError } from '../../lib/report'
 import { fmtBytes } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Button, Input, Progress, Sheet, Tabs } from '../../components/ui'
@@ -31,8 +32,10 @@ export function ExportSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
   const set = <K extends keyof ExportOptions>(k: K, v: ExportOptions[K]) => setOpts((o) => ({ ...o, [k]: v }))
 
   useEffect(() => {
-    void rpc('fileops.exportInfo', { sel }).then(setInfo)
-    void rpc('settings.getAll', {}).then((s) => setOpts((o) => ({ ...o, ...s['export.defaults'] })))
+    void rpc('fileops.exportInfo', { sel }).then(setInfo).catch(logged('fileops.exportInfo'))
+    void rpc('settings.getAll', {})
+      .then((s) => setOpts((o) => ({ ...o, ...s['export.defaults'] })))
+      .catch(logged('fileops.exportDefaults'))
     return onEvent('fileops.progress', (p) => p.op === 'export' && p.message !== 'done' && setProgress({ done: p.done, total: p.total }))
   }, [sel])
 
@@ -44,7 +47,7 @@ export function ExportSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
     void rpc('settings.set', {
       key: 'export.defaults',
       value: { mode: opts.mode, longEdge: opts.longEdge, quality: opts.quality, metadata: opts.metadata, template: opts.template }
-    }).catch(() => undefined)
+    }).catch(logged('fileops.exportDefaults'))
     try {
       const r = await rpc('fileops.export', { sel, destToken: dest.token, options: opts })
       setResult(r)
@@ -55,7 +58,7 @@ export function ExportSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
           r.failed ? 'error' : 'success'
         )
     } catch (e) {
-      useApp.getState().toast(errMessage(e), 'error')
+      toastError(e, 'fileops.export')
     } finally {
       setProgress(null)
     }

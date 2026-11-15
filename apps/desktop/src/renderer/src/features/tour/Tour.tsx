@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { isMac, onEvent, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { isTypingTarget } from '../../lib/dom'
 import { useApp } from '../../stores/app'
 import { Button, cx } from '../../components/ui'
@@ -70,7 +71,7 @@ function findTarget(step: Step): DOMRect | null {
 
 export async function finishTour(): Promise<void> {
   useApp.getState().set('tour', false)
-  await rpc('settings.set', { key: 'app.tourDone', value: true }).catch(() => undefined)
+  await rpc('settings.set', { key: 'app.tourDone', value: true }).catch(logged('tour.done'))
 }
 
 const PAD = 6
@@ -99,6 +100,7 @@ export function Tour() {
 
   const measure = useCallback(() => setRect(findTarget(TOUR_STEPS[i])), [i])
   useLayoutEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- measures the spotlight target in the DOM (external system) before paint
     measure()
     // Targets may mount a frame later (inspector, lazily rendered sidebar sections).
     const t = window.setTimeout(measure, 120)
@@ -178,7 +180,16 @@ export function Tour() {
               Back
             </Button>
           )}
-          <Button variant="primary" size="sm" className="ml-1.5" autoFocus onClick={() => (last ? void finishTour() : setI(i + 1))}>
+          <Button
+            variant="primary"
+            size="sm"
+            className="ml-1.5"
+            autoFocus
+            onClick={() => {
+              if (last) void finishTour()
+              else setI(i + 1)
+            }}
+          >
             {last ? 'Done' : 'Next'}
           </Button>
         </div>

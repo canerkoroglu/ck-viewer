@@ -21,6 +21,7 @@ const PANES: Record<PreviewPane, { label: string; icon: ReactNode }> = {
 }
 
 const OVERLAYS: Record<OverlayMode, string> = { always: 'Always', hover: 'On Hover', never: 'Never' }
+const OVERLAY_MODES: OverlayMode[] = ['always', 'hover', 'never']
 
 /** Tile style + overlay options menu (toolbar). */
 export function TileStyleButton() {
@@ -34,7 +35,7 @@ export function TileStyleButton() {
         { type: 'separator' },
         {
           label: 'Show Overlays',
-          submenu: (Object.keys(OVERLAYS) as OverlayMode[]).map((k) => ({
+          submenu: OVERLAY_MODES.map((k) => ({
             id: `ov:${k}`,
             label: OVERLAYS[k],
             type: 'checkbox' as const,
@@ -46,10 +47,12 @@ export function TileStyleButton() {
       ]
     })
     if (!r) return
-    if (r.startsWith('style:')) {
-      st.setTileStyle(r.slice(6) as TileStyle)
+    const pickedStyle = TILE_STYLES.find((k) => r === `style:${k}`)
+    const overlay = OVERLAY_MODES.find((k) => r === `ov:${k}`)
+    if (pickedStyle) {
+      st.setTileStyle(pickedStyle)
       if (!browseGrid) st.setLayout('grid')
-    } else if (r.startsWith('ov:')) st.set('tileOverlays', r.slice(3) as OverlayMode)
+    } else if (overlay) st.set('tileOverlays', overlay)
     else if (r === 'names') st.set('showNames', !st.showNames)
     else if (r === 'scrub') st.set('hoverScrub', !st.hoverScrub)
   }
@@ -68,7 +71,8 @@ export function PreviewPaneButton() {
     const r = await native('menu.popup', {
       items: PREVIEW_PANES.map((k) => ({ id: k, label: PANES[k].label, type: 'checkbox' as const, checked: st.previewPane === k }))
     })
-    if (r) st.set('previewPane', r as PreviewPane)
+    const next = PREVIEW_PANES.find((k) => k === r)
+    if (next) st.set('previewPane', next)
   }
   return (
     <IconButton label={`Preview: ${PANES[pane].label} (⌘⌥P)`} onClick={() => void open()} active={pane !== 'off'}>

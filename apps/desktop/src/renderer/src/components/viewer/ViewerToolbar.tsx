@@ -1,0 +1,80 @@
+import { Expand, Info, Presentation, Search, SquareDashed, X } from 'lucide-react'
+import { isMac } from '../../lib/rpc'
+import { useApp } from '../../stores/app'
+import { IconButton, Stars } from '../ui'
+import type { InfoMode } from '../../features/viewer/logic'
+import { startSlideshow, toggleFullscreen } from '../../features/viewer/actions'
+import { StepToggle } from '../../features/viewer/StepToggle'
+import { BG_LABEL, type Background } from './logic'
+
+/** Viewer title bar: name, position, RAW badge, rating, zoom presets, loupe, background, slideshow, info, full screen. */
+export function ViewerToolbar(p: {
+  name: string
+  counter: string
+  badge: { label: string; title: string } | null
+  rating: number
+  /** Still-image controls (zoom, loupe, background); hidden for videos. */
+  still: boolean
+  zoomLabel: string
+  onZoomPresets: () => void
+  loupeZoom: number
+  loupeOn: boolean
+  onToggleLoupe: () => void
+  bg: Background
+  onNextBg: () => void
+  info: InfoMode
+  onNextInfo: () => void
+}) {
+  return (
+    <div className="drag flex h-10 shrink-0 items-center gap-2 bg-black/80 px-3 pl-[80px]">
+      <div className="no-drag flex min-w-0 flex-1 items-center gap-2 text-[13px]">
+        <span className="truncate">{p.name}</span>
+        <span className="shrink-0 text-white/50 tabular">· {p.counter}</span>
+        {p.badge && (
+          <span title={p.badge.title} className="shrink-0 rounded bg-white/15 px-1.5 py-px text-[10px] font-semibold tracking-wide text-white/85">
+            {p.badge.label}
+          </span>
+        )}
+      </div>
+      <div className="no-drag">
+        <Stars value={p.rating} />
+      </div>
+      <StepToggle />
+      {p.still && (
+        <>
+          <button
+            onClick={p.onZoomPresets}
+            aria-label="Zoom presets"
+            title="Zoom presets (Fit, Fill, 50–400 %)"
+            className="no-drag h-7 min-w-[52px] rounded-md px-2 text-[12px] text-white/75 tabular hover:bg-white/10"
+          >
+            {p.zoomLabel}
+          </button>
+          <IconButton
+            label={`Loupe ${Math.round(p.loupeZoom * 100)}% (hold L, ⇧L toggles, wheel to zoom)`}
+            active={p.loupeOn}
+            onClick={p.onToggleLoupe}
+            className="text-white/70"
+          >
+            <Search size={15} />
+          </IconButton>
+          <IconButton label={`Background: ${BG_LABEL[p.bg]} (B)`} onClick={p.onNextBg} className="text-white/70">
+            <SquareDashed size={15} />
+          </IconButton>
+        </>
+      )}
+      <IconButton label="Slideshow (⌘⇧S)" onClick={() => void startSlideshow()} className="text-white/70">
+        <Presentation size={15} />
+      </IconButton>
+      <IconButton label={`Info: ${p.info} (Tab)`} active={p.info !== 'none'} onClick={p.onNextInfo} className="text-white/70">
+        <Info size={15} />
+      </IconButton>
+      <IconButton label={isMac ? 'Full screen (⌃⌘F)' : 'Full screen (F11)'} onClick={toggleFullscreen} className="text-white/70">
+        <Expand size={15} />
+      </IconButton>
+      <IconButton label="Close (Esc)" onClick={() => useApp.getState().set('viewerOpen', false)} className="text-white/70">
+        <X size={16} />
+      </IconButton>
+    </div>
+  )
+}

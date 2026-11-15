@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { StacksSummaryDTO } from '@shared/contract/stacks'
-import { errMessage, onEvent, rpc } from '../../lib/rpc'
+import { onEvent, rpc } from '../../lib/rpc'
+import { logged, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { Button, Toggle } from '../../components/ui'
 import { Choice, Field, Group } from '../settings/parts'
@@ -12,10 +13,7 @@ export function StacksSettings() {
   const [sum, setSum] = useState<StacksSummaryDTO | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    const load = () =>
-      void rpc('stacks.summary', {})
-        .then(setSum)
-        .catch(() => undefined)
+    const load = () => void rpc('stacks.summary', {}).then(setSum).catch(logged('stacks.summary'))
     load()
     return onEvent('stacks.changed', load)
   }, [])
@@ -27,7 +25,7 @@ export function StacksSettings() {
       setSum(r)
       useApp.getState().toast(`${r.stacks} ${r.stacks === 1 ? 'stack' : 'stacks'}`, 'success')
     } catch (e) {
-      useApp.getState().toast(errMessage(e), 'error')
+      toastError(e, 'stacks.rescan')
     } finally {
       setBusy(false)
     }

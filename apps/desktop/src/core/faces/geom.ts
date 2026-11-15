@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 /** Pure geometry for face boxes (normalised 0–1, top-left origin). */
 
 export interface Box {
@@ -52,6 +54,20 @@ export const clampBox = (b: Box): Box => {
   const x = Math.min(1, Math.max(0, b.x))
   const y = Math.min(1, Math.max(0, b.y))
   return { x, y, w: Math.max(0, Math.min(1 - x, b.w)), h: Math.max(0, Math.min(1 - y, b.h)) }
+}
+
+const AltBoxJson = z.tuple([z.number(), z.number(), z.number(), z.number()])
+
+/**
+ * `faces.alt_box`: JSON `[x, y, w, h]` of an imported region's other orientation interpretation (written by seed.ts).
+ * null when absent or not four numbers.
+ */
+export function parseAltBox(json: string | null): Box | null {
+  if (!json) return null
+  const r = AltBoxJson.safeParse(JSON.parse(json))
+  if (!r.success) return null
+  const [x, y, w, h] = r.data
+  return { x, y, w, h }
 }
 
 /**

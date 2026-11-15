@@ -2,7 +2,8 @@ import type { Database as DB } from 'better-sqlite3'
 import type { ColorLabel } from '@shared/types'
 import type { FieldDiff, ImportPreviewDTO } from '@shared/contract/importers'
 import { absPath } from '../photos'
-import { nameKey, pathKey, type SourceCatalog, type SourceImage } from './model'
+import { fold } from '../util'
+import { pathKey, type SourceCatalog, type SourceImage } from './model'
 
 /** Library-side state of a photo, used for matching and for diffing what an import would change. */
 export interface CatalogPhoto {
@@ -53,7 +54,7 @@ interface IndexRow {
 
 function loadIndex(db: DB): { byPath: Map<string, CatalogPhoto>; byName: Map<string, CatalogPhoto[]> } {
   const rows = db
-    .prepare(
+    .prepare<unknown[], IndexRow>(
       `SELECT p.id, p.rating, p.color_label, p.flag, p.title, p.caption, p.orientation, p.width, p.height, p.taken_local,
               f.size, f.name, r.current_path AS root_path, d.rel_path
        FROM files f
@@ -62,7 +63,7 @@ function loadIndex(db: DB): { byPath: Map<string, CatalogPhoto>; byName: Map<str
        JOIN roots r ON r.id = d.root_id
        WHERE f.role = 'primary' AND f.status <> 'trashed' AND r.status <> 'removed'`
     )
-    .all() as IndexRow[]
+    .all()
   const byPath = new Map<string, CatalogPhoto>()
   const byName = new Map<string, CatalogPhoto[]>()
   for (const r of rows) {
@@ -80,7 +81,7 @@ function loadIndex(db: DB): { byPath: Map<string, CatalogPhoto>; byName: Map<str
       size: r.size
     }
     byPath.set(pathKey(absPath(r.root_path, r.rel_path, r.name)), photo)
-    const k = nameKey(r.name)
+    const k = fold(r.name)
     const list = byName.get(k)
     if (list) list.push(photo)
     else byName.set(k, [photo])
@@ -139,7 +140,7 @@ export function buildPlan(catalog: SourceCatalog, db: DB): ImportPlan {
   }
   const unmatched: string[] = []
   for (const src of pending) {
-    const photo = matchByName(src, byName.get(nameKey(src.name)), used)
+    const photo = matchByName(src, byName.get(fold(src.name)), used)
     if (photo) {
       used.add(photo.id)
       items.push({ src, photo })
@@ -165,7 +166,7 @@ export function buildPlan(catalog: SourceCatalog, db: DB): ImportPlan {
     for (const k of src.keywords) keywordIds.add(k)
     keywordAssignments += src.keywords.length
     faces += src.faces.length
-    for (const f of src.faces) people.add(nameKey(f.name))
+    for (const f of src.faces) people.add(fold(f.name))
   }
   const matchedSrc = new Set(items.map((i) => i.src.id))
   let collections = 0

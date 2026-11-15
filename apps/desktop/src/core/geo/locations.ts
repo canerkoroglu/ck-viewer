@@ -31,7 +31,7 @@ type Snapshot = Map<number, LocState | null>
 function snapshot(ids: number[]): Snapshot {
   const out: Snapshot = new Map(ids.map((id) => [id, null]))
   for (const chunk of chunks(ids)) {
-    const rows = core.sql.db.prepare(`SELECT * FROM photo_location WHERE photo_id IN (${qs(chunk.length)})`).all(...chunk) as LocState[]
+    const rows = core.sql.db.prepare<unknown[], LocState>(`SELECT * FROM photo_location WHERE photo_id IN (${qs(chunk.length)})`).all(...chunk)
     for (const r of rows) out.set(r.photo_id, r)
   }
   return out
@@ -68,7 +68,11 @@ type Change = (prev: LocState | null, id: number) => LocState | null
 async function edit(ids: number[], label: string, change: Change): Promise<number> {
   const exist = new Set<number>()
   for (const chunk of chunks(ids))
-    for (const r of core.sql.db.prepare(`SELECT id FROM photos WHERE id IN (${qs(chunk.length)})`).all(...chunk) as { id: number }[]) exist.add(r.id)
+    for (const id of core.sql.db
+      .prepare<unknown[], number>(`SELECT id FROM photos WHERE id IN (${qs(chunk.length)})`)
+      .pluck()
+      .all(...chunk))
+      exist.add(id)
   const valid = ids.filter((id) => exist.has(id))
   if (!valid.length) return 0
   const before = snapshot(valid)

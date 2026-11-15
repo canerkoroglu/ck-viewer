@@ -37,7 +37,7 @@ export function listBackups(): BackupDTO[] {
       const s = statSync(join(dir, name))
       out.push({ name, bytes: s.size, createdAt: s.mtimeMs, kind: kindOf(name) })
     } catch {
-      /* vanished */
+      // Vanished between readdir and stat (deleted/pruned concurrently): not listed.
     }
   }
   return out.sort((a, b) => b.createdAt - a.createdAt)
@@ -93,6 +93,7 @@ function readJson<T>(file: string, schema: z.ZodType<T>): T | null {
     const r = schema.safeParse(JSON.parse(readFileSync(file, 'utf8')))
     return r.success ? r.data : null
   } catch {
+    // Unreadable/corrupt state file: treated as absent (documented above).
     return null
   }
 }

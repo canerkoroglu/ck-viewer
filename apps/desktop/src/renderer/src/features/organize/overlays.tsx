@@ -1,13 +1,14 @@
-import { useEffect, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useState, type DragEvent } from 'react'
 import type { AlbumDTO } from '@shared/contract/tags'
 import type { TileDTO } from '@shared/types'
-import { errMessage, rpc } from '../../lib/rpc'
+import { rpc } from '../../lib/rpc'
 import { fmtCount, fmtTaken } from '../../lib/format'
 import { thumbUrl } from '../../lib/thumb'
 import { selectionCount, selectionDto, useApp } from '../../stores/app'
 import { Button, Input, Sheet, Tabs, cx } from '../../components/ui'
 import { SmartEditor } from './RuleBuilder'
-import { run, toast, useOverlay, type PromptSpec } from './data'
+import { logged, toastError } from '../../lib/report'
+import { run, useOverlay, type PromptSpec } from './data'
 
 /** Feature-owned modal sheets, rendered in their own root so they work in every view. */
 
@@ -51,8 +52,8 @@ const fromInput = (s: string) => Date.parse(`${s}:00Z`)
 /** META-07: shift by ±days/hours/minutes (camera clock / timezone errors) or set an exact date. */
 function DateShiftSheet() {
   const close = () => useOverlay.getState().set('dateShift', false)
-  const count = useApp((s) => selectionCount(s)) || (useApp.getState().focusId !== null ? 1 : 0)
   const focusId = useApp((s) => s.focusId)
+  const count = useApp((s) => selectionCount(s)) || (focusId !== null ? 1 : 0)
   const [mode, setMode] = useState<'shift' | 'set'>('shift')
   const [sign, setSign] = useState<1 | -1>(1)
   const [d, setD] = useState(0)
@@ -62,10 +63,12 @@ function DateShiftSheet() {
   const [exact, setExact] = useState('')
   useEffect(() => {
     if (focusId === null) return
-    void rpc('photo.detail', { id: focusId }).then((p) => {
-      setTaken(p.taken)
-      if (p.taken) setExact(toInput(p.taken))
-    })
+    void rpc('photo.detail', { id: focusId })
+      .then((p) => {
+        setTaken(p.taken)
+        if (p.taken) setExact(toInput(p.taken))
+      })
+      .catch(logged('organize.dateShift.detail'))
   }, [focusId])
   const delta = sign * (d * 1440 + h * 60 + m)
   const preview = taken === null ? null : mode === 'shift' ? taken + delta * 60000 : exact ? fromInput(exact) : null
@@ -140,6 +143,15 @@ function DateShiftSheet() {
 
 const ARRANGE_LIMIT = 1000
 
+/** The album's first {@link ARRANGE_LIMIT} tiles in album order, and its photo count. */
+async function albumTiles(albumId: number): Promise<{ total: number; tiles: TileDTO[] }> {
+  const q = await rpc('query.open', { spec: { source: { kind: 'album', id: albumId }, includeHidden: true } })
+  const tiles: TileDTO[] = []
+  for (let s = 0; s < Math.min(q.total, ARRANGE_LIMIT); s += 500) tiles.push(...(await rpc('query.window', { queryId: q.queryId, start: s, count: 500 })))
+  void rpc('query.close', { queryId: q.queryId }).catch(logged('organize.arrange.close'))
+  return { total: q.total, tiles }
+}
+
 /** Manual order for an album: drag thumbnails; positions are fractional so only moved photos change. */
 function ArrangeSheet({ album }: { album: AlbumDTO }) {
   const close = () => useOverlay.getState().set('arrangeAlbum', null)
@@ -147,19 +159,17 @@ function ArrangeSheet({ album }: { album: AlbumDTO }) {
   const [total, setTotal] = useState(0)
   const [drag, setDrag] = useState<number | null>(null)
   const [over, setOver] = useState<number | 'end' | null>(null)
-  const load = async () => {
-    try {
-      const q = await rpc('query.open', { spec: { source: { kind: 'album', id: album.id }, includeHidden: true } })
-      setTotal(q.total)
-      const out: TileDTO[] = []
-      for (let s = 0; s < Math.min(q.total, ARRANGE_LIMIT); s += 500) out.push(...(await rpc('query.window', { queryId: q.queryId, start: s, count: 500 })))
-      void rpc('query.close', { queryId: q.queryId }).catch(() => undefined)
-      setTiles(out)
-    } catch (e) {
-      toast(errMessage(e), 'error')
-    }
-  }
-  useEffect(() => void load(), [album.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const load = useCallback(
+    () =>
+      albumTiles(album.id)
+        .then((r) => {
+          setTotal(r.total)
+          setTiles(r.tiles)
+        })
+        .catch((e: unknown) => toastError(e, 'organize.arrange.load')),
+    [album.id]
+  )
+  useEffect(() => void load(), [load])
   const drop = async (beforeId: number | null) => {
     const moved = drag
     setDrag(null)
@@ -173,7 +183,7 @@ function ArrangeSheet({ album }: { album: AlbumDTO }) {
     try {
       await rpc('albums.reorder', { albumId: album.id, photoIds: [moved], beforeId })
     } catch (e) {
-      toast(errMessage(e), 'error')
+      toastError(e, 'organize.arrange.reorder')
       void load()
     }
   }

@@ -4,7 +4,8 @@ import { RpcError } from '@shared/rpc'
 import { core } from '../ctx'
 import { log } from '../../node/log'
 import { addFtsContributor } from '../fts'
-import { resolveSelection, tilesFor } from '../query'
+import { resolveSelection } from '../query'
+import { tilesFor } from '../tiles'
 import { enqueue, registerTask } from '../scheduler'
 import { countryNameOf } from '../util'
 import { touchEvents } from '../events'
@@ -23,13 +24,25 @@ function tiles(ids: number[], offset: number, limit: number) {
   return { total: ids.length, tiles: page.flatMap((id) => t.get(id) ?? []) }
 }
 
+interface PlaceCountRow {
+  cc: string
+  admin1: string | null
+  city: string | null
+  n: number
+}
+
+interface LocationNamesRow {
+  photo_id: number
+  country_cc: string
+  admin1: string | null
+  city: string | null
+}
+
 function places(): PlaceTreeCountry[] {
-  const rows = core.sql
-    .q(
-      `SELECT l.country_cc AS cc, l.admin1, l.city, count(*) AS n FROM photo_location l JOIN photos p ON p.id = l.photo_id
+  const rows = core.sql.all<PlaceCountRow>(
+    `SELECT l.country_cc AS cc, l.admin1, l.city, count(*) AS n FROM photo_location l JOIN photos p ON p.id = l.photo_id
        WHERE p.hidden = 0 AND l.country_cc IS NOT NULL GROUP BY l.country_cc, l.admin1, l.city`
-    )
-    .all() as { cc: string; admin1: string | null; city: string | null; n: number }[]
+  )
   const byCc = new Map<string, PlaceTreeCountry>()
   for (const r of rows) {
     let c = byCc.get(r.cc)
@@ -70,7 +83,7 @@ export const handlers: HandlerModule = {
   'geo.status': () => {
     const geo = geocoder()
     const home = resolveHome()
-    const ungeocoded = (core.sql.q('SELECT count(*) AS n FROM photo_location WHERE geocoded = 0').get() as { n: number }).n
+    const ungeocoded = core.sql.val('SELECT count(*) AS n FROM photo_location WHERE geocoded = 0') ?? 0
     return {
       geonames: !!geo,
       attribution: geo?.attribution ?? 'Contains data from GeoNames (geonames.org), CC BY 4.0',
@@ -140,9 +153,10 @@ export function init(): void {
   // FTS: country names (ISO code alone is not searchable as "Italy") plus city/region.
   addFtsContributor((ids) => {
     const out = new Map<number, string>()
-    const rows = core.sql
-      .q('SELECT photo_id, country_cc, admin1, city FROM photo_location WHERE photo_id IN (SELECT value FROM json_each(?)) AND country_cc IS NOT NULL')
-      .all(JSON.stringify(ids)) as { photo_id: number; country_cc: string; admin1: string | null; city: string | null }[]
+    const rows = core.sql.all<LocationNamesRow>(
+      'SELECT photo_id, country_cc, admin1, city FROM photo_location WHERE photo_id IN (SELECT value FROM json_each(?)) AND country_cc IS NOT NULL',
+      JSON.stringify(ids)
+    )
     const geo = geocoder()
     for (const r of rows) {
       const names = new Set([countryNameOf(r.country_cc), geo?.country(r.country_cc)?.name, r.city, r.admin1].filter((s): s is string => !!s))

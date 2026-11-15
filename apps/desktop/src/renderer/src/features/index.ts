@@ -1,4 +1,4 @@
-import type { FeatureModule } from './types'
+import type { CenterViewKey, FeatureModule } from './types'
 import { feature as people } from './people'
 import { feature as map } from './map'
 import { feature as events } from './events'
@@ -48,7 +48,7 @@ export function initFeatures(): void {
 export const sidebarSections = () => features.flatMap((f) => f.sidebar ?? []).sort((a, b) => a.order - b.order)
 export const inspectorSections = () => features.flatMap((f) => f.inspector ?? []).sort((a, b) => a.order - b.order)
 export const settingsSections = () => features.flatMap((f) => f.settings ?? []).sort((a, b) => a.order - b.order)
-export const viewFor = (key: string) => features.map((f) => f.views?.[key as keyof NonNullable<FeatureModule['views']>]).find(Boolean)
+export const viewFor = (key: CenterViewKey) => features.map((f) => f.views?.[key]).find(Boolean)
 export function runCommand(cmd: string): boolean {
   for (const f of features) {
     const h = f.commands?.[cmd]

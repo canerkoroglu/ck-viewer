@@ -4,7 +4,7 @@ import { native } from '../lib/rpc'
 import { isMac } from '../lib/rpc'
 import { useApp } from '../stores/app'
 import { SearchBox } from './SearchBox'
-import { IconButton, LABEL_COLORS, cx } from './ui'
+import { COLOR_LABELS, IconButton, LABEL_COLORS, cx } from './ui'
 import { Breadcrumb } from '../features/goto/Breadcrumb'
 import { PreviewPaneButton, TileStyleButton } from '../features/viewer/BrowseControls'
 
@@ -37,7 +37,10 @@ async function sortMenu() {
   if (!r) return
   if (r === 'default') st.setSort(null)
   else if (r === 'asc' || r === 'desc') st.setSort({ key: cur?.key ?? 'taken', dir: r })
-  else st.setSort({ key: r as SortKey, dir: cur?.dir ?? (r === 'name' ? 'asc' : 'desc') })
+  else {
+    const key = SORTS.find((s) => s.key === r)?.key
+    if (key) st.setSort({ key, dir: cur?.dir ?? (key === 'name' ? 'asc' : 'desc') })
+  }
 }
 
 export function Toolbar() {
@@ -129,7 +132,7 @@ export function FilterBar() {
         </button>
       ))}
       <div className="mx-2 h-4 w-px bg-line" />
-      {(Object.keys(LABEL_COLORS) as (keyof typeof LABEL_COLORS)[]).map((l) => (
+      {COLOR_LABELS.map((l) => (
         <button
           key={l}
           aria-label={`${l} label`}

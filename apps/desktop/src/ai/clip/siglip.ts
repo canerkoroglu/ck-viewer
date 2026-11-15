@@ -1,4 +1,4 @@
-import { session, releaseSession, ort } from '../ort'
+import { session, releaseSession, floatData, ort } from '../ort'
 import { SIGLIP_SIZE, l2normalize, writePixelValues, type Rgb } from './preprocess'
 import { SiglipTokenizer, SIGLIP_MAX_LEN } from './tokenizer'
 
@@ -21,7 +21,7 @@ export interface SiglipPaths {
 const PLANE = 3 * SIGLIP_SIZE * SIGLIP_SIZE
 
 function rows(t: ort.Tensor, n: number): Float32Array[] {
-  const data = t.data as Float32Array
+  const data = floatData(t)
   const dim = data.length / n
   const out: Float32Array[] = []
   for (let i = 0; i < n; i++) out.push(l2normalize(data.slice(i * dim, (i + 1) * dim)))

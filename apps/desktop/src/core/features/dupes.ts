@@ -6,6 +6,7 @@ import { listGroups, mergeIntoKeepers, resolveGroups, setKeeper, trashPlan } fro
 import { requestScan, scanIfChanged, scanNow, summary } from '../dupes/scan'
 import { removePhotos } from '../dupes/store'
 import { initChash } from '../dupes/chash'
+import { groupHead, groupMemberIds } from '../dupes/queries'
 
 /** Duplicates and bulk resolution — feature module (handlers + init). */
 
@@ -28,10 +29,9 @@ export function init(): void {
   initChash()
   registerSourceCompiler('dupgroup', (src) => {
     if (src.kind !== 'dupgroup') throw new RpcError('VALIDATION', 'dupgroup source expected')
-    const g = core.sql.q('SELECT kind, keeper_photo_id FROM duplicate_groups WHERE id = ?').get(src.id) as
-      { kind: keyof typeof KIND_LABEL; keeper_photo_id: number | null } | undefined
+    const g = groupHead(src.id)
     if (!g) throw new RpcError('NOT_FOUND', 'Duplicate group not found')
-    const ids = (core.sql.q('SELECT photo_id FROM duplicate_members WHERE group_id = ?').raw(true).all(src.id) as [number][]).map((r) => r[0])
+    const ids = groupMemberIds(src.id)
     const keeper = g.keeper_photo_id === null ? null : Math.trunc(Number(g.keeper_photo_id))
     return {
       rule: { field: 'ids', cmp: 'in', value: ids },

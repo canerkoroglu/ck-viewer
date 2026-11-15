@@ -65,9 +65,9 @@ export function initEventsAuto(): void {
   })
   // First pass soon after startup when the library has photos but no events yet.
   const t = setTimeout(() => {
-    const ev = core.sql.q('SELECT count(*) AS n FROM events').get() as { n: number }
-    const ph = core.sql.q('SELECT count(*) AS n FROM photos WHERE taken_local IS NOT NULL').get() as { n: number }
-    if (!ev.n && ph.n) full()
+    const events = core.sql.val('SELECT count(*) AS n FROM events') ?? 0
+    const dated = core.sql.val('SELECT count(*) AS n FROM photos WHERE taken_local IS NOT NULL') ?? 0
+    if (!events && dated) full()
   }, 15000)
   t.unref?.()
 }

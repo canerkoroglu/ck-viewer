@@ -52,7 +52,7 @@ function dto(r: EventRow): EventDTO {
 }
 
 const getEvent = (id: number): EventDTO | null => {
-  const r = core.sql.q(`${SELECT} WHERE e.id = ?`).get(id) as EventRow | undefined
+  const r = core.sql.get<EventRow>(`${SELECT} WHERE e.id = ?`, id)
   return r ? dto(r) : null
 }
 
@@ -69,13 +69,17 @@ export const handlers: HandlerModule = {
       params.push(Date.UTC(year, 0, 1), Date.UTC(year + 1, 0, 1))
     }
     const w = where.length ? `WHERE ${where.join(' AND ')}` : ''
-    const total = (core.sql.db.prepare(`SELECT count(*) AS n FROM events e ${w}`).get(...params) as { n: number }).n
-    const rows = core.sql.db.prepare(`${SELECT} ${w} ORDER BY e.start_local DESC LIMIT ? OFFSET ?`).all(...params, limit, offset) as EventRow[]
+    const total =
+      core.sql.db
+        .prepare<unknown[], number>(`SELECT count(*) AS n FROM events e ${w}`)
+        .pluck()
+        .get(...params) ?? 0
+    const rows = core.sql.db.prepare<unknown[], EventRow>(`${SELECT} ${w} ORDER BY e.start_local DESC LIMIT ? OFFSET ?`).all(...params, limit, offset)
     return { items: rows.map(dto), total }
   },
   'events.get': ({ id }) => getEvent(id),
   'events.rename': ({ id, title }) => {
-    const row = core.sql.q('SELECT auto_title, title FROM events WHERE id = ?').get(id) as { auto_title: string | null; title: string } | undefined
+    const row = core.sql.get<{ auto_title: string | null; title: string }>('SELECT auto_title, title FROM events WHERE id = ?', id)
     if (!row) throw new RpcError('NOT_FOUND', 'Event not found')
     const t = title.trim()
     if (t) core.sql.q('UPDATE events SET title = ?, user_title = 1 WHERE id = ?').run(t, id)

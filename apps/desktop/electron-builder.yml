@@ -45,8 +45,11 @@ mac:
       arch: [arm64]
     - target: zip
       arch: [arm64]
-  identity: '-'
-  hardenedRuntime: false
+  # Identity, notarization and the hardened runtime are chosen by scripts/dist-mac.mjs:
+  # Developer ID (+ notarize via the `ck-notary` Keychain profile) → Apple Development → ad-hoc.
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
   gatekeeperAssess: false
   minimumSystemVersion: '14.0'
   extendInfo:

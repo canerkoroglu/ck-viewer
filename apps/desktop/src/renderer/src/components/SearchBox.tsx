@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { parseSearch } from '@shared/search-syntax'
 import { useApp } from '../stores/app'
+import { logged } from '../lib/report'
 import { cx } from './ui'
 
 /**
@@ -32,7 +33,19 @@ export function SearchBox() {
   const [focus, setFocus] = useState(false)
   const ref = useRef<HTMLInputElement>(null)
 
-  useEffect(() => setDraft(search), [search])
+  // The applied search changed elsewhere (navigation, saved search): show it.
+  const [shownSearch, setShownSearch] = useState(search)
+  if (shownSearch !== search) {
+    setShownSearch(search)
+    setDraft(search)
+  }
+  // Suggestions only while focused with text; leaving that state drops them.
+  const suggesting = focus && !!draft.trim()
+  const [wasSuggesting, setWasSuggesting] = useState(suggesting)
+  if (wasSuggesting !== suggesting) {
+    setWasSuggesting(suggesting)
+    if (!suggesting) setSugs([])
+  }
   useEffect(() => {
     const t = setTimeout(() => {
       if (draft !== useApp.getState().search) setSearch(draft)
@@ -40,13 +53,17 @@ export function SearchBox() {
     return () => clearTimeout(t)
   }, [draft, setSearch])
   useEffect(() => {
-    if (!focus || !draft.trim()) return setSugs([])
+    if (!suggesting) return
     let alive = true
-    void Promise.all(providers.map((p) => p(draft).catch(() => []))).then((r) => alive && (setSugs(r.flat().slice(0, 10)), setHi(0)))
+    void Promise.all(providers.map((p) => p(draft).catch(logged('search.suggest', [])))).then((r) => {
+      if (!alive) return
+      setSugs(r.flat().slice(0, 10))
+      setHi(0)
+    })
     return () => {
       alive = false
     }
-  }, [draft, focus])
+  }, [draft, suggesting])
   useEffect(() => {
     const onFocus = () => ref.current?.focus()
     window.addEventListener('ck:focus-search', onFocus)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { PhotoDetailDTO, ProxyStatusDTO } from '@shared/types'
-import { onEvent, rpc } from '../../lib/rpc'
+import { errMessage, onEvent, rpc } from '../../lib/rpc'
+import { useResetOnChange } from './hooks'
 import { originalUrl, previewUrl, thumbUrl } from '../../lib/thumb'
 
 /**
@@ -52,17 +53,20 @@ const IDLE: Playable = { state: 'idle', progress: null, error: null, ready: fals
  * and following `media.proxy.progress`. `enabled=false` skips the check (native playback or not requested yet).
  */
 export function usePlayable(id: number | null, part: 'media' | 'live', enabled: boolean): Playable {
-  const [st, setSt] = useState<Playable>(IDLE)
+  const initial = (): Playable => (id === null || !enabled ? IDLE : { ...IDLE, state: 'checking' })
+  const [st, setSt] = useState<Playable>(initial)
+  // A new request starts from "checking" (or idle when disabled) until its first status arrives.
+  useResetOnChange(`${id}:${part}:${enabled}`, () => setSt(initial()))
   useEffect(() => {
-    if (id === null || !enabled) return setSt(IDLE)
+    if (id === null || !enabled) return
     let live = true
     const apply = (s: { state: ProxyStatusDTO['state']; progress: number | null; error: string | null }) =>
       live && setSt({ state: s.state, progress: s.progress, error: s.error, ready: s.state === 'ready' || s.state === 'native' })
-    setSt({ ...IDLE, state: 'checking' })
     const off = onEvent('media.proxy.progress', (p) => p.id === id && p.part === part && apply(p))
+    // A failed status call is shown by the player ("Couldn't prepare a playable copy: …").
     void rpc('photo.proxyStatus', { id, part, start: true })
       .then(apply)
-      .catch((e: unknown) => apply({ state: 'failed', progress: null, error: e instanceof Error ? e.message : String(e) }))
+      .catch((e: unknown) => apply({ state: 'failed', progress: null, error: errMessage(e) }))
     return () => {
       live = false
       off()

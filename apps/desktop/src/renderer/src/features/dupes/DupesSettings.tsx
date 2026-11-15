@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { errMessage, rpc } from '../../lib/rpc'
+import { rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Button, Toggle } from '../../components/ui'
@@ -17,7 +18,7 @@ export function DupesSettings() {
       const r = await rpc('dupes.scan', {})
       useApp.getState().toast(`${fmtCount(r.groups)} duplicate ${r.groups === 1 ? 'group' : 'groups'} found`, 'success')
     } catch (e) {
-      useApp.getState().toast(errMessage(e), 'error')
+      toastError(e, 'dupes.scan')
     } finally {
       setBusy(false)
     }

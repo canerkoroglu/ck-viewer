@@ -34,6 +34,7 @@ function quickCheck(path: string): number {
     if (qc !== 'ok') throw new Error(`backup failed integrity check (${String(qc)})`)
     const hasPhotos = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'photos'`).get()
     if (!hasPhotos) throw new Error('not a CK Viewer catalog')
+    // `pragma(…, { simple: true })` is typed unknown; user_version is always an integer.
     return db.pragma('user_version', { simple: true }) as number
   } finally {
     db.close()
@@ -56,7 +57,7 @@ function clearThumbs(catalogDir: string): void {
       try {
         db.exec(`DELETE FROM ${t}`)
       } catch {
-        /* table not created yet */
+        // Table not created yet (older cache schema): nothing to clear.
       }
     }
   } finally {

@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from 'react'
 import type { SemanticStatusDTO } from '@shared/contract/search'
 import { onEvent, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 
 /** Shared semantic-search status (model, index progress), refreshed by settings/model/job events. */
 
 let snapshot: SemanticStatusDTO | null = null
 let wired = false
 let inflight: Promise<SemanticStatusDTO | null> | null = null
-let timer: ReturnType<typeof setTimeout> | null = null
+let timer: number | null = null
 const subs = new Set<() => void>()
 
 export function setStatus(s: SemanticStatusDTO): void {
@@ -17,8 +18,12 @@ export function setStatus(s: SemanticStatusDTO): void {
 
 export function refreshStatus(): Promise<SemanticStatusDTO | null> {
   inflight ??= rpc('search.status', {})
-    .then((s) => (setStatus(s), s))
-    .catch(() => null)
+    .then((s) => {
+      setStatus(s)
+      return s
+    })
+    // Callers treat null as "status unknown" (settings show Loading…, no search suggestion).
+    .catch(logged('search.status', null))
     .finally(() => (inflight = null))
   return inflight
 }
@@ -26,7 +31,7 @@ export function refreshStatus(): Promise<SemanticStatusDTO | null> {
 /** Coalesced refresh for chatty events (job progress). */
 function soon(): void {
   if (timer) return
-  timer = setTimeout(() => {
+  timer = window.setTimeout(() => {
     timer = null
     void refreshStatus()
   }, 1500)

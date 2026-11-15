@@ -40,8 +40,7 @@ export const contractGroups = {
   stacks: stacksMethods
 }
 
-/** Bump when the renderer↔Core contract changes incompatibly; preload refuses a mismatched Core. */
-export const CONTRACT_VERSION = 1
+export { CONTRACT_VERSION } from './version'
 
 export const contract = {
   ...libraryMethods,
@@ -93,6 +92,7 @@ export interface EventMap {
   'import.progress': { kind: string; done: number; total: number; message: string }
   toast: { message: string; kind?: 'info' | 'error' | 'success' }
   'settings.changed': { key: string; value: unknown }
+  'contract.hello': { version: number }
   'fileops.progress': { op: 'rename' | 'undo' | 'export' | 'backup'; done: number; total: number; message: string }
   'fileops.changed': Record<string, never>
   'llm.progress': { purpose: string; done: number; total: number; message: string }

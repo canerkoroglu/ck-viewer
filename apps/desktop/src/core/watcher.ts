@@ -72,17 +72,15 @@ export async function unwatchRoot(rootId: number): Promise<void> {
   const s = subs.get(rootId)
   subs.delete(rootId)
   clearTimeout(timers.get(rootId))
-  if (s) await s.unsubscribe().catch(() => undefined)
+  if (s) await s.unsubscribe().catch((err) => log.warn('unwatch failed', { rootId, err: String(err) }))
 }
 
 export async function startWatchers(): Promise<void> {
-  const roots = core.sql.q(`SELECT id, current_path FROM roots WHERE status = 'online' AND watch = 1`).all() as {
-    id: number
-    current_path: string
-  }[]
+  const roots = core.sql.all<{ id: number; current_path: string }>(`SELECT id, current_path FROM roots WHERE status = 'online' AND watch = 1`)
   for (const r of roots) await watchRoot(r.id, r.current_path)
 }
 
 export async function stopWatchers(): Promise<void> {
-  for (const id of [...subs.keys()]) await unwatchRoot(id)
+  // unwatchRoot deletes the current key synchronously, which Map iteration tolerates.
+  for (const id of subs.keys()) await unwatchRoot(id)
 }

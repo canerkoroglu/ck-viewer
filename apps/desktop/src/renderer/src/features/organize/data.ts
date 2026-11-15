@@ -3,33 +3,38 @@ import { create } from 'zustand'
 import type { AlbumDTO, SmartAlbumDTO, TagDTO } from '@shared/contract/tags'
 import type { RuleNode } from '@shared/query'
 import type { MutationResult } from '@shared/contract'
-import { errMessage, onEvent, rpc } from '../../lib/rpc'
+import { onEvent, rpc } from '../../lib/rpc'
 import { undoAction } from '../../lib/actions'
+import { logged, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 
 /** Shared data hooks and overlay state for the organize feature (tags, albums, smart albums). */
 
-function useLive<T>(load: () => Promise<T>, events: ('tags.changed' | 'albums.changed' | 'query.invalidated' | 'settings.changed')[], initial: T) {
-  const [data, setData] = useState<T>(initial)
-  const reload = useCallback(
-    () =>
-      void load()
-        .then(setData)
-        .catch(() => undefined),
-    []
-  ) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    reload()
-    const offs = events.map((e) => onEvent(e, reload))
-    return () => offs.forEach((o) => o())
-  }, [reload]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { data, reload }
+type LiveEvent = 'tags.changed' | 'albums.changed' | 'query.invalidated' | 'settings.changed'
+
+/** Hook over a list loaded from Core and reloaded on `events`; `load`/`events` are module constants, so `reload` is stable. */
+function liveData<T>(context: string, load: () => Promise<T>, events: LiveEvent[], initial: T) {
+  return function useLiveData() {
+    const [data, setData] = useState<T>(initial)
+    const reload = useCallback(() => void load().then(setData).catch(logged(context)), [])
+    useEffect(() => {
+      reload()
+      const offs = events.map((e) => onEvent(e, reload))
+      return () => offs.forEach((o) => o())
+    }, [reload])
+    return { data, reload }
+  }
 }
 
-export const useTags = () => useLive<TagDTO[]>(() => rpc('tags.list', {}), ['tags.changed'], [])
-export const useAlbums = () => useLive<AlbumDTO[]>(() => rpc('albums.list', {}), ['albums.changed'], [])
-export const useSmartAlbums = () => useLive<SmartAlbumDTO[]>(() => rpc('smart.list', {}), ['albums.changed', 'query.invalidated'], [])
-export const useQuickSlots = () => useLive<(number | null)[]>(() => rpc('settings.getAll', {}).then((s) => s['tags.quickSlots']), ['settings.changed'], [])
+export const useTags = liveData<TagDTO[]>('organize.tags', () => rpc('tags.list', {}), ['tags.changed'], [])
+export const useAlbums = liveData<AlbumDTO[]>('organize.albums', () => rpc('albums.list', {}), ['albums.changed'], [])
+export const useSmartAlbums = liveData<SmartAlbumDTO[]>('organize.smartAlbums', () => rpc('smart.list', {}), ['albums.changed', 'query.invalidated'], [])
+export const useQuickSlots = liveData<(number | null)[]>(
+  'organize.quickSlots',
+  () => rpc('settings.getAll', {}).then((s) => s['tags.quickSlots']),
+  ['settings.changed'],
+  []
+)
 
 /** Children by parent id (null = roots), preserving list order. */
 export function childrenOf<T extends { parentId: number | null }>(items: T[]): Map<number | null, T[]> {
@@ -54,7 +59,7 @@ export async function run(fn: () => Promise<MutationResult>): Promise<MutationRe
     toast(r.label, r.count ? 'success' : 'info', r.undoable && r.count > 0)
     return r
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'organize.run')
     return null
   }
 }
@@ -64,7 +69,7 @@ export async function attempt<T>(fn: () => Promise<T>): Promise<T | null> {
   try {
     return await fn()
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'organize.attempt')
     return null
   }
 }
@@ -101,8 +106,21 @@ export const useOverlay = create<OverlayState>((set) => ({
   smart: null,
   dateShift: false,
   arrangeAlbum: null,
-  set: (k, v) => set({ [k]: v } as Partial<OverlayState>)
+  set: (k, v) => {
+    const patch: Partial<OverlayState> = {}
+    patch[k] = v
+    set(patch)
+  }
 }))
+
+export const anyOverlayOpen = (s: OverlayState) => !!(s.prompt || s.smart || s.dateShift || s.arrangeAlbum)
+
+/** Close every organize overlay (error-boundary dismiss); a pending prompt resolves to null (cancelled). */
+export function closeOverlays(): void {
+  const { prompt } = useOverlay.getState()
+  useOverlay.setState({ prompt: null, smart: null, dateShift: false, arrangeAlbum: null })
+  prompt?.resolve(null)
+}
 
 /** In-app text prompt (native dialogs have no text input). */
 export function promptText(spec: Omit<PromptSpec, 'resolve'>): Promise<string | null> {
@@ -137,6 +155,7 @@ export function recentTags(): number[] {
     const v: unknown = JSON.parse(localStorage.getItem('ck.recentTags') ?? '[]')
     return Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number') : []
   } catch {
+    // Missing or hand-edited storage: no recent tags is the right fallback.
     return []
   }
 }

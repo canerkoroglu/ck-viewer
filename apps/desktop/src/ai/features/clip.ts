@@ -23,11 +23,11 @@ const indexes = new Map<string, VectorIndex>()
 function indexFor(modelId: string): VectorIndex | null {
   const hit = indexes.get(modelId)
   if (hit) return hit
-  const first = ai.vectors.prepare('SELECT dim FROM image_embeddings WHERE model_id = ? LIMIT 1').get(modelId) as { dim: number } | undefined
+  const first = ai.vectors.prepare<[string], { dim: number }>('SELECT dim FROM image_embeddings WHERE model_id = ? LIMIT 1').get(modelId)
   if (!first) return null
   const t0 = Date.now()
   const idx = new VectorIndex(first.dim)
-  const rows = ai.vectors.prepare('SELECT photo_id, vec FROM image_embeddings WHERE model_id = ?').raw(true).iterate(modelId) as Iterable<[number, Buffer]>
+  const rows = ai.vectors.prepare<[string], [number, Buffer]>('SELECT photo_id, vec FROM image_embeddings WHERE model_id = ?').raw(true).iterate(modelId)
   for (const [id, vec] of rows) idx.upsert(id, f32(vec))
   indexes.set(modelId, idx)
   log.info('image index loaded', { modelId, n: idx.size, ms: Date.now() - t0 })
@@ -35,10 +35,10 @@ function indexFor(modelId: string): VectorIndex | null {
 }
 
 function floatVectors(modelId: string, ids: number[]): Float32Array[] {
-  const q = ai.vectors.prepare('SELECT vec FROM image_embeddings WHERE model_id = ? AND photo_id = ?')
+  const q = ai.vectors.prepare<[string, number], { vec: Buffer }>('SELECT vec FROM image_embeddings WHERE model_id = ? AND photo_id = ?')
   const out: Float32Array[] = []
   for (const id of ids) {
-    const r = q.get(modelId, id) as { vec: Buffer } | undefined
+    const r = q.get(modelId, id)
     if (r) out.push(f32(r.vec))
   }
   return out

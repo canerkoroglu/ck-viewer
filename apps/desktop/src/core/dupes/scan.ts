@@ -41,14 +41,21 @@ let timer: ReturnType<typeof setTimeout> | null = null
 let lastScanAt: number | null = null
 let lastSignature = ''
 
+interface SignatureRow {
+  n: number
+  ph: number
+  ch: number
+  sz: number
+  w: number
+}
+
 /** Cheap fingerprint of every detection input; an unchanged signature means a rescan would find nothing new. */
 async function signature(): Promise<string> {
-  const r = core.sql
-    .q(
-      `SELECT count(*) AS n, total(p.phash & 65535) AS ph, count(f.content_hash) AS ch, total(f.size) AS sz, total(p.width) AS w
+  const r = core.sql.get<SignatureRow>(
+    `SELECT count(*) AS n, total(p.phash & 65535) AS ph, count(f.content_hash) AS ch, total(f.size) AS sz, total(p.width) AS w
        FROM photos p JOIN files f ON f.photo_id = p.id AND f.role = 'primary' WHERE f.status = 'present'`
-    )
-    .get() as { n: number; ph: number; ch: number; sz: number; w: number }
+  )
+  // Expected: the AI process may be down / model not installed; -1 still yields a stable signature.
   const emb = await core.ai.call<{ total: number }>('clip.count', { modelId: SIGLIP }).catch(() => ({ total: -1 }))
   return JSON.stringify([r, emb.total, setting('dupes.contentDistance'), setting('dupes.nearThreshold'), setting('dupes.nearWindowMin')])
 }
@@ -76,6 +83,7 @@ async function nearPairs(rows: RowSql[]): Promise<[number, number, number][]> {
       { timeoutMs: 120_000 }
     )
   } catch (err) {
+    // Embeddings optional (AI process down / model missing): scan without near-duplicate pairs.
     log.warn('near-duplicate pairs unavailable', String(err))
     return []
   }
@@ -86,7 +94,7 @@ async function runScan(): Promise<void> {
   job(0)
   try {
     const sig = await signature()
-    const rows = core.sql.q(ROWS_SQL).all() as RowSql[]
+    const rows = core.sql.all<RowSql>(ROWS_SQL)
     job(1)
     const near = await nearPairs(rows)
     job(2)
@@ -144,20 +152,26 @@ export async function scanIfChanged(): Promise<void> {
   if ((await signature()) !== lastSignature) await scanNow()
 }
 
+interface KindSummaryRow {
+  kind: DupKind
+  groups: number
+  photos: number
+  reclaimable: number
+}
+
 export function summary(photoIds?: number[]): DupSummaryDTO {
   const filter = photoIds ? `AND g.id IN (SELECT group_id FROM duplicate_members WHERE photo_id IN (SELECT value FROM json_each(?)))` : ''
-  const rows = core.sql
-    .q(
-      `SELECT g.kind, count(*) AS groups, total(g.member_count) AS photos,
+  const rows = core.sql.all<KindSummaryRow>(
+    `SELECT g.kind, count(*) AS groups, total(g.member_count) AS photos,
          total(g.total_bytes - coalesce((SELECT f.size FROM files f WHERE f.photo_id = g.keeper_photo_id AND f.role = 'primary'), 0)) AS reclaimable
-       FROM duplicate_groups g WHERE g.resolved = 0 ${filter} GROUP BY g.kind`
-    )
-    .all(...(photoIds ? [JSON.stringify(photoIds)] : [])) as { kind: DupKind; groups: number; photos: number; reclaimable: number }[]
+       FROM duplicate_groups g WHERE g.resolved = 0 ${filter} GROUP BY g.kind`,
+    ...(photoIds ? [JSON.stringify(photoIds)] : [])
+  )
   const kinds = Object.fromEntries(DUP_KINDS.map((k) => [k, { groups: 0, photos: 0, reclaimable: 0 }])) as DupSummaryDTO['kinds']
   for (const r of rows) kinds[r.kind] = { groups: r.groups, photos: r.photos, reclaimable: r.reclaimable }
-  const pending = core.sql
-    .q(`SELECT task, count(*) AS n FROM processing_state WHERE status = 'pending' AND task IN ('chash', 'embed') GROUP BY task`)
-    .all() as { task: string; n: number }[]
+  const pending = core.sql.all<{ task: string; n: number }>(
+    `SELECT task, count(*) AS n FROM processing_state WHERE status = 'pending' AND task IN ('chash', 'embed') GROUP BY task`
+  )
   const n = (t: string) => pending.find((p) => p.task === t)?.n ?? 0
   return {
     kinds,

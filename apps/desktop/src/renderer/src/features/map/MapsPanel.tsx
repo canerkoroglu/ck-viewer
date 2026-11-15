@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { House, MapPin } from 'lucide-react'
 import type { GeoStatusDTO, PlaceDTO } from '@shared/contract/geo'
 import { onEvent, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { Button, Input, Toggle } from '../../components/ui'
 import { Badge, Choice, Field, Group } from '../settings/parts'
 import { setSetting, useSettings } from '../settings/useSettings'
@@ -25,7 +26,12 @@ function NumberField({
   suffix: string
 }) {
   const [draft, setDraft] = useState(String(value))
-  useEffect(() => setDraft(String(value)), [value])
+  // A new committed value replaces the draft (adjusted during render, not in an effect).
+  const [shown, setShown] = useState(value)
+  if (shown !== value) {
+    setShown(value)
+    setDraft(String(value))
+  }
   const commit = () => {
     const n = Number(draft)
     if (Number.isFinite(n) && n >= min && n <= max && n !== value) onCommit(n)
@@ -53,13 +59,13 @@ function HomePicker({ onDone }: { onDone: () => void }) {
   const [q, setQ] = useState('')
   const [res, setRes] = useState<PlaceDTO[]>([])
   useEffect(() => {
-    if (!q.trim()) return setRes([])
+    if (!q.trim()) return
     let alive = true
     const t = setTimeout(
       () =>
         void rpc('geo.search', { text: q, limit: 8 })
           .then((r) => alive && setRes(r))
-          .catch(() => undefined),
+          .catch(logged('settings.maps.homeSearch')),
       150
     )
     return () => {
@@ -69,7 +75,16 @@ function HomePicker({ onDone }: { onDone: () => void }) {
   }, [q])
   return (
     <div className="px-4 pb-3">
-      <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your home town" className="w-full" />
+      <Input
+        autoFocus
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value)
+          if (!e.target.value.trim()) setRes([])
+        }}
+        placeholder="Search your home town"
+        className="w-full"
+      />
       <div className="mt-1">
         {res.map((p) => (
           <button
@@ -95,10 +110,7 @@ export function MapsPanel() {
   const [status, setStatus] = useState<GeoStatusDTO | null>(null)
   const [picking, setPicking] = useState(false)
   useEffect(() => {
-    const load = () =>
-      void rpc('geo.status', {})
-        .then(setStatus)
-        .catch(() => undefined)
+    const load = () => void rpc('geo.status', {}).then(setStatus).catch(logged('settings.maps.status'))
     load()
     const offs = [onEvent('settings.changed', ({ key }) => key.startsWith('events.') && load()), onEvent('geo.changed', load), onEvent('events.changed', load)]
     return () => offs.forEach((o) => o())

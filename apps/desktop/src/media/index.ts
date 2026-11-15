@@ -3,13 +3,13 @@ import { createReadStream } from 'node:fs'
 import { RpcPeer, type HandlerCtx } from '@shared/rpc'
 import { parentEndpoint, portEndpoint, onPortHandoff } from '../node/endpoints'
 import { initLog, log } from '../node/log'
+import { installCrashHandlers } from '../node/crash'
 import { procEnv } from '../node/env'
 import {
   analysisImage,
   analysisWithInfo,
   orientBuffer,
   blurOf,
-  cleanupTmp,
   cropRegion,
   dHashOf,
   dominantOf,
@@ -28,6 +28,7 @@ import { closeImageio, HelperError, imageio, type HelperTranscode, type HelperVi
 import { endExiftool, readMetadata, writeSidecar, type MetadataRecord } from './metadata'
 import type { WriteTags } from 'exiftool-vendored'
 import { exportFile, jpegForUpload } from './fileops'
+import { cleanupTmp } from './sources'
 
 /**
  * Media utility process: stateless decoders/encoders. Never writes the catalog; Core persists results.
@@ -36,6 +37,8 @@ import { exportFile, jpegForUpload } from './fileops'
 
 const env = procEnv()
 initLog(env.logsDir, 'media')
+// Stateless: exit(1) on anything unhandled and let the supervisor restart us (the exit hook below removes temp files).
+installCrashHandlers()
 
 export interface RenderResult {
   tiers: ThumbTier[]
@@ -114,7 +117,7 @@ const handlers = {
           const buf = await orientBuffer(it.jpeg, it.orientation)
           return new Uint8Array(buf)
         } catch {
-          return null
+          return null // undecodable embedded thumbnail: no instant tile; the thumb task renders from the original
         }
       })
     )
@@ -167,6 +170,7 @@ export type MediaHandlers = typeof handlers
 const onErr = (m: string, err: unknown) => log.warn(`media.${m} failed`, err)
 /** Core's peer: receives `media.transcode.progress` events. */
 let corePeer: RpcPeer | null = null
+// oxlint-disable-next-line no-new -- the peer lives on through its endpoint listener
 new RpcPeer(parentEndpoint(), handlers, { onInternalError: onErr, name: 'media<-main' })
 onPortHandoff((h, port) => {
   if (h.name === 'core') corePeer = new RpcPeer(portEndpoint(port), handlers, { onInternalError: onErr, name: 'media<-core' })

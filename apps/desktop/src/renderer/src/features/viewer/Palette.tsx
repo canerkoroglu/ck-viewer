@@ -4,10 +4,12 @@ import type { MenuCommand } from '@shared/native'
 import type { RootDTO } from '@shared/types'
 import type { Source } from '@shared/query'
 import { isMac, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { useApp, type View } from '../../stores/app'
 import { features, runCommand, settingsSections, viewFor } from '../index'
 import { cx } from '../../components/ui'
-import { fuzzyFilter } from './logic'
+import { fuzzyFilter, type FuzzyMatch } from './logic'
+import { parseRecent, pushRecent } from './prefs'
 import { keyLabel } from './shortcuts'
 
 /**
@@ -136,23 +138,21 @@ export function CommandPalette() {
   const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null
+    const prev = document.activeElement
     inputRef.current?.focus()
+    // Without the folder list the palette still offers every command and view.
     void rpc('library.listRoots', {})
       .then((r) => setRoots(r.filter((x) => x.status !== 'removed')))
-      .catch(() => undefined)
-    return () => prev?.focus?.()
+      .catch(logged('palette.roots'))
+    return () => {
+      if (prev instanceof HTMLElement) prev.focus()
+    }
   }, [])
 
   const items = useMemo(() => buildItems(roots), [roots])
-  const results = useMemo(() => {
+  const results = useMemo((): { item: Item; match: FuzzyMatch }[] => {
     if (q.trim()) return fuzzyFilter(items, q, (i) => `${i.label} ${i.group}`, 80)
-    let recent: string[] = []
-    try {
-      recent = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as string[]
-    } catch {
-      /* ignore */
-    }
+    const recent = parseRecent(localStorage.getItem(RECENT_KEY))
     const rank = (id: string) => {
       const i = recent.indexOf(id)
       return i < 0 ? 1e6 : i
@@ -160,22 +160,16 @@ export function CommandPalette() {
     return [...items]
       .sort((a, b) => rank(a.id) - rank(b.id))
       .slice(0, 80)
-      .map((item) => ({ item, match: { score: 0, positions: [] as number[] } }))
+      .map((item) => ({ item, match: { score: 0, positions: [] } }))
   }, [items, q])
 
-  useEffect(() => setActive(0), [q])
   useEffect(() => {
     listRef.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [active])
 
   const close = () => useApp.getState().set('palette', false)
   const choose = (it: Item) => {
-    try {
-      const recent = (JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as string[]).filter((x) => x !== it.id)
-      localStorage.setItem(RECENT_KEY, JSON.stringify([it.id, ...recent].slice(0, 12)))
-    } catch {
-      localStorage.setItem(RECENT_KEY, JSON.stringify([it.id]))
-    }
+    localStorage.setItem(RECENT_KEY, JSON.stringify(pushRecent(parseRecent(localStorage.getItem(RECENT_KEY)), it.id)))
     close()
     // Run after the palette unmounts so focus returns to the app first.
     setTimeout(() => it.run(), 0)
@@ -189,7 +183,10 @@ export function CommandPalette() {
           <input
             ref={inputRef}
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value)
+              setActive(0)
+            }}
             placeholder="Type a command or place…"
             role="combobox"
             aria-expanded
@@ -212,6 +209,7 @@ export function CommandPalette() {
         <div ref={listRef} id="ck-palette-list" role="listbox" aria-label="Commands" className="max-h-[50vh] overflow-y-auto py-1">
           {!results.length && <div className="px-4 py-6 text-center text-muted">No matching commands</div>}
           {results.map(({ item, match }, i) => (
+            // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- combobox pattern: focus stays in the input, options are referenced by aria-activedescendant
             <div
               key={item.id}
               id={`ck-palette-${i}`}

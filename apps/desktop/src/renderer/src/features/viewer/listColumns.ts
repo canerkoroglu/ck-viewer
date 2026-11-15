@@ -1,0 +1,104 @@
+import { z } from 'zod'
+import type { SortKey } from '@shared/query'
+import type { TileDTO } from '@shared/types'
+import type { RowDetailDTO } from '@shared/contract'
+import { parseJson } from './prefs'
+
+/** List view columns: definitions, persisted visibility/widths, sorting and text cells (pure). */
+
+export type ColId =
+  'thumb' | 'name' | 'taken' | 'rating' | 'label' | 'flag' | 'dims' | 'size' | 'type' | 'camera' | 'lens' | 'iso' | 'aperture' | 'shutter' | 'focal' | 'folder'
+
+export interface Col {
+  id: ColId
+  label: string
+  width: number
+  align?: 'right'
+  /** Query-engine sort key; columns without one are not sortable (client-side sorting of a virtual list is not cheap). */
+  sort?: SortKey
+  /** Needs `query.rowDetails`. */
+  detail?: boolean
+}
+
+export const COLS: Col[] = [
+  { id: 'thumb', label: 'Thumbnail', width: 40 },
+  { id: 'name', label: 'Name', width: 240, sort: 'name' },
+  { id: 'taken', label: 'Date Taken', width: 170, sort: 'taken' },
+  { id: 'rating', label: 'Rating', width: 84, sort: 'rating' },
+  { id: 'label', label: 'Label', width: 84 },
+  { id: 'flag', label: 'Flag', width: 70 },
+  { id: 'dims', label: 'Dimensions', width: 104, align: 'right' },
+  { id: 'size', label: 'Size', width: 84, align: 'right', sort: 'size', detail: true },
+  { id: 'type', label: 'Type', width: 64 },
+  { id: 'camera', label: 'Camera', width: 160, detail: true },
+  { id: 'lens', label: 'Lens', width: 180, detail: true },
+  { id: 'iso', label: 'ISO', width: 60, align: 'right', detail: true },
+  { id: 'aperture', label: 'Aperture', width: 70, align: 'right', detail: true },
+  { id: 'shutter', label: 'Shutter', width: 76, align: 'right', detail: true },
+  { id: 'focal', label: 'Focal', width: 70, align: 'right', detail: true },
+  { id: 'folder', label: 'Folder', width: 260, detail: true }
+]
+const COL_BY_ID = new Map<string, Col>(COLS.map((c) => [c.id, c]))
+export const DEFAULT_VISIBLE: ColId[] = ['thumb', 'name', 'taken', 'rating', 'label', 'flag', 'dims', 'size', 'type', 'camera', 'folder']
+
+export const MIN_COL_W = 30
+export const MAX_COL_W = 1000
+
+export const isColId = (v: unknown): v is ColId => typeof v === 'string' && COL_BY_ID.has(v)
+
+/** Visible column definitions in `ids` order (unknown ids dropped). */
+export const columnsFor = (ids: ColId[]): Col[] => ids.flatMap((id) => COL_BY_ID.get(id) ?? [])
+
+export interface ColPrefs {
+  visible: ColId[]
+  widths: Partial<Record<ColId, number>>
+}
+
+export const DEFAULT_PREFS: ColPrefs = { visible: DEFAULT_VISIBLE, widths: {} }
+
+const StoredPrefs = z.object({
+  visible: z.array(z.unknown()),
+  widths: z.record(z.string(), z.unknown()).optional().catch(undefined)
+})
+
+/** Stored column prefs; unknown columns and out-of-range widths are dropped, no visible column = defaults. */
+export function parseColPrefs(raw: string | null): ColPrefs {
+  const r = StoredPrefs.safeParse(parseJson(raw))
+  if (!r.success) return DEFAULT_PREFS
+  const visible = r.data.visible.filter(isColId)
+  if (!visible.length) return DEFAULT_PREFS
+  const widths: Partial<Record<ColId, number>> = {}
+  for (const [k, v] of Object.entries(r.data.widths ?? {})) if (isColId(k) && typeof v === 'number' && v >= MIN_COL_W && v <= MAX_COL_W) widths[k] = v
+  return { visible, widths }
+}
+
+/** Show or hide `id`; re-enabled columns return to their canonical position. */
+export function toggleColumn(visible: ColId[], id: ColId): ColId[] {
+  if (visible.includes(id)) return visible.filter((v) => v !== id)
+  return COLS.map((c) => c.id).filter((c) => c === id || visible.includes(c))
+}
+
+export const clampColWidth = (w: number): number => Math.max(MIN_COL_W, Math.min(MAX_COL_W, w))
+
+export interface ListSort {
+  key: SortKey
+  dir: 'asc' | 'desc'
+}
+
+/** Header click: same key flips the direction; a new key starts ascending for names (and dates when unsorted). */
+export function nextSort(cur: ListSort | null, key: SortKey): ListSort {
+  if (cur?.key === key) return { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' }
+  return { key, dir: key === 'name' || (key === 'taken' && !cur) ? 'asc' : 'desc' }
+}
+
+/** Camera column: model alone when it already names the maker. */
+export function cameraOf(d: Pick<RowDetailDTO, 'make' | 'model'>): string | null {
+  if (!d.model) return d.make
+  if (!d.make || d.model.toLowerCase().startsWith(d.make.toLowerCase().split(' ')[0])) return d.model
+  return `${d.make} ${d.model}`
+}
+
+export function typeOf(t: Pick<TileDTO, 'fmt' | 'mt'>): string {
+  const f = t.fmt.toUpperCase()
+  return t.mt === 'video' ? `${f} · Video` : t.mt === 'raw' ? `${f} · RAW` : f
+}

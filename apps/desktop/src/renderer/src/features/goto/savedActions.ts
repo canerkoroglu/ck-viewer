@@ -1,5 +1,6 @@
 import type { SmartAlbumDTO } from '@shared/contract/tags'
-import { errMessage, native, rpc } from '../../lib/rpc'
+import { native, rpc } from '../../lib/rpc'
+import { logged, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { promptText } from '../organize/data'
 import { builtinTarget, renameSaved, savedTarget, type SavedRef, type SavedSearch, type SearchTarget } from './saved'
@@ -27,7 +28,8 @@ export async function openSaved(ref: SavedRef): Promise<void> {
   const st = useApp.getState()
   try {
     if (ref.kind === 'user') {
-      const [list, smart] = await Promise.all([loadSaved(), rpc('smart.list', {}).catch((): SmartAlbumDTO[] => [])])
+      // Without the smart-album list the stored source + filters + text are opened instead.
+      const [list, smart] = await Promise.all([loadSaved(), rpc('smart.list', {}).catch(logged<SmartAlbumDTO[]>('goto.openSaved.smartList', []))])
       const s = list.find((x) => x.id === ref.id)
       if (!s) return st.toast('That saved search no longer exists', 'error')
       return openTarget(savedTarget(s, new Set(smart.map((x) => x.id))))
@@ -37,7 +39,7 @@ export async function openSaved(ref: SavedRef): Promise<void> {
     if (!t) return st.toast(ref.key === 'unrated_last_import' ? 'Nothing has been imported yet' : 'This search is not available', 'error')
     openTarget(t)
   } catch (e) {
-    st.toast(errMessage(e), 'error')
+    toastError(e, 'goto.openSaved')
   }
 }
 
@@ -65,7 +67,7 @@ export async function saveCurrentSearch(): Promise<void> {
     await storeSaved([...(await loadSaved()), entry])
     st.toast(smartId === null ? `Saved search “${name}”` : `Saved search “${name}” (also in Smart Albums)`, 'success')
   } catch (e) {
-    st.toast(errMessage(e), 'error')
+    toastError(e, 'goto.saveSearch')
   }
 }
 
@@ -75,11 +77,12 @@ export async function renameSavedSearch(s: SavedSearch, name: string): Promise<v
   try {
     await storeSaved(renameSaved(await loadSaved(), s.id, n))
     if (s.smartId !== null) {
+      // The backing smart album may have been deleted from the sidebar meanwhile: only the saved search is renamed.
       const smart = await rpc('smart.get', { id: s.smartId }).catch(() => null)
       if (smart) await rpc('smart.save', { id: smart.id, name: n, rule: smart.rule })
     }
   } catch (e) {
-    useApp.getState().toast(errMessage(e), 'error')
+    toastError(e, 'goto.renameSaved')
   }
 }
 
@@ -94,11 +97,12 @@ export async function deleteSavedSearch(s: SavedSearch): Promise<boolean> {
   if (choice !== 0) return false
   try {
     await storeSaved((await loadSaved()).filter((x) => x.id !== s.id))
+    // Already deleted (from the sidebar) is fine: the saved search is what the user asked to remove.
     if (s.smartId !== null) await rpc('smart.delete', { id: s.smartId }).catch(() => undefined)
     st.toast(`Deleted saved search “${s.name}”`)
     return true
   } catch (e) {
-    st.toast(errMessage(e), 'error')
+    toastError(e, 'goto.deleteSaved')
     return false
   }
 }

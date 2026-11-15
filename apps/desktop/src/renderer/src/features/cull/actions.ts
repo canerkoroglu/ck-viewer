@@ -1,5 +1,6 @@
 import type { Source } from '@shared/query'
-import { rpc, errMessage } from '../../lib/rpc'
+import { rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { selectedIds } from '../../lib/actions'
 import { selectionCount, useApp } from '../../stores/app'
 
@@ -28,6 +29,6 @@ export async function startCull(stackId?: number): Promise<void> {
     }
     useApp.getState().go({ view: 'cull', source, label })
   } catch (e) {
-    st.toast(errMessage(e), 'error')
+    toastError(e, 'cull.start')
   }
 }

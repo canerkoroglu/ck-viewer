@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { onEvent, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { SidebarItem } from '../../components/Sidebar'
 import { useApp } from '../../stores/app'
 import type { FeatureModule } from '../types'
@@ -12,10 +13,7 @@ function TrashSidebarItem() {
   const [count, setCount] = useState(0)
   const active = useApp((s) => s.nav.view === 'trash')
   useEffect(() => {
-    const load = () =>
-      void rpc('trash.count', {})
-        .then(setCount)
-        .catch(() => undefined)
+    const load = () => void rpc('trash.count', {}).then(setCount).catch(logged('trash.count'))
     load()
     const offs = [onEvent('trash.changed', load), onEvent('library.changed', load)]
     return () => offs.forEach((o) => o())

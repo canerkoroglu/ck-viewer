@@ -4,12 +4,13 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Award, Focus } from 'lucide-react'
 import type { FocusPhotoDTO } from '@shared/contract/people'
 import { onEvent, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { tiles, useTilesVersion } from '../../lib/tiles'
 import { regionUrl, thumbUrl } from '../../lib/thumb'
 import { fmtTaken } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Empty, Stars, cx } from '../../components/ui'
-import { pct } from './data'
+import { cullingKey, pct } from './logic'
 
 /**
  * Face-based focus check while culling (after-tasks #6): every photo of the current query as a row with zoomed face
@@ -38,7 +39,10 @@ function Row({ index, data, focused }: { index: number; data: FocusPhotoDTO | un
   return (
     <div
       onClick={() => useApp.getState().select(t.id, index, 'single')}
-      onDoubleClick={() => (useApp.getState().select(t.id, index, 'single'), useApp.getState().set('viewerOpen', true))}
+      onDoubleClick={() => {
+        useApp.getState().select(t.id, index, 'single')
+        useApp.getState().set('viewerOpen', true)
+      }}
       className={cx('flex h-full items-center gap-4 border-b border-line px-4', focused ? 'bg-accent/15' : 'hover:bg-elev/40')}
     >
       <div className="relative h-[150px] w-[200px] shrink-0 overflow-hidden rounded bg-panel">
@@ -104,15 +108,21 @@ export function CullingView() {
   const focusIndex = useApp((s) => s.focusIndex)
   const queryId = useApp((s) => s.queryId)
   const viewerOpen = useApp((s) => s.viewerOpen)
+  const label = useApp((s) => s.queryLabel ?? s.nav.label)
   useTilesVersion()
   const ref = useRef<HTMLDivElement>(null)
   const [info, setInfo] = useState<Map<number, FocusPhotoDTO>>(new Map())
+  // A new query starts with no focus data (state adjusted during render instead of an effect).
+  const [infoQuery, setInfoQuery] = useState(queryId)
+  if (infoQuery !== queryId) {
+    setInfoQuery(queryId)
+    setInfo(new Map())
+  }
   const virt = useVirtualizer({ count: total, getScrollElement: () => ref.current, estimateSize: () => ROW, overscan: 6 })
   const items = virt.getVirtualItems()
   const first = items[0]?.index ?? 0
   const last = items.at(-1)?.index ?? 0
 
-  useEffect(() => setInfo(new Map()), [queryId])
   useEffect(() => tiles.ensure(first - 20, last + 20), [first, last, queryId])
 
   // Focus data for the visible window (plus neighbours so burst groups span the edges).
@@ -125,25 +135,29 @@ export function CullingView() {
   const [rev, setRev] = useState(0)
   useEffect(() => onEvent('people.changed', () => setRev((r) => r + 1)), [])
   useEffect(() => {
-    if (!ids.length) return
+    if (!key) return
+    const wanted = key.split(',').map(Number)
     let alive = true
     const t = window.setTimeout(
       () =>
-        void rpc('people.focus', { ids }).then((rows) => {
-          if (!alive) return
-          setInfo((m) => {
-            const n = new Map(m)
-            for (const r of rows) n.set(r.photoId, r)
-            return n
+        void rpc('people.focus', { ids: wanted })
+          .then((rows) => {
+            if (!alive) return
+            setInfo((m) => {
+              const n = new Map(m)
+              for (const r of rows) n.set(r.photoId, r)
+              return n
+            })
           })
-        }),
+          .catch(logged('people.focus')),
       120
     )
     return () => {
       alive = false
       clearTimeout(t)
     }
-  }, [key, rev]) // eslint-disable-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- `rev` (people.changed) only triggers a refetch of the same window
+  }, [key, rev])
 
   useEffect(() => {
     const st = useApp.getState()
@@ -165,12 +179,12 @@ export function CullingView() {
       virt.scrollToIndex(i, { align: 'auto' })
     }
     const onKey = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target) || e.metaKey || e.ctrlKey) return
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') (e.preventDefault(), move(1))
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') (e.preventDefault(), move(-1))
-      else if (e.key === 'PageDown') (e.preventDefault(), move(5))
-      else if (e.key === 'PageUp') (e.preventDefault(), move(-5))
-      else if (e.key === 'Enter' || e.key === ' ') (e.preventDefault(), useApp.getState().set('viewerOpen', true))
+      if (isTypingTarget(e.target)) return
+      const step = cullingKey(e)
+      if (step === null) return
+      e.preventDefault()
+      if (step === 'open') useApp.getState().set('viewerOpen', true)
+      else move(step)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -181,7 +195,7 @@ export function CullingView() {
     <div className="flex h-full flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-4 text-[12px] text-muted">
         <Focus size={13} />
-        <span className="flex-1">Focus check · {useApp.getState().queryLabel ?? useApp.getState().nav.label}</span>
+        <span className="flex-1">Focus check · {label}</span>
         <span>←/→ move · 0–5 rate · P pick · X reject · Enter view</span>
       </div>
       <div ref={ref} className="min-h-0 flex-1 overflow-y-auto" role="list" aria-label="Focus check">

@@ -85,6 +85,7 @@ async function loadLiberty(): Promise<StyleSpec | null> {
     liberty = json
     return structuredClone(json)
   } catch {
+    // Offline / not cached (the proxy refuses) or a bad response: callers show the fallback style and its notice.
     return null
   }
 }

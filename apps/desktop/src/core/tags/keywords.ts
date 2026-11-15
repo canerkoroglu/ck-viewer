@@ -39,10 +39,12 @@ export function planKeywords(keywords: string[], hierarchical: string[]): Keywor
 /** Resolve a single flat keyword to an existing tag (name, then synonym), preferring top-level/most used. */
 function resolveFlat(db: Database, name: string): number | null {
   const f = fold(name)
-  const byName = db.prepare('SELECT id FROM tags WHERE name_fold = ? ORDER BY (parent_id IS NULL) DESC, photo_count DESC, id LIMIT 1').get(f) as
-    { id: number } | undefined
-  if (byName) return byName.id
-  const candidates = db.prepare(`SELECT * FROM tags WHERE synonyms <> '[]'`).all() as TagRow[]
+  const byName = db
+    .prepare<unknown[], number>('SELECT id FROM tags WHERE name_fold = ? ORDER BY (parent_id IS NULL) DESC, photo_count DESC, id LIMIT 1')
+    .pluck()
+    .get(f)
+  if (byName !== undefined) return byName
+  const candidates = db.prepare<unknown[], TagRow>(`SELECT * FROM tags WHERE synonyms <> '[]'`).all()
   const hit = candidates.find((t) => parseSynonyms(t.synonyms).some((s) => fold(s) === f))
   return hit?.id ?? null
 }

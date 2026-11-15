@@ -1,101 +1,111 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Copy, LoaderCircle, Merge, RefreshCw, Trash2, X, CircleX } from 'lucide-react'
 import { DUP_KINDS, type DupGroupDTO, type DupKind, type DupSummaryDTO } from '@shared/contract/dupes'
-import { errMessage, onEvent, rpc } from '../../lib/rpc'
+import { onEvent, rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { fmtBytes, fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Button, Empty, Tabs } from '../../components/ui'
 import { GroupCard, KIND_HINT, KIND_LABEL } from './GroupCard'
 import { mergeMetadata, notDuplicates, trashOthers, type DupTarget } from './actions'
+import { fetchDupes } from './data'
+import { appendGroups, idsFromKey, idsParam, pageWindow, pruneChecked, reclaimable, toggled, type LoadMode } from './logic'
 
 /** Duplicates view (AI-02, UI_UX §4.9): kinds as tabs, group cards, bulk actions for selected or all groups. */
 
-const PAGE = 40
 type Tab = 'all' | DupKind
-
-function idsParam(v: unknown): number[] | undefined {
-  return Array.isArray(v) && v.every((x) => typeof x === 'number') ? v : undefined
-}
 
 export function DuplicatesView() {
   const params = useApp((s) => s.nav.params)
-  const photoIds = idsParam(params?.photoIds)
+  // Nav params are recreated on every navigation: key the id list by value.
+  const scopeKey = idsParam(params?.photoIds)?.join(',')
+  const photoIds = useMemo(() => idsFromKey(scopeKey), [scopeKey])
   const scanToken = typeof params?.scan === 'number' ? params.scan : null
   const [tab, setTab] = useState<Tab>('all')
+  const kind = tab === 'all' ? undefined : tab
+  const viewKey = `${tab}|${scopeKey ?? ''}`
   const [summary, setSummary] = useState<DupSummaryDTO | null>(null)
   const [groups, setGroups] = useState<DupGroupDTO[]>([])
   const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(false)
-  const [scanning, setScanning] = useState(false)
+  /** A "more" / "refresh" load is in flight. */
+  const [busy, setBusy] = useState(false)
+  /** View (tab + scope) whose first page has landed; until then the first page is loading. */
+  const [readyKey, setReadyKey] = useState<string | null>(null)
+  const loading = busy || readyKey !== viewKey
+  const [scanning, setScanning] = useState(scanToken !== null)
+  // Each "Find Duplicates" request token starts a scan (run by the effect below); show it as scanning right away.
+  const [scanFor, setScanFor] = useState(scanToken)
+  if (scanFor !== scanToken) {
+    setScanFor(scanToken)
+    if (scanToken !== null) setScanning(true)
+  }
   const [checked, setChecked] = useState<Set<number>>(new Set())
   const gen = useRef(0)
-  const kind = tab === 'all' ? undefined : tab
-  const toast = useApp((s) => s.toast)
 
   const shown = useRef(0)
-  shown.current = groups.length
+  useEffect(() => {
+    shown.current = groups.length
+  }, [groups.length])
 
-  /** reset: first page; more: append the next page; refresh: re-read everything loaded so far (after edits). */
-  const load = useCallback(
-    async (mode: 'reset' | 'more' | 'refresh') => {
+  /** Load without raising `busy` (the first page's loading state derives from `readyKey`). */
+  const fetchGroups = useCallback(
+    (mode: LoadMode): Promise<void> => {
       const my = ++gen.current
-      setLoading(true)
-      try {
-        const s = await rpc('dupes.summary', { photoIds })
-        const from = mode === 'more' ? shown.current : 0
-        const want = mode === 'refresh' ? Math.max(PAGE, shown.current) : PAGE
-        const got: DupGroupDTO[] = []
-        let count = 0
-        for (let off = from; off < from + want; off += 200) {
-          const page = await rpc('dupes.groups', { kind, photoIds, offset: off, limit: Math.min(200, from + want - off) })
-          got.push(...page.groups)
-          count = page.total
-          if (page.groups.length < 200) break
-        }
-        if (my !== gen.current) return
-        setSummary(s)
-        setScanning(s.scanning)
-        setTotal(count)
-        setGroups((prev) => {
-          if (mode !== 'more') return got
-          const have = new Set(prev.map((g) => g.id))
-          return [...prev, ...got.filter((g) => !have.has(g.id))]
+      const { from, want } = pageWindow(mode, shown.current)
+      return fetchDupes(kind, photoIds, from, want)
+        .then(
+          (r) => {
+            if (my !== gen.current) return
+            setSummary(r.summary)
+            setScanning(r.summary.scanning)
+            setTotal(r.total)
+            setGroups((prev) => (mode === 'more' ? appendGroups(prev, r.groups) : r.groups))
+            if (mode !== 'more') setChecked((c) => pruneChecked(c, r.groups))
+          },
+          (e: unknown) => toastError(e, 'dupes.load')
+        )
+        .finally(() => {
+          if (my !== gen.current) return
+          setBusy(false)
+          setReadyKey(viewKey)
         })
-        if (mode !== 'more') {
-          const live = new Set(got.map((g) => g.id))
-          setChecked((c) => new Set([...c].filter((id) => live.has(id))))
-        }
-      } catch (e) {
-        toast(errMessage(e), 'error')
-      } finally {
-        if (my === gen.current) setLoading(false)
-      }
     },
-    // photoIds is recreated from nav params; its length + first id identify it
-    [kind, photoIds?.length, photoIds?.[0], toast]
+    [kind, photoIds, viewKey]
+  )
+  const load = useCallback(
+    (mode: Exclude<LoadMode, 'reset'>) => {
+      setBusy(true)
+      return fetchGroups(mode)
+    },
+    [fetchGroups]
   )
 
   useEffect(() => {
-    void load('reset')
+    void fetchGroups('reset')
     const refresh = () => void load('refresh')
     const offs = [onEvent('dupes.changed', refresh), onEvent('query.invalidated', refresh)]
     return () => offs.forEach((o) => o())
-  }, [load])
+  }, [fetchGroups, load])
 
-  const scan = useCallback(async () => {
+  /** Scan, then re-read the loaded groups; the caller has set `scanning`. */
+  const runScan = useCallback(
+    () =>
+      rpc('dupes.scan', {})
+        .then((s) => {
+          setSummary(s)
+          return load('refresh')
+        })
+        .catch((e: unknown) => toastError(e, 'dupes.scan'))
+        .finally(() => setScanning(false)),
+    [load]
+  )
+  const scan = () => {
     setScanning(true)
-    try {
-      setSummary(await rpc('dupes.scan', {}))
-      await load('refresh')
-    } catch (e) {
-      toast(errMessage(e), 'error')
-    } finally {
-      setScanning(false)
-    }
-  }, [load, toast])
+    void runScan()
+  }
+  const onScanRequest = useEffectEvent(() => void runScan())
   useEffect(() => {
-    if (scanToken !== null) void scan()
-    // run once per "Find Duplicates" request token
+    if (scanToken !== null) onScanRequest()
   }, [scanToken])
 
   // Infinite scroll: load the next page when the sentinel becomes visible.
@@ -115,7 +125,7 @@ export function DuplicatesView() {
   const scopeLabel = sel.length
     ? `${fmtCount(sel.length)} selected ${sel.length === 1 ? 'group' : 'groups'}`
     : `all ${fmtCount(total)} ${total === 1 ? 'group' : 'groups'}`
-  const reclaim = summary ? (kind ? summary.kinds[kind].reclaimable : Math.max(...DUP_KINDS.map((k) => summary.kinds[k].reclaimable))) : 0
+  const reclaim = reclaimable(summary, kind)
   const tabs = [
     { id: 'all' as const, label: `All${summary ? ` ${fmtCount(summary.groups)}` : ''}` },
     ...DUP_KINDS.map((k) => ({ id: k, label: `${KIND_LABEL[k]}${summary ? ` ${fmtCount(summary.kinds[k].groups)}` : ''}` }))
@@ -126,12 +136,19 @@ export function DuplicatesView() {
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2">
         <Copy size={16} className="text-muted" />
         <h1 className="text-[15px] font-semibold">Duplicates</h1>
-        <Tabs value={tab} onChange={(t) => (setTab(t), setChecked(new Set()))} tabs={tabs} />
+        <Tabs
+          value={tab}
+          onChange={(t) => {
+            setTab(t)
+            setChecked(new Set())
+          }}
+          tabs={tabs}
+        />
         <div className="ml-auto flex items-center gap-2 text-[12px] text-muted">
           {summary && summary.hashing > 0 && <span title="Exact copies show as “Same size” until hashed">Hashing {fmtCount(summary.hashing)} files…</span>}
           {summary && summary.embedding > 0 && <span title="Similar shots need image embeddings">Indexing {fmtCount(summary.embedding)} photos…</span>}
           {summary?.lastScanAt && <span>Scanned {new Date(summary.lastScanAt).toLocaleTimeString(undefined, { timeStyle: 'short' })}</span>}
-          <Button size="sm" onClick={() => void scan()} disabled={scanning}>
+          <Button size="sm" onClick={scan} disabled={scanning}>
             {scanning ? <LoaderCircle size={12} className="animate-spin" /> : <RefreshCw size={12} />}
             {scanning ? 'Scanning…' : 'Scan Now'}
           </Button>
@@ -184,7 +201,7 @@ export function DuplicatesView() {
           <Empty
             title={scanning ? 'Looking for duplicates…' : 'No duplicates found'}
             action={
-              <Button onClick={() => void scan()} disabled={scanning}>
+              <Button onClick={scan} disabled={scanning}>
                 Scan Again
               </Button>
             }
@@ -196,19 +213,7 @@ export function DuplicatesView() {
         ) : (
           <div className="flex flex-col gap-3 p-4">
             {groups.map((g) => (
-              <GroupCard
-                key={g.id}
-                group={g}
-                checked={checked.has(g.id)}
-                onCheck={(v) =>
-                  setChecked((c) => {
-                    const n = new Set(c)
-                    if (v) n.add(g.id)
-                    else n.delete(g.id)
-                    return n
-                  })
-                }
-              />
+              <GroupCard key={g.id} group={g} checked={checked.has(g.id)} onCheck={(v) => setChecked((c) => toggled(c, g.id, v))} />
             ))}
             <div ref={sentinel} className="h-8 text-center text-[12px] text-faint">
               {groups.length < total ? (loading ? 'Loading…' : `${fmtCount(total - groups.length)} more`) : ''}

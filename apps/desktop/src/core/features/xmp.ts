@@ -8,8 +8,8 @@ import { XMP_TASK, markXmpDirty, registerXmpTask, requeueDirty, sidecarEnabled }
 /** XMP sidecar sync — feature module (handlers + init). */
 
 function status(): XmpStatusDTO {
-  const pending = (core.sql.q('SELECT count(*) AS n FROM photos WHERE xmp_synced_rev < user_rev').get() as { n: number }).n
-  const failed = (core.sql.q(`SELECT count(*) AS n FROM processing_state WHERE task = ? AND status = 'failed'`).get(XMP_TASK) as { n: number }).n
+  const pending = core.sql.val('SELECT count(*) AS n FROM photos WHERE xmp_synced_rev < user_rev') ?? 0
+  const failed = core.sql.val(`SELECT count(*) AS n FROM processing_state WHERE task = ? AND status = 'failed'`, XMP_TASK) ?? 0
   return { enabled: sidecarEnabled(), pending, failed }
 }
 

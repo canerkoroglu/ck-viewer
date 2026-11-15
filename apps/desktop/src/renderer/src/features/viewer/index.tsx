@@ -1,5 +1,5 @@
-import type { ComponentType } from 'react'
 import { onEvent, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { PREVIEW_PANES, TILE_STYLES, useApp, type PreviewPane, type TileStyle } from '../../stores/app'
 import { registerPhotoMenu } from '../../components/contextMenu'
 import type { FeatureModule } from '../types'
@@ -11,8 +11,7 @@ import { useUx, viewerPrefs, zoomBus } from './store'
 
 /** Browsing UX: list + timeline layouts, slideshow, compare, full screen, palette and shortcut sheet overlays. */
 
-// Layout keys ('list', 'timeline') are looked up through the same views registry as View keys.
-const views: Record<string, ComponentType> = { list: ListView, timeline: TimelineView }
+const views: FeatureModule['views'] = { list: ListView, timeline: TimelineView }
 
 /** Mod+= / Mod+- zoom the photo surface on top (viewer/compare), otherwise the grid thumbnails. */
 function zoom(dir: 1 | -1): void {
@@ -76,7 +75,7 @@ export const feature: FeatureModule = {
     mountOverlays()
     void rpc('settings.getAll', {})
       .then((s) => (viewerPrefs.autoAdvance = s['viewer.autoAdvance']))
-      .catch(() => undefined)
+      .catch(logged('viewer.settings'))
     onEvent('settings.changed', (p) => {
       if (p.key === 'viewer.autoAdvance') viewerPrefs.autoAdvance = p.value === true
     })

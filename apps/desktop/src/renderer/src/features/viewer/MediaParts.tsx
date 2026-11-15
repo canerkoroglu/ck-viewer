@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ExternalLink, Loader2 } from 'lucide-react'
 import type { PhotoDetailDTO } from '@shared/types'
 import { native } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { thumbUrl } from '../../lib/thumb'
 import { tiles, useTilesVersion } from '../../lib/tiles'
 import { usePhotoDetail } from '../../components/Inspector'
 import { fmtTaken } from '../../lib/format'
 import { cx } from '../../components/ui'
 import { fitUrl, liveUrl, usePlayable, videoUrl } from './media'
+import { useResetOnChange } from './hooks'
 
 /** Media building blocks shared by the viewer, Quick Look and the browse preview pane. */
 
@@ -16,8 +18,9 @@ const INDICATOR_DELAY_MS = 150
 /** Spinner + label, shown only when `active` lasts longer than 150 ms (fast loads don't flicker). */
 export function LoadingIndicator({ active, label = 'Loading full resolution…', className }: { active: boolean; label?: string; className?: string }) {
   const [shown, setShown] = useState(false)
+  useResetOnChange(active, () => setShown(false))
   useEffect(() => {
-    if (!active) return setShown(false)
+    if (!active) return
     const t = setTimeout(() => setShown(true), INDICATOR_DELAY_MS)
     return () => clearTimeout(t)
   }, [active])
@@ -30,6 +33,17 @@ export function LoadingIndicator({ active, label = 'Loading full resolution…',
       <Loader2 size={12} className="animate-spin" />
       {label}
     </div>
+  )
+}
+
+function OpenDefaultButton({ id }: { id: number }) {
+  return (
+    <button
+      onClick={() => void native('shell.openDefault', { id }).catch((e: unknown) => toastError(e, 'media.openDefault'))}
+      className="flex items-center gap-1.5 rounded-md bg-white/15 px-3 py-1 hover:bg-white/25"
+    >
+      <ExternalLink size={13} /> Open in Default App
+    </button>
   )
 }
 
@@ -62,14 +76,7 @@ export function VideoPlayer({
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] text-white/80">
         <img src={poster} alt="" className="max-h-[50%] max-w-[60%] rounded object-contain opacity-60" draggable={false} />
         <div>{detail.off ? 'The original is offline.' : 'This video format can’t be played here.'}</div>
-        {!detail.off && (
-          <button
-            onClick={() => void native('shell.openDefault', { id: detail.id })}
-            className="flex items-center gap-1.5 rounded-md bg-white/15 px-3 py-1 hover:bg-white/25"
-          >
-            <ExternalLink size={13} /> Open in Default App
-          </button>
-        )}
+        {!detail.off && <OpenDefaultButton id={detail.id} />}
       </div>
     )
   if (proxy && !status.ready)
@@ -79,12 +86,7 @@ export function VideoPlayer({
         {status.state === 'failed' || status.state === 'unsupported' ? (
           <>
             <div className="text-err">Couldn’t prepare a playable copy{status.error ? `: ${status.error}` : ''}</div>
-            <button
-              onClick={() => void native('shell.openDefault', { id: detail.id })}
-              className="flex items-center gap-1.5 rounded-md bg-white/15 px-3 py-1 hover:bg-white/25"
-            >
-              <ExternalLink size={13} /> Open in Default App
-            </button>
+            <OpenDefaultButton id={detail.id} />
           </>
         ) : (
           <div role="status" className="flex items-center gap-2">
@@ -129,12 +131,12 @@ export function useLiveMotion(detail: PhotoDetailDTO | null): LiveMotion {
   const [want, setWant] = useState(false)
   const [armed, setArmed] = useState(false)
   const pressedAt = useRef(0)
-  const live = !!detail?.live && !detail.off
-  const status = usePlayable(detail?.id ?? null, 'live', live && armed)
-  useEffect(() => {
+  useResetOnChange(detail?.id, () => {
     setWant(false)
     setArmed(false)
-  }, [detail?.id])
+  })
+  const live = !!detail?.live && !detail.off
+  const status = usePlayable(detail?.id ?? null, 'live', live && armed)
   return {
     live,
     playing: want && status.ready,

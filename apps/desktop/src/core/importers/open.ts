@@ -57,5 +57,10 @@ export function hasTable(db: DB, name: string): boolean {
 
 export function columnsOf(db: DB, table: string): Set<string> {
   // Table names are compile-time constants from the readers (never user input).
-  return new Set((db.prepare(`PRAGMA table_info("${table}")`).all() as { name: string }[]).map((c) => c.name))
+  return new Set(
+    db
+      .prepare<unknown[], { name: string }>(`PRAGMA table_info("${table}")`)
+      .all()
+      .map((c) => c.name)
+  )
 }

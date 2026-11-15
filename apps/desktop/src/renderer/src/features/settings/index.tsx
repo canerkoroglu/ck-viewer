@@ -1,7 +1,10 @@
 import type { FeatureModule } from '../types'
 import { SettingsView } from './SettingsView'
 import { GeneralPanel, LibraryPanel, MetadataPanel, PerformancePanel } from './panels'
-import { AboutPanel, MaintenancePanel, ModelsPanel, PrivacyPanel } from './system-panels'
+import { PrivacyPanel } from './PrivacyPanel'
+import { ModelsPanel } from './ModelsPanel'
+import { MaintenancePanel } from './MaintenancePanel'
+import { AboutPanel } from './AboutPanel'
 import { initTheme, refreshSystemAccent } from './theme'
 
 /**

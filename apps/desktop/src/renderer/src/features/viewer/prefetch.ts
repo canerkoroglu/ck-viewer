@@ -1,5 +1,6 @@
 import type { PhotoDetailDTO } from '@shared/types'
 import { onEvent, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { thumbUrl } from '../../lib/thumb'
 import { tiles } from '../../lib/tiles'
 import { fitUrl, hiResUrl } from './media'
@@ -14,7 +15,11 @@ const DETAIL_CAP = 300
 const details = new Map<number, Promise<PhotoDetailDTO | null>>()
 let wired = false
 
-function detailOf(id: number): Promise<PhotoDetailDTO | null> {
+/**
+ * Photo details for pre-loading and the slideshow, cached (bounded) until the photo changes.
+ * `null` = unreadable (deleted meanwhile): callers skip it.
+ */
+export function cachedDetail(id: number): Promise<PhotoDetailDTO | null> {
   if (!wired) {
     wired = true
     onEvent('photo.changed', ({ ids }) => ids.forEach((i) => details.delete(i)))
@@ -22,7 +27,7 @@ function detailOf(id: number): Promise<PhotoDetailDTO | null> {
   }
   let p = details.get(id)
   if (!p) {
-    p = rpc('photo.detail', { id }).catch(() => null)
+    p = rpc('photo.detail', { id }).catch(logged('photo.detail', null))
     details.set(id, p)
     while (details.size > DETAIL_CAP) details.delete(details.keys().next().value!)
   }
@@ -62,7 +67,7 @@ export function warmAround(center: number, targets: number[], hiResFor: number |
     if (!t || t.off) continue
     request(thumbUrl(t.id, 640, t.tv), i)
     if (t.mt === 'video') continue
-    void detailOf(t.id).then((d) => {
+    void cachedDetail(t.id).then((d) => {
       if (!d || gen !== generation) return
       request(fitUrl(d), i)
       if (i === hiResFor) {

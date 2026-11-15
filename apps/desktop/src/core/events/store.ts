@@ -54,9 +54,9 @@ export function resolveHome(): Home | null {
     const pl = geo?.reverse(s.lat, s.lon)
     return (homeCache = { lat: s.lat, lon: s.lon, cc: pl?.cc ?? null, label: s.label ?? pl?.name ?? null, source: 'setting' })
   }
-  const pts = core.sql
-    .q(`SELECT p.taken_local AS t, l.lat, l.lon FROM photos p JOIN photo_location l ON l.photo_id = p.id WHERE p.taken_local IS NOT NULL AND p.hidden = 0`)
-    .all() as { t: number; lat: number; lon: number }[]
+  const pts = core.sql.all<{ t: number; lat: number; lon: number }>(
+    `SELECT p.taken_local AS t, l.lat, l.lon FROM photos p JOIN photo_location l ON l.photo_id = p.id WHERE p.taken_local IS NOT NULL AND p.hidden = 0`
+  )
   const lib = detectHome(pts)
   const fromLib = (h: NonNullable<typeof lib>): Home => {
     const pl = geo?.reverse(h.lat, h.lon)
@@ -72,23 +72,29 @@ export function resolveHome(): Home | null {
 const countryName = (cc: string): string => countryNameOf(cc) ?? geocoder()?.country(cc)?.name ?? cc
 
 function loadPhotos(lo: number, hi: number): PhotoRow[] {
-  return core.sql
-    .q(
-      `SELECT p.id, p.taken_local, p.rating, p.favorite, p.event_id, l.lat, l.lon, l.country_cc, l.admin1, l.city
+  return core.sql.all<PhotoRow>(
+    `SELECT p.id, p.taken_local, p.rating, p.favorite, p.event_id, l.lat, l.lon, l.country_cc, l.admin1, l.city
        FROM photos p LEFT JOIN photo_location l ON l.photo_id = p.id
        WHERE p.taken_local IS NOT NULL AND p.hidden = 0 AND p.taken_local BETWEEN ? AND ?
-       ORDER BY p.taken_local, p.id`
-    )
-    .all(lo, hi) as PhotoRow[]
+       ORDER BY p.taken_local, p.id`,
+    lo,
+    hi
+  )
+}
+
+/** min/max aggregate (always one row; columns null when nothing matched). */
+interface SpanRow {
+  a: number | null
+  b: number | null
 }
 
 /** Grow [lo, hi] until no event straddles its margins (so a window recompute never cuts an event in half). */
 function expandWindow(lo: number, hi: number, margin: number): [number, number] {
-  const q = core.sql.q('SELECT min(start_local) AS a, max(end_local) AS b FROM events WHERE end_local >= ? AND start_local <= ?')
+  const q = core.sql.q<SpanRow>('SELECT min(start_local) AS a, max(end_local) AS b FROM events WHERE end_local >= ? AND start_local <= ?')
   for (let i = 0; i < 50; i++) {
-    const r = q.get(lo - margin, hi + margin) as { a: number | null; b: number | null }
-    const nlo = Math.min(lo, r.a ?? lo)
-    const nhi = Math.max(hi, r.b ?? hi)
+    const r = q.get(lo - margin, hi + margin)
+    const nlo = Math.min(lo, r?.a ?? lo)
+    const nhi = Math.max(hi, r?.b ?? hi)
     if (nlo === lo && nhi === hi) break
     lo = nlo
     hi = nhi
@@ -156,7 +162,7 @@ export function recomputeEvents(range?: { from: number; to: number }): Recompute
 }
 
 function reconcile(rows: PhotoRow[], computed: ComputedEvent[], lo: number, hi: number): RecomputeResult {
-  const old = core.sql.q('SELECT id, title, user_title, start_local, end_local FROM events WHERE start_local >= ? AND end_local <= ?').all(lo, hi) as OldEvent[]
+  const old = core.sql.all<OldEvent>('SELECT id, title, user_title, start_local, end_local FROM events WHERE start_local >= ? AND end_local <= ?', lo, hi)
   const oldById = new Map(old.map((e) => [e.id, e]))
   const oldOf = new Map<number, number>() // photo → old event
   const oldSize = new Map<number, number>()
@@ -255,8 +261,9 @@ function reconcile(rows: PhotoRow[], computed: ComputedEvent[], lo: number, hi: 
 /** Time span of the given photos (for windowed recomputes). */
 export function spanOf(ids: number[]): { from: number; to: number } | null {
   if (!ids.length) return null
-  const r = core.sql
-    .q('SELECT min(taken_local) AS a, max(taken_local) AS b FROM photos WHERE id IN (SELECT value FROM json_each(?)) AND taken_local IS NOT NULL')
-    .get(JSON.stringify(ids)) as { a: number | null; b: number | null }
-  return r.a === null || r.b === null ? null : { from: r.a, to: r.b }
+  const r = core.sql.get<SpanRow>(
+    'SELECT min(taken_local) AS a, max(taken_local) AS b FROM photos WHERE id IN (SELECT value FROM json_each(?)) AND taken_local IS NOT NULL',
+    JSON.stringify(ids)
+  )
+  return !r || r.a === null || r.b === null ? null : { from: r.a, to: r.b }
 }

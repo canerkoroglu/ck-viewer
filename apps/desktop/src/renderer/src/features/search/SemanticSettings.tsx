@@ -1,7 +1,7 @@
 import { Sparkles } from 'lucide-react'
-import { errMessage, rpc } from '../../lib/rpc'
+import { rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { fmtBytes, fmtCount } from '../../lib/format'
-import { useApp } from '../../stores/app'
 import { Button, Progress, Toggle } from '../../components/ui'
 import { Badge, ExternalLink, Field, Group } from '../settings/parts'
 import { setSetting, useSettings } from '../settings/useSettings'
@@ -17,7 +17,7 @@ export function SemanticSettings() {
     try {
       setStatus(await rpc('search.setEnabled', { on }))
     } catch (e) {
-      useApp.getState().toast(errMessage(e), 'error')
+      toastError(e, 'search.setEnabled')
     }
   }
   const downloading = st.enabled && !st.installed

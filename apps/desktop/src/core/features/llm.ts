@@ -1,22 +1,11 @@
 import type { HandlerModule } from '@shared/contract'
 import { resolveSelection } from '../query'
 import { classifyEndpoint } from '../llm/locality'
-import {
-  cancelLlm,
-  deleteProvider,
-  describe,
-  descriptions,
-  detectLocal,
-  egressLog,
-  exportEgressLog,
-  listProviders,
-  rejectDescription,
-  rewriteSearch,
-  saveProvider,
-  suggestTags,
-  testProvider,
-  applyDescriptionAsCaption
-} from '../llm/service'
+import { deleteProvider, listProviders, saveProvider } from '../llm/providers'
+import { cancelLlm, describe, suggestTags } from '../llm/photo-runs'
+import { detectLocal, rewriteSearch, testProvider } from '../llm/text'
+import { applyDescriptionAsCaption, descriptions, rejectDescription } from '../llm/descriptions'
+import { egressLog, exportEgressLog } from '../llm/egress'
 
 /** LLM providers, consent, AI descriptions/tag suggestions — feature module (handlers + init). */
 export const handlers: HandlerModule = {

@@ -3,7 +3,9 @@ import { Sparkles, User } from 'lucide-react'
 import type { PersonDTO } from '@shared/contract/people'
 import { faceUrl } from '../../lib/thumb'
 import { rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { cx } from '../../components/ui'
+import { pct, pickOptions, type PickResult } from './logic'
 
 /** Shared people UI parts: face crops, name autocomplete, confidence chip. */
 
@@ -23,7 +25,12 @@ export function FaceThumb({
   title?: string
 }) {
   const [failed, setFailed] = useState(false)
-  useEffect(() => setFailed(false), [faceId])
+  // A different face gets a fresh attempt (state adjusted during render instead of an effect).
+  const [shownId, setShownId] = useState(faceId)
+  if (shownId !== faceId) {
+    setShownId(faceId)
+    setFailed(false)
+  }
   const px = Math.min(384, Math.round(size * (window.devicePixelRatio || 1)))
   return (
     <div
@@ -54,12 +61,10 @@ export function AiChip({ children, confidence }: { children: ReactNode; confiden
     <span className="inline-flex items-center gap-1 rounded border border-dashed border-accent/60 px-1.5 py-px text-[11px] text-fg">
       <Sparkles size={10} className="text-accent" />
       {children}
-      {confidence !== null && confidence !== undefined && <span className="tabular text-muted">{Math.round(confidence * 100)}%</span>}
+      {confidence !== null && confidence !== undefined && <span className="tabular text-muted">{pct(confidence)}</span>}
     </span>
   )
 }
-
-export type PickResult = { personId: number; name: string } | { name: string; personId?: undefined }
 
 /** "Who is this?" autocomplete: Enter picks the highlighted person or creates a new one from the text. */
 export function NamePicker({
@@ -76,7 +81,7 @@ export function NamePicker({
   className?: string
 }) {
   const [text, setText] = useState('')
-  const [list, setList] = useState<PersonDTO[]>([])
+  const [found, setFound] = useState<PersonDTO[]>([])
   const [hi, setHi] = useState(0)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLInputElement>(null)
@@ -84,20 +89,22 @@ export function NamePicker({
     let alive = true
     const t = window.setTimeout(
       () =>
-        void rpc('people.search', { text, limit: 8 }).then((r) => {
-          if (!alive) return
-          setList(r.filter((p) => !exclude?.includes(p.id)))
-          setHi(0)
-        }),
+        void rpc('people.search', { text, limit: 8 })
+          .then((r) => {
+            if (!alive) return
+            setFound(r)
+            setHi(0)
+          })
+          .catch(logged('people.search')),
       text ? 80 : 0
     )
     return () => {
       alive = false
       clearTimeout(t)
     }
-  }, [text, exclude])
-  const exact = list.find((p) => p.name.toLowerCase() === text.trim().toLowerCase())
-  const options: PickResult[] = [...list.map((p) => ({ personId: p.id, name: p.name })), ...(text.trim() && !exact ? [{ name: text.trim() }] : [])]
+  }, [text])
+  const list = exclude ? found.filter((p) => !exclude.includes(p.id)) : found
+  const options = pickOptions(list, text)
   const pick = (o: PickResult | undefined) => {
     if (!o) return
     onPick(o)
@@ -114,15 +121,25 @@ export function NamePicker({
         aria-label={placeholder}
         onFocus={() => setOpen(true)}
         onBlur={() => window.setTimeout(() => setOpen(false), 150)}
-        onChange={(e) => (setText(e.target.value), setOpen(true))}
+        onChange={(e) => {
+          setText(e.target.value)
+          setOpen(true)
+        }}
         onKeyDown={(e) => {
           e.stopPropagation()
-          if (e.key === 'ArrowDown') (e.preventDefault(), setHi((h) => Math.min(options.length - 1, h + 1)))
-          else if (e.key === 'ArrowUp') (e.preventDefault(), setHi((h) => Math.max(0, h - 1)))
-          else if (e.key === 'Enter') {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            setHi((h) => Math.min(options.length - 1, h + 1))
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            setHi((h) => Math.max(0, h - 1))
+          } else if (e.key === 'Enter') {
             e.preventDefault()
             pick(options[hi] ?? (text.trim() ? { name: text.trim() } : undefined))
-          } else if (e.key === 'Escape') (setText(''), ref.current?.blur())
+          } else if (e.key === 'Escape') {
+            setText('')
+            ref.current?.blur()
+          }
         }}
         className="h-7 w-full rounded-md border border-line bg-bg px-2 text-[13px] text-fg placeholder:text-faint outline-none focus:border-accent"
       />
@@ -133,7 +150,10 @@ export function NamePicker({
               key={o.personId ?? `new:${o.name}`}
               role="option"
               aria-selected={i === hi}
-              onMouseDown={(e) => (e.preventDefault(), pick(o))}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                pick(o)
+              }}
               className={cx('flex w-full items-center gap-2 px-2 py-1 text-left text-[13px]', i === hi ? 'bg-accent/30' : 'hover:bg-elev')}
             >
               {o.personId ? (

@@ -1,39 +1,45 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Sparkles, X } from 'lucide-react'
 import type { AiDescriptionDTO } from '@shared/contract/llm'
 import type { InspectorProps } from '../types'
-import { errMessage, onEvent, rpc } from '../../lib/rpc'
+import { onEvent, rpc } from '../../lib/rpc'
+import { reportError, toastError } from '../../lib/report'
 import { undoAction } from '../../lib/actions'
 import { useApp } from '../../stores/app'
 import { Button, IconButton, Section, cx } from '../../components/ui'
 import { openRunSheet } from './RunSheet'
 import { useProviders } from './providers'
 
+const NONE: AiDescriptionDTO[] = []
+
 /** Inspector › AI description (UI_UX §4.10 #5): suggested descriptions, visually marked as AI output. */
 export function AiDescriptionPanel({ detail, count }: InspectorProps) {
-  const [items, setItems] = useState<AiDescriptionDTO[]>([])
+  // Keyed by photo so a late answer (or the previous photo's list) never shows under another photo.
+  const [loaded, setLoaded] = useState<{ photoId: number; items: AiDescriptionDTO[] } | null>(null)
   const hasProviders = useProviders((s) => s.list.some((p) => p.enabled && p.params.vision))
   const id = detail?.id ?? null
-  const load = useCallback(() => {
-    if (id === null) return setItems([])
-    void rpc('llm.descriptions', { photoId: id })
-      .then(setItems)
-      .catch(() => setItems([]))
-  }, [id])
+  const items = loaded && loaded.photoId === id ? loaded.items : NONE
   useEffect(() => {
+    if (id === null) return
+    const load = () =>
+      void rpc('llm.descriptions', { photoId: id })
+        .then((r) => setLoaded({ photoId: id, items: r }))
+        .catch((e: unknown) => {
+          reportError('llm.descriptions', e)
+          setLoaded({ photoId: id, items: [] })
+        })
     load()
     return onEvent('llm.changed', load)
-  }, [load])
+  }, [id])
 
   if (!detail || count > 1 || (!items.length && !hasProviders)) return null
-  const toast = useApp.getState().toast
 
   const use = async (d: AiDescriptionDTO) => {
     try {
       const r = await rpc('llm.useDescription', { id: d.id })
-      toast(r.label, 'success', { label: 'Undo', run: () => void undoAction() })
+      useApp.getState().toast(r.label, 'success', { label: 'Undo', run: () => void undoAction() })
     } catch (e) {
-      toast(errMessage(e), 'error')
+      toastError(e, 'llm.useDescription')
     }
   }
 
@@ -54,7 +60,10 @@ export function AiDescriptionPanel({ detail, count }: InspectorProps) {
                 {d.providerName ? ` · ${d.providerName}` : ''} · {d.origin === 'cloud' ? 'cloud' : 'local'}
               </span>
               {d.status === 'accepted' && <Check size={11} className="text-ok" aria-label="Used as caption" />}
-              <IconButton label="Dismiss" onClick={() => void rpc('llm.rejectDescription', { id: d.id }).catch((e) => toast(errMessage(e), 'error'))}>
+              <IconButton
+                label="Dismiss"
+                onClick={() => void rpc('llm.rejectDescription', { id: d.id }).catch((e: unknown) => toastError(e, 'llm.rejectDescription'))}
+              >
                 <X size={11} />
               </IconButton>
             </div>

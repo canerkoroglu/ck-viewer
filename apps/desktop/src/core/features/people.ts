@@ -2,6 +2,7 @@ import { RpcError } from '@shared/rpc'
 import type { HandlerModule } from '@shared/contract'
 import { core } from '../ctx'
 import { setting } from '../settings'
+import { fold } from '../util'
 import { dequeue, enqueue, setExternalJob } from '../scheduler'
 import { installModel, modelStatus } from '../models'
 import { registerSourceCompiler, resolveSelection } from '../query'
@@ -31,12 +32,13 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`)
 
 export const handlers: HandlerModule = {
   async 'people.summary'() {
-    const one = (sql: string) => (core.sql.q(sql).get() as { n: number }).n
+    const one = (sql: string) => core.sql.val(sql) ?? 0
     const hq = modelStatus().find((m) => m.id === HQ)
     // Only ask for the Keychain-held key when face encryption is actually in use (avoids a macOS Keychain prompt otherwise).
     const probeKey = setting('faces.enabled') && setting('faces.encryptVectors')
     const stats = await core.ai
       .call<{ keyAvailable: boolean; models: { model: string; total: number; encrypted: number }[] }>('faces.stats', { probeKey }, { timeoutMs: 5000 })
+      // AI process not running / busy: the summary shows without vector stats.
       .catch(() => null)
     const total = stats?.models.reduce((s, m) => s + m.total, 0) ?? 0
     const encrypted = stats?.models.reduce((s, m) => s + (m.encrypted ?? 0), 0) ?? 0
@@ -72,7 +74,7 @@ export const handlers: HandlerModule = {
   'people.get': ({ id }) => mustPerson(id),
 
   'people.search'({ text, limit }) {
-    const q = text.normalize('NFC').toLowerCase().trim()
+    const q = fold(text)
     if (!q) return people('pe.hidden = 0', [], 'pe.photo_count DESC, pe.name COLLATE NOCASE', limit ?? 10)
     // Prefix matches first, then by photo count.
     return people("pe.name_fold LIKE ? ESCAPE '\\'", [`%${escapeLike(q)}%`], 'pe.hidden ASC, pe.photo_count DESC, pe.name COLLATE NOCASE', 200)
@@ -108,12 +110,10 @@ export const handlers: HandlerModule = {
   },
 
   'people.reviewQueue'() {
-    const rows = core.sql
-      .q(
-        `SELECT pe.id, pe.name, pe.cover_face_id, count(*) AS n, max(f.match_score) AS best FROM faces f JOIN people pe ON pe.id = f.suggested_person_id
-         WHERE f.assignment = 'suggested' AND pe.hidden = 0 GROUP BY pe.id ORDER BY n DESC, pe.name COLLATE NOCASE`
-      )
-      .all() as { id: number; name: string; cover_face_id: number | null; n: number; best: number | null }[]
+    const rows = core.sql.all<{ id: number; name: string; cover_face_id: number | null; n: number; best: number | null }>(
+      `SELECT pe.id, pe.name, pe.cover_face_id, count(*) AS n, max(f.match_score) AS best FROM faces f JOIN people pe ON pe.id = f.suggested_person_id
+       WHERE f.assignment = 'suggested' AND pe.hidden = 0 GROUP BY pe.id ORDER BY n DESC, pe.name COLLATE NOCASE`
+    )
     return rows.map((r) => ({ personId: r.id, name: r.name, coverFaceId: r.cover_face_id, count: r.n, maxConfidence: confidence(r.best) ?? 0 }))
   },
 
@@ -173,7 +173,7 @@ export const handlers: HandlerModule = {
     if (personId || name) await ops.assignFaces([id], { personId, name })
     else {
       refreshFaceCounts([photoId], [])
-      await recognize([id]).catch(() => undefined)
+      await recognize([id]).catch((err: unknown) => log.warn('recognition of manual face failed', { faceId: id, err: String(err) }))
       announce([photoId], true)
     }
     const [face] = faceItems('f.id = ?', [id])
@@ -239,8 +239,8 @@ function schedulePrune(): void {
   clearTimeout(pruneTimer ?? undefined)
   pruneTimer = setTimeout(() => {
     pruneTimer = null
-    const faceIds = (core.sql.q('SELECT id FROM faces').all() as { id: number }[]).map((r) => r.id)
-    const personIds = (core.sql.q('SELECT id FROM people').all() as { id: number }[]).map((r) => r.id)
+    const faceIds = core.sql.col('SELECT id FROM faces')
+    const personIds = core.sql.col('SELECT id FROM people')
     refreshFaceCounts([], personIds)
     refreshClusters()
     void core.ai.call('faces.prune', { faceIds, personIds }).catch((err: unknown) => log.warn('face vector prune failed', String(err)))
@@ -254,7 +254,7 @@ export function init(): void {
 
   registerSourceCompiler('cluster', (src) => {
     if (src.kind !== 'cluster') return {}
-    const ids = (core.sql.q('SELECT DISTINCT photo_id AS id FROM faces WHERE cluster_id = ?').all(src.id) as { id: number }[]).map((r) => r.id)
+    const ids = core.sql.col('SELECT DISTINCT photo_id AS id FROM faces WHERE cluster_id = ?', src.id)
     return { rule: { field: 'ids', cmp: 'in', value: ids }, label: 'Unknown person' }
   })
 
@@ -307,6 +307,6 @@ export function init(): void {
   // Resume a pending AuraFace download / finish the model switch after restarts.
   setTimeout(() => {
     startHq()
-    void ensureActiveModel().catch(() => undefined)
+    void ensureActiveModel().catch((err: unknown) => log.warn('active model check failed', String(err)))
   }, 5000).unref?.()
 }

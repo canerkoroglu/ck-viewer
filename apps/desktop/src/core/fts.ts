@@ -45,9 +45,9 @@ export function addFtsContributor(fn: Contributor): void {
 }
 
 export function drainFts(max = 1000): number {
-  const ids = (core.sql.q('SELECT photo_id FROM fts_dirty LIMIT ?').all(max) as { photo_id: number }[]).map((r) => r.photo_id)
+  const ids = core.sql.col('SELECT photo_id FROM fts_dirty LIMIT ?', max)
   if (!ids.length) return 0
-  const rows = core.sql.db.prepare(BUILD_SQL).all(JSON.stringify(ids)) as FtsRow[]
+  const rows = core.sql.db.prepare<unknown[], FtsRow>(BUILD_SQL).all(JSON.stringify(ids))
   const extra = contributors.map((c) => c(ids))
   const del = core.sql.q('DELETE FROM photos_fts WHERE rowid = ?')
   const ins = core.sql.q('INSERT INTO photos_fts(rowid, name, folder, title, caption, tags, people, places, camera, ai_text) VALUES (?,?,?,?,?,?,?,?,?,?)')

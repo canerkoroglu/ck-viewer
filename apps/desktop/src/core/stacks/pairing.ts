@@ -1,4 +1,5 @@
 import { mediaTypeOf, stemOf } from '@shared/formats'
+import { nameKey } from '../util'
 
 /**
  * RAW+JPEG pairing (BRW-12): primary files in the same folder with the same stem (case-insensitive, NFC), exactly
@@ -28,7 +29,7 @@ export function pairRawJpeg(files: Iterable<PairFile>): RawJpegPair[] {
     const ext = f.ext.toLowerCase()
     const raw = mediaTypeOf(ext) === 'raw'
     if (!raw && !STILL[ext]) continue
-    const key = `${f.folderId}\u0000${stemOf(f.name).normalize('NFC').toLowerCase()}`
+    const key = `${f.folderId}\u0000${nameKey(stemOf(f.name))}`
     let g = groups.get(key)
     if (!g) groups.set(key, (g = { raws: [], stills: [] }))
     ;(raw ? g.raws : g.stills).push(f.photoId)

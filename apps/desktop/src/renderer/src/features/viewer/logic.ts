@@ -288,3 +288,9 @@ export function zoomStep(scale: number, dir: 1 | -1): number {
 /** Compare-view grid shape for 2–4 panes. */
 export const compareGrid = (n: number): { cols: number; rows: number } =>
   n <= 2 ? { cols: n, rows: 1 } : n === 3 ? { cols: 3, rows: 1 } : { cols: 2, rows: 2 }
+
+/** Viewer / Quick Look position label: "3 / 12 selected" while stepping through a selection, else "41 / 980". */
+export function stepCounter(steps: { active: boolean; ordinal: number; count: number }, focusIndex: number, total: number): string {
+  if (!steps.active) return `${focusIndex + 1} / ${total}`
+  return steps.ordinal ? `${steps.ordinal} / ${steps.count} selected` : `${steps.count} selected`
+}

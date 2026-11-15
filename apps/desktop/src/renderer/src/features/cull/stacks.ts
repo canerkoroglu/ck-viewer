@@ -1,5 +1,6 @@
 import type { StackKind, TileDTO } from '@shared/types'
-import { errMessage, rpc } from '../../lib/rpc'
+import { rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { tiles } from '../../lib/tiles'
 import { selectionCount, selectionDto, useApp } from '../../stores/app'
 import { undoAction } from '../../lib/actions'
@@ -42,15 +43,19 @@ export async function toggleStack(t: TileDTO): Promise<void> {
     if (!r.collapsed) return openStack(t.stackId, t.stackKind)
     if (r.total !== null) await refreshQuery(queryId, r.total, t.id)
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'stacks.toggle')
   }
 }
 
 export async function setAllExpanded(expanded: boolean): Promise<void> {
   const st = useApp.getState()
   if (!st.queryId) return
-  const r = await rpc('stacks.setExpanded', { queryId: st.queryId, all: true, expanded })
-  if (r.total !== null) await refreshQuery(st.queryId, r.total, st.focusId)
+  try {
+    const r = await rpc('stacks.setExpanded', { queryId: st.queryId, all: true, expanded })
+    if (r.total !== null) await refreshQuery(st.queryId, r.total, st.focusId)
+  } catch (e) {
+    toastError(e, 'stacks.expandAll')
+  }
 }
 
 export const setCollapseStacks = (on: boolean) => setSetting('grid.collapseStacks', on)
@@ -60,7 +65,7 @@ async function mutate(fn: () => Promise<{ label: string; count: number; undoable
     const r = await fn()
     toast(r.label, r.count ? 'success' : 'info', r.undoable)
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'stacks.mutate')
   }
 }
 

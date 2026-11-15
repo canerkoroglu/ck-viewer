@@ -6,6 +6,7 @@ import { rpc } from '../../lib/rpc'
 import { selectedIds } from '../../lib/actions'
 import { selectionDto, useApp } from '../../stores/app'
 import { act } from './data'
+import { personToken } from './logic'
 import { PeopleSidebar } from './Sidebar'
 import { PeopleHome } from './PeopleHome'
 import { PersonPage } from './PersonPage'
@@ -37,13 +38,10 @@ export const feature: FeatureModule = {
     registerViewerOverlay(FaceOverlay)
 
     registerSearchSuggest(async (text) => {
-      const token = text.split(/\s+/).pop() ?? ''
-      const m = /^-?person:"?([^"]*)$/i.exec(token)
-      const q = m ? m[1] : token
-      if (!m && q.length < 2) return []
-      const list = await rpc('people.search', { text: q, limit: 5 })
-      const neg = token.startsWith('-') ? '-' : ''
-      return list.map((p) => ({ label: p.name, hint: `person · ${p.photoCount}`, insert: `${neg}person:"${p.name.replace(/"/g, '')}"` }))
+      const tok = personToken(text)
+      if (!tok) return []
+      const list = await rpc('people.search', { text: tok.query, limit: 5 })
+      return list.map((p) => ({ label: p.name, hint: `person · ${p.photoCount}`, insert: tok.insert(p.name) }))
     })
 
     registerPhotoMenu({

@@ -1,6 +1,7 @@
 import type { ColorLabel, Flag } from '@shared/types'
 import type { MutationResult } from '@shared/contract'
-import { native, rpc, errMessage } from './rpc'
+import { native, rpc } from './rpc'
+import { toastError } from './report'
 import { selectionDto, useApp } from '../stores/app'
 
 /** User actions shared by keyboard shortcuts, inspector, menus, and the viewer. */
@@ -13,7 +14,7 @@ async function mutate(fn: () => Promise<MutationResult>, quiet = false): Promise
     const r = await fn()
     if (!quiet || r.count > 1) toast(r.label, 'success', r.undoable)
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'mutate')
   }
 }
 
@@ -43,12 +44,20 @@ export const setHidden = (hidden: boolean) => {
 }
 
 export async function undoAction(): Promise<void> {
-  const r = await rpc('edit.undo', {})
-  toast(r ? `Undid: ${r.label}` : 'Nothing to undo')
+  try {
+    const r = await rpc('edit.undo', {})
+    toast(r ? `Undid: ${r.label}` : 'Nothing to undo')
+  } catch (e) {
+    toastError(e, 'edit.undo')
+  }
 }
 export async function redoAction(): Promise<void> {
-  const r = await rpc('edit.redo', {})
-  toast(r ? `Redid: ${r.label}` : 'Nothing to redo')
+  try {
+    const r = await rpc('edit.redo', {})
+    toast(r ? `Redid: ${r.label}` : 'Nothing to redo')
+  } catch (e) {
+    toastError(e, 'edit.redo')
+  }
 }
 
 export async function addFolder(): Promise<void> {
@@ -59,7 +68,7 @@ export async function addFolder(): Promise<void> {
     toast(`Added “${root.name}”. Scanning in the background…`, 'success')
     await rpc('settings.set', { key: 'app.firstRunDone', value: true })
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'library.addRoot')
   }
 }
 
@@ -70,7 +79,7 @@ export async function addDroppedFolder(path: string): Promise<void> {
     const root = await rpc('library.addRoot', { pathToken: t.token })
     toast(`Added “${root.name}”`, 'success')
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'library.addRoot')
   }
 }
 
@@ -81,13 +90,17 @@ export async function selectedIds(limit = 100000): Promise<number[]> {
 }
 
 export async function trashSelection(): Promise<void> {
-  const ids = await selectedIds()
-  if (!ids.length) return
-  const r = await native('shell.trash', { ids })
-  if (r) toast(`Moved ${r.trashed} to Trash${r.failed ? ` (${r.failed} failed)` : ''}`, r.failed ? 'error' : 'success')
+  try {
+    const ids = await selectedIds()
+    if (!ids.length) return
+    const r = await native('shell.trash', { ids })
+    if (r) toast(`Moved ${r.trashed} to Trash${r.failed ? ` (${r.failed} failed)` : ''}`, r.failed ? 'error' : 'success')
+  } catch (e) {
+    toastError(e, 'shell.trash')
+  }
 }
 
 export async function revealFocused(): Promise<void> {
   const id = useApp.getState().focusId
-  if (id !== null) await native('shell.reveal', { id })
+  if (id !== null) await native('shell.reveal', { id }).catch((e: unknown) => toastError(e, 'shell.reveal'))
 }

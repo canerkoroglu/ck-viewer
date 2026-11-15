@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { log } from '../node/log'
 import { applyPendingRestore } from './fileops/restore'
 
-const migrationFiles = import.meta.glob('../../migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const migrationFiles = import.meta.glob<string>('../../migrations/*.sql', { query: '?raw', import: 'default', eager: true })
 
 export interface Migration {
   version: number
@@ -43,7 +43,7 @@ export function applyPragmas(db: DB): void {
 export function migrate(db: DB, migrations: Migration[], backupDir?: string): void {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at INTEGER NOT NULL) STRICT`)
-  const current = db.pragma('user_version', { simple: true }) as number
+  const current = Number(db.pragma('user_version', { simple: true }))
   const latest = migrations.at(-1)?.version ?? 0
   if (current > latest) throw new Error(`Catalog schema v${current} is newer than this app (v${latest}). Use a newer version.`)
   const pending = migrations.filter((m) => m.version > current)
@@ -58,8 +58,8 @@ export function migrate(db: DB, migrations: Migration[], backupDir?: string): vo
     db.pragma('foreign_keys = OFF')
     db.transaction(() => {
       db.exec(m.sql)
-      const fk = db.pragma('foreign_key_check') as unknown[]
-      if (fk.length) throw new Error(`Migration ${m.version} broke foreign keys`)
+      const fk = db.pragma('foreign_key_check')
+      if (Array.isArray(fk) && fk.length) throw new Error(`Migration ${m.version} broke foreign keys`)
       db.prepare('INSERT INTO schema_migrations(version, name, checksum, applied_at) VALUES (?,?,?,?)').run(m.version, m.name, checksum, Date.now())
       db.pragma(`user_version = ${m.version}`)
     }).immediate()
@@ -68,20 +68,50 @@ export function migrate(db: DB, migrations: Migration[], backupDir?: string): vo
   }
 }
 
-/** Prepared-statement cache bound to one connection. */
+/**
+ * Prepared-statement cache bound to one connection, plus typed row helpers.
+ * Row types (`R`) are declared by the caller and must match the SELECT list: SQLite rows are untyped,
+ * so these generics are the single, explicit place where a row shape is asserted.
+ */
 export class Sql {
   private cache = new Map<string, Statement>()
+  /** Plucked statements live in their own cache: `pluck()` mutates a statement, so sharing would leak into `q()`. */
+  private plucked = new Map<string, Statement>()
   constructor(public db: DB) {}
-  q(sql: string): Statement {
+  q<R = unknown>(sql: string): Statement<unknown[], R> {
     let s = this.cache.get(sql)
     if (!s) {
       s = this.db.prepare(sql)
       this.cache.set(sql, s)
     }
-    return s
+    return s as Statement<unknown[], R> // row shape declared by the caller (see class doc)
+  }
+  /** First row, or undefined when the query returns none. */
+  get<R>(sql: string, ...params: unknown[]): R | undefined {
+    return this.q<R>(sql).get(...params)
+  }
+  /** Every row. */
+  all<R>(sql: string, ...params: unknown[]): R[] {
+    return this.q<R>(sql).all(...params)
+  }
+  /** First column of every row (e.g. `SELECT id …` → `number[]`). */
+  col<T = number>(sql: string, ...params: unknown[]): T[] {
+    return this.pluck<T>(sql).all(...params)
+  }
+  /** First column of the first row; undefined when there is no row (aggregates always return one). */
+  val<T = number>(sql: string, ...params: unknown[]): T | undefined {
+    return this.pluck<T>(sql).get(...params)
   }
   tx<T>(fn: () => T): T {
     return this.db.transaction(fn).immediate()
+  }
+  private pluck<T>(sql: string): Statement<unknown[], T> {
+    let s = this.plucked.get(sql)
+    if (!s) {
+      s = this.db.prepare(sql).pluck()
+      this.plucked.set(sql, s)
+    }
+    return s as Statement<unknown[], T> // first-column type declared by the caller (see class doc)
   }
 }
 

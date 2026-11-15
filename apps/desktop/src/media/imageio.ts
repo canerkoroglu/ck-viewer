@@ -147,7 +147,7 @@ export class ImageIOHelper {
     })
     child.on('error', (err) => this.onExit(child, `spawn failed: ${err.message}`))
     child.on('exit', (code, sig) => this.onExit(child, `exited (${sig ?? code})`))
-    child.stdin.on('error', () => undefined)
+    child.stdin.on('error', () => undefined) // EPIPE after the helper died: 'exit' fails the pending requests
     return child
   }
 
@@ -169,7 +169,7 @@ export class ImageIOHelper {
     try {
       parsed = JSON.parse(line)
     } catch {
-      return
+      return // not a protocol line (stray framework output on stdout)
     }
     const r = HelperLine.safeParse(parsed)
     if (!r.success) return

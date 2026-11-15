@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { ImportKind, ImportOptions, ImportPreviewDTO, ImportRunDTO } from '@shared/contract/importers'
 import { errMessage, native, onEvent, rpc } from '../../lib/rpc'
+import { reportError, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 
 export type Stage = 'idle' | 'reading' | 'preview' | 'applying' | 'done' | 'error'
@@ -69,6 +70,8 @@ export async function startImport(kind: ImportKind): Promise<void> {
     const preview = await rpc('importers.preview', { kind, pathToken: tok.token })
     useImport.setState({ stage: 'preview', preview, historyRev: useImport.getState().historyRev + 1 })
   } catch (e) {
+    // Shown in the sheet (stage 'error').
+    reportError('importers.preview', e)
     useImport.setState({ stage: 'error', error: errMessage(e) })
   }
 }
@@ -83,9 +86,10 @@ export async function applyImport(): Promise<void> {
     if (run.status === 'done')
       useApp.getState().toast(`Imported from ${KIND_LABEL[kind]}: ${run.result?.photosUpdated.toLocaleString() ?? 0} photos updated`, 'success', {
         label: 'Undo',
-        run: () => void undoLastImport()
+        run: () => void undoLastImport().catch((e: unknown) => toastError(e, 'importers.undo'))
       })
   } catch (e) {
+    reportError('importers.apply', e)
     useImport.setState({ stage: 'error', error: errMessage(e), historyRev: useImport.getState().historyRev + 1 })
   }
 }

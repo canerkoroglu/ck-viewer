@@ -10,3 +10,4 @@ apps/desktop/resources/bin/
 coverage/
 *.tsbuildinfo
 apps/desktop/.cache/
+apps/desktop/resources/licenses/THIRD_PARTY_NOTICES.txt

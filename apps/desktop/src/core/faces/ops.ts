@@ -4,7 +4,7 @@ import { pushUndo } from '../undo'
 import { chunks, fold, qs } from '../util'
 import { log } from '../../node/log'
 import { confidence } from './state'
-import { ensurePerson, inTx, refreshClusters, refreshFaceCounts } from './people'
+import { alivePeople, ensurePerson, inTx, personName, refreshClusters, refreshFaceCounts } from './people'
 import { personsChanged, recognize } from './recognize'
 import { faceRegionsChanged, photosOfFaces } from './xmp'
 import { announce } from './notify'
@@ -57,7 +57,7 @@ interface Snap {
 
 function selectIn<T>(sql: (ph: string) => string, ids: number[]): T[] {
   const out: T[] = []
-  for (const c of chunks([...new Set(ids)])) out.push(...(core.sql.db.prepare(sql(qs(c.length))).all(...c) as T[]))
+  for (const c of chunks([...new Set(ids)])) out.push(...core.sql.db.prepare<unknown[], T>(sql(qs(c.length))).all(...c))
   return out
 }
 
@@ -111,8 +111,7 @@ function restore(s: Snap, faceIds: number[], covered: number[], deletePeople: nu
 
 async function settle(faceIds: number[], personIds: number[], reopened: number[] = []): Promise<void> {
   const photos = photosOfFaces(faceIds)
-  const alive = selectIn<{ id: number }>((p) => `SELECT id FROM people WHERE id IN (${p})`, personIds).map((r) => r.id)
-  refreshFaceCounts(photos, alive)
+  refreshFaceCounts(photos, alivePeople(personIds))
   faceRegionsChanged(photos)
   inTx(() => {
     const q = core.sql.q('INSERT OR IGNORE INTO fts_dirty(photo_id) VALUES (?)')
@@ -132,7 +131,7 @@ function personsOf(faces: FaceState[], into: Set<number>): Set<number> {
 async function correction(label: string, faceIds: number[], personIds: number[], fn: () => { persons?: number[]; reopened?: number[] } | void): Promise<void> {
   const covered = [...personsOf(faceRows(faceIds), new Set(personIds))]
   const before = snap(faceIds, covered)
-  const maxPerson = (core.sql.q('SELECT coalesce(max(id), 0) AS m FROM people').get() as { m: number }).m
+  const maxPerson = core.sql.val('SELECT coalesce(max(id), 0) AS m FROM people') ?? 0
   const r = inTx(fn) ?? {}
   const all = [...personsOf(faceRows(faceIds), new Set([...covered, ...(r.persons ?? [])]))]
   const after = snap(faceIds, all)
@@ -252,10 +251,10 @@ export async function ignoreFaces(faceIds: number[], ignored: boolean): Promise<
 }
 
 export async function acceptAbove(personId: number, minConfidence: number): Promise<number> {
-  const rows = core.sql.q(`SELECT id, match_score FROM faces WHERE suggested_person_id = ? AND assignment = 'suggested'`).all(personId) as {
-    id: number
-    match_score: number | null
-  }[]
+  const rows = core.sql.all<{ id: number; match_score: number | null }>(
+    `SELECT id, match_score FROM faces WHERE suggested_person_id = ? AND assignment = 'suggested'`,
+    personId
+  )
   const ids = rows.filter((r) => (confidence(r.match_score) ?? 0) >= minConfidence).map((r) => r.id)
   if (!ids.length) return 0
   await correction('Accept suggestions', ids, [personId], () => {
@@ -265,7 +264,7 @@ export async function acceptAbove(personId: number, minConfidence: number): Prom
 }
 
 export async function nameCluster(clusterId: number, target: { personId?: number; name?: string }, exclude: number[]): Promise<number> {
-  const members = (core.sql.q('SELECT id FROM faces WHERE cluster_id = ?').all(clusterId) as { id: number }[]).map((r) => r.id)
+  const members = core.sql.col('SELECT id FROM faces WHERE cluster_id = ?', clusterId)
   if (!members.length) throw new RpcError('NOT_FOUND', 'cluster not found')
   const ex = new Set(exclude)
   const keep = members.filter((id) => !ex.has(id))
@@ -277,7 +276,11 @@ export async function nameCluster(clusterId: number, target: { personId?: number
     const t = now()
     const rej = core.sql.q('INSERT OR IGNORE INTO face_rejections(face_id, person_id, created_at) VALUES (?,?,?)')
     const out = core.sql.q('UPDATE faces SET cluster_id = NULL, updated_at = ? WHERE id = ?')
-    for (const id of members) if (ex.has(id)) (rej.run(id, personId, t), out.run(t, id))
+    for (const id of members) {
+      if (!ex.has(id)) continue
+      rej.run(id, personId, t)
+      out.run(t, id)
+    }
     return { persons: [personId] }
   })
   return personId
@@ -286,13 +289,12 @@ export async function nameCluster(clusterId: number, target: { personId?: number
 export async function mergePeople(ids: number[], into: number): Promise<void> {
   const from = [...new Set(ids)].filter((id) => id !== into)
   if (!from.length) return
-  if (!core.sql.q('SELECT 1 FROM people WHERE id = ?').get(into)) throw new RpcError('NOT_FOUND', 'person not found')
-  const all = (
-    core.sql.db
-      .prepare(`SELECT id FROM faces WHERE person_id IN (${qs(from.length)}) OR suggested_person_id IN (${qs(from.length)})`)
-      .all(...from, ...from) as { id: number }[]
-  ).map((r) => r.id)
-  const name = (core.sql.q('SELECT name FROM people WHERE id = ?').get(into) as { name: string }).name
+  const name = personName(into)
+  if (name === null) throw new RpcError('NOT_FOUND', 'person not found')
+  const all = core.sql.db
+    .prepare<unknown[], number>(`SELECT id FROM faces WHERE person_id IN (${qs(from.length)}) OR suggested_person_id IN (${qs(from.length)})`)
+    .pluck()
+    .all(...from, ...from)
   await correction(`Merge into “${name}”`, all, [into, ...from], () => {
     const t = now()
     for (const c of chunks(from)) {
@@ -314,8 +316,8 @@ export async function mergePeople(ids: number[], into: number): Promise<void> {
 }
 
 export async function deletePerson(id: number): Promise<void> {
-  const faceIds = (core.sql.q('SELECT id FROM faces WHERE person_id = ? OR suggested_person_id = ?').all(id, id) as { id: number }[]).map((r) => r.id)
-  const name = (core.sql.q('SELECT name FROM people WHERE id = ?').get(id) as { name: string } | undefined)?.name
+  const faceIds = core.sql.col('SELECT id FROM faces WHERE person_id = ? OR suggested_person_id = ?', id, id)
+  const name = personName(id)
   if (!name) throw new RpcError('NOT_FOUND', 'person not found')
   await correction(`Delete “${name}”`, faceIds, [id], () => {
     const t = now()
@@ -330,7 +332,7 @@ export async function deletePerson(id: number): Promise<void> {
 }
 
 export async function updatePerson(id: number, p: { name?: string; birthDate?: string | null; hidden?: boolean; coverFaceId?: number | null }): Promise<void> {
-  const before = core.sql.q('SELECT * FROM people WHERE id = ?').get(id) as PersonRow | undefined
+  const before = core.sql.get<PersonRow>('SELECT * FROM people WHERE id = ?', id)
   if (!before) throw new RpcError('NOT_FOUND', 'person not found')
   if (p.coverFaceId && !core.sql.q('SELECT 1 FROM faces WHERE id = ? AND person_id = ?').get(p.coverFaceId, id))
     throw new RpcError('VALIDATION', 'cover face must belong to the person')
@@ -349,7 +351,7 @@ export async function updatePerson(id: number, p: { name?: string; birthDate?: s
     cover_face_id: p.coverFaceId === undefined ? before.cover_face_id : p.coverFaceId
   }
   apply(next)
-  const photos = () => (core.sql.q('SELECT photo_id AS id FROM photo_people WHERE person_id = ?').all(id) as { id: number }[]).map((r) => r.id)
+  const photos = () => core.sql.col('SELECT photo_id AS id FROM photo_people WHERE person_id = ?', id)
   const after = async () => {
     if (next.name !== before.name) faceRegionsChanged(photos())
     announce([], next.name !== before.name || next.hidden !== before.hidden)

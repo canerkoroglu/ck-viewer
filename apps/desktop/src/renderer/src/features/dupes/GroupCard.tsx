@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { Check, CircleX, Crown, FileStack, Merge, ScanSearch, Sparkles, Trash2 } from 'lucide-react'
 import type { DupGroupDTO, DupKind, DupMemberDTO } from '@shared/contract/dupes'
 import { fmtBytes, fmtTaken } from '../../lib/format'
-import { rpc, errMessage } from '../../lib/rpc'
+import { rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { thumbHashUrl, thumbUrl, tierFor } from '../../lib/thumb'
 import { useApp } from '../../stores/app'
 import { Button, LABEL_COLORS, cx } from '../../components/ui'
@@ -111,8 +112,7 @@ export function GroupCard({ group, checked, onCheck }: { group: DupGroupDTO; che
   const differs = new Set(FACTS.filter((f) => new Set(group.members.map((m) => String(f.cmp(m)))).size > 1).map((f) => f.key))
   const keeperSize = group.members.find((m) => m.id === group.keeperId)?.size ?? 0
   const target = { groupIds: [group.id] }
-  const setKeeper = (photoId: number) =>
-    void rpc('dupes.setKeeper', { groupId: group.id, photoId }).catch((e: unknown) => useApp.getState().toast(errMessage(e), 'error'))
+  const setKeeper = (photoId: number) => void rpc('dupes.setKeeper', { groupId: group.id, photoId }).catch((e: unknown) => toastError(e, 'dupes.setKeeper'))
   const ai = group.kind === 'near'
   return (
     <section className={cx('rounded-lg border bg-panel', ai ? 'border-dashed border-accent/50' : 'border-line', checked && 'ring-2 ring-accent/60')}>

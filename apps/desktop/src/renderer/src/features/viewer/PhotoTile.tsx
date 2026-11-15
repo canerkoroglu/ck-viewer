@@ -8,7 +8,7 @@ import { native } from '../../lib/rpc'
 import { isSelected, useApp, type OverlayMode } from '../../stores/app'
 import { LABEL_COLORS, cx } from '../../components/ui'
 import { photoContextMenu } from '../../components/contextMenu'
-import { PHOTO_DRAG_TYPE } from '../../components/Grid'
+import { PHOTO_DRAG_TYPE } from '../../lib/photoDrag'
 import { liveUrl, mediaUrl } from './media'
 import { useHover } from '../../lib/hover'
 import { StackBadge } from '../cull/StackBadge'
@@ -141,6 +141,7 @@ export const PhotoTile = memo(function PhotoTile({
   const fitClass = cover ? 'object-cover' : 'object-contain'
   const overlayClass = overlays === 'never' ? 'hidden' : overlays === 'hover' ? 'opacity-0 transition-opacity group-hover:opacity-100' : ''
   return (
+    // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- the grid container (#ck-grid, tabIndex 0) owns keyboard focus and moves the focused cell; cells stay out of the tab order
     <div
       data-photo-id={t.id}
       role="gridcell"

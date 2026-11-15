@@ -1,15 +1,39 @@
-import { createElement, type ComponentType } from 'react'
+import { useState, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { QuerySpec } from '@shared/query'
+import type { QuerySpec, RuleNode, Source } from '@shared/query'
 import { rpc } from '../../lib/rpc'
 import { tiles } from '../../lib/tiles'
 import { useApp, type AppState } from '../../stores/app'
+import { PanelBoundary } from '../../components/ErrorBoundary'
 
 /** Shared helpers of the map feature (spec of the current view, viewer opening, modal mounting). */
 
+const specOf = (source: Source, filters: RuleNode | null, search: string): QuerySpec => ({
+  source,
+  rules: filters ?? undefined,
+  text: search.trim() || undefined
+})
+
 /** The query the grid shows (source + filters + search); the map mirrors it. */
 export function currentSpec(s: AppState = useApp.getState()): QuerySpec {
-  return { source: s.nav.source, rules: s.filters ?? undefined, text: s.search.trim() || undefined }
+  return specOf(s.nav.source, s.filters, s.search)
+}
+
+/**
+ * The current spec for React: the same object while its content is unchanged (navigating within the map with an
+ * equal source keeps it), with its JSON key for comparisons.
+ */
+export function useMapSpec(): { spec: QuerySpec; specKey: string } {
+  const source = useApp((s) => s.nav.source)
+  const filters = useApp((s) => s.filters)
+  const search = useApp((s) => s.search)
+  const spec = specOf(source, filters, search)
+  const specKey = JSON.stringify(spec)
+  const [stable, setStable] = useState({ spec, specKey })
+  if (stable.specKey === specKey) return stable
+  // Adjust-state-during-render: React re-renders right away with the new stable value.
+  setStable({ spec, specKey })
+  return { spec, specKey }
 }
 
 /** Label of the last browsed source (the map view's own nav label is just "Map"). */
@@ -41,8 +65,11 @@ export async function selectPhoto(photoId: number, toggle = false): Promise<void
   st.select(photoId, pos, toggle ? 'toggle' : 'single')
 }
 
-/** Mount a modal component outside the React tree of the caller (context menus, inspector). */
-export function mountModal<P extends object>(Component: ComponentType<P & { onClose: () => void }>, props: P): void {
+/**
+ * Mount a modal component outside the React tree of the caller (context menus, inspector), inside its own
+ * error boundary (`name` is shown in the crash notice; dismissing it closes the modal).
+ */
+export function mountModal<P extends object>(Component: ComponentType<P & { onClose: () => void }>, props: P, name = 'this dialog'): void {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
@@ -50,5 +77,9 @@ export function mountModal<P extends object>(Component: ComponentType<P & { onCl
     root.unmount()
     host.remove()
   }
-  root.render(createElement(Component, { ...props, onClose }))
+  root.render(
+    <PanelBoundary name={name} onDismiss={onClose} overlay>
+      <Component {...props} onClose={onClose} />
+    </PanelBoundary>
+  )
 }

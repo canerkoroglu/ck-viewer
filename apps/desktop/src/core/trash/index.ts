@@ -10,7 +10,7 @@ import { THUMB_TIERS } from '../db'
 import type { PhotoLocator } from '../photos'
 import { afterUserChange } from '../mutate'
 import { scanRoot } from '../scanner'
-import { chunks, qs } from '../util'
+import { chunks, nameKey, qs } from '../util'
 import { log } from '../../node/log'
 import { applySnapshot, captureSnapshots, findInTrash, keepBothName, parseSnapshot, trashDirsFor, TRASH_KEEP_MS, type TrashLookup } from './logic'
 
@@ -48,6 +48,20 @@ interface ItemRow {
   status: 'trashed' | 'restored'
 }
 
+interface TrashInfoRow {
+  media_type: MediaType
+  width: number | null
+  height: number | null
+  taken_local: number | null
+  rel_path: string
+  sidecar_size: number | null
+}
+
+interface TrashThumbRow {
+  mime: string
+  data: Buffer
+}
+
 /** Owner of the volume `.Trashes/<uid>` folders (the utility process runs as the logged-in user). */
 const UID = process.getuid?.() ?? 501
 
@@ -61,7 +75,7 @@ export function recordTrashed(locs: PhotoLocator[], batchId: number, now: number
     core.sql.db,
     locs.map((l) => l.photoId)
   )
-  const info = core.sql.q(
+  const info = core.sql.q<TrashInfoRow>(
     `SELECT p.media_type, p.width, p.height, p.taken_local, d.rel_path,
        (SELECT s.size FROM files s WHERE s.photo_id = p.id AND s.role = 'sidecar_xmp' AND s.status = 'present' LIMIT 1) AS sidecar_size
      FROM photos p JOIN files f ON f.id = ? JOIN folders d ON d.id = f.folder_id WHERE p.id = ?`
@@ -73,9 +87,7 @@ export function recordTrashed(locs: PhotoLocator[], batchId: number, now: number
   const created: { trashId: number; photoId: number }[] = []
   core.sql.tx(() => {
     for (const l of locs) {
-      const r = info.get(l.fileId, l.photoId) as
-        | { media_type: MediaType; width: number | null; height: number | null; taken_local: number | null; rel_path: string; sidecar_size: number | null }
-        | undefined
+      const r = info.get(l.fileId, l.photoId)
       const snap = snaps.get(l.photoId)
       if (!r || !snap) continue
       const id = Number(
@@ -101,14 +113,14 @@ export function recordTrashed(locs: PhotoLocator[], batchId: number, now: number
     }
   })
   const t = thumbs()
-  const pick = t.q(
+  const pick = t.q<TrashThumbRow>(
     `SELECT mime, data FROM thumbnails WHERE photo_id = ?
      ORDER BY CASE tier WHEN ${THUMB_TIERS.MEDIUM} THEN 0 WHEN ${THUMB_TIERS.SMALL} THEN 1 WHEN ${THUMB_TIERS.EXIF} THEN 2 ELSE 3 END LIMIT 1`
   )
   const put = t.q('INSERT OR REPLACE INTO trash_thumbs(trash_id, mime, data, created_at) VALUES (?,?,?,?)')
   t.tx(() => {
     for (const c of created) {
-      const row = pick.get(c.photoId) as { mime: string; data: Buffer } | undefined
+      const row = pick.get(c.photoId)
       if (row) put.run(c.trashId, row.mime, row.data, now)
     }
   })
@@ -116,31 +128,38 @@ export function recordTrashed(locs: PhotoLocator[], batchId: number, now: number
 }
 
 function item(id: number): ItemRow {
-  const r = core.sql.q('SELECT * FROM trash_items WHERE id = ?').get(id) as ItemRow | undefined
+  const r = core.sql.get<ItemRow>('SELECT * FROM trash_items WHERE id = ?', id)
   if (!r) throw new RpcError('NOT_FOUND', 'Item is no longer in Recently Deleted')
   return r
 }
 
 function liveRoot(rootId: number | null): { id: number; path: string } | null {
   if (rootId === null) return null
-  const r = core.sql.q(`SELECT id, current_path FROM roots WHERE id = ? AND status <> 'removed'`).get(rootId) as
-    { id: number; current_path: string } | undefined
+  const r = core.sql.get<{ id: number; current_path: string }>(`SELECT id, current_path FROM roots WHERE id = ? AND status <> 'removed'`, rootId)
   return r ? { id: r.id, path: r.current_path } : null
 }
 
+/** Entries still listed in Recently Deleted (trashed within the keep window). */
+const liveCount = (since: number): number => core.sql.val(`SELECT count(*) AS n FROM trash_items WHERE status = 'trashed' AND trashed_at >= ?`, since) ?? 0
+
 export function listTrash(limit: number): { items: TrashItemDTO[]; total: number } {
   const since = Date.now() - TRASH_KEEP_MS
-  const total = (core.sql.q(`SELECT count(*) AS n FROM trash_items WHERE status = 'trashed' AND trashed_at >= ?`).get(since) as { n: number }).n
-  const rows = core.sql
-    .q(`SELECT * FROM trash_items WHERE status = 'trashed' AND trashed_at >= ? ORDER BY trashed_at DESC, id DESC LIMIT ?`)
-    .all(since, limit) as ItemRow[]
+  const total = liveCount(since)
+  const rows = core.sql.all<ItemRow>(
+    `SELECT * FROM trash_items WHERE status = 'trashed' AND trashed_at >= ? ORDER BY trashed_at DESC, id DESC LIMIT ?`,
+    since,
+    limit
+  )
   const withThumb = new Set<number>()
   const t = thumbs()
   for (const c of chunks(rows.map((r) => r.id))) {
-    for (const r of t.db.prepare(`SELECT trash_id FROM trash_thumbs WHERE trash_id IN (${qs(c.length)})`).all(...c) as { trash_id: number }[])
-      withThumb.add(r.trash_id)
+    for (const trashId of t.db
+      .prepare<unknown[], number>(`SELECT trash_id FROM trash_thumbs WHERE trash_id IN (${qs(c.length)})`)
+      .pluck()
+      .all(...c))
+      withThumb.add(trashId)
   }
-  const roots = new Set((core.sql.q(`SELECT id FROM roots WHERE status <> 'removed'`).all() as { id: number }[]).map((r) => r.id))
+  const roots = new Set(core.sql.col(`SELECT id FROM roots WHERE status <> 'removed'`))
   const items = rows.map((r): TrashItemDTO => {
     const s = parseSnapshot(r.snapshot)
     return {
@@ -156,7 +175,7 @@ export function listTrash(limit: number): { items: TrashItemDTO[]; total: number
       hasThumb: withThumb.has(r.id),
       rating: s?.rating ?? 0,
       label: (s?.colorLabel ?? null) as ColorLabel | null,
-      tagCount: s?.tags.filter((t) => t.status === 'accepted').length ?? 0,
+      tagCount: s?.tags.filter((tag) => tag.status === 'accepted').length ?? 0,
       albumCount: s?.albums.length ?? 0,
       inLibrary: r.root_id !== null && roots.has(r.root_id)
     }
@@ -164,11 +183,10 @@ export function listTrash(limit: number): { items: TrashItemDTO[]; total: number
   return { items, total }
 }
 
-export const trashCount = (): number =>
-  (core.sql.q(`SELECT count(*) AS n FROM trash_items WHERE status = 'trashed' AND trashed_at >= ?`).get(Date.now() - TRASH_KEEP_MS) as { n: number }).n
+export const trashCount = (): number => liveCount(Date.now() - TRASH_KEEP_MS)
 
 export function trashThumb(id: number): string | null {
-  const r = thumbs().q('SELECT mime, data FROM trash_thumbs WHERE trash_id = ?').get(id) as { mime: string; data: Buffer } | undefined
+  const r = thumbs().q<TrashThumbRow>('SELECT mime, data FROM trash_thumbs WHERE trash_id = ?').get(id)
   return r ? `data:${r.mime};base64,${r.data.toString('base64')}` : null
 }
 
@@ -189,11 +207,11 @@ export function forgetTrash(ids: number[]): number {
 
 /** Expire entries after 30 days (the macOS Trash may have been emptied long since). */
 export function gcTrash(now = Date.now()): number {
-  const old = (
-    core.sql
-      .q(`SELECT id FROM trash_items WHERE trashed_at < ? OR (status = 'restored' AND coalesce(restored_at, 0) < ?)`)
-      .all(now - TRASH_KEEP_MS, now - TRASH_KEEP_MS) as { id: number }[]
-  ).map((r) => r.id)
+  const old = core.sql.col(
+    `SELECT id FROM trash_items WHERE trashed_at < ? OR (status = 'restored' AND coalesce(restored_at, 0) < ?)`,
+    now - TRASH_KEEP_MS,
+    now - TRASH_KEEP_MS
+  )
   if (!old.length) return 0
   forgetTrash(old)
   log.info('recently deleted expired', { n: old.length })
@@ -217,19 +235,22 @@ function sidecarFor(sidecarName: string, oldName: string, newName: string): stri
 }
 
 async function sameFileBack(path: string, size: number): Promise<boolean> {
+  // Missing/unreadable path (ENOENT etc.) simply means "not back".
   const s = await stat(path).catch(() => null)
   return !!s?.isFile() && s.size === size
 }
 
 /** Photo row for a file path inside a library root (after a scan). */
 export function photoAt(rootId: number, relDir: string, name: string): number | null {
-  const r = core.sql
-    .q(
-      `SELECT f.photo_id FROM files f JOIN folders d ON d.id = f.folder_id
-       WHERE d.root_id = ? AND d.rel_path = ? AND f.role = 'primary' AND f.photo_id IS NOT NULL AND (f.name = ? OR f.name_fold = ?) LIMIT 1`
-    )
-    .get(rootId, relDir, name, name.normalize('NFC').toLowerCase()) as { photo_id: number } | undefined
-  return r?.photo_id ?? null
+  const photoId = core.sql.val(
+    `SELECT f.photo_id FROM files f JOIN folders d ON d.id = f.folder_id
+     WHERE d.root_id = ? AND d.rel_path = ? AND f.role = 'primary' AND f.photo_id IS NOT NULL AND (f.name = ? OR f.name_fold = ?) LIMIT 1`,
+    rootId,
+    relDir,
+    name,
+    nameKey(name)
+  )
+  return photoId ?? null
 }
 
 /** Put Back: Trash → original folder (or "name 2.ext" with keepBoth), rescan, re-apply catalog edits. */

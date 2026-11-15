@@ -2,6 +2,7 @@ import type { DupKind } from '@shared/contract/dupes'
 import { core } from '../ctx'
 import { chunks, qs } from '../util'
 import { pickKeeper, type Candidate, type KeeperFacts } from './detect'
+import { groupHead, groupMemberIds } from './queries'
 
 /**
  * Persistence of duplicate groups. A rescan reconciles candidates with stored groups: unchanged membership keeps
@@ -22,9 +23,9 @@ interface StoredGroup {
 }
 
 function loadGroups(): StoredGroup[] {
-  const groups = core.sql.q('SELECT id, kind, resolved, keeper_photo_id, keeper_manual FROM duplicate_groups').all() as Omit<StoredGroup, 'ids'>[]
+  const groups = core.sql.all<Omit<StoredGroup, 'ids'>>('SELECT id, kind, resolved, keeper_photo_id, keeper_manual FROM duplicate_groups')
   const byId = new Map<number, StoredGroup>(groups.map((g) => [g.id, { ...g, ids: [] }]))
-  const rows = core.sql.q('SELECT group_id, photo_id FROM duplicate_members ORDER BY group_id, photo_id').raw(true).all() as [number, number][]
+  const rows = core.sql.q<[number, number]>('SELECT group_id, photo_id FROM duplicate_members ORDER BY group_id, photo_id').raw(true).all()
   for (const [g, p] of rows) byId.get(g)?.ids.push(p)
   return [...byId.values()]
 }
@@ -50,13 +51,13 @@ export function keeperFacts(ids: number[]): Map<number, KeeperFacts> {
   const out = new Map<number, KeeperFacts>()
   for (const c of chunks(ids)) {
     const rows = core.sql.db
-      .prepare(
+      .prepare<unknown[], FactRow>(
         `SELECT p.id, p.width AS w, p.height AS h, f.size, p.rating, p.color_label, p.flag, p.favorite, p.title, p.caption, p.taken_local, f.mtime_ms,
            (SELECT count(*) FROM photo_tags t WHERE t.photo_id = p.id AND t.status = 'accepted') AS tags,
            (SELECT count(*) FROM album_photos a WHERE a.photo_id = p.id) AS albums
          FROM photos p JOIN files f ON f.photo_id = p.id AND f.role = 'primary' WHERE p.id IN (${qs(c.length)})`
       )
-      .all(...c) as FactRow[]
+      .all(...c)
     for (const r of rows) {
       const meta =
         r.rating +
@@ -171,26 +172,25 @@ export function removePhotos(ids: number[]): boolean {
     const groups = new Set<number>()
     for (const c of chunks(ids)) {
       const rows = core.sql.db
-        .prepare(`SELECT DISTINCT group_id FROM duplicate_members WHERE photo_id IN (${qs(c.length)})`)
-        .raw(true)
-        .all(...c) as [number][]
-      for (const [g] of rows) groups.add(g)
+        .prepare<unknown[], number>(`SELECT DISTINCT group_id FROM duplicate_members WHERE photo_id IN (${qs(c.length)})`)
+        .pluck()
+        .all(...c)
+      for (const g of rows) groups.add(g)
       core.sql.db.prepare(`DELETE FROM duplicate_members WHERE photo_id IN (${qs(c.length)})`).run(...c)
     }
     if (!groups.size) return
     changed = true
     const touched: number[] = []
     for (const gid of groups) {
-      const left = (core.sql.q('SELECT photo_id FROM duplicate_members WHERE group_id = ? ORDER BY photo_id').raw(true).all(gid) as [number][]).map((r) => r[0])
+      const left = groupMemberIds(gid)
       touched.push(...left)
       if (left.length < 2) {
         core.sql.q('DELETE FROM duplicate_groups WHERE id = ?').run(gid)
         continue
       }
-      const g = core.sql.q('SELECT keeper_photo_id, keeper_manual FROM duplicate_groups WHERE id = ?').get(gid) as {
-        keeper_photo_id: number | null
-        keeper_manual: number
-      }
+      // Members reference their group (ON DELETE CASCADE), so the group row exists inside this transaction.
+      const g = groupHead(gid)
+      if (!g) throw new Error(`duplicate group ${gid} has members but no row`)
       const facts = keeperFacts(left)
       const keepOld = g.keeper_photo_id !== null && left.includes(g.keeper_photo_id)
       core.sql
@@ -211,10 +211,10 @@ export function setResolved(groupIds: number[], resolved: boolean): number[] {
     const members: number[] = []
     for (const c of chunks(done)) {
       const rows = core.sql.db
-        .prepare(`SELECT photo_id FROM duplicate_members WHERE group_id IN (${qs(c.length)})`)
-        .raw(true)
-        .all(...c) as [number][]
-      for (const [p] of rows) members.push(p)
+        .prepare<unknown[], number>(`SELECT photo_id FROM duplicate_members WHERE group_id IN (${qs(c.length)})`)
+        .pluck()
+        .all(...c)
+      for (const p of rows) members.push(p)
     }
     refreshPrimary(members)
   })

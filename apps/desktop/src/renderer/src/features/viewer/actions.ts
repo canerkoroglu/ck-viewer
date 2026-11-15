@@ -1,6 +1,7 @@
 import type { ColorLabel, Flag } from '@shared/types'
 import type { MutationResult } from '@shared/contract'
-import { errMessage, native, rpc } from '../../lib/rpc'
+import { native, rpc } from '../../lib/rpc'
+import { logged, toastError } from '../../lib/report'
 import { tiles } from '../../lib/tiles'
 import { undoAction } from '../../lib/actions'
 import { useApp } from '../../stores/app'
@@ -9,9 +10,7 @@ import { useUx } from './store'
 /** Commands for slideshow / compare and per-photo rating used by overlays that don't follow the app selection. */
 
 /** Window full screen (viewer button, palette, F11). The View menu's role already binds ⌃⌘F / F11. */
-export const toggleFullscreen = (): void => void native('window.fullscreen', {}).catch(() => undefined)
-
-export const isTypingTarget = (t: EventTarget | null): boolean => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')
+export const toggleFullscreen = (): void => void native('window.fullscreen', {}).catch(logged('viewer.fullscreen'))
 
 /** Explicit selection ids (not `all`), in selection order. */
 function explicitSelection(): number[] {
@@ -36,7 +35,7 @@ export async function startSlideshow(): Promise<void> {
     if (!ids.length) return st.toast('Nothing to show in a slideshow')
     useUx.getState().set('slideshow', { ids, start })
   } catch (e) {
-    st.toast(errMessage(e), 'error')
+    toastError(e, 'slideshow.start')
   }
 }
 
@@ -59,7 +58,7 @@ export async function focusPhoto(id: number): Promise<void> {
   const st = useApp.getState()
   if (!st.queryId) return
   const known = tiles.indexOf(id)
-  const index = known ?? (await rpc('query.positionOf', { queryId: st.queryId, photoId: id }).catch(() => -1))
+  const index = known ?? (await rpc('query.positionOf', { queryId: st.queryId, photoId: id }).catch(logged('viewer.focusPhoto', -1)))
   if (index < 0) return
   tiles.ensure(index - 20, index + 20)
   useApp.getState().select(id, index, 'single')
@@ -70,7 +69,7 @@ async function mutateOne(fn: () => Promise<MutationResult>): Promise<void> {
     const r = await fn()
     if (r.undoable && r.count > 1) useApp.getState().toast(r.label, 'success', { label: 'Undo', run: () => void undoAction() })
   } catch (e) {
-    useApp.getState().toast(errMessage(e), 'error')
+    toastError(e, 'photo.cull')
   }
 }
 

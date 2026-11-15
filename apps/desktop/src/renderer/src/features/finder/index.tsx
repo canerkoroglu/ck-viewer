@@ -1,6 +1,7 @@
 import type { FolderTargetDTO } from '@shared/contract'
 import type { OpenedItem } from '@shared/native'
-import { errMessage, native, rpc } from '../../lib/rpc'
+import { native, rpc } from '../../lib/rpc'
+import { logged, reportError, toastError } from '../../lib/report'
 import { tiles } from '../../lib/tiles'
 import { useApp } from '../../stores/app'
 import { sameSource } from '../../components/Sidebar'
@@ -76,7 +77,7 @@ async function openItem(it: OpenedItem, navigate: boolean): Promise<void> {
   if (choice !== 0) return
   const root = await rpc('library.addRoot', { pathToken: it.folder.token })
   toast(`Added “${root.name}”. Scanning in the background…`, 'success')
-  void rpc('settings.set', { key: 'app.firstRunDone', value: true }).catch(() => undefined)
+  void rpc('settings.set', { key: 'app.firstRunDone', value: true }).catch(logged('finder.firstRunDone'))
   if (!navigate) return
   // The scan registers the root folder within moments; locatePath then waits for the file's folder to be scanned.
   for (let tries = 0; tries < 20; tries++) {
@@ -100,10 +101,13 @@ export function openPending(): Promise<void> {
           try {
             await openItem(it, k === items.length - 1)
           } catch (e) {
-            toast(errMessage(e), 'error')
+            toastError(e, 'finder.open')
           }
         }
       }
+    } catch (e) {
+      // Main unreachable (window closing): nothing can be opened now.
+      reportError('finder.takeOpened', e)
     } finally {
       running = null
     }

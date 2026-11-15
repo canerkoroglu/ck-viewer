@@ -1,6 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import { dirname, join, basename } from 'node:path'
 import type { WriteTags } from 'exiftool-vendored'
+import { RpcError } from '@shared/rpc'
 import { core } from '../ctx'
 import { dequeue, enqueue, registerTask } from '../scheduler'
 import { locateMany, type PhotoLocator } from '../photos'
@@ -44,18 +45,16 @@ export function markXmpDirty(ids: number[]): void {
 /** Re-queue dirty photos whose root is writable now (after offline periods, restarts, policy changes). */
 export function requeueDirty(): void {
   if (!sidecarEnabled()) return
-  const ids = (
-    core.sql
-      .q(
-        `SELECT p.id FROM photos p
-         JOIN files f ON f.photo_id = p.id AND f.role = 'primary' AND f.status = 'present'
-         JOIN folders d ON d.id = f.folder_id JOIN roots r ON r.id = d.root_id
-         WHERE p.xmp_synced_rev < p.user_rev AND r.status = 'online' AND r.read_only = 0 AND coalesce(r.write_policy, ?) = 'sidecar'
-           AND NOT EXISTS (SELECT 1 FROM processing_state s WHERE s.task = ? AND s.photo_id = p.id AND s.status IN ('pending','failed'))
-         LIMIT 20000`
-      )
-      .all(setting('metadata.writePolicy'), XMP_TASK) as { id: number }[]
-  ).map((r) => r.id)
+  const ids = core.sql.col(
+    `SELECT p.id FROM photos p
+     JOIN files f ON f.photo_id = p.id AND f.role = 'primary' AND f.status = 'present'
+     JOIN folders d ON d.id = f.folder_id JOIN roots r ON r.id = d.root_id
+     WHERE p.xmp_synced_rev < p.user_rev AND r.status = 'online' AND r.read_only = 0 AND coalesce(r.write_policy, ?) = 'sidecar'
+       AND NOT EXISTS (SELECT 1 FROM processing_state s WHERE s.task = ? AND s.photo_id = p.id AND s.status IN ('pending','failed'))
+     LIMIT 20000`,
+    setting('metadata.writePolicy'),
+    XMP_TASK
+  )
   if (ids.length) enqueue(XMP_TASK, ids, true)
 }
 
@@ -69,6 +68,7 @@ async function existingRaw(path: string): Promise<Record<string, unknown> | null
   try {
     await lstat(path)
   } catch {
+    // (a) no sidecar yet (ENOENT): it will be created, and the journal records a `sidecar_create`.
     return null
   }
   const [r] = await core.media.call<(MetadataRecord | { error: string })[]>('metadata', { items: [{ path, sidecar: null }] })
@@ -79,7 +79,7 @@ const json = (v: unknown): string | null => (v === undefined || v === null ? nul
 
 /** Write one photo's sidecar. Returns false when the photo must stay pending (offline / read-only). */
 async function syncOne(l: PhotoLocator, batchId: number): Promise<boolean> {
-  const root = core.sql.q('SELECT write_policy, read_only, status FROM roots WHERE id = ?').get(l.rootId) as RootRow | undefined
+  const root = core.sql.get<RootRow>('SELECT write_policy, read_only, status FROM roots WHERE id = ?', l.rootId)
   if (!root || (root.write_policy ?? setting('metadata.writePolicy')) !== 'sidecar') return true
   if (root.status !== 'online' || root.read_only || l.fileStatus !== 'present') return false
   const loaded = loadXmpState(core.sql.db, l.photoId)
@@ -90,14 +90,15 @@ async function syncOne(l: PhotoLocator, batchId: number): Promise<boolean> {
     const extra = await c(l.photoId)
     if (extra) Object.assign(tags, extra)
   }
-  const file = core.sql.q('SELECT folder_id FROM files WHERE id = ?').get(l.fileId) as { folder_id: number }
+  const folderId = core.sql.val('SELECT folder_id FROM files WHERE id = ?', l.fileId)
+  if (folderId === undefined) throw new RpcError('NOT_FOUND', `File ${l.fileId} not found`)
   let path = l.sidecar
   if (!path) {
-    const siblings = (
-      core.sql.q(`SELECT name FROM files WHERE folder_id = ? AND role = 'primary' AND status = 'present' AND id <> ?`).all(file.folder_id, l.fileId) as {
-        name: string
-      }[]
-    ).map((r) => r.name)
+    const siblings = core.sql.col<string>(
+      `SELECT name FROM files WHERE folder_id = ? AND role = 'primary' AND status = 'present' AND id <> ?`,
+      folderId,
+      l.fileId
+    )
     path = join(dirname(l.path), sidecarNameFor(l.name, siblings, setting('metadata.sidecarNaming')))
   }
   const before = await existingRaw(path)
@@ -113,17 +114,7 @@ async function syncOne(l: PhotoLocator, batchId: number): Promise<boolean> {
          ON CONFLICT(folder_id, name) DO UPDATE SET photo_id = excluded.photo_id, role = 'sidecar_xmp', size = excluded.size,
            mtime_ms = excluded.mtime_ms, ctime_ms = excluded.ctime_ms, inode = excluded.inode, status = 'present', missing_since = NULL`
       )
-      .run(
-        file.folder_id,
-        l.photoId,
-        name,
-        name.toLowerCase(),
-        Number(st.size),
-        Number(st.mtimeNs / 1000000n),
-        Number(st.ctimeNs / 1000000n),
-        st.ino.toString(),
-        now
-      )
+      .run(folderId, l.photoId, name, name.toLowerCase(), Number(st.size), Number(st.mtimeNs / 1000000n), Number(st.ctimeNs / 1000000n), st.ino.toString(), now)
     if (before === null) {
       core.sql
         .q(`INSERT INTO file_ops_journal(batch_id, op, file_id, from_path, to_path, status, applied_at) VALUES (?, 'sidecar_create', ?, ?, NULL, 'applied', ?)`)

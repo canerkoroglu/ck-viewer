@@ -1,13 +1,13 @@
 import { setImmediate as yieldNow } from 'node:timers/promises'
 import { RpcError, type Handler } from '@shared/rpc'
 import { ai } from '../ctx'
-import { ort, session, type Session } from '../ort'
+import { floatData, ort, session, type Session } from '../ort'
 import { log } from '../../node/log'
 import { detectFaces, iou, type Detection, type RgbImage, type YunetOutputs } from '../faces/yunet'
 import { alignFace, flipRgb } from '../faces/align'
 import { EMBEDDERS, faceQuality, heuristicLandmarks, l2normalize, toTensor, type FaceQuality } from '../faces/embed'
 import { FaceStore } from '../faces/store'
-import { clusterFaces, computePrototypes, incrementalCluster, matchFace, type Candidate } from '../faces/cluster'
+import { clusterFaces, computePrototypes, incrementalCluster, matchFace, type Candidate, type ClusterInput } from '../faces/cluster'
 
 /**
  * AI handlers for faces (called by Core over MessagePort): detection, alignment + embedding, prototypes, matching,
@@ -75,7 +75,7 @@ async function yunetRunner(path: string): Promise<(input: Float32Array) => Promi
   return async (input) => {
     const r = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, 640, 640]) })
     const out: YunetOutputs = {}
-    for (const k of s.outputNames) out[k] = r[k].data as Float32Array
+    for (const k of s.outputNames) out[k] = floatData(r[k])
     return out
   }
 }
@@ -94,7 +94,7 @@ async function embedCrops(modelId: string, path: string, crops: Uint8Array[]): P
   for (let i = 0; i < crops.length; i += batch) {
     const part = crops.slice(i, i + batch)
     const r = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', toTensor(spec, part), [part.length, 3, spec.size, spec.size]) })
-    const data = r[s.outputNames[0]].data as Float32Array
+    const data = floatData(r[s.outputNames[0]])
     const dim = data.length / part.length
     for (let k = 0; k < part.length; k++) out.push(l2normalize(new Float32Array(data.subarray(k * dim, (k + 1) * dim))))
   }
@@ -130,7 +130,10 @@ async function landmarksFor(
     for (const d of dets) {
       const shifted = { x: d.x + x0, y: d.y + y0, w: d.w, h: d.h }
       const o = iou(shifted, box)
-      if (o > bestIou) ((bestIou = o), (best = d))
+      if (o > bestIou) {
+        bestIou = o
+        best = d
+      }
     }
     if (best) return { kps: best.kps.map((v, i) => v + (i % 2 === 0 ? x0 : y0)), how: 'refined', score: best.score }
   }
@@ -276,7 +279,7 @@ export const handlers: Record<string, Handler> = {
   }): Promise<[number, number][]> {
     const pv = await store.getFaces(p.model, p.pool.ids)
     const fv = await store.getFaces(p.model, p.fresh.ids)
-    const pool = { ids: [] as number[], photos: [] as number[], labels: [] as number[], vecs: [] as Float32Array[] }
+    const pool: ClusterInput & { labels: number[] } = { ids: [], photos: [], labels: [], vecs: [] }
     p.pool.ids.forEach((id, i) => {
       const v = pv.get(id)
       if (!v) return
@@ -285,7 +288,7 @@ export const handlers: Record<string, Handler> = {
       pool.labels.push(p.pool.labels[i])
       pool.vecs.push(v)
     })
-    const fresh = { ids: [] as number[], photos: [] as number[], vecs: [] as Float32Array[] }
+    const fresh: ClusterInput = { ids: [], photos: [], vecs: [] }
     p.fresh.ids.forEach((id, i) => {
       const v = fv.get(id)
       if (!v) return

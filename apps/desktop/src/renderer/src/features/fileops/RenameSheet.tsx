@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { SelectionDTO } from '@shared/types'
 import type { RenameOptions, RenamePreviewDTO } from '@shared/contract/fileops'
 import { errMessage, native, rpc } from '../../lib/rpc'
+import { logged, reportError, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { Button, Input, Sheet, cx } from '../../components/ui'
 import { Field, Select, ToggleRow } from './form'
@@ -33,7 +34,7 @@ export async function undoRenameBatch(batchId: number): Promise<void> {
     const r = await rpc('fileops.undoBatch', { batchId })
     toast(`${r.label}: ${r.done} restored${r.failed ? `, ${r.failed} failed` : ''}`, r.failed ? 'error' : 'success')
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'fileops.undoBatch')
   }
 }
 
@@ -44,7 +45,9 @@ export function RenameSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
   const set = <K extends keyof RenameOptions>(k: K, v: RenameOptions[K]) => setOpts((o) => ({ ...o, [k]: v }))
 
   useEffect(() => {
-    void rpc('settings.getAll', {}).then((s) => setOpts((o) => (o.template ? o : { ...o, template: s['fileops.renameTemplate'] })))
+    void rpc('settings.getAll', {})
+      .then((s) => setOpts((o) => (o.template ? o : { ...o, template: s['fileops.renameTemplate'] })))
+      .catch(logged('fileops.renameTemplate'))
   }, [])
   useEffect(() => {
     if (!opts.template.trim()) return
@@ -52,7 +55,11 @@ export function RenameSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
     const t = setTimeout(() => {
       void rpc('fileops.renamePreview', { sel, options: opts, limit: 40 })
         .then((p) => alive && setPreview(p))
-        .catch((e) => alive && setPreview({ total: 0, rename: 0, unchanged: 0, resolved: 0, skipped: 0, blocked: 0, items: [], error: errMessage(e) }))
+        .catch((e: unknown) => {
+          // Shown in the sheet as the preview error.
+          reportError('fileops.renamePreview', e)
+          if (alive) setPreview({ total: 0, rename: 0, unchanged: 0, resolved: 0, skipped: 0, blocked: 0, items: [], error: errMessage(e) })
+        })
     }, 200)
     return () => {
       alive = false
@@ -88,7 +95,7 @@ export function RenameSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
     const toast = useApp.getState().toast
     try {
       const r = await rpc('fileops.rename', { sel, options: opts })
-      void rpc('settings.set', { key: 'fileops.renameTemplate', value: opts.template }).catch(() => undefined)
+      void rpc('settings.set', { key: 'fileops.renameTemplate', value: opts.template }).catch(logged('fileops.renameTemplate'))
       const batchId = r.batchId
       toast(
         `${r.label}: ${r.done} renamed${r.failed ? `, ${r.failed} failed` : ''}`,
@@ -97,7 +104,7 @@ export function RenameSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
       )
       onClose()
     } catch (e) {
-      toast(errMessage(e), 'error')
+      toastError(e, 'fileops.rename')
     } finally {
       setBusy(false)
     }

@@ -5,7 +5,8 @@ import type { FaceItemDTO } from '@shared/contract/people'
 import type { ViewerOverlayProps } from '../../components/Viewer'
 import { rpc } from '../../lib/rpc'
 import { cx } from '../../components/ui'
-import { act, pct, useLive } from './data'
+import { act, useLive } from './data'
+import { pct } from './logic'
 import { NamePicker } from './parts'
 import { useFaceUi } from './store'
 
@@ -40,10 +41,13 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [setUi, pending])
-  useEffect(() => {
+  // A different photo drops the half-drawn / unnamed box (state adjusted during render instead of an effect).
+  const [shownId, setShownId] = useState(detail.id)
+  if (shownId !== detail.id) {
+    setShownId(detail.id)
     setPending(null)
     setDrag(null)
-  }, [detail.id])
+  }
 
   if (!boxes && hover === null) return null
   const norm = (e: PointerEvent) => {
@@ -64,6 +68,7 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
     )
   }
   const live = drag && { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) }
+  const shown = live ?? pending
   return (
     <div ref={ref} className="pointer-events-none absolute inset-0" style={{ width: rect.w, height: rect.h }}>
       {faces
@@ -114,15 +119,10 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
           onDoubleClick={(e) => e.stopPropagation()}
         />
       )}
-      {(live ?? pending) && (
+      {shown && (
         <div
           className="absolute rounded-sm border-2 border-accent"
-          style={{
-            left: `${(live ?? pending)!.x * 100}%`,
-            top: `${(live ?? pending)!.y * 100}%`,
-            width: `${(live ?? pending)!.w * 100}%`,
-            height: `${(live ?? pending)!.h * 100}%`
-          }}
+          style={{ left: `${shown.x * 100}%`, top: `${shown.y * 100}%`, width: `${shown.w * 100}%`, height: `${shown.h * 100}%` }}
         />
       )}
       {pending && (

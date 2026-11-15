@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Calendar, CalendarDays, Globe, MapPin, Pencil, Plane, RefreshCw, Sparkles } from 'lucide-react'
 import type { EventDTO } from '@shared/contract/events'
-import { errMessage, native, rpc } from '../../lib/rpc'
+import { native, rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { thumbUrl } from '../../lib/thumb'
 import { fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { SidebarItem, SidebarSection } from '../../components/Sidebar'
 import { Button, Empty, IconButton, Input, Tabs, cx } from '../../components/ui'
-import { eventDates, openEvent, renameEvent, useEvents } from './data'
+import { openEvent, renameEvent, useEvents } from './data'
+import { eventDates, eventsByYear } from './format'
 
 /** Events & trips (after-task #5): sidebar section with recent ones and the Events view of cards. */
 
@@ -42,7 +44,12 @@ export function EventsSection() {
 
 function Title({ e, editing, setEditing }: { e: EventDTO; editing: boolean; setEditing: (v: boolean) => void }) {
   const [draft, setDraft] = useState(e.title)
-  useEffect(() => setDraft(e.title), [e.title])
+  // A new title (rename elsewhere, recompute) replaces the draft.
+  const [title, setTitle] = useState(e.title)
+  if (title !== e.title) {
+    setTitle(e.title)
+    setDraft(e.title)
+  }
   if (editing)
     return (
       <Input
@@ -145,17 +152,13 @@ export function EventsView() {
   const params = useApp((s) => s.nav.params)
   const [renaming, setRenaming] = useState<number | null>(typeof params?.rename === 'number' ? params.rename : null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
+  // A "Rename…" request from the sidebar navigates here with params.rename.
+  const [seenParams, setSeenParams] = useState(params)
+  if (seenParams !== params) {
+    setSeenParams(params)
     if (typeof params?.rename === 'number') setRenaming(params.rename)
-  }, [params])
-  const years = useMemo(() => {
-    const m = new Map<number, EventDTO[]>()
-    for (const e of data?.items ?? []) {
-      const y = new Date(e.start).getUTCFullYear()
-      m.set(y, [...(m.get(y) ?? []), e])
-    }
-    return [...m.entries()]
-  }, [data])
+  }
+  const years = useMemo(() => eventsByYear(data?.items ?? []), [data])
   const recompute = async () => {
     setBusy(true)
     try {
@@ -163,7 +166,7 @@ export function EventsView() {
       useApp.getState().toast(`${fmtCount(r.trips)} trips and ${fmtCount(r.events)} events`, 'success')
       reload()
     } catch (e) {
-      useApp.getState().toast(errMessage(e), 'error')
+      toastError(e, 'events.recompute')
     } finally {
       setBusy(false)
     }

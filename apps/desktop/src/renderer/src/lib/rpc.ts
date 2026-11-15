@@ -1,7 +1,10 @@
 import type { EventMap, EventName, Method, ParamsIn, ResultOf } from '@shared/contract'
 import type { NativeOp, NativeOps } from '@shared/native'
 
-/** Typed Core RPC (single-sourced from the zod contract). */
+/**
+ * Typed Core RPC (single-sourced from the zod contract). The two casts below are the renderer's only ones: the
+ * preload bridge is untyped transport; method names, params and results are typed by the shared contract.
+ */
 export function rpc<M extends Method>(method: M, params: ParamsIn<M>): Promise<ResultOf<M>> {
   return window.ck.rpc(method, params) as Promise<ResultOf<M>>
 }

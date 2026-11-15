@@ -69,12 +69,11 @@ async function build(spec: QuerySpec, key: string, signal: AbortSignal): Promise
   const at = rev
   const ids = await matchIds(spec, true, signal)
   const noGps = (await matchIds(spec, false, signal)).length
-  const rows = core.sql
-    .q(
-      `SELECT p.id, l.lat, l.lon, p.thumb_rev, p.rating, p.favorite, p.taken_local FROM photos p JOIN photo_location l ON l.photo_id = p.id
-       WHERE p.id IN (SELECT value FROM json_each(?)) ORDER BY p.taken_local DESC, p.id DESC`
-    )
-    .all(JSON.stringify(ids)) as PointRow[]
+  const rows = core.sql.all<PointRow>(
+    `SELECT p.id, l.lat, l.lon, p.thumb_rev, p.rating, p.favorite, p.taken_local FROM photos p JOIN photo_location l ON l.photo_id = p.id
+       WHERE p.id IN (SELECT value FROM json_each(?)) ORDER BY p.taken_local DESC, p.id DESC`,
+    JSON.stringify(ids)
+  )
   let w = 180
   let s = 90
   let e = -180
@@ -182,9 +181,5 @@ export async function areaIds(spec: QuerySpec, bbox: BBox, signal: AbortSignal):
 export async function noLocationIds(spec: QuerySpec, signal: AbortSignal): Promise<number[]> {
   const ids = await matchIds(spec, false, signal)
   if (!ids.length) return ids
-  return (
-    core.sql.q('SELECT id FROM photos WHERE id IN (SELECT value FROM json_each(?)) ORDER BY taken_local DESC, id DESC').all(JSON.stringify(ids)) as {
-      id: number
-    }[]
-  ).map((r) => r.id)
+  return core.sql.col('SELECT id FROM photos WHERE id IN (SELECT value FROM json_each(?)) ORDER BY taken_local DESC, id DESC', JSON.stringify(ids))
 }

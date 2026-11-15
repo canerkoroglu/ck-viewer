@@ -33,7 +33,10 @@ export function computePrototypes(vecs: Float32Array[], maxMedoids = MAX_MEDOIDS
   let best = -Infinity
   vecs.forEach((v, i) => {
     const s = cosine(v, centroid)
-    if (s > best) ((best = s), (first = i))
+    if (s > best) {
+      best = s
+      first = i
+    }
   })
   const med = [first]
   const near = vecs.map((v) => cosine(v, vecs[first]))
@@ -41,7 +44,10 @@ export function computePrototypes(vecs: Float32Array[], maxMedoids = MAX_MEDOIDS
     let pick = -1
     let low = Infinity
     near.forEach((s, i) => {
-      if (s < low && !med.includes(i)) ((low = s), (pick = i))
+      if (s < low && !med.includes(i)) {
+        low = s
+        pick = i
+      }
     })
     if (pick < 0 || low > 0.95) break
     med.push(pick)
@@ -55,7 +61,10 @@ export function computePrototypes(vecs: Float32Array[], maxMedoids = MAX_MEDOIDS
       let s = -Infinity
       med.forEach((m, k) => {
         const c = cosine(v, vecs[m])
-        if (c > s) ((s = c), (g = k))
+        if (c > s) {
+          s = c
+          g = k
+        }
       })
       groups[g].push(i)
     })
@@ -70,9 +79,15 @@ export function computePrototypes(vecs: Float32Array[], maxMedoids = MAX_MEDOIDS
       for (const a of sample) {
         let s = 0
         for (const b of sample) s += cosine(vecs[a], vecs[b])
-        if (s > bestS) ((bestS = s), (bestM = a))
+        if (s > bestS) {
+          bestS = s
+          bestM = a
+        }
       }
-      if (bestM !== med[k]) ((med[k] = bestM), (changed = true))
+      if (bestM !== med[k]) {
+        med[k] = bestM
+        changed = true
+      }
     })
     if (!changed) break
   }
@@ -224,12 +239,7 @@ export interface IncrementalResult {
  * Incremental clustering on ingest: a new face with ≥ minFaces − 1 neighbours (cos ≥ t, other photos) joins the
  * majority cluster among them; with no clustered neighbours it seeds a new cluster together with them.
  */
-export function incrementalCluster(
-  pool: { ids: number[]; photos: number[]; labels: number[]; vecs: Float32Array[] },
-  fresh: { ids: number[]; photos: number[]; vecs: Float32Array[] },
-  t: number,
-  minFaces: number
-): IncrementalResult {
+export function incrementalCluster(pool: ClusterInput & { labels: number[] }, fresh: ClusterInput, t: number, minFaces: number): IncrementalResult {
   const assign = new Map<number, number>()
   const ids = [...pool.ids]
   const photos = [...pool.photos]

@@ -43,6 +43,12 @@ interface Pending {
   timer?: ReturnType<typeof setTimeout>
 }
 
+/** Messages are structured-cloned objects from our own peers; anything without a tag is ignored. */
+const isWire = (m: unknown): m is Wire => !!m && typeof m === 'object' && 't' in m
+
+/** RpcErrors thrown in another bundle/realm fail `instanceof` but keep their name and fields. */
+const isRpcError = (err: unknown): err is RpcError => err instanceof RpcError || (err instanceof Error && err.name === 'RpcError')
+
 export interface RpcPeerOptions {
   /** Validates/transforms params before the handler runs; throw RpcError('VALIDATION') to reject. */
   validate?: (method: string, params: unknown) => unknown
@@ -65,7 +71,7 @@ export class RpcPeer {
     private opts: RpcPeerOptions = {}
   ) {
     for (const [k, v] of Object.entries(handlers)) this.handlers.set(k, v)
-    ep.listen((m) => this.onMessage(m as Wire))
+    ep.listen((m) => this.onMessage(m))
   }
 
   handle(method: string, fn: Handler): void {
@@ -133,8 +139,8 @@ export class RpcPeer {
     }
   }
 
-  private onMessage(msg: Wire): void {
-    if (!msg || typeof msg !== 'object') return
+  private onMessage(msg: unknown): void {
+    if (!isWire(msg)) return
     switch (msg.t) {
       case 'res': {
         const p = this.pending.get(msg.id)
@@ -173,12 +179,11 @@ export class RpcPeer {
       const r = await fn(params, { signal: ac.signal })
       this.ep.post({ t: 'res', id: msg.id, ok: true, r: r === undefined ? null : r })
     } catch (err) {
-      const e =
-        err instanceof RpcError || (err instanceof Error && err.name === 'RpcError')
-          ? { code: (err as RpcError).code, message: (err as RpcError).message, details: (err as RpcError).details }
-          : ac.signal.aborted
-            ? { code: 'CANCELLED' as const, message: 'cancelled' }
-            : { code: 'INTERNAL' as const, message: err instanceof Error ? err.message : String(err) }
+      const e = isRpcError(err)
+        ? { code: err.code, message: err.message, details: err.details }
+        : ac.signal.aborted
+          ? { code: 'CANCELLED' as const, message: 'cancelled' }
+          : { code: 'INTERNAL' as const, message: err instanceof Error ? err.message : String(err) }
       if (e.code === 'INTERNAL') this.opts.onInternalError?.(msg.m, err)
       this.ep.post({ t: 'res', id: msg.id, ok: false, e })
     } finally {

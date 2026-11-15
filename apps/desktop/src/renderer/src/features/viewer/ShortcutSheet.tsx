@@ -11,7 +11,7 @@ export function ShortcutSheet() {
   const close = () => useApp.getState().set('shortcuts', false)
 
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null
+    const prev = document.activeElement
     ref.current?.focus()
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey) return
@@ -24,7 +24,7 @@ export function ShortcutSheet() {
     window.addEventListener('keydown', onKey, true)
     return () => {
       window.removeEventListener('keydown', onKey, true)
-      prev?.focus?.()
+      if (prev instanceof HTMLElement) prev.focus()
     }
   }, [])
 

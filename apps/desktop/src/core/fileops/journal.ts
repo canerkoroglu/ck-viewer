@@ -1,6 +1,8 @@
 import type { Database } from 'better-sqlite3'
 import { existsSync, renameSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { log } from '../../node/log'
+import { nameKey, qs } from '../util'
 
 /**
  * Two-phase, journaled file renames (LIB-08) with crash recovery and undo.
@@ -66,20 +68,20 @@ class FileRows {
   private clash
   private setName
   constructor(private db: Database) {
-    this.folderOf = db.prepare('SELECT folder_id FROM files WHERE id = ?')
+    this.folderOf = db.prepare<unknown[], number>('SELECT folder_id FROM files WHERE id = ?').pluck()
     this.clash = db.prepare('SELECT id FROM files WHERE folder_id = ? AND name = ? AND id <> ? LIMIT 1')
     this.setName = db.prepare(`UPDATE files SET name = ?, name_fold = ?, status = 'present', missing_since = NULL WHERE id = ?`)
   }
   /** Another catalog row already uses this name in the file's folder. */
   conflicts(fileId: number | null, path: string): boolean {
     if (fileId === null) return false
-    const f = this.folderOf.get(fileId) as { folder_id: number } | undefined
-    return !!f && !!this.clash.get(f.folder_id, basename(path), fileId)
+    const folderId = this.folderOf.get(fileId)
+    return folderId !== undefined && !!this.clash.get(folderId, basename(path), fileId)
   }
   rename(fileId: number | null, path: string): void {
     if (fileId === null) return
     const name = basename(path)
-    this.setName.run(name, name.normalize('NFC').toLowerCase(), fileId)
+    this.setName.run(name, nameKey(name), fileId)
   }
 }
 
@@ -98,13 +100,21 @@ function groups(rows: Row[]): Row[][] {
   return [...by.values()]
 }
 
+interface CountsRow {
+  n: number
+  applied: number | null
+  undone: number | null
+  failed: number | null
+}
+
 function finalState(db: Database, batchId: number): string {
+  // Aggregate query: always exactly one row.
   const c = db
-    .prepare(
+    .prepare<unknown[], CountsRow>(
       `SELECT count(*) AS n, sum(status = 'applied') AS applied, sum(status = 'undone') AS undone, sum(status = 'failed') AS failed
        FROM file_ops_journal WHERE batch_id = ? AND op = 'rename'`
     )
-    .get(batchId) as { n: number; applied: number | null; undone: number | null; failed: number | null }
+    .get(batchId)!
   const applied = c.applied ?? 0
   const undone = c.undone ?? 0
   if (undone > 0 && applied === 0) return 'undone'
@@ -128,8 +138,8 @@ function finish(db: Database, batchId: number, error: string | null, reverse: bo
 export function runBatch(db: Database, batchId: number, direction: 'forward' | 'reverse'): RunOutcome {
   const reverse = direction === 'reverse'
   const rows = db
-    .prepare(`SELECT * FROM file_ops_journal WHERE batch_id = ? AND op = 'rename' AND status = ? ORDER BY id`)
-    .all(batchId, reverse ? 'applied' : 'planned') as Row[]
+    .prepare<unknown[], Row>(`SELECT * FROM file_ops_journal WHERE batch_id = ? AND op = 'rename' AND status = ? ORDER BY id`)
+    .all(batchId, reverse ? 'applied' : 'planned')
   const files = new FileRows(db)
   const src = (r: Row) => (reverse ? r.to_path : r.from_path)
   const dst = (r: Row) => (reverse ? r.from_path : r.to_path)
@@ -160,6 +170,7 @@ export function runBatch(db: Database, batchId: number, direction: 'forward' | '
     try {
       back = tryRename(at, src(r))
     } catch {
+      // Source name unreachable: the file stays at `at`, which failRow reports.
       back = false
     }
     files.rename(r.file_id, back ? src(r) : at)
@@ -182,6 +193,7 @@ export function runBatch(db: Database, batchId: number, direction: 'forward' | '
         files.rename(r.file_id, r.tmp_path!)
         moved.push(r)
       } catch (e) {
+        // Per-file failure: recorded on the journal row and returned in the outcome.
         if (r.role === 'primary') primaryFailed = true
         failRow(r, errText(e))
       }
@@ -208,6 +220,7 @@ export function runBatch(db: Database, batchId: number, direction: 'forward' | '
         out.done++
         if (r.photo_id !== null) photoIds.add(r.photo_id)
       } catch (e) {
+        // Per-file failure: moved back (or left at the temp name) and reported via failRow.
         putBack(r, at, errText(e))
         if (r.role === 'primary') {
           // Keep sidecars next to their primary's name.
@@ -233,15 +246,16 @@ function tryRename(a: string, b: string): boolean {
  * Returns the recovered batch ids and touched photos.
  */
 export function recoverBatches(db: Database): { batches: number[]; photoIds: number[] } {
-  const open = db.prepare(`SELECT id, state FROM file_ops_batches WHERE state IN (${OPEN_STATES.map(() => '?').join(',')})`).all(...OPEN_STATES) as {
-    id: number
-    state: (typeof OPEN_STATES)[number]
-  }[]
+  const open = db
+    .prepare<unknown[], { id: number; state: (typeof OPEN_STATES)[number] }>(
+      `SELECT id, state FROM file_ops_batches WHERE state IN (${qs(OPEN_STATES.length)})`
+    )
+    .all(...OPEN_STATES)
   const files = new FileRows(db)
   const photoIds = new Set<number>()
   const mark = db.prepare('UPDATE file_ops_journal SET status = ?, error = ?, applied_at = coalesce(applied_at, ?) WHERE id = ?')
   for (const b of open) {
-    const rows = db.prepare(`SELECT * FROM file_ops_journal WHERE batch_id = ? AND op = 'rename' ORDER BY id`).all(b.id) as Row[]
+    const rows = db.prepare<unknown[], Row>(`SELECT * FROM file_ops_journal WHERE batch_id = ? AND op = 'rename' ORDER BY id`).all(b.id)
     const now = Date.now()
     const atTmp = (r: Row) => !!r.tmp_path && existsSync(r.tmp_path)
     for (const r of rows) {
@@ -298,6 +312,7 @@ export function recoverBatches(db: Database): { batches: number[]; photoIds: num
             break
         }
       } catch (e) {
+        log.warn('rename recovery step failed', { batch: b.id, row: r.id, err: errText(e) })
         db.prepare('UPDATE file_ops_journal SET error = ? WHERE id = ?').run(`Recovery failed: ${errText(e)}`, r.id)
       }
     }

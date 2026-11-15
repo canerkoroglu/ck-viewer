@@ -36,13 +36,13 @@ export function geocodePhotos(ids: number[]): number[] {
     `UPDATE photo_location SET place_id = ?, country_cc = ?, admin1 = ?, city = ?, geocoded = 1
      WHERE photo_id = ? AND lat = ? AND lon = ?`
   )
-  const prevQ = core.sql.q('SELECT place_id FROM photo_location WHERE photo_id = ?')
+  const prevQ = core.sql.q<{ place_id: number | null }>('SELECT place_id FROM photo_location WHERE photo_id = ?')
   for (const chunk of chunks(ids)) {
-    const rows = core.sql.db.prepare(`SELECT photo_id, lat, lon FROM photo_location WHERE photo_id IN (${qs(chunk.length)})`).all(...chunk) as LocRow[]
+    const rows = core.sql.db.prepare<unknown[], LocRow>(`SELECT photo_id, lat, lon FROM photo_location WHERE photo_id IN (${qs(chunk.length)})`).all(...chunk)
     const results = rows.map((r) => ({ r, p: geo.reverse(r.lat, r.lon) }))
     core.sql.tx(() => {
       for (const { r, p } of results) {
-        const prev = prevQ.get(r.photo_id) as { place_id: number | null } | undefined
+        const prev = prevQ.get(r.photo_id)
         upd.run(p?.id ?? null, p?.cc ?? null, p?.admin1 ?? null, p?.name ?? null, r.photo_id, r.lat, r.lon)
         if ((prev?.place_id ?? null) !== (p?.id ?? null)) changed.push(r.photo_id)
       }

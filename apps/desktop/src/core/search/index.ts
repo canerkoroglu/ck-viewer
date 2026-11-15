@@ -8,6 +8,7 @@ import { installModel, modelStatus } from '../models'
 import { log } from '../../node/log'
 import { SIGLIP, siglipFiles } from './model'
 import { rankVisual, type VisualRow } from './similar'
+// oxlint-disable-next-line import/no-unassigned-import -- intentional: the module registers the `embed` task on load (before feature inits).
 import './embed'
 
 /**
@@ -24,14 +25,14 @@ interface Ranked {
 }
 
 function nameOf(id: number): string {
-  const r = core.sql.q(`SELECT name FROM files WHERE photo_id = ? AND role = 'primary' LIMIT 1`).get(id) as { name: string } | undefined
+  const r = core.sql.get<{ name: string }>(`SELECT name FROM files WHERE photo_id = ? AND role = 'primary' LIMIT 1`, id)
   return r?.name ?? `photo ${id}`
 }
 
 const VISUAL_SQL = `SELECT id, (phash >> 32) & 4294967295 AS hi, phash & 4294967295 AS lo, dominant_rgb AS rgb FROM photos WHERE phash IS NOT NULL`
 
 function similarVisual(refIds: number[], minScore: number): Ranked {
-  const rows = core.sql.q(VISUAL_SQL).all() as VisualRow[]
+  const rows = core.sql.all<VisualRow>(VISUAL_SQL)
   const want = new Set(refIds)
   const refs = rows.filter((r) => want.has(r.id))
   if (!refs.length) throw new RpcError('NOT_FOUND', 'The photo has no thumbnail yet; try again in a moment')
@@ -69,6 +70,7 @@ export function initSearch(): void {
         { signal, timeoutMs: 60_000 }
       )
       .catch((err: unknown) => {
+        // AI process / embeddings unavailable: fall back to visual (dHash) similarity below.
         log.warn('embedding similarity unavailable', String(err))
         return null
       })
@@ -86,9 +88,10 @@ export function initSearch(): void {
 
 export async function semanticStatus(photoIds: number[] = []): Promise<SemanticStatusDTO> {
   const m = modelStatus().find((s) => s.id === SIGLIP)!
+  // Expected: the AI process may not be running (model not installed / disabled) → report 0 indexed.
   const counts = await core.ai.call<{ total: number; of: number }>('clip.count', { modelId: SIGLIP, photoIds }).catch(() => ({ total: 0, of: 0 }))
-  const total = (core.sql.q(`SELECT count(*) AS n FROM photos WHERE media_type <> 'video'`).get() as { n: number }).n
-  const pending = (core.sql.q(`SELECT count(*) AS n FROM processing_state WHERE task = 'embed' AND status = 'pending'`).get() as { n: number }).n
+  const total = core.sql.val(`SELECT count(*) AS n FROM photos WHERE media_type <> 'video'`) ?? 0
+  const pending = core.sql.val(`SELECT count(*) AS n FROM processing_state WHERE task = 'embed' AND status = 'pending'`) ?? 0
   return {
     enabled: setting('semantic.enabled'),
     installed: m.installed,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { FolderTargetDTO } from '@shared/contract'
 import { onEvent, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { cx } from '../../components/ui'
 import { goFolderTarget } from './actions'
@@ -12,23 +13,28 @@ export function Breadcrumb() {
   const queryLabel = useApp((s) => s.queryLabel)
   const total = useApp((s) => s.total)
   const browse = nav.view === 'browse'
-  const ref = browse && (nav.source.kind === 'folder' || nav.source.kind === 'root') ? { kind: nav.source.kind, id: nav.source.id } : null
-  const refKey = ref ? `${ref.kind}:${ref.id}` : null
+  const folder = browse && (nav.source.kind === 'folder' || nav.source.kind === 'root') ? nav.source : null
+  // Primitive deps: the source object is re-created on every navigation, the effect keys on kind + id.
+  const refKind = folder?.kind ?? null
+  const refId = folder?.id ?? null
+  const refKey = refKind ? `${refKind}:${refId}` : null
   const [target, setTarget] = useState<{ key: string; t: FolderTargetDTO } | null>(null)
   useEffect(() => {
-    if (!ref || !refKey) return
+    if (!refKind || refId === null) return
+    const ref = { kind: refKind, id: refId }
+    const key = `${refKind}:${refId}`
     let live = true
     const load = () =>
       void rpc('library.folderTarget', { ref })
-        .then((t) => live && t && setTarget({ key: refKey, t }))
-        .catch(() => undefined)
+        .then((t) => live && t && setTarget({ key, t }))
+        .catch(logged('goto.breadcrumb'))
     load()
     const off = onEvent('library.changed', load)
     return () => {
       live = false
       off()
     }
-  }, [refKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [refKind, refId])
 
   const crumbs = target && target.key === refKey ? target.t : null
   const title = queryLabel ?? nav.label

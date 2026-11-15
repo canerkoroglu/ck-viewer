@@ -1,5 +1,5 @@
 import { parseSearch } from '@shared/search-syntax'
-import { errMessage } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { selectedIds } from '../../lib/actions'
 import { useApp } from '../../stores/app'
 
@@ -17,7 +17,7 @@ export async function findSimilar(ids?: number[]): Promise<void> {
       label: refs.length === 1 ? 'Similar Photos' : `Similar to ${refs.length} Photos`
     })
   } catch (e) {
-    st.toast(errMessage(e), 'error')
+    toastError(e, 'search.findSimilar')
   }
 }
 

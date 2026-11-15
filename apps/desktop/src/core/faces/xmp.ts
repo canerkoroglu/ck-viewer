@@ -20,14 +20,13 @@ interface Row {
 export function initFaceXmp(): void {
   registerXmpContributor((photoId) => {
     if (!setting('faces.writeXmpRegions')) return null
-    const rows = core.sql
-      .q(
-        `SELECT f.x, f.y, f.w, f.h, pe.name FROM faces f JOIN people pe ON pe.id = f.person_id
-         WHERE f.photo_id = ? AND f.assignment = 'confirmed' ORDER BY f.x, f.id`
-      )
-      .all(photoId) as Row[]
+    const rows = core.sql.all<Row>(
+      `SELECT f.x, f.y, f.w, f.h, pe.name FROM faces f JOIN people pe ON pe.id = f.person_id
+       WHERE f.photo_id = ? AND f.assignment = 'confirmed' ORDER BY f.x, f.id`,
+      photoId
+    )
     if (!rows.length) return null
-    const dims = core.sql.q('SELECT width, height FROM photos WHERE id = ?').get(photoId) as { width: number | null; height: number | null } | undefined
+    const dims = core.sql.get<{ width: number | null; height: number | null }>('SELECT width, height FROM photos WHERE id = ?', photoId)
     return {
       RegionInfo: {
         ...(dims?.width && dims.height ? { AppliedToDimensions: { W: dims.width, H: dims.height, Unit: 'pixel' } } : {}),
@@ -51,16 +50,18 @@ export function faceRegionsChanged(photoIds: number[]): void {
 
 /** Photos that currently have named faces (for enabling export on an existing library). */
 export function photosWithNamedFaces(): number[] {
-  return (core.sql.q(`SELECT DISTINCT photo_id AS id FROM faces WHERE assignment = 'confirmed' AND person_id IS NOT NULL`).all() as { id: number }[]).map(
-    (r) => r.id
-  )
+  return core.sql.col(`SELECT DISTINCT photo_id AS id FROM faces WHERE assignment = 'confirmed' AND person_id IS NOT NULL`)
 }
 
 /** Photos of the given faces. */
 export function photosOfFaces(faceIds: number[]): number[] {
   const out = new Set<number>()
   for (const c of chunks(faceIds)) {
-    for (const r of core.sql.db.prepare(`SELECT DISTINCT photo_id AS id FROM faces WHERE id IN (${qs(c.length)})`).all(...c) as { id: number }[]) out.add(r.id)
+    for (const id of core.sql.db
+      .prepare<unknown[], number>(`SELECT DISTINCT photo_id AS id FROM faces WHERE id IN (${qs(c.length)})`)
+      .pluck()
+      .all(...c))
+      out.add(id)
   }
   return [...out]
 }

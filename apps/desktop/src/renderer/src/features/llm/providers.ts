@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { LlmProviderDTO } from '@shared/contract/llm'
 import { onEvent, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 
 /** Renderer cache of configured LLM providers (refreshed on `llm.changed`). */
 
@@ -18,9 +19,12 @@ export async function refreshProviders(): Promise<void> {
 }
 
 export function watchProviders(): void {
-  void refreshProviders().catch(() => undefined)
-  onEvent('llm.changed', () => void refreshProviders().catch(() => undefined))
-  onEvent('settings.changed', (p) => p.key === 'llm.defaultProviderId' && void refreshProviders().catch(() => undefined))
+  const refresh = () => void refreshProviders().catch(logged('llm.providers'))
+  refresh()
+  onEvent('llm.changed', refresh)
+  onEvent('settings.changed', (p) => {
+    if (p.key === 'llm.defaultProviderId') refresh()
+  })
 }
 
 /** Enabled providers usable for a request (vision required for photo requests), default first. */

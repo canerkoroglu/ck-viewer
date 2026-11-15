@@ -14,6 +14,7 @@ export function ClusterPage() {
   const go = useApp((s) => s.go)
   const [outliers, setOutliers] = useState<number[]>([])
   const { data, loading } = useLive<{ cluster: ClusterDTO; faces: FaceItemDTO[] } | null>(
+    // A cluster that was just named or regrouped no longer exists: the page shows "This group is gone".
     () => (id ? rpc('people.cluster', { id }).catch(() => null) : Promise.resolve(null)),
     ['people.changed'],
     null,

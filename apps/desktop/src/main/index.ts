@@ -1,17 +1,25 @@
 import { app, BrowserWindow, powerMonitor, session, shell, systemPreferences, nativeTheme } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { registerScheme, handleScheme, handleAppScheme, APP_ORIGIN } from './protocol'
+import { registerScheme, handleScheme, handleAppScheme } from './protocol'
+import { APP_ORIGIN, appUrlMatcher, rendererRequestAllowed } from './scheme'
 import { startProcesses, stopProcesses, connectRenderer, peer, tryPeer } from './supervisor'
-import { queueOpened, registerIpc, resolvePathToken } from './ipc'
+import { queueOpened, registerIpc } from './ipc'
+import { resolvePathToken } from './path-tokens'
 import { buildAppMenu } from './menu'
 import { initNet, setOffline, gatewayFetch, isOffline } from './net'
+import { offlineFromCoreEvent } from './gateway'
 import { initSecrets, getVectorKey } from './secrets'
 import { download } from './download'
 import { llmMainHandlers } from './llm'
 import { initLog, log } from '../node/log'
 
 /** Main process: thin broker (SYSTEM_ARCHITECTURE §2.1). No SQL except thumbs PK lookups; no decoding. */
+
+// Last-resort handlers: log instead of Electron's modal error dialog and keep the app running. Main holds no
+// catalog state (Core is the writer and is supervised separately), so continuing after a failed handler is safe.
+process.on('uncaughtException', (err) => log.error('main: uncaught exception', err))
+process.on('unhandledRejection', (reason) => log.error('main: unhandled rejection', reason))
 
 const dev = !app.isPackaged
 if (dev) process.env.CK_DEV = '1'
@@ -23,7 +31,7 @@ registerScheme()
 const outDir = import.meta.dirname
 const resourcesDir = dev ? join(outDir, '../../resources') : join(process.resourcesPath, 'resources')
 const rendererUrl = process.env.ELECTRON_RENDERER_URL
-const isAppUrl = (url: string) => (rendererUrl ? url.startsWith(rendererUrl) : url.startsWith(APP_ORIGIN + '/'))
+const isAppUrl = appUrlMatcher(rendererUrl)
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -90,19 +98,7 @@ function hardenSession(): void {
   const ses = session.defaultSession
   ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false))
   ses.setPermissionCheckHandler(() => false)
-  // Renderer never reaches the network: only app origin, ck:, data:, blob:, devtools, and the dev server.
-  ses.webRequest.onBeforeRequest((details, cb) => {
-    const u = details.url
-    const ok =
-      u.startsWith('ck://') ||
-      u.startsWith('app://') ||
-      u.startsWith('data:') ||
-      u.startsWith('blob:') ||
-      u.startsWith('devtools://') ||
-      u.startsWith('chrome-extension://') ||
-      (!!rendererUrl && (u.startsWith(rendererUrl) || u.startsWith(rendererUrl.replace('http', 'ws'))))
-    cb({ cancel: !ok })
-  })
+  ses.webRequest.onBeforeRequest((details, cb) => cb({ cancel: !rendererRequestAllowed(details.url, rendererUrl) }))
 }
 
 app.whenReady().then(async () => {
@@ -131,17 +127,16 @@ app.whenReady().then(async () => {
       'main.fetchJson': async ({ url, purpose }: { url: string; purpose: string }) => {
         const r = await gatewayFetch(url, { purpose })
         if (!r.ok) throw new Error(`HTTP ${r.status}`)
-        return (await r.json()) as unknown
+        const json: unknown = await r.json()
+        return json
       },
       'main.download': async ({ url, dest, purpose, sha256 }: { url: string; dest: string; purpose: string; sha256?: string }) => {
         return download(url, dest, purpose, sha256, (done, total) => tryPeer('core')?.emit('download.progress', { url, done, total }))
       }
     },
     onCoreEvent: (event, payload) => {
-      if (event === 'settings.changed') {
-        const p = payload as { key: string; value: unknown }
-        if (p.key === 'privacy.offline') setOffline(p.value === true)
-      }
+      const off = offlineFromCoreEvent(event, payload)
+      if (off !== null) setOffline(off)
     }
   })
 
@@ -149,7 +144,8 @@ app.whenReady().then(async () => {
   const updatePower = () =>
     tryPeer('core')
       ?.call('core.setThrottled', { on: powerMonitor.isOnBatteryPower() })
-      .catch(() => undefined)
+      // Core restarting: the next power event or Core's own startup state catches up.
+      .catch((err: unknown) => log.debug('throttle update failed', String(err)))
   powerMonitor.on('on-battery', updatePower)
   powerMonitor.on('on-ac', updatePower)
   setTimeout(updatePower, 4000)

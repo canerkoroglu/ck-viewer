@@ -12,8 +12,8 @@ export function inTx<T>(fn: () => T): T {
 /** Person with this (folded) name, created when missing. */
 export function ensurePerson(name: string): number {
   const clean = name.normalize('NFC').trim()
-  const hit = core.sql.q('SELECT id FROM people WHERE name_fold = ? ORDER BY hidden, id LIMIT 1').get(fold(clean)) as { id: number } | undefined
-  if (hit) return hit.id
+  const hit = core.sql.val('SELECT id FROM people WHERE name_fold = ? ORDER BY hidden, id LIMIT 1', fold(clean))
+  if (hit !== undefined) return hit
   const now = Date.now()
   return Number(
     core.sql.q('INSERT INTO people(uuid, name, name_fold, created_at, updated_at) VALUES (?,?,?,?,?)').run(randomUUID(), clean, fold(clean), now, now)
@@ -49,16 +49,17 @@ export function refreshFaceCounts(photoIds: number[], personIds: number[]): void
   refreshClusters()
 }
 
-/** People referenced by faces of these photos (for count refreshes after photo-level changes). */
-export function peopleOfPhotos(photoIds: number[]): number[] {
-  const out = new Set<number>()
-  for (const c of chunks(photoIds)) {
-    const rows = core.sql.db.prepare(`SELECT DISTINCT person_id AS id FROM faces WHERE photo_id IN (${qs(c.length)}) AND person_id IS NOT NULL`).all(...c) as {
-      id: number
-    }[]
-    for (const r of rows) out.add(r.id)
-  }
-  return [...out]
+/** The subset of `ids` that still exist in `people` (deduplicated). */
+export function alivePeople(ids: number[]): number[] {
+  const out: number[] = []
+  for (const c of chunks([...new Set(ids)]))
+    out.push(
+      ...core.sql.db
+        .prepare<unknown[], number>(`SELECT id FROM people WHERE id IN (${qs(c.length)})`)
+        .pluck()
+        .all(...c)
+    )
+  return out
 }
 
 /** Cluster sizes and covers from current membership; empty clusters are removed. */
@@ -74,5 +75,5 @@ export function refreshClusters(): void {
 }
 
 export function personName(id: number): string | null {
-  return (core.sql.q('SELECT name FROM people WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? null
+  return core.sql.val<string>('SELECT name FROM people WHERE id = ?', id) ?? null
 }

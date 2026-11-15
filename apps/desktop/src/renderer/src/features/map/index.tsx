@@ -1,12 +1,12 @@
 import type { FeatureModule } from '../types'
-import { errMessage, rpc } from '../../lib/rpc'
-import { undoAction } from '../../lib/actions'
-import { selectionDto, useApp } from '../../stores/app'
+import { rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
+import { useApp } from '../../stores/app'
 import { registerPhotoMenu } from '../../components/contextMenu'
 import { registerSearchSuggest } from '../../components/SearchBox'
 import { MapView } from './MapView'
 import { MapsPanel } from './MapsPanel'
-import { LocationPanel, PlacesSection, cachedPlaces } from './Places'
+import { LocationPanel, PlacesSection, cachedPlaces, removeLocation } from './Places'
 import { openSetLocation } from './SetLocationSheet'
 
 /** Map, places tree, location editing (GEO-02…06). */
@@ -14,7 +14,7 @@ import { openSetLocation } from './SetLocationSheet'
 async function focusedLocation(): Promise<{ lat: number; lon: number } | null> {
   const id = useApp.getState().focusId
   if (id === null) return null
-  const d = await rpc('photo.detail', { id }).catch(() => null)
+  const d = await rpc('photo.detail', { id }).catch(logged('map.focusedLocation', null))
   return d?.location ? { lat: d.location.lat, lon: d.location.lon } : null
 }
 
@@ -38,19 +38,7 @@ function init(): void {
       if (id === 'geo:set') openSetLocation(loc)
       else if (id === 'geo:show' && loc)
         useApp.getState().go({ view: 'map', label: 'Map', params: { focus: { ...loc, zoom: 15 }, photoId: useApp.getState().focusId } })
-      else if (id === 'geo:clear') {
-        const sel = selectionDto()
-        if (sel)
-          await rpc('geo.clearLocation', { selection: sel })
-            .then(
-              (n) =>
-                n &&
-                useApp
-                  .getState()
-                  .toast(n === 1 ? 'Location removed' : `Location removed from ${n} photos`, 'success', { label: 'Undo', run: () => void undoAction() })
-            )
-            .catch((e) => useApp.getState().toast(errMessage(e), 'error'))
-      }
+      else if (id === 'geo:clear') await removeLocation()
       return true
     }
   })

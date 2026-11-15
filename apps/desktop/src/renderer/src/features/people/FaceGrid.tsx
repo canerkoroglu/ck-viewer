@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import { Check, EyeOff, UserMinus, UserPlus, X } from 'lucide-react'
 import type { FaceItemDTO } from '@shared/contract/people'
 import { rpc } from '../../lib/rpc'
@@ -7,6 +7,7 @@ import { useApp } from '../../stores/app'
 import { Button, cx } from '../../components/ui'
 import { act } from './data'
 import { AiChip, FaceThumb, NamePicker } from './parts'
+import { clickSelect, pruneSelection } from './logic'
 
 /** Face crop grid with multi-selection and the split / move / reject / ignore actions (UI_UX §4.6). */
 
@@ -32,28 +33,33 @@ export function FaceGrid({
   extra?: (selected: number[], clear: () => void) => ReactNode
   onSelection?: (ids: number[]) => void
 }) {
-  const [sel, setSel] = useState<Set<number>>(new Set())
+  const [sel, setSel] = useState<ReadonlySet<number>>(new Set())
   const [anchor, setAnchor] = useState<number | null>(null)
-  useEffect(() => {
-    // Drop selections of faces that left the list.
-    const ids = new Set(faces.map((f) => f.id))
-    setSel((s) => new Set([...s].filter((id) => ids.has(id))))
-  }, [faces])
-  useEffect(() => onSelection?.([...sel]), [sel]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Drop selections of faces that left the list (state adjusted during render when `faces` changes).
+  const [listed, setListed] = useState(faces)
+  if (listed !== faces) {
+    setListed(faces)
+    setSel(
+      pruneSelection(
+        sel,
+        faces.map((f) => f.id)
+      )
+    )
+  }
+  const notify = useEffectEvent((ids: number[]) => onSelection?.(ids))
+  useEffect(() => notify([...sel]), [sel])
   const ids = [...sel]
   const clear = () => setSel(new Set())
-  const click = (i: number, e: { shiftKey: boolean; metaKey: boolean }) => {
-    const id = faces[i].id
-    if (e.shiftKey && anchor !== null) {
-      const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)]
-      setSel(new Set([...sel, ...faces.slice(a, b + 1).map((f) => f.id)]))
-      return
-    }
-    const n = new Set(sel)
-    if (n.has(id)) n.delete(id)
-    else n.add(id)
-    setSel(n)
-    setAnchor(i)
+  const click = (i: number, e: { shiftKey: boolean }) => {
+    const r = clickSelect(
+      sel,
+      anchor,
+      faces.map((f) => f.id),
+      i,
+      e.shiftKey
+    )
+    setSel(r.sel)
+    setAnchor(r.anchor)
   }
   return (
     <div>

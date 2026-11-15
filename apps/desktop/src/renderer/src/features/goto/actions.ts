@@ -1,5 +1,6 @@
 import type { FolderRef, FolderTargetDTO } from '@shared/contract'
-import { errMessage, rpc } from '../../lib/rpc'
+import { rpc } from '../../lib/rpc'
+import { toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 
 /** Folder-tree navigation from anywhere (Alt+↑/↓/←, breadcrumb, Go to): navigate and reveal in the sidebar. */
@@ -34,7 +35,7 @@ export function stepFolder(dir: 'next' | 'prev' | 'parent'): Promise<void> {
       if (!t) return st.toast(END_MESSAGE[dir])
       goFolderTarget(t)
     } catch (e) {
-      st.toast(errMessage(e), 'error')
+      toastError(e, 'goto.stepFolder')
     }
   })
   return chain

@@ -119,10 +119,13 @@ export const LABEL_COLORS: Record<ColorLabel, string> = {
   purple: '#8E4EC6'
 }
 
+/** Color labels in display order (keys of LABEL_COLORS). */
+export const COLOR_LABELS: readonly ColorLabel[] = ['red', 'yellow', 'green', 'blue', 'purple']
+
 export function LabelPicker({ value, onChange }: { value: ColorLabel | null; onChange: (v: ColorLabel | null) => void }) {
   return (
     <div className="flex items-center gap-1.5">
-      {(Object.keys(LABEL_COLORS) as ColorLabel[]).map((l) => (
+      {COLOR_LABELS.map((l) => (
         <button
           key={l}
           title={l[0].toUpperCase() + l.slice(1)}
@@ -165,7 +168,7 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null
     ref.current?.focus()
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

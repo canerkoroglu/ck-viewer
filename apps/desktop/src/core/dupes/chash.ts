@@ -41,6 +41,7 @@ registerTask({
           const hex = await core.media.call<string>('contentHash', { path: l.path }, { timeoutMs: 10 * 60_000 })
           hashes.push({ fileId: l.fileId, hash: Buffer.from(hex, 'hex') })
         } catch (err) {
+          // Per-photo failure: returned to the scheduler, which records it as this photo's task error.
           errors.set(l.photoId, err instanceof Error ? err.message : String(err))
         }
       })
@@ -60,13 +61,13 @@ export function initChash(): void {
     const mates = new Set<number>()
     for (const c of chunks(ids)) {
       const rows = core.sql.db
-        .prepare(
+        .prepare<unknown[], number>(
           `SELECT DISTINCT f2.photo_id FROM files f JOIN files f2 ON f2.size = f.size AND f2.role = 'primary' AND f2.id <> f.id
            WHERE f.role = 'primary' AND f.photo_id IN (${qs(c.length)}) AND f2.photo_id IS NOT NULL AND f2.content_hash IS NULL`
         )
-        .raw(true)
-        .all(...c) as [number][]
-      for (const [id] of rows) mates.add(id)
+        .pluck()
+        .all(...c)
+      for (const id of rows) mates.add(id)
     }
     if (mates.size) enqueue('chash', [...mates])
   })

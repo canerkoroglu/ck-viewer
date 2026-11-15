@@ -1,0 +1,111 @@
+import type { AlbumDTO, TagDTO } from '@shared/contract/tags'
+import type { RuleLeaf, RuleValue } from '@shared/query'
+import { Input, Stars } from '../../components/ui'
+import { AlbumPicker, FolderPicker, TagPicker } from './RulePickers'
+import { MB, dayOf, fieldDef, msOfDay, valueList } from './rules'
+
+/** Value input of one smart-album rule, chosen by the field kind and comparison. */
+
+function NumberInput({ value, onChange, scale = 1, step }: { value: number; onChange: (n: number) => void; scale?: number; step?: number }) {
+  return (
+    <Input
+      type="number"
+      step={step ?? 'any'}
+      value={Number.isFinite(value) ? +(value / scale).toFixed(4) : ''}
+      onChange={(e) => onChange(Number(e.target.value) * scale)}
+      className="w-24"
+    />
+  )
+}
+
+export function ValueEditor({ leaf, onChange, tags, albums }: { leaf: RuleLeaf; onChange: (v: RuleValue) => void; tags: TagDTO[]; albums: AlbumDTO[] }) {
+  const def = fieldDef(leaf.field)
+  if (!def || leaf.cmp === 'is_null' || leaf.cmp === 'not_null') return <div className="flex-1" />
+  const v = leaf.value
+  const pair = Array.isArray(v) ? v.map(Number) : [Number(v), Number(v)]
+  if (leaf.cmp === 'between' && def.kind !== 'date') {
+    const scale = def.kind === 'size' ? MB : 1
+    return (
+      <div className="flex flex-1 items-center gap-1">
+        <NumberInput value={pair[0]} scale={scale} onChange={(n) => onChange([n, pair[1]])} />
+        <span className="text-faint">and</span>
+        <NumberInput value={pair[1]} scale={scale} onChange={(n) => onChange([pair[0], n])} />
+        {def.unit && <span className="text-faint">{def.unit}</span>}
+      </div>
+    )
+  }
+  switch (def.kind) {
+    case 'stars':
+      return (
+        <div className="flex flex-1 items-center">
+          <Stars value={Number(v)} onChange={(n) => onChange(n)} />
+        </div>
+      )
+    case 'bool':
+      return (
+        <select
+          value={v === false ? 'no' : 'yes'}
+          onChange={(e) => onChange(e.target.value === 'yes')}
+          className="h-7 flex-1 rounded-md border border-line bg-bg px-1 text-[13px]"
+        >
+          <option value="yes">Yes</option>
+          <option value="no">No</option>
+        </select>
+      )
+    case 'enum':
+      return (
+        <select
+          value={v === null ? 'none' : String(v)}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-7 flex-1 rounded-md border border-line bg-bg px-1 text-[13px]"
+        >
+          {def.options!.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )
+    case 'date':
+      if (leaf.cmp === 'year') return <NumberInput value={Number(v)} step={1} onChange={(n) => onChange(Math.round(n))} />
+      if (leaf.cmp === 'month')
+        return <Input type="month" value={String(v).replace(/^(\d{4})-(\d)$/, '$1-0$2')} onChange={(e) => onChange(e.target.value)} className="w-40" />
+      if (leaf.cmp === 'day') return <Input type="date" value={String(v)} onChange={(e) => onChange(e.target.value)} className="w-40" />
+      if (leaf.cmp === 'within_days')
+        return (
+          <div className="flex flex-1 items-center gap-1">
+            <NumberInput value={Number(v)} step={1} onChange={(n) => onChange(Math.max(1, Math.round(n)))} />
+            <span className="text-faint">days</span>
+          </div>
+        )
+      return (
+        <div className="flex flex-1 items-center gap-1">
+          <Input type="date" value={dayOf(pair[0])} onChange={(e) => e.target.value && onChange([msOfDay(e.target.value), pair[1]])} className="w-36" />
+          <span className="text-faint">and</span>
+          <Input type="date" value={dayOf(pair[1])} onChange={(e) => e.target.value && onChange([pair[0], msOfDay(e.target.value, true)])} className="w-36" />
+        </div>
+      )
+    case 'tag':
+      return <TagPicker value={valueList(v)} onChange={onChange} tags={tags} />
+    case 'album':
+      return <AlbumPicker value={Array.isArray(v) ? v : []} onChange={onChange} albums={albums} />
+    case 'folder':
+      return <FolderPicker value={Number(v)} onChange={onChange} />
+    case 'size':
+      return (
+        <div className="flex flex-1 items-center gap-1">
+          <NumberInput value={Number(v)} scale={MB} onChange={onChange} />
+          <span className="text-faint">MB</span>
+        </div>
+      )
+    case 'number':
+      return (
+        <div className="flex flex-1 items-center gap-1">
+          <NumberInput value={Number(v)} onChange={onChange} />
+          {def.unit && <span className="text-faint">{def.unit}</span>}
+        </div>
+      )
+    case 'text':
+      return <Input value={v === null ? '' : String(v)} onChange={(e) => onChange(e.target.value)} className="min-w-0 flex-1" />
+  }
+}

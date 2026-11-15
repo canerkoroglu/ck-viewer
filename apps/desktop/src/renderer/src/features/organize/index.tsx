@@ -3,12 +3,15 @@ import { isTypingTarget } from '../../lib/dom'
 import type { MenuItemSpec } from '@shared/native'
 import type { AlbumDTO, TagDTO } from '@shared/contract/tags'
 import { onEvent, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { selectionDto, useApp } from '../../stores/app'
 import { registerPhotoMenu } from '../../components/contextMenu'
 import { registerSearchSuggest } from '../../components/SearchBox'
+import { PanelBoundary } from '../../components/ErrorBoundary'
 import type { FeatureModule } from '../types'
-import { attempt, pushRecentTags, run, toast, useOverlay } from './data'
-import { AlbumsSection, SmartSection, TagsSection, newAlbum } from './sidebar'
+import { anyOverlayOpen, attempt, closeOverlays, pushRecentTags, run, toast, useOverlay } from './data'
+import { AlbumsSection, SmartSection, TagsSection } from './sidebar'
+import { newAlbum } from './albumActions'
 import { TagManager } from './TagManager'
 import { FOCUS_TAGS_EVENT, TagsPanel } from './TagsPanel'
 import { Overlays } from './overlays'
@@ -31,8 +34,7 @@ function onKey(e: KeyboardEvent): void {
   if (isTypingTarget(e.target)) return
   const st = useApp.getState()
   if (st.palette || st.shortcuts) return
-  const ov = useOverlay.getState()
-  if (ov.prompt || ov.smart || ov.dateShift || ov.arrangeAlbum) return
+  if (anyOverlayOpen(useOverlay.getState())) return
   const mod = e.metaKey || e.ctrlKey
   if (mod && e.shiftKey && !e.altKey && e.code === 'KeyT') {
     e.preventDefault()
@@ -68,7 +70,7 @@ let menuAlbums: AlbumDTO[] = []
 function initPhotoMenu(): void {
   registerPhotoMenu({
     async items() {
-      menuAlbums = await rpc('albums.list', {}).catch(() => [])
+      menuAlbums = await rpc('albums.list', {}).catch(logged('organize.menuAlbums', []))
       const src = useApp.getState().nav.source
       const inAlbum = src.kind === 'album' ? menuAlbums.find((a) => a.id === src.id) : undefined
       const sub = albumSubmenu(menuAlbums, null)
@@ -137,7 +139,12 @@ function mountOverlays(): void {
   const el = document.createElement('div')
   el.id = 'ck-organize-overlays'
   document.body.appendChild(el)
-  createRoot(el).render(<Overlays />)
+  // Close dismisses every organize sheet (a pending prompt resolves to null).
+  createRoot(el).render(
+    <PanelBoundary name="organize overlays" overlay onDismiss={closeOverlays}>
+      <Overlays />
+    </PanelBoundary>
+  )
 }
 
 export const feature: FeatureModule = {

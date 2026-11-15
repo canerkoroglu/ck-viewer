@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { MapPin, Search } from 'lucide-react'
 import type { PlaceDTO } from '@shared/contract/geo'
 import type { SelectionDTO } from '@shared/types'
-import { errMessage, rpc } from '../../lib/rpc'
+import { rpc } from '../../lib/rpc'
+import { logged, toastError } from '../../lib/report'
 import { undoAction } from '../../lib/actions'
 import { fmtCount } from '../../lib/format'
 import { selectionDto, selectionCount, useApp } from '../../stores/app'
@@ -34,13 +35,13 @@ function SetLocationSheet({
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!q.trim()) return setResults([])
+    if (!q.trim()) return
     let alive = true
     const t = setTimeout(
       () =>
         void rpc('geo.search', { text: q, limit: 12 })
           .then((r) => alive && setResults(r))
-          .catch(() => undefined),
+          .catch(logged('map.setLocation.search')),
       150
     )
     return () => {
@@ -49,16 +50,19 @@ function SetLocationSheet({
     }
   }, [q])
 
+  const ptLat = pt?.lat
+  const ptLon = pt?.lon
+  // `pt` only ever goes from null to a point, so there is no stale `near` to clear.
   useEffect(() => {
-    if (!pt) return setNear(null)
+    if (ptLat === undefined || ptLon === undefined) return
     let alive = true
-    void rpc('geo.reverse', { lat: pt.lat, lon: pt.lon })
+    void rpc('geo.reverse', { lat: ptLat, lon: ptLon })
       .then((p) => alive && setNear(p))
-      .catch(() => undefined)
+      .catch(logged('map.setLocation.reverse'))
     return () => {
       alive = false
     }
-  }, [pt?.lat, pt?.lon]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ptLat, ptLon])
 
   const pick = (lat: number, lon: number) => {
     setPt({ lat, lon })
@@ -78,7 +82,7 @@ function SetLocationSheet({
         })
       onClose()
     } catch (e) {
-      useApp.getState().toast(errMessage(e), 'error')
+      toastError(e, 'map.setLocation')
     } finally {
       setBusy(false)
     }
@@ -121,7 +125,10 @@ function SetLocationSheet({
               autoFocus
               aria-labelledby="ck-setloc-search"
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => {
+                setQ(e.target.value)
+                if (!e.target.value.trim()) setResults([])
+              }}
               placeholder="City or town"
               className="w-full pl-7"
             />
@@ -176,5 +183,5 @@ export function openSetLocation(initial: { lat: number; lon: number } | null = n
   const st = useApp.getState()
   const selection = selectionDto(st)
   if (!selection) return st.toast('Select photos first', 'info')
-  mountModal(SetLocationSheet, { selection, count: Math.max(1, selectionCount(st)), initial })
+  mountModal(SetLocationSheet, { selection, count: Math.max(1, selectionCount(st)), initial }, 'Set Location')
 }

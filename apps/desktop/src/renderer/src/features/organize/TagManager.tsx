@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Hash, Images, Merge, Plus, Trash2 } from 'lucide-react'
 import type { TagDTO } from '@shared/contract/tags'
 import { rpc } from '../../lib/rpc'
@@ -6,8 +6,9 @@ import { fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Button, Empty, Input, Toggle, cx } from '../../components/ui'
 import { attempt, childrenOf, prettyPath, toast, useQuickSlots, useTags } from './data'
-import { TAG_DRAG_TYPE as TAG_ROW_DRAG, applyTagToIds, deleteTags, tagMenu } from './sidebar'
-import { PHOTO_DRAG_TYPE } from '../../components/Grid'
+import { TAG_DRAG_TYPE } from './sidebar'
+import { applyTagToIds, deleteTags, tagMenu } from './tagActions'
+import { PHOTO_DRAG_TYPE, readPhotoDrag } from '../../lib/photoDrag'
 
 /** Tag manager (TAG-03, Mod+Shift+T): tree with counts, rename / move / merge / delete, colour, synonyms, export flag, quick slots. */
 
@@ -16,11 +17,14 @@ function TagEditor({ tag, tags, onMerged }: { tag: TagDTO; tags: TagDTO[]; onMer
   const [syn, setSyn] = useState(tag.synonyms.join(', '))
   const [mergeQ, setMergeQ] = useState('')
   const { data: slots } = useQuickSlots()
-  useEffect(() => {
+  // Server-side edits (rename, synonyms, another tag selected) replace the local drafts; adjusted during render.
+  const [synced, setSynced] = useState(tag)
+  if (synced.id !== tag.id || synced.name !== tag.name || synced.synonyms !== tag.synonyms) {
+    setSynced(tag)
     setName(tag.name)
     setSyn(tag.synonyms.join(', '))
     setMergeQ('')
-  }, [tag.id, tag.name, tag.synonyms])
+  }
   const update = (p: { name?: string; color?: string | null; synonyms?: string[]; exportable?: boolean }) =>
     void attempt(() => rpc('tags.update', { id: tag.id, ...p }))
   const slot = slots.indexOf(tag.id)
@@ -48,7 +52,7 @@ function TagEditor({ tag, tags, onMerged }: { tag: TagDTO; tags: TagDTO[]; onMer
           value={name}
           onChange={(e) => setName(e.target.value)}
           onBlur={() => name.trim() && name !== tag.name && update({ name })}
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           className="w-full text-[15px]"
           aria-label="Tag name"
         />
@@ -174,9 +178,9 @@ function Row({
     <>
       <div
         draggable
-        onDragStart={(e) => e.dataTransfer.setData(TAG_ROW_DRAG, String(t.id))}
+        onDragStart={(e) => e.dataTransfer.setData(TAG_DRAG_TYPE, String(t.id))}
         onDragOver={(e) => {
-          if (e.dataTransfer.types.includes(TAG_ROW_DRAG) || e.dataTransfer.types.includes(PHOTO_DRAG_TYPE)) {
+          if (e.dataTransfer.types.includes(TAG_DRAG_TYPE) || e.dataTransfer.types.includes(PHOTO_DRAG_TYPE)) {
             e.preventDefault()
             setOver(true)
           }
@@ -184,12 +188,12 @@ function Row({
         onDragLeave={() => setOver(false)}
         onDrop={(e) => {
           setOver(false)
-          const tagId = e.dataTransfer.getData(TAG_ROW_DRAG)
-          const photos = e.dataTransfer.getData(PHOTO_DRAG_TYPE)
+          const tagId = e.dataTransfer.getData(TAG_DRAG_TYPE)
+          const photos = readPhotoDrag(e.dataTransfer)
           e.preventDefault()
           e.stopPropagation()
           if (tagId && Number(tagId) !== t.id) void attempt(() => rpc('tags.move', { id: Number(tagId), parentId: t.id }))
-          else if (photos) void applyTagToIds(t, JSON.parse(photos) as number[])
+          else if (photos.length) void applyTagToIds(t, photos)
         }}
         onClick={() => onSelect(t.id)}
         onContextMenu={(e) => {
@@ -312,9 +316,10 @@ export function TagManager() {
         <div
           className="min-h-0 flex-1 overflow-y-auto p-1"
           role="tree"
-          onDragOver={(e) => e.dataTransfer.types.includes(TAG_ROW_DRAG) && e.preventDefault()}
+          tabIndex={-1}
+          onDragOver={(e) => e.dataTransfer.types.includes(TAG_DRAG_TYPE) && e.preventDefault()}
           onDrop={(e) => {
-            const raw = e.dataTransfer.getData(TAG_ROW_DRAG)
+            const raw = e.dataTransfer.getData(TAG_DRAG_TYPE)
             if (raw) void attempt(() => rpc('tags.move', { id: Number(raw), parentId: null }))
           }}
         >

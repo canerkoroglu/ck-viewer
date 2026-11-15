@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Images, UserRoundSearch } from 'lucide-react'
 import type { FaceItemDTO, PersonDTO } from '@shared/contract/people'
 import { rpc } from '../../lib/rpc'
@@ -18,7 +18,9 @@ export function PersonPage() {
   const id = useApp((s) => (typeof s.nav.params?.id === 'number' ? s.nav.params.id : null))
   const go = useApp((s) => s.go)
   const [tab, setTab] = useState<'photos' | 'faces' | 'suggestions'>('faces')
-  const [limit, setLimit] = useState(PAGE)
+  // "Show more" pages per person: another person starts at one page again.
+  const [more, setMore] = useState({ id, limit: PAGE })
+  const limit = more.id === id ? more.limit : PAGE
   const { data: p } = useLive<PersonDTO | null>(() => (id ? rpc('people.get', { id }) : Promise.resolve(null)), ['people.changed'], null, [id])
   const { data: faces } = useLive<{ total: number; items: FaceItemDTO[] }>(
     () => (id ? rpc('people.faces', { personId: id, limit }) : Promise.resolve({ total: 0, items: [] })),
@@ -35,11 +37,13 @@ export function PersonPage() {
   const { data: summary } = useSummary()
   const [name, setName] = useState('')
   const [birth, setBirth] = useState('')
-  useEffect(() => {
+  // The edit fields follow the stored values when those change (state adjusted during render instead of an effect).
+  const [stored, setStored] = useState<{ name?: string; birth?: string | null }>({})
+  if (stored.name !== p?.name || stored.birth !== p?.birthDate) {
+    setStored({ name: p?.name, birth: p?.birthDate })
     setName(p?.name ?? '')
     setBirth(p?.birthDate ?? '')
-  }, [p?.name, p?.birthDate])
-  useEffect(() => setLimit(PAGE), [id])
+  }
   if (!id) return <Empty title="No person selected" />
   if (!p) return null
   const saveName = () => {
@@ -65,7 +69,7 @@ export function PersonPage() {
             onBlur={saveName}
             onKeyDown={(e) => {
               e.stopPropagation()
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+              if (e.key === 'Enter') e.currentTarget.blur()
               if (e.key === 'Escape') setName(p.name)
             }}
             className="w-full bg-transparent text-[18px] font-semibold outline-none focus:underline"
@@ -81,7 +85,10 @@ export function PersonPage() {
                 placeholder="YYYY-MM-DD"
                 onChange={(e) => setBirth(e.target.value)}
                 onBlur={saveBirth}
-                onKeyDown={(e) => (e.stopPropagation(), e.key === 'Enter' && (e.target as HTMLInputElement).blur())}
+                onKeyDown={(e) => {
+                  e.stopPropagation()
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                }}
                 className="h-6 w-28 text-[12px]"
               />
             </label>
@@ -131,7 +138,7 @@ export function PersonPage() {
             <FaceGrid faces={faces.items} personId={p.id} />
             {faces.total > faces.items.length && (
               <div className="mt-4 flex justify-center">
-                <Button onClick={() => setLimit(limit + PAGE)}>Show more ({fmtCount(faces.total - faces.items.length)})</Button>
+                <Button onClick={() => setMore({ id, limit: limit + PAGE })}>Show more ({fmtCount(faces.total - faces.items.length)})</Button>
               </div>
             )}
           </>

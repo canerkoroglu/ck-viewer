@@ -19,7 +19,7 @@ export async function download(
 ): Promise<{ bytes: number; sha256: string }> {
   await mkdir(dirname(dest), { recursive: true })
   const partial = `${dest}.partial`
-  const have = (await stat(partial).catch(() => null))?.size ?? 0
+  const have = (await stat(partial).catch(() => null))?.size ?? 0 // no partial file: start from scratch
   const res = await gatewayFetch(url, { purpose, headers: have ? { Range: `bytes=${have}-` } : {} })
   if (!res.ok && res.status !== 206) throw new Error(`HTTP ${res.status}`)
   const resumed = res.status === 206 && have > 0

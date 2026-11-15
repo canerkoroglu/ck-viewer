@@ -1,123 +1,16 @@
 import { RpcError } from '@shared/rpc'
 import { isLeaf, type RuleLeaf, type RuleNode, type BuiltinKey } from '@shared/query'
+import { fold, nameKey, qs } from './util'
+import { asBool, asList, asNum, asStr, bad, countryCodes, dateField, ftsQuery, numeric, textCmp, type Compiled } from './rules-sql-base'
 
 /**
  * Whitelist compiler: rule AST → parameterised SQL over `photos p` (DATABASE_DESIGN §8.3).
  * No user string is ever interpolated; values become bound parameters.
  */
 
-export interface Compiled {
-  sql: string
-  params: unknown[]
-}
-
-const NUM_CMP: Record<string, string> = { '=': '=', '!=': '<>', '>': '>', '>=': '>=', '<': '<', '<=': '<=' }
-
-function bad(l: RuleLeaf): never {
-  throw new RpcError('VALIDATION', `Unsupported rule ${l.field} ${l.cmp}`)
-}
-
-const asNum = (l: RuleLeaf): number => {
-  const n = typeof l.value === 'number' ? l.value : Number(l.value)
-  if (!Number.isFinite(n)) bad(l)
-  return n
-}
-const asStr = (l: RuleLeaf): string => {
-  if (typeof l.value !== 'string' && typeof l.value !== 'number') bad(l)
-  return String(l.value)
-}
-const asBool = (l: RuleLeaf): boolean => l.value === true || l.value === 1 || l.value === 'true' || l.value === 'yes'
-const asList = (l: RuleLeaf): (string | number)[] => (Array.isArray(l.value) ? l.value : [l.value as string | number])
-const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`)
-const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(',')
-
-function numeric(expr: string, l: RuleLeaf): Compiled {
-  if (l.cmp === 'between') {
-    const [a, b] = asList(l).map(Number)
-    return { sql: `(${expr} BETWEEN ? AND ?)`, params: [a, b] }
-  }
-  if (l.cmp === 'is_null') return { sql: `${expr} IS NULL`, params: [] }
-  if (l.cmp === 'not_null') return { sql: `${expr} IS NOT NULL`, params: [] }
-  const op = NUM_CMP[l.cmp]
-  if (!op) bad(l)
-  return { sql: `${expr} ${op} ?`, params: [asNum(l)] }
-}
-
-function textCmp(expr: string, l: RuleLeaf): Compiled {
-  const v = asStr(l)
-  switch (l.cmp) {
-    case '=':
-      return { sql: `${expr} = ? COLLATE NOCASE`, params: [v] }
-    case '!=':
-      return { sql: `coalesce(${expr}, '') <> ? COLLATE NOCASE`, params: [v] }
-    case 'contains':
-      return { sql: `${expr} LIKE ? ESCAPE '\\'`, params: [`%${likeEscape(v)}%`] }
-    case 'starts':
-      return { sql: `${expr} LIKE ? ESCAPE '\\'`, params: [`${likeEscape(v)}%`] }
-    case 'is_null':
-      return { sql: `${expr} IS NULL`, params: [] }
-    case 'not_null':
-      return { sql: `${expr} IS NOT NULL`, params: [] }
-    default:
-      return bad(l)
-  }
-}
-
-/** Date bounds in "local as UTC" milliseconds (taken_local convention). */
-function dateRange(l: RuleLeaf): [number, number] | null {
-  const v = String(l.value)
-  if (l.cmp === 'year') {
-    const y = Number(v)
-    return [Date.UTC(y, 0, 1), Date.UTC(y + 1, 0, 1)]
-  }
-  if (l.cmp === 'month') {
-    const m = /^(\d{4})-(\d{1,2})$/.exec(v)
-    if (!m) return null
-    return [Date.UTC(+m[1], +m[2] - 1, 1), Date.UTC(+m[1], +m[2], 1)]
-  }
-  if (l.cmp === 'day') {
-    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v)
-    if (!m) return null
-    const s = Date.UTC(+m[1], +m[2] - 1, +m[3])
-    return [s, s + 86400000]
-  }
-  return null
-}
-
-function dateField(expr: string, l: RuleLeaf, localTime: boolean): Compiled {
-  const r = dateRange(l)
-  if (r) return { sql: `(${expr} >= ? AND ${expr} < ?)`, params: r }
-  if (l.cmp === 'within_days') {
-    const now = localTime ? Date.now() - new Date().getTimezoneOffset() * 60000 : Date.now()
-    return { sql: `${expr} >= ?`, params: [now - asNum(l) * 86400000] }
-  }
-  return numeric(expr, l)
-}
-
 const META = (col: string) => `(SELECT m.${col} FROM photo_metadata m WHERE m.photo_id = p.id)`
 const LOC = (col: string) => `(SELECT l.${col} FROM photo_location l WHERE l.photo_id = p.id)`
 const PRIMARY_FILE = (col: string) => `(SELECT f.${col} FROM files f WHERE f.photo_id = p.id AND f.role = 'primary' LIMIT 1)`
-
-let countryNames: [string, string][] | null = null
-/** ISO 3166 alpha-2 codes whose English (ICU) name matches `text`. */
-function countryCodes(text: string, mode: 'equals' | 'contains' | 'starts'): string[] {
-  if (!countryNames) {
-    const dn = new Intl.DisplayNames(['en'], { type: 'region' })
-    countryNames = []
-    for (let a = 65; a <= 90; a++)
-      for (let b = 65; b <= 90; b++) {
-        const cc = String.fromCharCode(a, b)
-        try {
-          const name = dn.of(cc)
-          if (name && name !== cc) countryNames.push([cc, name.toLowerCase()])
-        } catch {
-          /* not a region code */
-        }
-      }
-  }
-  const t = text.toLowerCase().trim()
-  return countryNames.filter(([, n]) => (mode === 'equals' ? n === t : mode === 'starts' ? n.startsWith(t) : n.includes(t))).map(([cc]) => cc)
-}
 
 /**
  * Tag ids by id, folded name, full path ('A|B' or 'A/B', compared segment-wise on name_fold so non-ASCII
@@ -131,12 +24,12 @@ function tagIds(l: RuleLeaf): Compiled {
   const parts: string[] = []
   const params: unknown[] = []
   if (ids.length) {
-    parts.push(`id IN (${placeholders(ids.length)})`)
+    parts.push(`id IN (${qs(ids.length)})`)
     params.push(...ids)
   }
   // Path-looking values are also tried as plain names (a tag may be named "AC/DC").
   if (names.length) {
-    parts.push(`name_fold IN (${placeholders(names.length)})`)
+    parts.push(`name_fold IN (${qs(names.length)})`)
     params.push(...names)
   }
   for (const n of names.filter((x) => /[|/]/.test(x))) {
@@ -147,9 +40,7 @@ function tagIds(l: RuleLeaf): Compiled {
     params.push(segs[segs.length - 1] ?? '', segs.join('|'))
   }
   if (raw.length) {
-    parts.push(
-      `EXISTS (SELECT 1 FROM json_each(tags.synonyms) j WHERE lower(j.value) IN (${placeholders(names.length)}) OR j.value IN (${placeholders(raw.length)}))`
-    )
+    parts.push(`EXISTS (SELECT 1 FROM json_each(tags.synonyms) j WHERE lower(j.value) IN (${qs(names.length)}) OR j.value IN (${qs(raw.length)}))`)
     params.push(...names, ...raw)
   }
   return { sql: `SELECT id FROM tags WHERE ${parts.join(' OR ') || '0'}`, params }
@@ -158,29 +49,18 @@ function tagIds(l: RuleLeaf): Compiled {
 function personIds(l: RuleLeaf): Compiled {
   const vals = asList(l)
   const ids = vals.filter((v): v is number => typeof v === 'number')
-  const names = vals.filter((v): v is string => typeof v === 'string').map((s) => s.normalize('NFC').toLowerCase())
+  const names = vals.filter((v): v is string => typeof v === 'string').map(nameKey)
   const parts: string[] = []
   const params: unknown[] = []
   if (ids.length) {
-    parts.push(`id IN (${placeholders(ids.length)})`)
+    parts.push(`id IN (${qs(ids.length)})`)
     params.push(...ids)
   }
   if (names.length) {
-    parts.push(`name_fold IN (${placeholders(names.length)})`)
+    parts.push(`name_fold IN (${qs(names.length)})`)
     params.push(...names)
   }
   return { sql: `SELECT id FROM people WHERE ${parts.join(' OR ') || '0'}`, params }
-}
-
-/** FTS5 query from free text: each token quoted, prefix-matched, AND-ed. */
-export function ftsQuery(text: string): string | null {
-  const tokens = text
-    .normalize('NFC')
-    .split(/[\s,;]+/)
-    .map((t) => t.replace(/["*^():]/g, '').trim())
-    .filter(Boolean)
-  if (!tokens.length) return null
-  return tokens.map((t) => `"${t}"*`).join(' AND ')
 }
 
 function leaf(l: RuleLeaf): Compiled {
@@ -191,7 +71,7 @@ function leaf(l: RuleLeaf): Compiled {
       // 'none'/null mean "no label"; `!=`/not_null invert it.
       const none = l.cmp === 'is_null' || l.cmp === 'not_null' || l.value === null || l.value === 'none'
       if (none) return { sql: l.cmp === 'not_null' || l.cmp === '!=' ? 'p.color_label IS NOT NULL' : 'p.color_label IS NULL', params: [] }
-      if (l.cmp === 'in') return { sql: `p.color_label IN (${placeholders(asList(l).length)})`, params: asList(l) }
+      if (l.cmp === 'in') return { sql: `p.color_label IN (${qs(asList(l).length)})`, params: asList(l) }
       if (l.cmp === '!=') return { sql: `coalesce(p.color_label,'') <> ?`, params: [asStr(l)] }
       return { sql: 'p.color_label = ?', params: [asStr(l)] }
     }
@@ -206,9 +86,9 @@ function leaf(l: RuleLeaf): Compiled {
     case 'hidden':
       return { sql: 'p.hidden = ?', params: [asBool(l) ? 1 : 0] }
     case 'media_type':
-      return l.cmp === 'in' ? { sql: `p.media_type IN (${placeholders(asList(l).length)})`, params: asList(l) } : textCmp('p.media_type', l)
+      return l.cmp === 'in' ? { sql: `p.media_type IN (${qs(asList(l).length)})`, params: asList(l) } : textCmp('p.media_type', l)
     case 'format':
-      if (l.cmp === 'in') return { sql: `p.format IN (${placeholders(asList(l).length)})`, params: asList(l).map((s) => String(s).toLowerCase()) }
+      if (l.cmp === 'in') return { sql: `p.format IN (${qs(asList(l).length)})`, params: asList(l).map((s) => String(s).toLowerCase()) }
       return { sql: l.cmp === '!=' ? 'p.format <> ?' : 'p.format = ?', params: [asStr(l).toLowerCase().replace(/^\./, '')] }
     case 'taken':
       return dateField('p.taken_local', l, true)
@@ -246,10 +126,10 @@ function leaf(l: RuleLeaf): Compiled {
       // Numbers are album ids; strings match album names (case-insensitive), e.g. album:"Trip".
       const vals = asList(l)
       const ids = vals.filter((v): v is number => typeof v === 'number')
-      const names = vals.filter((v): v is string => typeof v === 'string').map((s) => s.normalize('NFC').trim().toLowerCase())
-      const byName = names.length ? ` OR ap.album_id IN (SELECT a.id FROM albums a WHERE lower(a.name) IN (${placeholders(names.length)}))` : ''
+      const names = vals.filter((v): v is string => typeof v === 'string').map(fold)
+      const byName = names.length ? ` OR ap.album_id IN (SELECT a.id FROM albums a WHERE lower(a.name) IN (${qs(names.length)}))` : ''
       return {
-        sql: `p.id ${l.cmp === 'not_in' ? 'NOT IN' : 'IN'} (SELECT ap.photo_id FROM album_photos ap WHERE ap.album_id IN (${placeholders(ids.length)})${byName})`,
+        sql: `p.id ${l.cmp === 'not_in' ? 'NOT IN' : 'IN'} (SELECT ap.photo_id FROM album_photos ap WHERE ap.album_id IN (${qs(ids.length)})${byName})`,
         params: [...ids, ...names]
       }
     }
@@ -290,7 +170,7 @@ function leaf(l: RuleLeaf): Compiled {
       // No matching code → previous behaviour (text comparison on the stored code).
       const positive: RuleLeaf = l.cmp === '!=' ? { ...l, cmp: '=' } : l
       const codes = countryCodes(v, l.cmp === 'contains' ? 'contains' : l.cmp === 'starts' ? 'starts' : 'equals')
-      const loc = codes.length ? { sql: `${LOC('country_cc')} IN (${placeholders(codes.length)})`, params: codes } : textCmp(LOC('country_cc'), positive)
+      const loc = codes.length ? { sql: `${LOC('country_cc')} IN (${qs(codes.length)})`, params: codes } : textCmp(LOC('country_cc'), positive)
       const iptc = textCmp(META('iptc_country'), positive)
       const sql = `(coalesce(${loc.sql}, 0) OR coalesce(${iptc.sql}, 0))`
       return { sql: l.cmp === '!=' ? `NOT ${sql}` : sql, params: [...loc.params, ...iptc.params] }

@@ -52,6 +52,11 @@ interface Row {
   country: string | null
 }
 
+interface CountryRow {
+  name: string
+  continent: string | null
+}
+
 const COLS = `p.geoname_id, p.name, p.lat, p.lon, p.country_cc, p.population, p.feature_code, a.name AS admin1, c.name AS country`
 const JOINS = `LEFT JOIN admin1 a ON a.code = p.country_cc || '.' || p.admin1_code LEFT JOIN countries c ON c.cc = p.country_cc`
 
@@ -80,30 +85,30 @@ export function radiusBoxes(lat: number, lon: number, km: number): [number, numb
 
 export class Geocoder {
   readonly db: DB
-  private box: Statement
-  private byId: Statement
-  private fts: Statement
-  private tz: Statement
-  private countryQ: Statement
+  private box: Statement<unknown[], Row>
+  private byId: Statement<unknown[], Row>
+  private fts: Statement<unknown[], Row>
+  private tz: Statement<unknown[], Row>
+  private countryQ: Statement<unknown[], CountryRow>
   readonly attribution: string
 
   constructor(file: string) {
     this.db = new Database(file, { readonly: true, fileMustExist: true })
     this.db.pragma('query_only = ON')
-    this.box = this.db.prepare(
+    this.box = this.db.prepare<unknown[], Row>(
       `SELECT ${COLS} FROM places_rtree r JOIN places p ON p.geoname_id = r.geoname_id ${JOINS}
        WHERE r.min_lat >= ? AND r.max_lat <= ? AND r.min_lon >= ? AND r.max_lon <= ?`
     )
-    this.byId = this.db.prepare(`SELECT ${COLS} FROM places p ${JOINS} WHERE p.geoname_id = ?`)
-    this.fts = this.db.prepare(
+    this.byId = this.db.prepare<unknown[], Row>(`SELECT ${COLS} FROM places p ${JOINS} WHERE p.geoname_id = ?`)
+    this.fts = this.db.prepare<unknown[], Row>(
       `SELECT ${COLS}, (lower(p.name) = lower(?) OR lower(p.ascii_name) = lower(?)) AS exact FROM places p ${JOINS}
        WHERE p.geoname_id IN (SELECT rowid FROM places_fts WHERE places_fts MATCH ? LIMIT 5000)
        ORDER BY exact DESC, p.population DESC LIMIT ?`
     )
-    this.tz = this.db.prepare(`SELECT ${COLS} FROM timezones t JOIN places p ON p.geoname_id = t.geoname_id ${JOINS} WHERE t.tz = ?`)
-    this.countryQ = this.db.prepare('SELECT name, continent FROM countries WHERE cc = ?')
-    const attr = this.db.prepare(`SELECT value FROM meta WHERE key = 'attribution'`).get() as { value: string } | undefined
-    this.attribution = attr?.value ?? 'Contains data from GeoNames (geonames.org), CC BY 4.0'
+    this.tz = this.db.prepare<unknown[], Row>(`SELECT ${COLS} FROM timezones t JOIN places p ON p.geoname_id = t.geoname_id ${JOINS} WHERE t.tz = ?`)
+    this.countryQ = this.db.prepare<unknown[], CountryRow>('SELECT name, continent FROM countries WHERE cc = ?')
+    const attr = this.db.prepare<unknown[], string>(`SELECT value FROM meta WHERE key = 'attribution'`).pluck().get()
+    this.attribution = attr ?? 'Contains data from GeoNames (geonames.org), CC BY 4.0'
   }
 
   static open(file: string): Geocoder | null {
@@ -132,7 +137,7 @@ export class Geocoder {
   private candidates(lat: number, lon: number, km: number): { r: Row; d: number }[] {
     const out: { r: Row; d: number }[] = []
     for (const [a, b, c, d] of radiusBoxes(lat, lon, km))
-      for (const r of this.box.all(a, b, c, d) as Row[]) {
+      for (const r of this.box.all(a, b, c, d)) {
         const dist = haversineKm(lat, lon, r.lat, r.lon)
         if (dist <= km) out.push({ r, d: dist })
       }
@@ -160,7 +165,7 @@ export class Geocoder {
   }
 
   get(id: number): Place | null {
-    const r = this.byId.get(id) as Row | undefined
+    const r = this.byId.get(id)
     return r ? this.place(r) : null
   }
 
@@ -175,16 +180,16 @@ export class Geocoder {
     if (!tokens.length) return []
     const match = tokens.map((t) => `"${t}"*`).join(' ')
     const first = tokens.length === 1 ? tokens[0] : text.split(',')[0].trim()
-    return (this.fts.all(first, first, match, limit) as Row[]).map((r) => this.place(r))
+    return this.fts.all(first, first, match, limit).map((r) => this.place(r))
   }
 
   /** Representative place of an IANA time zone (home fallback when the library has no clear home). */
   timezonePlace(tz: string): Place | null {
-    const r = this.tz.get(tz) as Row | undefined
+    const r = this.tz.get(tz)
     return r ? this.place(r) : null
   }
 
-  country(cc: string): { name: string; continent: string | null } | null {
-    return (this.countryQ.get(cc.toUpperCase()) as { name: string; continent: string | null } | undefined) ?? null
+  country(cc: string): CountryRow | null {
+    return this.countryQ.get(cc.toUpperCase()) ?? null
   }
 }

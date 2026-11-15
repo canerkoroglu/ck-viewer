@@ -1,31 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Captions, Pause, Play, Repeat, Shuffle, X } from 'lucide-react'
 import type { PhotoDetailDTO } from '@shared/types'
-import { native, rpc } from '../../lib/rpc'
+import { native } from '../../lib/rpc'
+import { logged } from '../../lib/report'
+import { isTypingTarget } from '../../lib/dom'
 import { originalUrl, thumbUrl } from '../../lib/thumb'
 import { fmtTaken } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { fitUrl } from './media'
 import { cx } from '../../components/ui'
-import { focusPhoto, isTypingTarget } from './actions'
+import { focusPhoto } from './actions'
+import { useLatest } from './hooks'
 import { nextPosition, shuffledOrder } from './logic'
+import { cachedDetail } from './prefetch'
 import { useUx, type SlideshowRun } from './store'
 
 /** Slideshow (BRW-07, UI_UX §4.4): interval, shuffle, loop, crossfade/none, captions, auto-hiding controls. */
 
 const FADE_MS = 700
 const INTERVALS = [2, 3, 5, 8, 10, 15, 30]
-
-const detailCache = new Map<number, Promise<PhotoDetailDTO | null>>()
-function detailOf(id: number): Promise<PhotoDetailDTO | null> {
-  let p = detailCache.get(id)
-  if (!p) {
-    p = rpc('photo.detail', { id }).catch(() => null)
-    detailCache.set(id, p)
-    if (detailCache.size > 64) detailCache.delete(detailCache.keys().next().value!)
-  }
-  return p
-}
+const CHROME_HIDE_MS = 2500
 
 function preload(d: PhotoDetailDTO | null): void {
   if (!d || d.mt === 'video') return
@@ -54,8 +48,7 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
   // `cur` indexes run.ids (stable across shuffle toggles); `pos` is its place in the play order.
   const [cur, setCur] = useState(run.start)
   const pos = inverse ? inverse[cur] : cur
-  const curRef = useRef(cur)
-  curRef.current = cur
+  const curRef = useLatest(cur)
   const setPos = useCallback((p: number) => setCur(order ? order[p] : p), [order])
   const idAt = useCallback((p: number) => run.ids[order ? order[p] : p], [order, run.ids])
 
@@ -65,37 +58,18 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
   const [loadedKey, setLoadedKey] = useState(-1)
   const [chrome, setChrome] = useState(true)
   const keySeq = useRef(0)
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const hideTimer = useRef<number | undefined>(undefined)
   const wasFull = useRef<boolean | null>(null)
   const id = run.ids[cur]
 
   // Enter full screen for the show; restore on exit unless the window already was.
   useEffect(() => {
     wasFull.current = window.innerHeight >= screen.height - 1 && window.innerWidth >= screen.width - 1
-    if (!wasFull.current) void native('window.fullscreen', { on: true }).catch(() => undefined)
+    if (!wasFull.current) void native('window.fullscreen', { on: true }).catch(logged('slideshow.fullscreen'))
     return () => {
-      if (!wasFull.current) void native('window.fullscreen', { on: false }).catch(() => undefined)
+      if (!wasFull.current) void native('window.fullscreen', { on: false }).catch(logged('slideshow.fullscreen'))
     }
   }, [])
-
-  useEffect(() => {
-    let live = true
-    void detailOf(id).then((d) => {
-      if (!live) return
-      // Unreadable item (deleted meanwhile): skip it.
-      if (!d) return void setTimeout(() => live && stepRef.current(1), 300)
-      const key = ++keySeq.current
-      setLayers((ls) => [...ls.slice(-1), { key, detail: d }])
-    })
-    const next = nextPosition(pos, 1, n, opts.loop)
-    if (next !== null) void detailOf(idAt(next)).then(preload)
-    return () => {
-      live = false
-    }
-  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const top = layers[layers.length - 1]
-  const isVideo = top?.detail.mt === 'video' && !top.detail.off
 
   const step = useCallback(
     (delta: number) => {
@@ -112,8 +86,31 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
     },
     [pos, n, opts.loop, setPos]
   )
-  const stepRef = useRef(step)
-  stepRef.current = step
+  const stepRef = useLatest(step)
+
+  // Show the current photo as the new top layer (the previous one fades out below it).
+  useEffect(() => {
+    let live = true
+    void cachedDetail(id).then((d) => {
+      if (!live) return
+      // Unreadable item (deleted meanwhile): skip it.
+      if (!d) return void setTimeout(() => live && stepRef.current(1), 300)
+      const key = ++keySeq.current
+      setLayers((ls) => [...ls.slice(-1), { key, detail: d }])
+    })
+    return () => {
+      live = false
+    }
+  }, [id, stepRef])
+
+  // Pre-load the next photo in play order.
+  useEffect(() => {
+    const next = nextPosition(pos, 1, n, opts.loop)
+    if (next !== null) void cachedDetail(idAt(next)).then(preload)
+  }, [pos, n, opts.loop, idAt])
+
+  const top = layers[layers.length - 1]
+  const isVideo = top?.detail.mt === 'video' && !top.detail.off
 
   // Advance timer starts once the current photo has loaded; videos advance on `ended`.
   useEffect(() => {
@@ -131,17 +128,21 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
 
   const close = useCallback(() => useUx.getState().set('slideshow', null), [])
   // Leave the app focused on the last photo shown.
-  useEffect(() => () => void focusPhoto(run.ids[curRef.current]), [run.ids])
+  useEffect(() => () => void focusPhoto(run.ids[curRef.current]), [run.ids, curRef])
 
+  // Controls auto-hide after a moment without mouse or key activity.
+  const armHide = useCallback(() => {
+    window.clearTimeout(hideTimer.current)
+    hideTimer.current = window.setTimeout(() => setChrome(false), CHROME_HIDE_MS)
+  }, [])
   const poke = useCallback(() => {
     setChrome(true)
-    clearTimeout(hideTimer.current ?? undefined)
-    hideTimer.current = setTimeout(() => setChrome(false), 2500)
-  }, [])
+    armHide()
+  }, [armHide])
   useEffect(() => {
-    poke()
-    return () => clearTimeout(hideTimer.current ?? undefined)
-  }, [poke])
+    armHide()
+    return () => window.clearTimeout(hideTimer.current)
+  }, [armHide])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -150,7 +151,10 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
       if (e.metaKey && e.key.length === 1 && e.key !== 's' && e.key !== 'S') return // leave app/menu shortcuts alone
       e.stopPropagation()
       const k = e.key
-      if (k === 'Escape') return void (e.preventDefault(), close())
+      if (k === 'Escape') {
+        e.preventDefault()
+        return close()
+      }
       if (k === ' ' || k === 'k' || k === 'K') {
         e.preventDefault()
         if (ended) {
@@ -158,19 +162,24 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
           setPos(0)
         }
         setPlaying((p) => !p)
-      } else if (k === 'ArrowRight' || k === 'ArrowDown') (e.preventDefault(), step(1))
-      else if (k === 'ArrowLeft' || k === 'ArrowUp') (e.preventDefault(), step(-1))
-      else if (k === 'c' || k === 'C') setOpts({ captions: !useUx.getState().slideOpts.captions })
+      } else if (k === 'ArrowRight' || k === 'ArrowDown') {
+        e.preventDefault()
+        step(1)
+      } else if (k === 'ArrowLeft' || k === 'ArrowUp') {
+        e.preventDefault()
+        step(-1)
+      } else if (k === 'c' || k === 'C') setOpts({ captions: !useUx.getState().slideOpts.captions })
       poke()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [close, step, ended, poke, setOpts])
+  }, [close, step, ended, poke, setOpts, setPos])
   const d = top?.detail
   const caption =
     d && [d.title || d.file?.name, fmtTaken(d.taken), d.location && [d.location.city, d.location.country].filter(Boolean).join(', ')].filter(Boolean)
 
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- full-screen show surface: click toggles play and mouse movement reveals the controls; Space / arrows / Esc do the same from the keyboard (window handler above)
     <div
       className={cx('fixed inset-0 z-50 bg-black text-white', !chrome && 'cursor-none')}
       role="dialog"

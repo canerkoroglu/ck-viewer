@@ -1,6 +1,9 @@
 import type { ComponentType } from 'react'
 import type { PhotoDetailDTO } from '@shared/types'
-import type { View } from '../stores/app'
+import type { Layout, View } from '../stores/app'
+
+/** Keys of the center-panel view registry: views, plus the non-grid browse layouts. */
+export type CenterViewKey = View | Exclude<Layout, 'grid'>
 
 export interface InspectorProps {
   /** Detail of the focused photo (null while loading or when nothing is focused). */
@@ -19,8 +22,8 @@ export interface FeatureModule {
   id: string
   /** Sidebar sections, sorted by `order` (Library = 0, Folders = 100). */
   sidebar?: { order: number; Component: ComponentType }[]
-  /** Center-panel views by key. */
-  views?: Partial<Record<View, ComponentType>>
+  /** Center-panel views by key; browse layouts other than the grid ('list', 'timeline') register here too. */
+  views?: Partial<Record<CenterViewKey, ComponentType>>
   /** Inspector panels, sorted by `order` (Rating = 10, Description = 30, Camera = 70, File = 80). */
   inspector?: { order: number; Component: ComponentType<InspectorProps> }[]
   /** Settings sections, sorted by `order`. */

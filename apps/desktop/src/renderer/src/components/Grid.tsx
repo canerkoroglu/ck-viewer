@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { tiles, useTilesVersion } from '../lib/tiles'
 import { rpc } from '../lib/rpc'
+import { logged } from '../lib/report'
 import { setHoverPhoto } from '../lib/hover'
 import { useApp } from '../stores/app'
 import { TileSlot } from '../features/viewer/PhotoTile'
+import { useVisibleHint } from '../features/viewer/hooks'
 import { DEFAULT_ASPECT, justify, masonry, pageNeighbor, verticalNeighbor, visibleRange, type PositionedLayout } from '../features/viewer/layout'
 
 /**
@@ -23,8 +25,6 @@ export const gridMetrics: {
 const GAP = 6
 const PAD = 10
 
-export const PHOTO_DRAG_TYPE = 'application/x-ck-photos'
-
 function useWidth(ref: RefObject<HTMLDivElement | null>): number {
   const [width, setWidth] = useState(800)
   useLayoutEffect(() => {
@@ -36,15 +36,6 @@ function useWidth(ref: RefObject<HTMLDivElement | null>): number {
     return () => ro.disconnect()
   }, [ref])
   return width
-}
-
-/** Tell Core what is visible so missing thumbnails jump the queue. */
-function useReportVisible(queryId: string | null, total: number, start: number, end: number) {
-  useEffect(() => {
-    if (!queryId || !total) return
-    const t = setTimeout(() => void rpc('query.visible', { queryId, start, count: Math.max(1, end - start) }).catch(() => undefined), 120)
-    return () => clearTimeout(t)
-  }, [queryId, total, start, end])
 }
 
 /** Grid → map hover sync: publish the photo under the pointer (tiles carry `data-photo-id`). */
@@ -96,14 +87,15 @@ function UniformGrid({ cover }: { cover: boolean }) {
 
   useEffect(() => {
     tiles.ensure(first * cols, (last + 4) * cols)
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new query resets the tile cache: re-request the visible window
   }, [first, last, cols, queryId])
-  useReportVisible(queryId, total, first * cols, (last + 2) * cols)
+  useVisibleHint(queryId, total, first * cols, Math.max(1, (last + 2 - first) * cols))
 
-  // Keep focused tile in view.
-  useEffect(() => {
-    const row = Math.floor(focusIndex / cols)
+  // Keep focused tile in view (only when focus or the column count moves, not on every scroll).
+  const revealRow = useEffectEvent((row: number) => {
     if (row < first + 1 || row > last - 1) virt.scrollToIndex(row, { align: 'auto' })
-  }, [focusIndex, cols]) // eslint-disable-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => revealRow(Math.floor(focusIndex / cols)), [focusIndex, cols])
 
   return (
     <div
@@ -139,7 +131,7 @@ function useAspects(queryId: string | null): number[] | null {
     let live = true
     void rpc('library.queryAspects', { queryId })
       .then((a) => live && setState({ queryId, a }))
-      .catch(() => undefined)
+      .catch(logged('grid.aspects'))
     return () => {
       live = false
     }
@@ -160,7 +152,8 @@ function PositionedGrid({ kind }: { kind: 'justified' | 'masonry' }) {
   const aspects = useAspects(queryId)
   const [view, setView] = useState({ top: 0, h: 800 })
 
-  // Until Core's aspect list arrives, lay out from loaded tiles (re-run as windows load).
+  // Until Core's aspect list arrives, lay out from loaded tiles (re-run as windows load: `tiles` is an external
+  // cache, `fallbackRev` is its change signal).
   const fallbackRev = aspects ? 0 : tilesVersion
   const layout: PositionedLayout = useMemo(() => {
     const aspect = (i: number) => {
@@ -170,29 +163,35 @@ function PositionedGrid({ kind }: { kind: 'justified' | 'masonry' }) {
       return t?.w && t.h ? t.w / t.h : DEFAULT_ASPECT
     }
     return kind === 'justified' ? justify(aspect, total, width, size, GAP, PAD) : masonry(aspect, total, width, size, GAP, PAD)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies -- fallbackRev invalidates reads of the external tile cache
   }, [kind, aspects, total, width, size, fallbackRev])
+
+  const [first, end] = visibleRange(layout, view.top - OVERSCAN_PX, view.top + view.h + OVERSCAN_PX)
+  const [vFirst] = visibleRange(layout, view.top, view.top + view.h)
+  const focusVisible = focusIndex < layout.n && layout.y[focusIndex] + layout.h[focusIndex] > view.top && layout.y[focusIndex] < view.top + view.h
+  const anchor = focusVisible ? focusIndex : Math.min(vFirst, Math.max(0, layout.n - 1))
 
   // Keep the anchor tile (focused if visible, else the first visible) at the same screen offset across relayouts.
   const prev = useRef<{ layout: PositionedLayout; anchor: number } | null>(null)
-  const before = prev.current
   useLayoutEffect(() => {
     const el = scrollRef.current
+    const before = prev.current
     // Same query re-laid out (aspects arrived, resize, size change): keep the anchor's on-screen offset.
     if (el && before && before.layout !== layout && before.layout.n === layout.n && before.anchor < layout.n) {
       el.scrollTop = Math.max(0, layout.y[before.anchor] - (before.layout.y[before.anchor] - el.scrollTop))
     }
-  }, [layout]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [first, end] = visibleRange(layout, view.top - OVERSCAN_PX, view.top + view.h + OVERSCAN_PX)
-  const [vFirst] = visibleRange(layout, view.top, view.top + view.h)
-  const focusVisible = focusIndex < layout.n && layout.y[focusIndex] + layout.h[focusIndex] > view.top && layout.y[focusIndex] < view.top + view.h
-  prev.current = { layout, anchor: focusVisible ? focusIndex : Math.min(vFirst, Math.max(0, layout.n - 1)) }
+  }, [layout])
+  // Runs after the adjustment above: remember this commit's layout and anchor for the next relayout.
+  useLayoutEffect(() => {
+    prev.current = { layout, anchor }
+  }, [layout, anchor])
 
   useEffect(() => {
     gridMetrics.vertical = (i, dir) => verticalNeighbor(layout, i, dir)
     gridMetrics.page = (i, dir) => pageNeighbor(layout, i, dir, Math.max(100, view.h * 0.9))
     gridMetrics.cols = layout.kind === 'masonry' ? layout.cols : Math.max(1, Math.round(layout.n / Math.max(1, layout.rows)))
     gridMetrics.rowsVisible = Math.max(1, Math.floor(view.h / (size + GAP)))
-  }, [layout, view.h, size, kind])
+  }, [layout, view.h, size])
   useEffect(
     () => () => {
       gridMetrics.vertical = null
@@ -201,18 +200,22 @@ function PositionedGrid({ kind }: { kind: 'justified' | 'masonry' }) {
     []
   )
 
-  useEffect(() => tiles.ensure(first - 50, end + 200), [first, end, queryId])
-  useReportVisible(queryId, total, vFirst, end)
-
-  // Keep the focused tile in view.
   useEffect(() => {
+    tiles.ensure(first - 50, end + 200)
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new query resets the tile cache: re-request the visible window
+  }, [first, end, queryId])
+  useVisibleHint(queryId, total, vFirst, Math.max(1, end - vFirst))
+
+  // Keep the focused tile in view when focus moves (relayouts keep the anchor instead).
+  const revealFocus = useEffectEvent((index: number) => {
     const el = scrollRef.current
-    if (!el || focusIndex >= layout.n) return
-    const y = layout.y[focusIndex]
-    const h = layout.h[focusIndex]
+    if (!el || index >= layout.n) return
+    const y = layout.y[index]
+    const h = layout.h[index]
     if (y - GAP < el.scrollTop) el.scrollTop = Math.max(0, y - PAD)
     else if (y + h + GAP > el.scrollTop + el.clientHeight) el.scrollTop = y + h + PAD - el.clientHeight
-  }, [focusIndex]) // eslint-disable-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => revealFocus(focusIndex), [focusIndex])
 
   useLayoutEffect(() => {
     const el = scrollRef.current

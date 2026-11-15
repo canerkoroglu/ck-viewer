@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { FolderPlus, HardDrive, CloudOff, RefreshCw } from 'lucide-react'
 import type { RootDTO } from '@shared/types'
-import { errMessage, native, onEvent, rpc } from '../../lib/rpc'
+import { native, onEvent, rpc } from '../../lib/rpc'
 import { addFolder } from '../../lib/actions'
 import { fmtCount } from '../../lib/format'
+import { reportError, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { Button, Input, Toggle, cx } from '../../components/ui'
 import { Badge, Choice, Field, Group } from './parts'
 import { setSetting, useSettings } from './useSettings'
-import { ACCENT_PRESETS, accentChoice, currentSystemAccent, setAccentChoice, setThemeMode, themeMode, type ThemeMode } from './theme'
+import { fmtDate } from '../fileops/form'
+import { ACCENT_PRESETS, type ThemeMode } from './appearance'
+import { accentChoice, currentSystemAccent, setAccentChoice, setThemeMode, themeMode } from './theme'
 
 /** Built-in settings panels: General, Library, Metadata, Performance. */
-
-const toast = (m: string, kind: 'info' | 'error' | 'success' = 'info') => useApp.getState().toast(m, kind)
 
 export function GeneralPanel() {
   const s = useSettings()
@@ -153,11 +154,6 @@ export function GeneralPanel() {
   )
 }
 
-function fmtWhen(ms: number | null): string {
-  if (!ms) return 'Never'
-  return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-}
-
 const STATUS_TONE: Record<RootDTO['status'], 'ok' | 'warn' | 'err' | 'muted'> = { online: 'ok', offline: 'warn', relocating: 'muted', removed: 'err' }
 
 export function LibraryPanel() {
@@ -167,7 +163,10 @@ export function LibraryPanel() {
     () =>
       void rpc('library.listRoots', {})
         .then((r) => setRoots(r.filter((x) => x.status !== 'removed')))
-        .catch(() => setRoots([])),
+        .catch((e: unknown) => {
+          reportError('library.listRoots', e)
+          setRoots([])
+        }),
     []
   )
   useEffect(() => {
@@ -178,9 +177,9 @@ export function LibraryPanel() {
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
     try {
       await fn()
-      if (ok) toast(ok, 'success')
+      if (ok) useApp.getState().toast(ok, 'success')
     } catch (e) {
-      toast(errMessage(e), 'error')
+      toastError(e, 'library')
     }
   }
   const locate = async (r: RootDTO) => {
@@ -225,7 +224,7 @@ export function LibraryPanel() {
             <div className="mt-0.5 truncate pl-[22px] text-[12px] text-muted" title={r.path}>
               {r.path}
             </div>
-            <div className="mt-0.5 pl-[22px] text-[11px] text-faint">Last scan: {fmtWhen(r.lastScanAt)}</div>
+            <div className="mt-0.5 pl-[22px] text-[11px] text-faint">Last scan: {r.lastScanAt ? fmtDate(r.lastScanAt) : 'Never'}</div>
             <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 pl-[22px]">
               <label className="flex items-center gap-2 text-[12px]">
                 <Toggle
@@ -336,7 +335,12 @@ export function PerformancePanel() {
 /** Local value while dragging; the setting (which reconfigures the scheduler) is committed on release. */
 function WorkerSlider({ value, max }: { value: number; max: number }) {
   const [v, setV] = useState(value)
-  useEffect(() => setV(value), [value])
+  // A new committed value (from another window or after the scheduler clamps it) replaces the local one.
+  const [seen, setSeen] = useState(value)
+  if (seen !== value) {
+    setSeen(value)
+    setV(value)
+  }
   const commit = () => v !== value && void setSetting('perf.workers', v)
   return (
     <>

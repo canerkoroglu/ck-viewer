@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ScanSearch, Sparkles, X } from 'lucide-react'
 import { SIMILAR_MIN_SCORE } from '@shared/contract/search'
 import type { Source } from '@shared/query'
 import { fmtCount } from '../../lib/format'
 import { rpc } from '../../lib/rpc'
+import { logged, reportError } from '../../lib/report'
 import { thumbUrl } from '../../lib/thumb'
 import { useApp } from '../../stores/app'
 import { Button, cx } from '../../components/ui'
@@ -18,13 +19,18 @@ type Ranked = Extract<Source, { kind: 'semantic' | 'similar' }>
 
 function useFloorSlider(src: Ranked, initial: number): [number, (v: number) => void] {
   const [value, setValue] = useState(initial)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => setValue(initial), [initial])
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const timer = useRef<number | undefined>(undefined)
+  // A new default floor (status arrived, other mode) moves the slider.
+  const [seenInitial, setSeenInitial] = useState(initial)
+  if (seenInitial !== initial) {
+    setSeenInitial(initial)
+    setValue(initial)
+  }
+  useEffect(() => () => window.clearTimeout(timer.current), [])
   const change = (v: number) => {
     setValue(v)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => {
       const st = useApp.getState()
       st.go({ view: 'browse', source: { ...src, minScore: v }, label: st.nav.label }, false)
     }, 300)
@@ -123,22 +129,24 @@ function SemanticHeader({ src }: { src: Extract<Source, { kind: 'semantic' }> })
 function SimilarHeader({ src }: { src: Extract<Source, { kind: 'similar' }> }) {
   const total = useApp((s) => s.total)
   const label = useApp((s) => s.queryLabel)
-  const refs = src.photoIds?.length ? src.photoIds : [src.photoId]
+  const refs = useMemo(() => (src.photoIds?.length ? src.photoIds : [src.photoId]), [src.photoIds, src.photoId])
   const [mode, setMode] = useState<'embedding' | 'visual' | null>(null)
   const [tv, setTv] = useState(0)
   useEffect(() => {
     let alive = true
     void rpc('search.status', { photoIds: refs.slice(0, 1000) })
       .then((s) => alive && setMode(s.embeddedOf > 0 ? 'embedding' : 'visual'))
-      .catch(() => alive && setMode('visual'))
+      .catch((e: unknown) => {
+        reportError('search.similarStatus', e)
+        if (alive) setMode('visual')
+      })
     void rpc('photo.detail', { id: refs[0] })
       .then((d) => alive && setTv(d.tv))
-      .catch(() => undefined)
+      .catch(logged('search.similarDetail'))
     return () => {
       alive = false
     }
-    // refs identity changes every render; the first id and count describe the reference set
-  }, [refs[0], refs.length])
+  }, [refs])
   const floorDefault = SIMILAR_MIN_SCORE[mode ?? 'embedding']
   const [value, change] = useFloorSlider(src, src.minScore ?? floorDefault)
   return (

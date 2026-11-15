@@ -18,9 +18,12 @@ export function SettingsView() {
   const [current, setCurrent] = useState<string>(() => wanted ?? localStorage.getItem(LAST_KEY) ?? sections[0]?.title ?? '')
   const navRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
+  // A new deep link (`params.section`) selects its section; the initial one is already in `current`.
+  const [linked, setLinked] = useState(wanted)
+  if (wanted !== linked) {
+    setLinked(wanted)
     if (wanted) setCurrent(wanted)
-  }, [wanted])
+  }
   useEffect(() => localStorage.setItem(LAST_KEY, current), [current])
 
   const active = sections.find((s) => s.title === current) ?? sections[0]
@@ -40,7 +43,7 @@ export function SettingsView() {
   return (
     <div className="flex h-full">
       <nav className="w-[200px] shrink-0 overflow-y-auto border-r border-line bg-panel py-3" aria-label="Settings sections">
-        <div ref={navRef} role="tablist" aria-orientation="vertical" onKeyDown={onNavKey}>
+        <div ref={navRef} role="tablist" aria-orientation="vertical">
           {sections.map((s) => (
             <button
               key={s.title}
@@ -50,6 +53,7 @@ export function SettingsView() {
               aria-controls="ck-settings-panel"
               tabIndex={s === active ? 0 : -1}
               onClick={() => setCurrent(s.title)}
+              onKeyDown={onNavKey}
               className={cx(
                 'mx-2 flex h-7 w-[calc(100%-16px)] items-center rounded-md px-2.5 text-left text-[13px]',
                 s === active ? 'bg-accent text-white' : 'text-fg hover:bg-elev'

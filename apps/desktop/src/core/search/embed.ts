@@ -34,6 +34,7 @@ registerTask({
       try {
         items.push({ photoId: id, img: await getAnalysis(id) })
       } catch (err) {
+        // Per-photo failure: returned to the scheduler, which records it as this photo's task error.
         errors.set(id, err instanceof Error ? err.message : String(err))
       }
     }

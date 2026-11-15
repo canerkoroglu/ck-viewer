@@ -1,15 +1,11 @@
 import sharp, { type Sharp } from 'sharp'
-import { execFile } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
-import { availableParallelism, tmpdir } from 'node:os'
-import { readFile, rm } from 'node:fs/promises'
-import { join, basename } from 'node:path'
-import { promisify } from 'node:util'
+import { availableParallelism } from 'node:os'
+import { rm } from 'node:fs/promises'
 import { rgbaToThumbHash } from 'thumbhash'
 import { BROWSER_VIDEO, SHARP_DECODABLE, SHARP_FAST } from '@shared/formats'
 import type { MediaType } from '@shared/types'
-import { exiftool } from './metadata'
 import { HelperError, imageio, type HelperRender } from './imageio'
+import { LIMIT, orient, placeholderPoster, quickLookPoster, rawPreview, rgbFile, sipsDecode, tmpFile } from './sources'
 
 /**
  * Decoder routing (media compatibility):
@@ -24,8 +20,6 @@ import { HelperError, imageio, type HelperRender } from './imageio'
  * then renders tiers + the shared analysis image from the real RAW decode at ≤1280 px (CIRAWFilter scaleFactor keeps
  * this at ~0.3–1 s per 24–26 MP file on Apple Silicon), so grid, viewer and faces all see the same colour/orientation.
  */
-
-const run = promisify(execFile)
 
 sharp.concurrency(Math.max(1, Math.floor(availableParallelism() / 2)))
 sharp.cache({ memory: 256, items: 64, files: 0 })
@@ -68,41 +62,6 @@ export interface Opened {
   info: MediaInfo
 }
 
-const LIMIT = { limitInputPixels: 400_000_000, failOn: 'truncated' as const, sequentialRead: true }
-let tmpRoot: string | null = null
-let tmpSeq = 0
-function tmp(): string {
-  tmpRoot ??= mkdtempSync(join(tmpdir(), 'ck-media-'))
-  return tmpRoot
-}
-const tmpFile = (ext: string) => join(tmp(), `${process.pid}-${++tmpSeq}.${ext}`)
-export function cleanupTmp(): void {
-  if (tmpRoot) rmSync(tmpRoot, { recursive: true, force: true })
-  tmpRoot = null
-}
-
-/** Applies an EXIF orientation (1–8) to a pipeline whose pixels are stored un-rotated. */
-function orient(img: Sharp, o: number | null | undefined): Sharp {
-  switch (o) {
-    case 2:
-      return img.flop()
-    case 3:
-      return img.rotate(180)
-    case 4:
-      return img.flip()
-    case 5:
-      return img.rotate(90).flop()
-    case 6:
-      return img.rotate(90)
-    case 7:
-      return img.rotate(270).flop()
-    case 8:
-      return img.rotate(270)
-    default:
-      return img
-  }
-}
-
 const stillInfo = (decoder: Decoder, width: number | null = null, height: number | null = null, frameCount: number | null = 1, hdr = false): MediaInfo => ({
   decoder,
   width,
@@ -111,66 +70,6 @@ const stillInfo = (decoder: Decoder, width: number | null = null, height: number
   hdr,
   video: null
 })
-
-async function rawPreview(input: DecodeInput): Promise<Sharp | null> {
-  for (const tag of ['JpgFromRaw', 'PreviewImage', 'OtherImage', 'ThumbnailImage'] as const) {
-    try {
-      const buf = await exiftool().extractBinaryTagToBuffer(tag, input.path)
-      if (!buf || buf.length < 2048) continue
-      const meta = await sharp(buf).metadata()
-      if (!meta.width || meta.width < 320) continue
-      const img = sharp(buf, LIMIT)
-      return meta.orientation && meta.orientation > 1 ? img.autoOrient() : orient(img, input.orientation)
-    } catch {
-      /* try next tag */
-    }
-  }
-  return null
-}
-
-/** Fallback when ck-imageio is missing: macOS ImageIO via `sips`. */
-async function sipsDecode(path: string, maxEdge: number): Promise<Sharp | null> {
-  if (process.platform !== 'darwin') return null
-  const out = tmpFile('jpg')
-  try {
-    await run('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '90', '-Z', String(maxEdge), path, '--out', out], {
-      timeout: 60000
-    })
-    const buf = await readFile(out)
-    return sharp(buf, LIMIT).autoOrient()
-  } catch {
-    return null
-  } finally {
-    rmSync(out, { force: true })
-  }
-}
-
-/** Fallback when ck-imageio is missing: video poster via QuickLook. */
-async function quickLookPoster(path: string, maxEdge: number): Promise<Sharp | null> {
-  if (process.platform !== 'darwin') return null
-  const dir = mkdtempSync(join(tmp(), 'ql-'))
-  try {
-    await run('/usr/bin/qlmanage', ['-t', '-s', String(maxEdge), '-o', dir, path], { timeout: 60000 })
-    const f = readdirSync(dir).find((n) => n.startsWith(basename(path)))
-    if (!f) return null
-    return sharp(await readFile(join(dir, f)), LIMIT)
-  } catch {
-    return null
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
-
-/** Reads a packed-RGB file written by the helper into a sharp pipeline (no lossy intermediate). */
-async function rgbFile(path: string, w: number, h: number): Promise<Sharp> {
-  try {
-    const buf = await readFile(path)
-    if (!w || !h || buf.length !== w * h * 3) throw new Error('ck-imageio: truncated RGB output')
-    return sharp(buf, { raw: { width: w, height: h, channels: 3 } })
-  } finally {
-    await rm(path, { force: true })
-  }
-}
 
 const decoderOf = (r: HelperRender): Decoder => (r.engine === 'raw' ? 'raw' : r.engine === 'embedded' ? 'embedded' : 'imageio')
 
@@ -188,13 +87,6 @@ async function helperImage(input: DecodeInput, maxEdge: number): Promise<Opened 
     if (err instanceof HelperError) return null
     throw err
   }
-}
-
-/** Neutral 16:9 tile for videos no installed decoder can open (keeps metadata/playability visible in the grid). */
-function placeholderPoster(): Sharp {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#2a2d33"/>
-    <circle cx="320" cy="180" r="54" fill="#3c4048"/><path d="M302 150 L352 180 L302 210 Z" fill="#9aa0aa"/></svg>`
-  return sharp(Buffer.from(svg)).flatten({ background: '#2a2d33' })
 }
 
 async function openVideo(input: DecodeInput, maxEdge: number): Promise<Opened> {
@@ -244,7 +136,7 @@ export async function openDecoded(input: DecodeInput, maxEdge: number): Promise<
   if (input.mt === 'raw') {
     const viaHelper = await helperImage(input, maxEdge)
     if (viaHelper) return viaHelper
-    const p = await rawPreview(input)
+    const p = await rawPreview(input.path, input.orientation)
     if (p) return { img: p, info: stillInfo('exiftool') }
     const s = await sipsDecode(input.path, maxEdge)
     if (s) return { img: s, info: stillInfo('sips') }

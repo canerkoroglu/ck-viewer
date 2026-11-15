@@ -7,6 +7,11 @@ import { notifyChanged } from './tasks/media-tasks'
 export type UserColumn = 'rating' | 'color_label' | 'flag' | 'favorite' | 'hidden' | 'title' | 'caption'
 type Value = string | number | null
 
+interface PrevValueRow {
+  id: number
+  v: Value
+}
+
 /** Emit the standard notifications after user-state changes. */
 export async function afterUserChange(ids: number[], structural = true): Promise<void> {
   notifyChanged(ids)
@@ -27,10 +32,7 @@ export async function setColumn(ids: number[], column: UserColumn, value: Value 
   if (!ids.length) return 0
   const prev = new Map<number, Value>()
   for (const chunk of chunks(ids)) {
-    const rows = core.sql.db.prepare(`SELECT id, ${column} AS v FROM photos WHERE id IN (${qs(chunk.length)})`).all(...chunk) as {
-      id: number
-      v: Value
-    }[]
+    const rows = core.sql.db.prepare<unknown[], PrevValueRow>(`SELECT id, ${column} AS v FROM photos WHERE id IN (${qs(chunk.length)})`).all(...chunk)
     for (const r of rows) prev.set(r.id, r.v)
   }
   const next = new Map<number, Value>()

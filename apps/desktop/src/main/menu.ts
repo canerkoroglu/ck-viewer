@@ -5,27 +5,29 @@ import type { MenuCommand } from '@shared/native'
 export function buildAppMenu(): void {
   const send = (cmd: MenuCommand) => () => BrowserWindow.getFocusedWindow()?.webContents.send('ck:command', cmd)
   const isMac = process.platform === 'darwin'
+  const appMenu: MenuItemConstructorOptions[] = isMac
+    ? [
+        {
+          label: app.name,
+          submenu: [
+            { role: 'about' },
+            { type: 'separator' },
+            { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: send('settings') },
+            { type: 'separator' },
+            { role: 'services' },
+            { type: 'separator' },
+            { role: 'hide' },
+            { role: 'hideOthers' },
+            { role: 'unhide' },
+            { type: 'separator' },
+            { role: 'quit' }
+          ]
+        }
+      ]
+    : []
+  const devItems: MenuItemConstructorOptions[] = process.env.CK_DEV ? [{ role: 'toggleDevTools' }, { role: 'reload' }] : []
   const template: MenuItemConstructorOptions[] = [
-    ...(isMac
-      ? [
-          {
-            label: app.name,
-            submenu: [
-              { role: 'about' },
-              { type: 'separator' },
-              { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: send('settings') },
-              { type: 'separator' },
-              { role: 'services' },
-              { type: 'separator' },
-              { role: 'hide' },
-              { role: 'hideOthers' },
-              { role: 'unhide' },
-              { type: 'separator' },
-              { role: 'quit' }
-            ]
-          } as MenuItemConstructorOptions
-        ]
-      : []),
+    ...appMenu,
     {
       label: 'File',
       submenu: [
@@ -88,7 +90,7 @@ export function buildAppMenu(): void {
         { label: 'Use View Options as Default for All Folders', click: send('view-default-all-folders') },
         { type: 'separator' },
         { role: 'togglefullscreen' },
-        ...(process.env.CK_DEV ? [{ role: 'toggleDevTools' } as MenuItemConstructorOptions, { role: 'reload' } as MenuItemConstructorOptions] : [])
+        ...devItems
       ]
     },
     { role: 'windowMenu' },

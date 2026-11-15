@@ -54,14 +54,19 @@ const toFace = (r: FaceRow): FaceItemDTO => ({
 })
 
 export function faceItems(where: string, params: unknown[], order = 'f.id', limit = 100000, offset = 0): FaceItemDTO[] {
-  const rows = core.sql.db
-    .prepare(`SELECT ${FACE_COLS} ${FACE_FROM} WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`)
-    .all(...params, limit, offset) as FaceRow[]
-  return rows.map(toFace)
+  return core.sql.db
+    .prepare<unknown[], FaceRow>(`SELECT ${FACE_COLS} ${FACE_FROM} WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`)
+    .all(...params, limit, offset)
+    .map(toFace)
 }
 
 export function faceCount(where: string, params: unknown[]): number {
-  return (core.sql.db.prepare(`SELECT count(*) AS n ${FACE_FROM} WHERE ${where}`).get(...params) as { n: number }).n
+  return (
+    core.sql.db
+      .prepare<unknown[], number>(`SELECT count(*) AS n ${FACE_FROM} WHERE ${where}`)
+      .pluck()
+      .get(...params) ?? 0
+  )
 }
 
 interface PersonRow {
@@ -90,7 +95,10 @@ const toPerson = (r: PersonRow): PersonDTO => ({
 })
 
 export function people(where = '1', params: unknown[] = [], order = 'pe.photo_count DESC, pe.name COLLATE NOCASE', limit = 100000): PersonDTO[] {
-  return (core.sql.db.prepare(`${PERSON_SQL} WHERE ${where} ORDER BY ${order} LIMIT ?`).all(...params, limit) as PersonRow[]).map(toPerson)
+  return core.sql.db
+    .prepare<unknown[], PersonRow>(`${PERSON_SQL} WHERE ${where} ORDER BY ${order} LIMIT ?`)
+    .all(...params, limit)
+    .map(toPerson)
 }
 
 export function person(id: number): PersonDTO | null {
@@ -99,19 +107,34 @@ export function person(id: number): PersonDTO | null {
 
 export function clusters(where: string, params: unknown[], limit: number): ClusterDTO[] {
   const rows = core.sql.db
-    .prepare(`SELECT id, size, cover_face_id, ignored FROM face_clusters c WHERE ${where} ORDER BY size DESC, id LIMIT ?`)
-    .all(...params, limit) as { id: number; size: number; cover_face_id: number | null; ignored: number }[]
-  const sample = core.sql.q(`SELECT id FROM faces WHERE cluster_id = ? ORDER BY coalesce(quality, 0) DESC, id LIMIT 6`)
+    .prepare<unknown[], { id: number; size: number; cover_face_id: number | null; ignored: number }>(
+      `SELECT id, size, cover_face_id, ignored FROM face_clusters c WHERE ${where} ORDER BY size DESC, id LIMIT ?`
+    )
+    .all(...params, limit)
+  const sample = `SELECT id FROM faces WHERE cluster_id = ? ORDER BY coalesce(quality, 0) DESC, id LIMIT 6`
   return rows.map((r) => ({
     id: r.id,
     size: r.size,
     coverFaceId: r.cover_face_id,
     ignored: !!r.ignored,
-    sampleFaceIds: (sample.all(r.id) as { id: number }[]).map((x) => x.id)
+    sampleFaceIds: core.sql.col(sample, r.id)
   }))
 }
 
 const BURST_MS = 30_000
+
+interface FocusFaceRow {
+  id: number
+  photo_id: number
+  x: number
+  y: number
+  w: number
+  h: number
+  landmarks: Buffer | null
+  sharpness: number | null
+  eyes_sharpness: number | null
+  name: string | null
+}
 
 /**
  * Focus check rows (after-tasks #6): per photo the faces with face/eye sharpness and eye boxes for zoomed crops.
@@ -120,33 +143,19 @@ const BURST_MS = 30_000
 export function focusRows(ids: number[]): FocusPhotoDTO[] {
   if (!ids.length) return []
   const photos = new Map(
-    (
-      core.sql.db.prepare(`SELECT id, taken_local, blur_score, width, height FROM photos WHERE id IN (${qs(ids.length)})`).all(...ids) as {
-        id: number
-        taken_local: number | null
-        blur_score: number | null
-        width: number | null
-        height: number | null
-      }[]
-    ).map((r) => [r.id, r])
+    core.sql.db
+      .prepare<unknown[], { id: number; taken_local: number | null; blur_score: number | null; width: number | null; height: number | null }>(
+        `SELECT id, taken_local, blur_score, width, height FROM photos WHERE id IN (${qs(ids.length)})`
+      )
+      .all(...ids)
+      .map((r) => [r.id, r])
   )
   const faces = core.sql.db
-    .prepare(
+    .prepare<unknown[], FocusFaceRow>(
       `SELECT f.id, f.photo_id, f.x, f.y, f.w, f.h, f.landmarks, f.sharpness, f.eyes_sharpness, pe.name FROM faces f
        LEFT JOIN people pe ON pe.id = f.person_id WHERE f.photo_id IN (${qs(ids.length)}) AND f.assignment <> 'ignored' ORDER BY f.x`
     )
-    .all(...ids) as {
-    id: number
-    photo_id: number
-    x: number
-    y: number
-    w: number
-    h: number
-    landmarks: Buffer | null
-    sharpness: number | null
-    eyes_sharpness: number | null
-    name: string | null
-  }[]
+    .all(...ids)
   const byPhoto = new Map<number, FocusPhotoDTO['faces']>()
   for (const f of faces) {
     const p = photos.get(f.photo_id)

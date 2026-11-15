@@ -3,6 +3,7 @@ import { Maximize2, X } from 'lucide-react'
 import { tiles, useTilesVersion } from '../../lib/tiles'
 import { useApp } from '../../stores/app'
 import { IconButton } from '../../components/ui'
+import { stepCounter } from './logic'
 import { PhotoPreview } from './MediaParts'
 import { warmAround } from './prefetch'
 import { stepNeighbors, useSelectionSteps } from './steps'
@@ -47,9 +48,7 @@ export function QuickLook() {
         <div className="flex h-9 shrink-0 items-center gap-2 border-b border-white/10 px-3 text-[13px] text-white">
           <div className="min-w-0 flex-1 truncate">
             {tile?.name ?? ''}
-            <span className="ml-2 text-white/50 tabular">
-              {steps.active ? (steps.ordinal ? `${steps.ordinal} / ${steps.count} selected` : `${steps.count} selected`) : `${focusIndex + 1} / ${total}`}
-            </span>
+            <span className="ml-2 text-white/50 tabular">{stepCounter(steps, focusIndex, total)}</span>
           </div>
           <StepToggle />
           <IconButton label="Open in Viewer (↩)" onClick={open} className="text-white/70">

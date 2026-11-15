@@ -1,5 +1,6 @@
 import type { TrashItemDTO } from '@shared/contract'
 import { errMessage, native, rpc } from '../../lib/rpc'
+import { reportError, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { showInLibrary } from '../finder'
 
@@ -44,6 +45,7 @@ export async function putBack(items: TrashItemDTO[]): Promise<void> {
         last = { path: r.path, photoId: r.photoId }
       }
     } catch (e) {
+      reportError('trash.putBack', e)
       toast(`${it.name}: ${errMessage(e)}`, 'error')
     }
   }
@@ -52,9 +54,11 @@ export async function putBack(items: TrashItemDTO[]): Promise<void> {
   toast(restored === 1 ? `Put back “${at.path.split('/').pop()}”` : `Put back ${restored} photos`, 'success', {
     label: 'Show',
     run: () =>
-      void rpc('library.locatePath', { path: at.path }).then((l) => {
-        if (l.status === 'inside') void showInLibrary(l.target, l.photoId, false)
-      })
+      void rpc('library.locatePath', { path: at.path })
+        .then((l) => {
+          if (l.status === 'inside') void showInLibrary(l.target, l.photoId, false)
+        })
+        .catch((e: unknown) => toastError(e, 'trash.showRestored'))
   })
 }
 
@@ -64,10 +68,10 @@ export async function forget(items: TrashItemDTO[]): Promise<void> {
     const n = await rpc('trash.forget', { ids: items.map((i) => i.id) })
     toast(`Removed ${n} from Recently Deleted — the files stay in the Trash`)
   } catch (e) {
-    toast(errMessage(e), 'error')
+    toastError(e, 'trash.forget')
   }
 }
 
 export function showInTrash(it: TrashItemDTO): void {
-  void native('shell.showTrashed', { id: it.id }).catch((e: unknown) => toast(errMessage(e), 'error'))
+  void native('shell.showTrashed', { id: it.id }).catch((e: unknown) => toastError(e, 'trash.showInTrash'))
 }

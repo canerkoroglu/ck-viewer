@@ -5,7 +5,7 @@ import type { HandlerModule } from '@shared/contract'
 import type { ColorLabel, FaceDTO, Flag, PhotoDetailDTO, PhotoFileDTO, PhotoTagDTO } from '@shared/types'
 import { core } from '../ctx'
 import { locate } from '../photos'
-import { proxyStatus } from '../assets'
+import { proxyStatus } from '../assets/proxy'
 import { resolveSelection } from '../query'
 import { setColumn } from '../mutate'
 import { undo, redo } from '../undo'
@@ -49,6 +49,60 @@ interface DetailRow {
   has_live: number
 }
 
+interface FaceDtoRow {
+  id: number
+  photo_id: number
+  x: number
+  y: number
+  w: number
+  h: number
+  person_id: number | null
+  person_name: string | null
+  suggested_person_id: number | null
+  sugg_name: string | null
+  assignment: FaceDTO['assignment']
+  match_score: number | null
+  quality: number | null
+  sharpness: number | null
+  source: FaceDTO['source']
+  cluster_id: number | null
+}
+
+interface FileStatRow {
+  size: number
+  mtime_ms: number
+  status: PhotoFileDTO['status']
+}
+
+/** The `photo_metadata` columns the detail panel shows. */
+interface MetadataRow {
+  camera_make: string | null
+  camera_model: string | null
+  lens_model: string | null
+  exposure_s: number | null
+  f_number: number | null
+  iso: number | null
+  focal_mm: number | null
+  focal_35mm: number | null
+  flash: number | null
+  exposure_bias: number | null
+  software: string | null
+  icc_desc: string | null
+  color_space: string | null
+  creator: string | null
+  copyright: string | null
+}
+
+interface LocationRow {
+  lat: number
+  lon: number
+  alt: number | null
+  source: string
+  country_cc: string | null
+  admin1: string | null
+  city: string | null
+}
+
 /** Chromium's practical decode limit (media/decode.ts MAX_FULL_EDGE). */
 const MAX_FULL_EDGE = 16384
 
@@ -65,30 +119,12 @@ function fullResOf(p: DetailRow): PhotoDetailDTO['fullRes'] {
 const plural = (n: number) => (n === 1 ? '1 photo' : `${n} photos`)
 
 export function faceDtos(photoId: number): FaceDTO[] {
-  const rows = core.sql
-    .q(
-      `SELECT f.*, pe.name AS person_name, sp.name AS sugg_name FROM faces f
-       LEFT JOIN people pe ON pe.id = f.person_id LEFT JOIN people sp ON sp.id = f.suggested_person_id
-       WHERE f.photo_id = ? AND f.assignment <> 'ignored' ORDER BY f.x`
-    )
-    .all(photoId) as Array<{
-    id: number
-    photo_id: number
-    x: number
-    y: number
-    w: number
-    h: number
-    person_id: number | null
-    person_name: string | null
-    suggested_person_id: number | null
-    sugg_name: string | null
-    assignment: FaceDTO['assignment']
-    match_score: number | null
-    quality: number | null
-    sharpness: number | null
-    source: FaceDTO['source']
-    cluster_id: number | null
-  }>
+  const rows = core.sql.all<FaceDtoRow>(
+    `SELECT f.*, pe.name AS person_name, sp.name AS sugg_name FROM faces f
+     LEFT JOIN people pe ON pe.id = f.person_id LEFT JOIN people sp ON sp.id = f.suggested_person_id
+     WHERE f.photo_id = ? AND f.assignment <> 'ignored' ORDER BY f.x`,
+    photoId
+  )
   return rows.map((f) => ({
     id: f.id,
     photoId: f.photo_id,
@@ -111,30 +147,22 @@ export function faceDtos(photoId: number): FaceDTO[] {
 
 export const handlers: HandlerModule = {
   'photo.detail'({ id }) {
-    const p = core.sql.q('SELECT * FROM photos WHERE id = ?').get(id) as DetailRow | undefined
+    const p = core.sql.get<DetailRow>('SELECT * FROM photos WHERE id = ?', id)
     if (!p) throw new RpcError('NOT_FOUND', 'photo not found')
     const l = locate(id)
-    const fileRow = l
-      ? (core.sql.q('SELECT size, mtime_ms, status FROM files WHERE id = ?').get(l.fileId) as {
-          size: number
-          mtime_ms: number
-          status: PhotoFileDTO['status']
-        })
-      : null
-    const m = core.sql.q('SELECT * FROM photo_metadata WHERE photo_id = ?').get(id) as Record<string, string | number | null> | undefined
-    const loc = core.sql.q('SELECT * FROM photo_location WHERE photo_id = ?').get(id) as
-      { lat: number; lon: number; alt: number | null; source: string; country_cc: string | null; admin1: string | null; city: string | null } | undefined
-    const tags = core.sql
-      .q(
-        `SELECT t.id, t.path, t.name, pt.status, pt.source, pt.confidence FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
-         WHERE pt.photo_id = ? AND pt.status <> 'rejected' ORDER BY pt.status, t.path`
-      )
-      .all(id) as PhotoTagDTO[]
-    const albums = core.sql.q('SELECT a.id, a.name FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE ap.photo_id = ? ORDER BY a.name').all(id) as {
-      id: number
-      name: string
-    }[]
-    const ev = p.event_id ? (core.sql.q('SELECT title FROM events WHERE id = ?').get(p.event_id) as { title: string } | undefined) : undefined
+    const fileRow = l ? core.sql.get<FileStatRow>('SELECT size, mtime_ms, status FROM files WHERE id = ?', l.fileId) : null
+    const m = core.sql.get<MetadataRow>('SELECT * FROM photo_metadata WHERE photo_id = ?', id)
+    const loc = core.sql.get<LocationRow>('SELECT * FROM photo_location WHERE photo_id = ?', id)
+    const tags = core.sql.all<PhotoTagDTO>(
+      `SELECT t.id, t.path, t.name, pt.status, pt.source, pt.confidence FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
+       WHERE pt.photo_id = ? AND pt.status <> 'rejected' ORDER BY pt.status, t.path`,
+      id
+    )
+    const albums = core.sql.all<{ id: number; name: string }>(
+      'SELECT a.id, a.name FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE ap.photo_id = ? ORDER BY a.name',
+      id
+    )
+    const eventTitle = p.event_id ? core.sql.val<string | null>('SELECT title FROM events WHERE id = ?', p.event_id) : undefined
     const countryName = loc?.country_cc ? countryNameOf(loc.country_cc) : null
     const xmpState: PhotoDetailDTO['xmpState'] = l?.sidecar
       ? p.xmp_synced_rev < p.user_rev
@@ -172,20 +200,20 @@ export const handlers: HandlerModule = {
           : null,
       exif: m
         ? {
-            make: m.camera_make as string | null,
-            model: m.camera_model as string | null,
-            lens: m.lens_model as string | null,
-            exposure: m.exposure_s as number | null,
-            fNumber: m.f_number as number | null,
-            iso: m.iso as number | null,
-            focal: m.focal_mm as number | null,
-            focal35: m.focal_35mm as number | null,
-            flash: m.flash as number | null,
-            bias: m.exposure_bias as number | null,
-            software: m.software as string | null,
-            colorSpace: (m.icc_desc ?? m.color_space) as string | null,
-            creator: m.creator as string | null,
-            copyright: m.copyright as string | null
+            make: m.camera_make,
+            model: m.camera_model,
+            lens: m.lens_model,
+            exposure: m.exposure_s,
+            fNumber: m.f_number,
+            iso: m.iso,
+            focal: m.focal_mm,
+            focal35: m.focal_35mm,
+            flash: m.flash,
+            bias: m.exposure_bias,
+            software: m.software,
+            colorSpace: m.icc_desc ?? m.color_space,
+            creator: m.creator,
+            copyright: m.copyright
           }
         : null,
       location: loc
@@ -204,7 +232,7 @@ export const handlers: HandlerModule = {
       faces: faceDtos(id),
       albums,
       eventId: p.event_id,
-      eventTitle: ev?.title ?? null,
+      eventTitle: eventTitle ?? null,
       dupGroupId: p.dup_group_id,
       xmpState,
       nativeViewable: !!BROWSER_NATIVE[p.format] && !big,
@@ -224,9 +252,9 @@ export const handlers: HandlerModule = {
   },
 
   'photo.metadataRaw'({ id }) {
-    const r = core.sql.q('SELECT data FROM metadata_raw WHERE photo_id = ?').get(id) as { data: Buffer } | undefined
-    if (!r) return {}
-    return JSON.parse(inflateSync(r.data).toString('utf8')) as Record<string, unknown>
+    const data = core.sql.val<Buffer>('SELECT data FROM metadata_raw WHERE photo_id = ?', id)
+    if (!data) return {}
+    return JSON.parse(inflateSync(data).toString('utf8')) as Record<string, unknown> // ExifTool's JSON object, stored by writeMetadata
   },
 
   async 'photo.setRating'({ sel, rating }) {
@@ -251,11 +279,8 @@ export const handlers: HandlerModule = {
   },
   async 'photo.toggleFavorite'({ sel }) {
     const ids = resolveSelection(sel)
-    const anyOff = ids.length
-      ? !!(core.sql.db
-          .prepare(`SELECT 1 FROM photos WHERE favorite = 0 AND id IN (SELECT value FROM json_each(?)) LIMIT 1`)
-          .get(JSON.stringify(ids)) as unknown)
-      : false
+    const anyOff =
+      ids.length > 0 && !!core.sql.val('SELECT 1 FROM photos WHERE favorite = 0 AND id IN (SELECT value FROM json_each(?)) LIMIT 1', JSON.stringify(ids))
     const n = await setColumn(ids, 'favorite', anyOff ? 1 : 0, 'Toggle favorite')
     return { count: n, undoable: true, label: anyOff ? `Added ${plural(n)} to favorites` : `Removed ${plural(n)} from favorites` }
   },

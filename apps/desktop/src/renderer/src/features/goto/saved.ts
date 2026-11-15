@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { and, type RuleNode, type Source } from '@shared/query'
 import type { Settings } from '@shared/contract/settings'
 
@@ -14,6 +15,11 @@ export type BuiltinSearchKey = (typeof BUILTIN_SEARCHES)[number]
 
 /** Serializable reference (also kept in Go to recents); resolved to rules at open time. */
 export type SavedRef = { kind: 'user'; id: string } | { kind: 'builtin'; key: BuiltinSearchKey; person?: { id: number; name: string } }
+
+export const SavedRefSchema: z.ZodType<SavedRef> = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('user'), id: z.string() }),
+  z.object({ kind: z.literal('builtin'), key: z.enum(BUILTIN_SEARCHES), person: z.object({ id: z.number(), name: z.string() }).optional() })
+])
 
 /** What opening a search does: browse `source` with `rules` as filters and `text` in the search box. */
 export interface SearchTarget {
@@ -42,6 +48,9 @@ const DAY = 86_400_000
 const MONTH_FMT = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const WEEK_FMT = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const IMPORT_FMT = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+/** "May 2025" for a calendar month (`m` 1-based). */
+export const monthLabel = (y: number, m: number): string => MONTH_FMT.format(new Date(Date.UTC(y, m - 1, 1)))
 
 /** `now`'s wall-clock date as "local as UTC" midnight (the taken_local convention) + ISO weekday (Mon = 0). */
 export function wallDay(now: Date): { y: number; m: number; d: number; midnight: number; weekday: number } {
@@ -76,7 +85,7 @@ export function builtinTarget(ref: Extract<SavedRef, { kind: 'builtin' }>, ctx: 
         source: ALL,
         rules: and({ field: 'rating', cmp: '>=', value: 4 }, { field: 'taken', cmp: 'month', value: `${lm.y}-${lm.m}` }),
         text: '',
-        label: `Rated 4★+ · ${MONTH_FMT.format(new Date(Date.UTC(lm.y, lm.m - 1, 1)))}`
+        label: `Rated 4★+ · ${monthLabel(lm.y, lm.m)}`
       }
     }
     case 'picks_week': {
@@ -113,7 +122,7 @@ export function builtinSearches(ctx: RelativeContext): BuiltinEntry[] {
   const { y } = wallDay(ctx.now)
   const lm = lastMonth(ctx.now)
   const out: BuiltinEntry[] = [
-    { ref: { kind: 'builtin', key: 'rated_last_month' }, name: 'Rated 4★+ from last month', sub: MONTH_FMT.format(new Date(Date.UTC(lm.y, lm.m - 1, 1))) },
+    { ref: { kind: 'builtin', key: 'rated_last_month' }, name: 'Rated 4★+ from last month', sub: monthLabel(lm.y, lm.m) },
     { ref: { kind: 'builtin', key: 'picks_week' }, name: 'Picks this week', sub: `Since ${WEEK_FMT.format(new Date(weekBounds(ctx.now)[0]))}` }
   ]
   if (ctx.lastImport)

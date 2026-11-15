@@ -1,6 +1,21 @@
 import type { Database as DB } from 'better-sqlite3'
 import { open, seal } from '../crypto'
 import { f32, f32buf } from '../vectors'
+import { chunks, qs } from '../../core/util'
+
+interface FaceRow {
+  face_id: number
+  enc: number
+  vec: Buffer
+}
+interface ProtoRow {
+  person_id: number
+  idx: number
+  enc: number
+  vec: Buffer
+  support: number
+}
+type ModelRow<T> = T & { model_id: string }
 
 /**
  * Face vector store over vectors.sqlite (face_embeddings, person_prototypes). Rows are AES-256-GCM sealed when
@@ -64,7 +79,7 @@ export class FaceStore {
     try {
       return f32(open(k, blob, aad))
     } catch {
-      return null
+      return null // sealed under another key (key lost/replaced): treated as missing, the face is re-embedded
     }
   }
 
@@ -92,11 +107,10 @@ export class FaceStore {
       if (v) out.set(id, v)
       else missing.push(id)
     }
-    for (let i = 0; i < missing.length; i += 500) {
-      const chunk = missing.slice(i, i + 500)
+    for (const chunk of chunks(missing)) {
       const rows = this.db
-        .prepare(`SELECT face_id, enc, vec FROM face_embeddings WHERE model_id = ? AND face_id IN (${chunk.map(() => '?').join(',')})`)
-        .all(model, ...chunk) as { face_id: number; enc: number; vec: Buffer }[]
+        .prepare<unknown[], FaceRow>(`SELECT face_id, enc, vec FROM face_embeddings WHERE model_id = ? AND face_id IN (${qs(chunk.length)})`)
+        .all(model, ...chunk)
       for (const r of rows) {
         const v = await this.decode(r.vec, r.enc, faceAad(model, r.face_id))
         if (!v) continue
@@ -110,11 +124,10 @@ export class FaceStore {
   /** Face ids (from `ids`) that have no stored embedding for the model. */
   missing(model: string, ids: number[]): number[] {
     const have = new Set<number>()
-    for (let i = 0; i < ids.length; i += 500) {
-      const chunk = ids.slice(i, i + 500)
+    for (const chunk of chunks(ids)) {
       const rows = this.db
-        .prepare(`SELECT face_id FROM face_embeddings WHERE model_id = ? AND face_id IN (${chunk.map(() => '?').join(',')})`)
-        .all(model, ...chunk) as { face_id: number }[]
+        .prepare<unknown[], { face_id: number }>(`SELECT face_id FROM face_embeddings WHERE model_id = ? AND face_id IN (${qs(chunk.length)})`)
+        .all(model, ...chunk)
       for (const r of rows) have.add(r.face_id)
     }
     return ids.filter((id) => !have.has(id))
@@ -137,11 +150,15 @@ export class FaceStore {
 
   /** Drop vectors whose face / person no longer exists in the catalog. */
   prune(validFaces: Set<number>, validPeople: Set<number>): { faces: number; prototypes: number } {
-    const faces = (this.db.prepare('SELECT DISTINCT face_id FROM face_embeddings').all() as { face_id: number }[])
+    const faces = this.db
+      .prepare<[], { face_id: number }>('SELECT DISTINCT face_id FROM face_embeddings')
+      .all()
       .map((r) => r.face_id)
       .filter((id) => !validFaces.has(id))
     this.deleteFaces(faces)
-    const people = (this.db.prepare('SELECT DISTINCT person_id FROM person_prototypes').all() as { person_id: number }[])
+    const people = this.db
+      .prepare<[], { person_id: number }>('SELECT DISTINCT person_id FROM person_prototypes')
+      .all()
       .map((r) => r.person_id)
       .filter((id) => !validPeople.has(id))
     const del = this.db.prepare('DELETE FROM person_prototypes WHERE person_id = ?')
@@ -176,13 +193,9 @@ export class FaceStore {
   async prototypes(model: string): Promise<Prototype[]> {
     const hit = this.protoCache.get(model)
     if (hit) return hit
-    const rows = this.db.prepare('SELECT person_id, idx, enc, vec, support FROM person_prototypes WHERE model_id = ? ORDER BY person_id, idx').all(model) as {
-      person_id: number
-      idx: number
-      enc: number
-      vec: Buffer
-      support: number
-    }[]
+    const rows = this.db
+      .prepare<[string], ProtoRow>('SELECT person_id, idx, enc, vec, support FROM person_prototypes WHERE model_id = ? ORDER BY person_id, idx')
+      .all(model)
     const out: Prototype[] = []
     for (const r of rows) {
       const v = await this.decode(r.vec, r.enc, protoAad(model, r.person_id, r.idx))
@@ -193,11 +206,11 @@ export class FaceStore {
   }
 
   counts(): { model: string; total: number; encrypted: number }[] {
-    return this.db.prepare('SELECT model_id AS model, count(*) AS total, sum(enc) AS encrypted FROM face_embeddings GROUP BY model_id').all() as {
-      model: string
-      total: number
-      encrypted: number
-    }[]
+    return this.db
+      .prepare<[], { model: string; total: number; encrypted: number }>(
+        'SELECT model_id AS model, count(*) AS total, sum(enc) AS encrypted FROM face_embeddings GROUP BY model_id'
+      )
+      .all()
   }
 
   /**
@@ -210,12 +223,7 @@ export class FaceStore {
     let n = 0
     const want = encrypt ? 1 : 0
     for (;;) {
-      const rows = this.db.prepare('SELECT model_id, face_id, enc, vec FROM face_embeddings WHERE enc <> ? LIMIT 2000').all(want) as {
-        model_id: string
-        face_id: number
-        enc: number
-        vec: Buffer
-      }[]
+      const rows = this.db.prepare<[number], ModelRow<FaceRow>>('SELECT model_id, face_id, enc, vec FROM face_embeddings WHERE enc <> ? LIMIT 2000').all(want)
       if (!rows.length) break
       const upd = this.db.prepare('UPDATE face_embeddings SET enc = ?, vec = ? WHERE model_id = ? AND face_id = ?')
       const del = this.db.prepare('DELETE FROM face_embeddings WHERE model_id = ? AND face_id = ?')
@@ -226,18 +234,17 @@ export class FaceStore {
       }
       this.db.transaction(() => {
         // Undecryptable rows (lost key) are useless: delete so the faces get re-embedded.
-        for (const c of conv) c.blob ? upd.run(want, c.blob, c.model, c.id) : del.run(c.model, c.id)
+        for (const c of conv) {
+          if (c.blob) upd.run(want, c.blob, c.model, c.id)
+          else del.run(c.model, c.id)
+        }
       })()
       n += conv.length
       await yieldFn()
     }
-    const protos = this.db.prepare('SELECT model_id, person_id, idx, enc, vec FROM person_prototypes WHERE enc <> ?').all(want) as {
-      model_id: string
-      person_id: number
-      idx: number
-      enc: number
-      vec: Buffer
-    }[]
+    const protos = this.db
+      .prepare<[number], ModelRow<Omit<ProtoRow, 'support'>>>('SELECT model_id, person_id, idx, enc, vec FROM person_prototypes WHERE enc <> ?')
+      .all(want)
     const upd = this.db.prepare('UPDATE person_prototypes SET enc = ?, vec = ? WHERE model_id = ? AND person_id = ? AND idx = ?')
     const del = this.db.prepare('DELETE FROM person_prototypes WHERE model_id = ? AND person_id = ? AND idx = ?')
     const conv: { r: (typeof protos)[number]; blob: Buffer | null }[] = []
@@ -247,7 +254,10 @@ export class FaceStore {
       conv.push({ r, blob: plain ? (await this.encode(plain, encrypt, aad)).blob : null })
     }
     this.db.transaction(() => {
-      for (const { r, blob } of conv) blob ? upd.run(want, blob, r.model_id, r.person_id, r.idx) : del.run(r.model_id, r.person_id, r.idx)
+      for (const { r, blob } of conv) {
+        if (blob) upd.run(want, blob, r.model_id, r.person_id, r.idx)
+        else del.run(r.model_id, r.person_id, r.idx)
+      }
     })()
     this.protoCache.clear()
     return n + conv.length

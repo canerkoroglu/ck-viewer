@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Copy } from 'lucide-react'
 import { onEvent, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { registerPhotoMenu } from '../../components/contextMenu'
 import { SidebarItem, SidebarSection } from '../../components/Sidebar'
 import { Button } from '../../components/ui'
@@ -18,7 +19,7 @@ function DupesSidebar() {
     const load = () =>
       void rpc('dupes.summary', {})
         .then((s) => setCount(s.groups))
-        .catch(() => undefined)
+        .catch(logged('dupes.summary'))
     load()
     const offs = [onEvent('dupes.changed', load), onEvent('library.changed', load)]
     return () => offs.forEach((o) => o())

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Database, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import type { Settings } from '@shared/contract'
 import type { BackupDTO, FileOpsBatchDTO, RestoreStatusDTO } from '@shared/contract/fileops'
-import { errMessage, native, onEvent, rpc } from '../../lib/rpc'
+import { native, onEvent, rpc } from '../../lib/rpc'
+import { logged, toastError } from '../../lib/report'
 import { fmtBytes } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Button, IconButton, Input, cx } from '../../components/ui'
@@ -39,12 +40,12 @@ export function BackupsSettings() {
   const toast = useApp((s) => s.toast)
 
   const refresh = useCallback(() => {
-    void rpc('fileops.backups', {}).then(setBackups)
-    void rpc('fileops.restoreStatus', {}).then(setStatus)
-    void rpc('fileops.batches', { limit: 30 }).then(setBatches)
+    void rpc('fileops.backups', {}).then(setBackups).catch(logged('fileops.backups'))
+    void rpc('fileops.restoreStatus', {}).then(setStatus).catch(logged('fileops.restoreStatus'))
+    void rpc('fileops.batches', { limit: 30 }).then(setBatches).catch(logged('fileops.batches'))
   }, [])
   useEffect(() => {
-    void rpc('settings.getAll', {}).then(setSettings)
+    void rpc('settings.getAll', {}).then(setSettings).catch(logged('fileops.settings'))
     refresh()
     return onEvent('fileops.changed', refresh)
   }, [refresh])
@@ -53,7 +54,7 @@ export function BackupsSettings() {
     try {
       setSettings(await rpc('settings.set', { key, value }))
     } catch (e) {
-      toast(errMessage(e), 'error')
+      toastError(e, 'fileops.settings')
     }
   }
 
@@ -63,7 +64,7 @@ export function BackupsSettings() {
       const b = await rpc('fileops.backupNow', {})
       toast(`Catalog backed up (${fmtBytes(b.bytes)})`, 'success')
     } catch (e) {
-      toast(errMessage(e), 'error')
+      toastError(e, 'fileops.backupNow')
     } finally {
       setBusy(false)
       refresh()
@@ -87,7 +88,7 @@ export function BackupsSettings() {
         buttons: ['OK']
       })
     } catch (e) {
-      toast(errMessage(e), 'error')
+      toastError(e, 'fileops.restoreBackup')
     }
   }
 
@@ -102,7 +103,7 @@ export function BackupsSettings() {
     try {
       await rpc('fileops.deleteBackup', { name: b.name })
     } catch (e) {
-      toast(errMessage(e), 'error')
+      toastError(e, 'fileops.deleteBackup')
     }
   }
 
@@ -144,7 +145,14 @@ export function BackupsSettings() {
         {status?.pending && (
           <div className="mb-2 flex items-center gap-2 rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-xs">
             <span className="flex-1">Restore of {status.pending} is pending — restart CK Viewer to apply it.</span>
-            <Button size="sm" onClick={() => void rpc('fileops.cancelRestore', {}).then(setStatus)}>
+            <Button
+              size="sm"
+              onClick={() =>
+                void rpc('fileops.cancelRestore', {})
+                  .then(setStatus)
+                  .catch((e: unknown) => toastError(e, 'fileops.cancelRestore'))
+              }
+            >
               Cancel Restore
             </Button>
           </div>

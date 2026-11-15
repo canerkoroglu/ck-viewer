@@ -8,7 +8,7 @@ import { log } from '../../node/log'
 import type { RgbImage } from '../../media/decode'
 import type { DetectedFace, EmbedFaceIn, EmbedFaceOut } from '../../ai/features/faces'
 import { DETECTOR, FAST, HQ, hqAvailable, kpsFromBlob, kpsToBlob, requirePath } from './state'
-import { iou, matchBoxes, type Box } from './geom'
+import { iou, matchBoxes, parseAltBox, type Box } from './geom'
 import { inTx, refreshFaceCounts } from './people'
 import { ensureActiveModel, recognize, refreshPrototypes } from './recognize'
 import { announce } from './notify'
@@ -34,6 +34,15 @@ interface FaceRow extends Box {
   det_score: number | null
   alt_box: string | null
 }
+
+/** Face rows sent to faces.embed. */
+interface EmbedRow extends Box {
+  id: number
+  landmarks: Buffer | null
+  det_score: number | null
+}
+
+const toEmbedIn = (r: EmbedRow): EmbedFaceIn => ({ id: r.id, box: { x: r.x, y: r.y, w: r.w, h: r.h }, kps: kpsFromBlob(r.landmarks), score: r.det_score })
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -63,15 +72,10 @@ async function embedCall(
   try {
     return await core.ai.call<EmbedFaceOut[]>('faces.embed', params)
   } catch (err) {
+    // The AI process no longer holds the detect-time image (restart / eviction): resend it once; anything else propagates.
     if (!withImage && err instanceof Error && err.message === 'NEED_IMAGE') return embedCall(photoId, img, faces, models, true)
     throw err
   }
-}
-
-const altOf = (f: FaceRow): Box | null => {
-  if (!f.alt_box) return null
-  const a = JSON.parse(f.alt_box) as number[]
-  return { x: a[0], y: a[1], w: a[2], h: a[3] }
 }
 
 interface MergePlan {
@@ -108,13 +112,15 @@ export function planMerge(existing: FaceRow[], dets: DetectedFace[]): MergePlan 
   }
   const manual = existing.filter((f) => f.source === 'manual')
   take(manual, manual, 0.4, (row, det) => plan.landmarks.push({ id: row.id, det }))
-  const imported = existing.filter((f) => f.source === 'xmp_mwg' && f.alt_box !== null)
+  const imported = existing.flatMap((f) => {
+    const alt = f.source === 'xmp_mwg' ? parseAltBox(f.alt_box) : null
+    return alt ? [{ f, alt }] : []
+  })
   if (imported.length) {
     const score = (boxes: Box[]) => boxes.reduce((s, b) => s + Math.max(0, ...dets.map((d) => iou(b, d))), 0)
-    const alts = imported.map((f) => altOf(f)!)
-    if (score(alts) > score(imported)) {
-      plan.flip.push(...imported.map((f) => f.id))
-      imported.forEach((f, i) => Object.assign(f, alts[i]))
+    if (score(imported.map((i) => i.alt)) > score(imported.map((i) => i.f))) {
+      plan.flip.push(...imported.map((i) => i.f.id))
+      for (const { f, alt } of imported) Object.assign(f, alt)
     }
   }
   const xmp = existing.filter((f) => f.source === 'xmp_mwg')
@@ -132,7 +138,7 @@ export function planMerge(existing: FaceRow[], dets: DetectedFace[]): MergePlan 
   return plan
 }
 
-async function processPhoto(photoId: number, touched: { faces: number[]; persons: Set<number>; confirmedPersons: Set<number> }): Promise<void> {
+async function processPhoto(photoId: number, touched: Touched): Promise<void> {
   const img = await getAnalysis(photoId)
   const dets = await core.ai.call<DetectedFace[]>('faces.detect', {
     photoId,
@@ -140,9 +146,10 @@ async function processPhoto(photoId: number, touched: { faces: number[]; persons
     detector: requirePath(DETECTOR),
     scoreThreshold: setting('faces.detScore')
   })
-  const existing = core.sql
-    .q('SELECT id, x, y, w, h, source, assignment, person_id, landmarks, det_score, alt_box FROM faces WHERE photo_id = ?')
-    .all(photoId) as FaceRow[]
+  const existing = core.sql.all<FaceRow>(
+    'SELECT id, x, y, w, h, source, assignment, person_id, landmarks, det_score, alt_box FROM faces WHERE photo_id = ?',
+    photoId
+  )
   const plan = planMerge(existing, dets)
   const now = Date.now()
   const geometryChanged: number[] = []
@@ -171,17 +178,13 @@ async function processPhoto(photoId: number, touched: { faces: number[]; persons
   })
   if (plan.remove.length) await core.ai.call('faces.delete', { faceIds: plan.remove })
   for (const id of [...geometryChanged, ...plan.remove]) core.thumbs.q('DELETE FROM face_crops WHERE face_id = ?').run(id)
-  const rows = core.sql
-    .q(`SELECT id, x, y, w, h, landmarks, det_score, assignment, person_id FROM faces WHERE photo_id = ? AND assignment <> 'ignored' ORDER BY id`)
-    .all(photoId) as (Box & { id: number; landmarks: Buffer | null; det_score: number | null; assignment: string; person_id: number | null })[]
+  const rows = core.sql.all<EmbedRow & { assignment: string; person_id: number | null }>(
+    `SELECT id, x, y, w, h, landmarks, det_score, assignment, person_id FROM faces WHERE photo_id = ? AND assignment <> 'ignored' ORDER BY id`,
+    photoId
+  )
   const models = embedModels()
   if (rows.length) {
-    const out = await embedCall(
-      photoId,
-      img,
-      rows.map((r) => ({ id: r.id, box: { x: r.x, y: r.y, w: r.w, h: r.h }, kps: kpsFromBlob(r.landmarks), score: r.det_score })),
-      models
-    )
+    const out = await embedCall(photoId, img, rows.map(toEmbedIn), models)
     saveEmbeddings(out, models)
   }
   for (const r of rows) {
@@ -212,6 +215,7 @@ interface Touched {
 // One indexing run per photo at a time (scheduler task vs. on-demand focus check / manual boxes).
 const locks = new Map<number, Promise<unknown>>()
 async function withPhotoLock<T>(photoId: number, fn: () => Promise<T>): Promise<T> {
+  // The other run's failure is reported by its own caller; we only wait for it to finish.
   while (locks.has(photoId)) await locks.get(photoId)!.catch(() => undefined)
   const p = fn()
   locks.set(photoId, p)
@@ -250,11 +254,12 @@ async function indexPhotos(ids: number[]): Promise<Map<number, string | null>> {
       continue
     }
     // Root-level opt-out (sidebar folder menu) applies to work queued before it was switched off.
-    if (!(core.sql.q('SELECT faces_enabled AS on_ FROM roots WHERE id = ?').get(l.rootId) as { on_: number } | undefined)?.on_) continue
+    if (!core.sql.val('SELECT faces_enabled FROM roots WHERE id = ?', l.rootId)) continue
     try {
       await withPhotoLock(id, () => processPhoto(id, touched))
       done.push(id)
     } catch (err) {
+      // Per-photo failure is the result: the scheduler stores it as last_error (indexNow leaves the row pending).
       errors.set(id, errMsg(err))
     }
   }
@@ -292,9 +297,11 @@ registerTask({
     const locs = new Map(locateMany(ids).map((l) => [l.photoId, l]))
     const model = [{ id: HQ, path: requirePath(HQ) }]
     for (const id of ids) {
-      const rows = core.sql
-        .q(`SELECT id, x, y, w, h, landmarks, det_score FROM faces WHERE photo_id = ? AND assignment <> 'ignored' AND embedder_id = ? ORDER BY id`)
-        .all(id, FAST) as (Box & { id: number; landmarks: Buffer | null; det_score: number | null })[]
+      const rows = core.sql.all<EmbedRow>(
+        `SELECT id, x, y, w, h, landmarks, det_score FROM faces WHERE photo_id = ? AND assignment <> 'ignored' AND embedder_id = ? ORDER BY id`,
+        id,
+        FAST
+      )
       if (!rows.length) continue
       const l = locs.get(id)
       if (!l || l.rootStatus !== 'online' || l.fileStatus !== 'present') {
@@ -303,19 +310,14 @@ registerTask({
       }
       try {
         const img = await getAnalysis(id)
-        await embedCall(
-          id,
-          img,
-          rows.map((r) => ({ id: r.id, box: { x: r.x, y: r.y, w: r.w, h: r.h }, kps: kpsFromBlob(r.landmarks), score: r.det_score })),
-          model,
-          true
-        )
+        await embedCall(id, img, rows.map(toEmbedIn), model, true)
         const now = Date.now()
         inTx(() => {
           const q = core.sql.q('UPDATE faces SET embedder_id = ?, updated_at = ? WHERE id = ?')
           for (const r of rows) q.run(HQ, now, r.id)
         })
       } catch (err) {
+        // Per-photo failure is the result: the scheduler stores it as last_error.
         errors.set(id, errMsg(err))
       }
     }
@@ -339,10 +341,12 @@ export async function indexNow(ids: number[]): Promise<number[]> {
   if (!setting('faces.enabled') || !ids.length) return []
   const pending: number[] = []
   for (const c of chunks(ids)) {
-    for (const r of core.sql.db
-      .prepare(`SELECT photo_id AS id FROM processing_state WHERE task = 'faces' AND status = 'pending' AND photo_id IN (${qs(c.length)})`)
-      .all(...c) as { id: number }[])
-      pending.push(r.id)
+    pending.push(
+      ...core.sql.db
+        .prepare<unknown[], number>(`SELECT photo_id AS id FROM processing_state WHERE task = 'faces' AND status = 'pending' AND photo_id IN (${qs(c.length)})`)
+        .pluck()
+        .all(...c)
+    )
   }
   if (!pending.length) return []
   const errors = await indexPhotos(pending)
@@ -359,19 +363,15 @@ export async function indexNow(ids: number[]): Promise<number[]> {
 export async function embedFaces(photoId: number, faceIds: number[]): Promise<void> {
   if (!setting('faces.enabled') || !faceIds.length) return
   await withPhotoLock(photoId, async () => {
-    const rows = core.sql
-      .q(`SELECT id, x, y, w, h, landmarks, det_score FROM faces WHERE photo_id = ? AND id IN (SELECT value FROM json_each(?))`)
-      .all(photoId, JSON.stringify(faceIds)) as (Box & { id: number; landmarks: Buffer | null; det_score: number | null })[]
+    const rows = core.sql.all<EmbedRow>(
+      `SELECT id, x, y, w, h, landmarks, det_score FROM faces WHERE photo_id = ? AND id IN (SELECT value FROM json_each(?))`,
+      photoId,
+      JSON.stringify(faceIds)
+    )
     if (!rows.length) return
     const img = await getAnalysis(photoId)
     const models = embedModels()
-    const out = await embedCall(
-      photoId,
-      img,
-      rows.map((r) => ({ id: r.id, box: { x: r.x, y: r.y, w: r.w, h: r.h }, kps: kpsFromBlob(r.landmarks), score: r.det_score })),
-      models,
-      true
-    )
+    const out = await embedCall(photoId, img, rows.map(toEmbedIn), models, true)
     saveEmbeddings(out, models)
   })
 }

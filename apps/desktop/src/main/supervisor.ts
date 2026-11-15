@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { RpcPeer, type Endpoint, type Handler } from '@shared/rpc'
 import { log } from '../node/log'
+import { nextRestart } from './backoff'
 
 /**
  * Supervisor (SYSTEM_ARCHITECTURE §2.2): spawns Core, Media, AI utility processes, wires MessagePorts
@@ -57,10 +58,8 @@ function spawn(name: Name): void {
     c.peer = null
     if (c.stopping) return
     log.error(`${name} process exited`, { code })
-    const now = Date.now()
-    c.restarts = c.restarts.filter((t) => now - t < 60000)
-    c.restarts.push(now)
-    const delay = Math.min(10000, 500 * 2 ** (c.restarts.length - 1))
+    const { history, delay } = nextRestart(c.restarts, Date.now())
+    c.restarts = history
     if (name !== 'core') children.core.proc?.postMessage({ ctl: 'detach', name })
     setTimeout(() => {
       spawn(name)

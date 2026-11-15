@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { onEvent, rpc } from '../../lib/rpc'
 import { useHover } from '../../lib/hover'
+import { reportError } from '../../lib/report'
 
 /**
  * Map side of map ↔ grid hover sync: photo coordinates (cached, bulk-prefetched for the photos-in-view strip,
@@ -47,9 +48,11 @@ export function useHoverPoint(from: readonly Origin[]): HoverPoint | null {
   const photoId = useHover((s) => s.photoId)
   const origin = useHover((s) => s.origin)
   const [pt, setPt] = useState<HoverPoint | null>(null)
-  const fromKey = from.join(',')
+  const active = photoId !== null && origin !== null && from.includes(origin)
+  // Nothing (relevant) hovered: clear during render rather than in an extra effect pass.
+  if (!active && pt !== null) setPt(null)
   useEffect(() => {
-    if (photoId === null || origin === null || !fromKey.split(',').includes(origin)) return void setPt(null)
+    if (!active || photoId === null || origin === null) return
     const settle = () => {
       const p = cache.get(photoId)
       setPt(p ? { ...p, photoId, origin } : null)
@@ -60,14 +63,17 @@ export function useHoverPoint(from: readonly Origin[]): HoverPoint | null {
     const t = window.setTimeout(() => {
       prefetchLocations([photoId])
         .then(() => alive && settle())
-        .catch(() => alive && setPt(null))
+        .catch((e) => {
+          reportError('map.hoverLocate', e)
+          if (alive) setPt(null)
+        })
     }, 40)
     return () => {
       alive = false
       window.clearTimeout(t)
     }
-  }, [photoId, origin, fromKey])
-  return pt
+  }, [active, photoId, origin])
+  return active ? pt : null
 }
 
 export interface ScreenMarker<K> {

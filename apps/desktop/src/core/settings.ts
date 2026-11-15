@@ -5,7 +5,7 @@ import { core } from './ctx'
 let cache: Settings | null = null
 
 function load(): Settings {
-  const rows = core.sql.q('SELECT key, value FROM settings').all() as { key: string; value: string }[]
+  const rows = core.sql.all<{ key: string; value: string }>('SELECT key, value FROM settings')
   const stored = new Map(rows.map((r) => [r.key, r.value]))
   const out: Record<string, unknown> = {}
   for (const [key, schema] of Object.entries(SETTINGS_SCHEMA)) {
@@ -14,6 +14,7 @@ function load(): Settings {
     try {
       parsed = raw === undefined ? undefined : JSON.parse(raw)
     } catch {
+      // Corrupt stored JSON (hand-edited DB): falls back to the schema default below.
       parsed = undefined
     }
     const r = schema.safeParse(parsed)

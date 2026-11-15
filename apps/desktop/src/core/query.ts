@@ -4,12 +4,13 @@ import { and, type QuerySpec, type RuleNode, type Source } from '@shared/query'
 import { parseSearch } from '@shared/search-syntax'
 import type { TileDTO, SelectionDTO } from '@shared/types'
 import type { DateBucket, QueryOpenResult } from '@shared/contract'
-import { thumbHashToB64 } from './util'
 import { core } from './ctx'
-import { builtinRule, compileRule, type Compiled } from './rules-sql'
+import { builtinRule, compileRule } from './rules-sql'
+import type { Compiled } from './rules-sql-base'
 import { setting } from './settings'
 import { expandedStacks, membership } from './stacks/store'
 import { collapseStacks } from './stacks/collapse'
+import { tilesFor } from './tiles'
 
 /**
  * Query engine (DATABASE_DESIGN §8.1): materialise the ordered id list once per open query
@@ -65,6 +66,15 @@ interface OpenQuery extends StackView {
 const NO_COLLAPSE: Partial<Record<Source['kind'], true>> = { stack: true, ids: true, dupgroup: true }
 const STACK_LABEL = { raw_jpeg: 'RAW + JPEG', burst: 'Burst', manual: 'Stack' } as const
 
+interface SmartAlbumRow {
+  rule_json: string
+  name: string
+}
+interface StackSourceRow {
+  kind: keyof typeof STACK_LABEL
+  cover_photo_id: number | null
+}
+
 /**
  * Stack collapse (one tile per stack; expanded stacks inline after their head). Selections and actions on a
  * collapsed tile therefore resolve to that tile only (the cover) — expand the stack to act on members.
@@ -104,8 +114,9 @@ function sourceRule(src: Source): { rule: RuleNode | null; order?: string; label
         manual: { sql: '(SELECT ap.position FROM album_photos ap WHERE ap.album_id = ? AND ap.photo_id = p.id)', params: [src.id] }
       }
     case 'smart': {
-      const row = core.sql.q('SELECT rule_json, name FROM collections WHERE id = ?').get(src.id) as { rule_json: string; name: string } | undefined
+      const row = core.sql.get<SmartAlbumRow>('SELECT rule_json, name FROM collections WHERE id = ?', src.id)
       if (!row) throw new RpcError('NOT_FOUND', 'Smart album not found')
+      // rule_json holds RuleNodeSchema-validated rules (collections RPCs/restore); compileRule rejects unknown fields.
       return { rule: JSON.parse(row.rule_json) as RuleNode, label: row.name }
     }
     case 'tag':
@@ -127,10 +138,9 @@ function sourceRule(src: Source): { rule: RuleNode | null; order?: string; label
     case 'bbox':
       return { rule: { field: 'bbox', cmp: 'in', value: [src.minLat, src.minLon, src.maxLat, src.maxLon] } }
     case 'stack': {
-      const s = core.sql.q('SELECT kind, cover_photo_id FROM stacks WHERE id = ?').get(src.id) as
-        { kind: keyof typeof STACK_LABEL; cover_photo_id: number | null } | undefined
+      const s = core.sql.get<StackSourceRow>('SELECT kind, cover_photo_id FROM stacks WHERE id = ?', src.id)
       if (!s) throw new RpcError('NOT_FOUND', 'Stack not found')
-      const ids = (core.sql.q('SELECT id FROM photos WHERE stack_id = ?').raw(true).all(src.id) as [number][]).map((r) => r[0])
+      const ids = core.sql.col('SELECT id FROM photos WHERE stack_id = ?', src.id)
       const cover = s.cover_photo_id === null ? null : Math.trunc(Number(s.cover_photo_id))
       return {
         rule: { field: 'ids', cmp: 'in', value: ids },
@@ -213,9 +223,9 @@ export async function openQuery(spec: QuerySpec, signal: AbortSignal, reuseId?: 
   const where = compileRule(and(...rules))
   if (signal.aborted) throw new RpcError('CANCELLED', 'cancelled')
   const rows = core.sql.db
-    .prepare(`SELECT p.id, p.taken_local FROM photos p WHERE ${where.sql} ORDER BY ${order.sql}`)
+    .prepare<unknown[], [number, number | null]>(`SELECT p.id, p.taken_local FROM photos p WHERE ${where.sql} ORDER BY ${order.sql}`)
     .raw(true)
-    .all(...where.params, ...order.params) as [number, number | null][]
+    .all(...where.params, ...order.params)
 
   let ids: Int32Array
   let taken: Float64Array
@@ -273,71 +283,6 @@ function get(queryId: string): OpenQuery {
   if (!q) throw new RpcError('NOT_FOUND', 'query expired')
   q.usedAt = Date.now()
   return q
-}
-
-interface TileRow {
-  id: number
-  width: number | null
-  height: number | null
-  rating: number
-  color_label: TileDTO['label']
-  flag: TileDTO['flag']
-  favorite: number
-  hidden: number
-  media_type: TileDTO['mt']
-  format: string
-  thumbhash: Buffer | null
-  dominant_rgb: number | null
-  thumb_rev: number
-  has_live: number | null
-  duration_ms: number | null
-  taken_local: number | null
-  name: string | null
-  file_status: string | null
-  root_status: string | null
-  stack_id: number | null
-  stack_kind: TileDTO['stackKind'] | null
-}
-
-export function tilesFor(ids: number[]): Map<number, TileDTO> {
-  const out = new Map<number, TileDTO>()
-  if (!ids.length) return out
-  const rows = core.sql.db
-    .prepare(
-      `SELECT p.id, p.width, p.height, p.rating, p.color_label, p.flag, p.favorite, p.hidden, p.media_type, p.format, p.thumbhash,
-              p.dominant_rgb, p.thumb_rev, p.duration_ms, p.taken_local, p.has_live, f.name, f.status AS file_status, r.status AS root_status,
-              p.stack_id, st.kind AS stack_kind
-       FROM photos p
-       LEFT JOIN files f ON f.photo_id = p.id AND f.role = 'primary'
-       LEFT JOIN folders d ON d.id = f.folder_id
-       LEFT JOIN roots r ON r.id = d.root_id
-       LEFT JOIN stacks st ON st.id = p.stack_id
-       WHERE p.id IN (SELECT value FROM json_each(?))`
-    )
-    .all(JSON.stringify(ids)) as TileRow[]
-  for (const r of rows)
-    out.set(r.id, {
-      id: r.id,
-      w: r.width,
-      h: r.height,
-      rating: r.rating,
-      label: r.color_label,
-      flag: r.flag,
-      fav: !!r.favorite,
-      hidden: !!r.hidden,
-      mt: r.media_type,
-      fmt: r.format,
-      th: r.thumbhash ? thumbHashToB64(r.thumbhash) : null,
-      rgb: r.dominant_rgb,
-      tv: r.thumb_rev,
-      live: r.has_live === 1,
-      off: r.file_status !== 'present' || r.root_status !== 'online',
-      dur: r.duration_ms,
-      taken: r.taken_local,
-      name: r.name ?? '',
-      ...(r.stack_id !== null && r.stack_kind ? { stackId: r.stack_id, stackKind: r.stack_kind } : {})
-    })
-  return out
 }
 
 export function windowOf(queryId: string, start: number, count: number): TileDTO[] {

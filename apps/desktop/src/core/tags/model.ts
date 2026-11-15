@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Database } from 'better-sqlite3'
 import { RpcError } from '@shared/rpc'
-import { fold } from '../util'
+import { chunks, fold } from '../util'
 
 /**
  * Hierarchical tag model (TAG-01/03): `path` joins names with '|', `tag_closure` holds every
@@ -40,7 +40,7 @@ export function splitPath(input: string, slashIsSeparator = false): string[] {
 }
 
 export function getTag(db: Database, id: number): TagRow | undefined {
-  return db.prepare('SELECT * FROM tags WHERE id = ?').get(id) as TagRow | undefined
+  return db.prepare<unknown[], TagRow>('SELECT * FROM tags WHERE id = ?').get(id)
 }
 
 function mustTag(db: Database, id: number): TagRow {
@@ -50,12 +50,12 @@ function mustTag(db: Database, id: number): TagRow {
 }
 
 export function findChild(db: Database, parentId: number | null, name: string): TagRow | undefined {
-  return db.prepare('SELECT * FROM tags WHERE ifnull(parent_id, 0) = ? AND name_fold = ?').get(parentId ?? 0, fold(cleanSegment(name))) as TagRow | undefined
+  return db.prepare<unknown[], TagRow>('SELECT * FROM tags WHERE ifnull(parent_id, 0) = ? AND name_fold = ?').get(parentId ?? 0, fold(cleanSegment(name)))
 }
 
 /** Ids of the tag and all its descendants. */
 export function subtreeIds(db: Database, id: number): number[] {
-  return (db.prepare('SELECT descendant_id AS id FROM tag_closure WHERE ancestor_id = ? ORDER BY depth').all(id) as { id: number }[]).map((r) => r.id)
+  return db.prepare<unknown[], number>('SELECT descendant_id AS id FROM tag_closure WHERE ancestor_id = ? ORDER BY depth').pluck().all(id)
 }
 
 export function isDescendant(db: Database, candidate: number, ancestor: number): boolean {
@@ -95,16 +95,15 @@ export function ensureTagPath(db: Database, segments: string[], kind: TagKind = 
 /** Recompute `path` for a tag and its descendants (after rename/reparent). */
 export function refreshPaths(db: Database, id: number): void {
   const rows = db
-    .prepare(
+    .prepare<unknown[], { id: number; parent_id: number | null; name: string }>(
       `SELECT t.id, t.parent_id, t.name FROM tag_closure c JOIN tags t ON t.id = c.descendant_id
        WHERE c.ancestor_id = ? ORDER BY c.depth`
     )
-    .all(id) as { id: number; parent_id: number | null; name: string }[]
+    .all(id)
   const paths = new Map<number, string>()
   const root = rows[0]
   if (!root) return
-  const parentPath =
-    root.parent_id === null ? null : (db.prepare('SELECT path FROM tags WHERE id = ?').get(root.parent_id) as { path: string } | undefined)?.path
+  const parentPath = root.parent_id === null ? null : db.prepare<unknown[], string>('SELECT path FROM tags WHERE id = ?').pluck().get(root.parent_id)
   const up = db.prepare('UPDATE tags SET path = ? WHERE id = ?')
   for (const r of rows) {
     const base = r.id === root.id ? parentPath : r.parent_id !== null ? paths.get(r.parent_id) : null
@@ -151,15 +150,16 @@ export function moveTag(db: Database, id: number, newParentId: number | null): v
   refreshPaths(db, id)
 }
 
-const parseSynonyms = (s: string): string[] => {
+/** Synonyms JSON column → strings; malformed JSON (hand-edited / legacy catalogs) reads as no synonyms. */
+export function parseSynonyms(s: string): string[] {
   try {
     const v: unknown = JSON.parse(s)
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
   } catch {
+    // (a) bad JSON in a user-editable column: documented fallback to an empty list.
     return []
   }
 }
-export { parseSynonyms }
 
 /**
  * Merge `sourceId` into `targetId`: photo assignments move (accepted wins), children are reparented
@@ -178,7 +178,7 @@ export function mergeTag(db: Database, sourceId: number, targetId: number): void
        confidence = CASE WHEN photo_tags.status <> 'accepted' AND excluded.status = 'accepted' THEN excluded.confidence ELSE photo_tags.confidence END,
        status = CASE WHEN photo_tags.status = 'accepted' OR excluded.status = 'accepted' THEN 'accepted' ELSE photo_tags.status END`
   ).run(targetId, sourceId)
-  const children = db.prepare('SELECT id, name FROM tags WHERE parent_id = ?').all(sourceId) as { id: number; name: string }[]
+  const children = db.prepare<unknown[], { id: number; name: string }>('SELECT id, name FROM tags WHERE parent_id = ?').all(sourceId)
   for (const c of children) {
     const clash = findChild(db, targetId, c.name)
     if (clash) mergeTag(db, c.id, clash.id)
@@ -203,14 +203,13 @@ export function deleteTag(db: Database, id: number): void {
 /** Photos that carry (accepted) any tag in the given tags' subtrees. */
 export function photosWithTags(db: Database, tagIds: number[]): number[] {
   if (!tagIds.length) return []
-  return (
-    db
-      .prepare(
-        `SELECT DISTINCT pt.photo_id AS id FROM photo_tags pt
-         WHERE pt.status = 'accepted' AND pt.tag_id IN (SELECT descendant_id FROM tag_closure WHERE ancestor_id IN (SELECT value FROM json_each(?)))`
-      )
-      .all(JSON.stringify(tagIds)) as { id: number }[]
-  ).map((r) => r.id)
+  return db
+    .prepare<unknown[], number>(
+      `SELECT DISTINCT pt.photo_id AS id FROM photo_tags pt
+       WHERE pt.status = 'accepted' AND pt.tag_id IN (SELECT descendant_id FROM tag_closure WHERE ancestor_id IN (SELECT value FROM json_each(?)))`
+    )
+    .pluck()
+    .all(JSON.stringify(tagIds))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -242,13 +241,13 @@ export function snapshotTags(db: Database, ids: number[]): TagSnapshot {
   for (const id of ids) for (const d of subtreeIds(db, id)) all.add(d)
   const list = JSON.stringify([...all])
   const tags = db
-    .prepare(
+    .prepare<unknown[], TagRow & { depth: number }>(
       `SELECT t.*, (SELECT max(depth) FROM tag_closure c WHERE c.descendant_id = t.id) AS depth
        FROM tags t WHERE t.id IN (SELECT value FROM json_each(?)) ORDER BY depth`
     )
-    .all(list) as (TagRow & { depth: number })[]
-  const closure = db.prepare('SELECT * FROM tag_closure WHERE descendant_id IN (SELECT value FROM json_each(?))').all(list) as ClosureRow[]
-  const photoTags = db.prepare('SELECT * FROM photo_tags WHERE tag_id IN (SELECT value FROM json_each(?))').all(list) as PhotoTagRow[]
+    .all(list)
+  const closure = db.prepare<unknown[], ClosureRow>('SELECT * FROM tag_closure WHERE descendant_id IN (SELECT value FROM json_each(?))').all(list)
+  const photoTags = db.prepare<unknown[], PhotoTagRow>('SELECT * FROM photo_tags WHERE tag_id IN (SELECT value FROM json_each(?))').all(list)
   return { tags, closure, photoTags }
 }
 
@@ -295,11 +294,10 @@ export type PairSnapshot = { photo_id: number; tag_id: number; row: PhotoTagRow 
 
 export function snapshotPairs(db: Database, photoIds: number[], tagIds: number[]): PairSnapshot {
   const out: PairSnapshot = []
-  const get = db.prepare('SELECT * FROM photo_tags WHERE tag_id = ? AND photo_id IN (SELECT value FROM json_each(?))')
+  const get = db.prepare<unknown[], PhotoTagRow>('SELECT * FROM photo_tags WHERE tag_id = ? AND photo_id IN (SELECT value FROM json_each(?))')
   for (const t of tagIds) {
-    for (let i = 0; i < photoIds.length; i += 5000) {
-      const chunk = photoIds.slice(i, i + 5000)
-      const rows = new Map((get.all(t, JSON.stringify(chunk)) as PhotoTagRow[]).map((r) => [r.photo_id, r]))
+    for (const chunk of chunks(photoIds, 5000)) {
+      const rows = new Map(get.all(t, JSON.stringify(chunk)).map((r) => [r.photo_id, r]))
       for (const p of chunk) out.push({ photo_id: p, tag_id: t, row: rows.get(p) ?? null })
     }
   }
@@ -344,6 +342,12 @@ export function unassignTags(db: Database, photoIds: number[], tagIds: number[])
   return n
 }
 
+/** A (photo, tag) assignment key. */
+export interface PhotoTagPair {
+  photo_id: number
+  tag_id: number
+}
+
 /** Accept or reject AI suggestions (status 'suggested'); optional confidence floor for "accept all ≥ x". */
 export function reviewSuggestions(
   db: Database,
@@ -351,16 +355,13 @@ export function reviewSuggestions(
   tagIds: number[] | null,
   action: 'accept' | 'reject',
   minConfidence?: number
-): { photo_id: number; tag_id: number }[] {
+): PhotoTagPair[] {
   const rows = db
-    .prepare(
+    .prepare<unknown[], PhotoTagPair>(
       `SELECT photo_id, tag_id FROM photo_tags WHERE status = 'suggested' AND photo_id IN (SELECT value FROM json_each(?))
        ${tagIds ? 'AND tag_id IN (SELECT value FROM json_each(?))' : ''} ${minConfidence !== undefined ? 'AND coalesce(confidence, 0) >= ?' : ''}`
     )
-    .all(...[JSON.stringify(photoIds), ...(tagIds ? [JSON.stringify(tagIds)] : []), ...(minConfidence !== undefined ? [minConfidence] : [])]) as {
-    photo_id: number
-    tag_id: number
-  }[]
+    .all(JSON.stringify(photoIds), ...(tagIds ? [JSON.stringify(tagIds)] : []), ...(minConfidence !== undefined ? [minConfidence] : []))
   const up = db.prepare(`UPDATE photo_tags SET status = ? WHERE photo_id = ? AND tag_id = ? AND status = 'suggested'`)
   for (const r of rows) up.run(action === 'accept' ? 'accepted' : 'rejected', r.photo_id, r.tag_id)
   return rows

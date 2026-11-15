@@ -1,9 +1,10 @@
 import { join } from 'node:path'
 import { z } from 'zod'
 import { RpcPeer, RpcError, type Handler } from '@shared/rpc'
-import { contract, type Method } from '@shared/contract'
+import { contract, CONTRACT_VERSION, type Method } from '@shared/contract'
 import { parentEndpoint, portEndpoint, onPortHandoff } from '../node/endpoints'
 import { initLog, log } from '../node/log'
+import { installCrashHandlers } from '../node/crash'
 import { procEnv } from '../node/env'
 import { core } from './ctx'
 import { openCatalog, openThumbs } from './db'
@@ -22,6 +23,13 @@ import { coreModules } from './modules'
 
 core.env = procEnv()
 initLog(core.env.logsDir, 'core')
+// Last resort: log, flush the WAL best-effort, exit(1) → main's supervisor restarts Core with backoff.
+// (Both DBs may still be unset if the crash happens while opening the catalog.)
+installCrashHandlers({
+  cleanup: () => {
+    for (const s of [core.sql, core.thumbs]) if (s) s.db.pragma('wal_checkpoint(PASSIVE)')
+  }
+})
 core.sql = openCatalog(core.env.catalogDir, join(core.env.userData, 'backups'))
 core.thumbs = openThumbs(core.env.cacheDir)
 
@@ -40,7 +48,8 @@ const isMethod = (m: string): m is Method => m in contract
 
 function validate(method: string, params: unknown): unknown {
   if (!isMethod(method)) throw new RpcError('NOT_FOUND', `Unknown method ${method}`)
-  const r = (contract[method].params as z.ZodType).safeParse(params)
+  const schema: z.ZodType = contract[method].params
+  const r = schema.safeParse(params)
   if (!r.success) throw new RpcError('VALIDATION', `Invalid params for ${method}`, z.treeifyError(r.error))
   return r.data
 }
@@ -77,6 +86,7 @@ onPortHandoff((h, port) => {
     const peer = new RpcPeer(portEndpoint(port), rendererHandlers, { validate, onInternalError: onInternal, name: 'core<-renderer' })
     core.renderers.add(peer)
     port.on('close', () => core.renderers.delete(peer))
+    peer.emit('contract.hello', { version: CONTRACT_VERSION })
     peer.emit('core.status', { ready: true, photoCount: 0, offline: false, facesEnabled: false, firstRun: false })
   } else if (h.name === 'media') {
     core.media.set(new RpcPeer(portEndpoint(port), {}, { name: 'core->media' }))
@@ -86,9 +96,10 @@ onPortHandoff((h, port) => {
 })
 
 // Child restarts: main sends 'detach' so callers wait for the new port instead of failing forever.
+const Detach = z.object({ ctl: z.literal('detach'), name: z.enum(['media', 'ai']) })
 process.parentPort.on('message', (e) => {
-  const d = e.data as { ctl?: string; name?: string }
-  if (d?.ctl === 'detach' && (d.name === 'media' || d.name === 'ai')) core[d.name].clear()
+  const d = Detach.safeParse(e.data)
+  if (d.success) core[d.data.name].clear()
 })
 
 startScheduler()
@@ -96,9 +107,9 @@ startFtsIndexer()
 void startWatchers()
 // Startup reconciliation (LIB-04): incremental rescan of every online root catches changes made while closed.
 setTimeout(() => {
-  const roots = core.sql.q(`SELECT id FROM roots WHERE status <> 'removed'`).all() as { id: number }[]
-  for (const r of roots) void scanRoot(r.id).catch((err) => log.warn('startup scan failed', String(err)))
+  for (const id of core.sql.col(`SELECT id FROM roots WHERE status <> 'removed'`))
+    void scanRoot(id).catch((err) => log.warn('startup scan failed', String(err)))
 }, 3000)
 setInterval(() => void core.hooks.emit('idle.tick', {}), 60000).unref?.()
 
-log.info('core ready', { photos: (core.sql.q('SELECT count(*) AS n FROM photos').get() as { n: number }).n })
+log.info('core ready', { photos: core.sql.val('SELECT count(*) FROM photos') })

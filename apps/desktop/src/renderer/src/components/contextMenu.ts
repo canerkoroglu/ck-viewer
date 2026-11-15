@@ -1,5 +1,6 @@
 import type { MenuItemSpec } from '@shared/native'
 import { native } from '../lib/rpc'
+import { toastError } from '../lib/report'
 import { revealFocused, setFlag, setHidden, setRating, toggleFavorite, trashSelection } from '../lib/actions'
 import { useApp } from '../stores/app'
 
@@ -50,9 +51,9 @@ export async function photoContextMenu(): Promise<void> {
   const id = useApp.getState().focusId
   if (chosen === 'open') useApp.getState().set('viewerOpen', true)
   else if (chosen === 'reveal') await revealFocused()
-  else if (chosen === 'default' && id !== null) await native('shell.openDefault', { id })
+  else if (chosen === 'default' && id !== null) await native('shell.openDefault', { id }).catch((e: unknown) => toastError(e, 'shell.openDefault'))
   else if (chosen.startsWith('rate:')) setRating(Number(chosen.slice(5)))
-  else if (chosen.startsWith('flag:')) setFlag(chosen === 'flag:none' ? null : (chosen.slice(5) as 'pick' | 'reject'))
+  else if (chosen.startsWith('flag:')) setFlag(chosen === 'flag:none' ? null : chosen === 'flag:pick' ? 'pick' : 'reject')
   else if (chosen === 'fav') toggleFavorite()
   else if (chosen === 'hide') setHidden(!(st.nav.source.kind === 'builtin' && st.nav.source.key === 'hidden'))
   else if (chosen === 'trash') await trashSelection()

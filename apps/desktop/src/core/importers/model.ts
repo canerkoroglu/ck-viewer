@@ -80,8 +80,6 @@ export function pathKey(p: string): string {
   return s.toLowerCase()
 }
 
-export const nameKey = (n: string): string => n.normalize('NFC').toLowerCase().trim()
-
 /** Join path pieces from a source catalog (which may contain trailing/leading slashes). */
 export function joinSource(...parts: (string | null | undefined)[]): string {
   const p = join(...parts.filter((s): s is string => !!s))

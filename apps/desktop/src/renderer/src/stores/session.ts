@@ -76,14 +76,16 @@ export interface SessionInput {
 }
 
 const ALL: Source = { kind: 'builtin', key: 'all' }
+const PlainParams = z.record(z.string(), z.unknown())
 
 /** JSON-safe copy of navigation params (non-serialisable params are dropped rather than breaking the save). */
 function plainParams(p: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
   if (!p) return undefined
   try {
-    const out: unknown = JSON.parse(JSON.stringify(p))
-    return out && typeof out === 'object' && !Array.isArray(out) ? (out as Record<string, unknown>) : undefined
+    const out = PlainParams.safeParse(JSON.parse(JSON.stringify(p)))
+    return out.success ? out.data : undefined
   } catch {
+    /* cyclic / BigInt params cannot be saved: restore without them */
     return undefined
   }
 }
@@ -116,6 +118,7 @@ export function parseSession(raw: string | null): SessionSnapshot | null {
     const r = SessionSchema.safeParse(JSON.parse(raw))
     return r.success ? r.data : null
   } catch {
+    /* not JSON: no saved session */
     return null
   }
 }

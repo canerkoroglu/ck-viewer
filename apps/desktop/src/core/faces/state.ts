@@ -53,8 +53,7 @@ export function confidence(score: number | null, model: EmbedderId = activeModel
 }
 
 export function getState(key: string): string | null {
-  const r = core.sql.q('SELECT value FROM face_state WHERE key = ?').get(key) as { value: string } | undefined
-  return r?.value ?? null
+  return core.sql.val<string>('SELECT value FROM face_state WHERE key = ?', key) ?? null
 }
 
 export function setState(key: string, value: string | null): void {

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Sparkles, X } from 'lucide-react'
 import type { SelectionTagDTO, SuggestionDTO, TagDTO } from '@shared/contract/tags'
 import { onEvent, rpc } from '../../lib/rpc'
+import { logged } from '../../lib/report'
 import { selectionDto, useApp } from '../../stores/app'
 import type { InspectorProps } from '../types'
 import { Section, cx } from '../../components/ui'
@@ -40,6 +41,17 @@ function groupSuggestions(rows: SuggestionDTO[]): SuggestionGroup[] {
   return [...m.values()].sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
 }
 
+/** Chips and suggestion groups of a single photo, straight from its detail. */
+function fromDetail(detail: NonNullable<InspectorProps['detail']>): { chips: Chip[]; suggestions: SuggestionGroup[] } {
+  return {
+    chips: detail.tags.filter((t) => t.status === 'accepted').map((t) => ({ id: t.id, path: t.path, name: t.name, color: null, count: 1 })),
+    suggestions: detail.tags
+      .filter((t) => t.status === 'suggested')
+      .map((t) => ({ tagId: t.id, path: t.path, name: t.name, confidence: t.confidence, source: t.source, photos: 1 }))
+      .sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
+  }
+}
+
 function TagInput({ onApply }: { onApply: (t: { tagId?: number; path?: string }) => void }) {
   const [q, setQ] = useState('')
   const [sugs, setSugs] = useState<TagDTO[]>([])
@@ -54,13 +66,23 @@ function TagInput({ onApply }: { onApply: (t: { tagId?: number; path?: string })
     return () => window.removeEventListener(FOCUS_TAGS_EVENT, focus)
   }, [])
   useEffect(() => {
-    if (!q.trim()) return setSugs([])
+    if (!q.trim()) return
     let alive = true
-    void rpc('tags.search', { text: q, limit: 8 }).then((r) => alive && (setSugs(r), setHi(0)))
+    void rpc('tags.search', { text: q, limit: 8 })
+      .then((r) => {
+        if (!alive) return
+        setSugs(r)
+        setHi(0)
+      })
+      .catch(logged('organize.tagInput.search'))
     return () => {
       alive = false
     }
   }, [q])
+  const changeQ = (v: string) => {
+    setQ(v)
+    if (!v.trim()) setSugs([])
+  }
   const submit = (t?: TagDTO) => {
     const text = q.trim()
     if (t) onApply({ tagId: t.id })
@@ -83,7 +105,7 @@ function TagInput({ onApply }: { onApply: (t: { tagId?: number; path?: string })
         value={q}
         placeholder="Add tag…  (T)"
         aria-label="Add tag"
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => changeQ(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' && sugs.length) {
             e.preventDefault()
@@ -96,7 +118,7 @@ function TagInput({ onApply }: { onApply: (t: { tagId?: number; path?: string })
             // Exact match wins; a typed hierarchy creates the path; otherwise the highlighted suggestion.
             submit(exact ?? (/[|>]/.test(q) ? undefined : sugs[hi]))
           } else if (e.key === 'Escape') {
-            setQ('')
+            changeQ('')
             ref.current?.blur()
           }
         }}
@@ -139,40 +161,35 @@ function TagInput({ onApply }: { onApply: (t: { tagId?: number; path?: string })
 }
 
 export function TagsPanel({ detail, count, refresh }: InspectorProps) {
-  const [chips, setChips] = useState<Chip[]>([])
-  const [suggestions, setSuggestions] = useState<SuggestionGroup[]>([])
+  const [multiChips, setMultiChips] = useState<Chip[]>([])
+  const [multiSuggestions, setMultiSuggestions] = useState<SuggestionGroup[]>([])
   const { data: slots } = useQuickSlots()
   const { data: allTags } = useTags()
   const multi = count > 1
-  const load = useCallback(() => {
+  // One photo: chips and suggestions come with the detail; several: loaded for the selection and kept live.
+  const single = useMemo(() => (!multi && detail ? fromDetail(detail) : null), [multi, detail])
+  const loadMulti = useCallback(() => {
     const sel = selectionDto()
-    if (!sel) {
-      setChips([])
-      setSuggestions([])
-      return
-    }
-    if (!multi && detail) {
-      setChips(detail.tags.filter((t) => t.status === 'accepted').map((t) => ({ id: t.id, path: t.path, name: t.name, color: null, count: 1 })))
-      setSuggestions(
-        detail.tags
-          .filter((t) => t.status === 'suggested')
-          .map((t) => ({ tagId: t.id, path: t.path, name: t.name, confidence: t.confidence, source: t.source, photos: 1 }))
-          .sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
-      )
-      return
-    }
-    void rpc('tags.forSelection', { sel }).then((r: SelectionTagDTO[]) => setChips(r))
-    void rpc('tags.suggestions', { sel }).then((r) => setSuggestions(groupSuggestions(r)))
-  }, [detail, multi])
+    if (!sel) return
+    void rpc('tags.forSelection', { sel })
+      .then((r: SelectionTagDTO[]) => setMultiChips(r))
+      .catch(logged('organize.tagsPanel.chips'))
+    void rpc('tags.suggestions', { sel })
+      .then((r) => setMultiSuggestions(groupSuggestions(r)))
+      .catch(logged('organize.tagsPanel.suggestions'))
+  }, [])
   useEffect(() => {
-    load()
-    if (!multi) return
-    const offs = [onEvent('tags.changed', load), onEvent('photo.changed', load)]
+    // `detail` follows the focus: a changed multi-selection reloads with it.
+    if (!multi || !detail) return
+    loadMulti()
+    const offs = [onEvent('tags.changed', loadMulti), onEvent('photo.changed', loadMulti)]
     return () => offs.forEach((o) => o())
-  }, [load, multi])
+  }, [loadMulti, multi, detail])
   if (!detail) return null
+  const chips = single ? single.chips : multiChips
+  const suggestions = single ? single.suggestions : multiSuggestions
   const colors = new Map(allTags.map((t) => [t.id, t.color]))
-  const after = () => (multi ? load() : refresh())
+  const after = () => (multi ? loadMulti() : refresh())
   const apply = async (t: { tagId?: number; path?: string }) => {
     const sel = selectionDto()
     if (!sel) return

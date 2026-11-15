@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MemoriesHomeDTO, MemoryCardDTO } from '@shared/contract/memories'
 import { errMessage, onEvent, rpc } from '../../lib/rpc'
+import { reportError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { openTarget } from '../goto/savedActions'
-
-/** Renderer-local calendar date (YYYY-MM-DD): Core compares it with wall-clock taken dates. */
-export function localToday(now = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`
-}
+import { localToday } from './day'
 
 export const openCard = (c: MemoryCardDTO): void => openTarget({ source: c.source, rules: c.rules, text: '', label: c.label })
 
@@ -27,7 +23,11 @@ export function useMemories(): { data: MemoriesHomeDTO | null; error: string | n
         setData(d)
         setError(null)
       })
-      .catch((e: unknown) => n === seq.current && setError(errMessage(e)))
+      .catch((e: unknown) => {
+        // Shown in place of the screen when nothing is loaded yet; a failed refresh keeps the previous cards.
+        reportError('memories.home', e)
+        if (n === seq.current) setError(errMessage(e))
+      })
   }, [])
   useEffect(() => {
     reload()

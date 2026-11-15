@@ -1,3 +1,5 @@
+import { nameKey } from '../util'
+
 /**
  * Batch-rename templates (LIB-08): pure rendering + collision planning, shared by rename and export.
  *
@@ -143,7 +145,6 @@ export function renderStem(parts: Part[], c: NameContext): string {
 }
 
 export const joinName = (stem: string, ext: string) => (ext ? `${stem}.${ext}` : stem)
-export const nameKey = (name: string) => name.normalize('NFC').toLowerCase()
 
 export function splitName(name: string): { stem: string; ext: string } {
   const i = name.lastIndexOf('.')

@@ -2,41 +2,47 @@ import type { Database } from 'better-sqlite3'
 import { SEP } from '../tags/model'
 import type { XmpState } from './sidecar'
 
+interface PhotoXmpRow {
+  rating: number
+  flag: XmpState['flag']
+  color_label: XmpState['label']
+  title: string | null
+  caption: string | null
+  taken_local: number | null
+  taken_offset_min: number | null
+  taken_source: string | null
+  user_rev: number
+  xmp_synced_rev: number
+}
+
+interface LocationRow {
+  lat: number
+  lon: number
+  alt: number | null
+  source: string
+}
+
 /** Catalog state of one photo as written to its XMP sidecar. */
 export function loadXmpState(db: Database, photoId: number): { state: XmpState; userRev: number; syncedRev: number } | null {
   const p = db
-    .prepare(
+    .prepare<unknown[], PhotoXmpRow>(
       `SELECT rating, flag, color_label, title, caption, taken_local, taken_offset_min, taken_source, user_rev, xmp_synced_rev
        FROM photos WHERE id = ?`
     )
-    .get(photoId) as
-    | {
-        rating: number
-        flag: XmpState['flag']
-        color_label: XmpState['label']
-        title: string | null
-        caption: string | null
-        taken_local: number | null
-        taken_offset_min: number | null
-        taken_source: string | null
-        user_rev: number
-        xmp_synced_rev: number
-      }
-    | undefined
+    .get(photoId)
   if (!p) return null
   // Accepted tags whose own or any ancestor's "do not export" flag is off.
-  const tags = (
-    db
-      .prepare(
-        `SELECT t.path FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
-         WHERE pt.photo_id = ? AND pt.status = 'accepted'
-           AND NOT EXISTS (SELECT 1 FROM tag_closure c JOIN tags a ON a.id = c.ancestor_id WHERE c.descendant_id = t.id AND a.exportable = 0)
-         ORDER BY t.path`
-      )
-      .all(photoId) as { path: string }[]
-  ).map((r) => r.path.split(SEP))
-  const loc = db.prepare(`SELECT lat, lon, alt, source FROM photo_location WHERE photo_id = ?`).get(photoId) as
-    { lat: number; lon: number; alt: number | null; source: string } | undefined
+  const tags = db
+    .prepare<unknown[], string>(
+      `SELECT t.path FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
+       WHERE pt.photo_id = ? AND pt.status = 'accepted'
+         AND NOT EXISTS (SELECT 1 FROM tag_closure c JOIN tags a ON a.id = c.ancestor_id WHERE c.descendant_id = t.id AND a.exportable = 0)
+       ORDER BY t.path`
+    )
+    .pluck()
+    .all(photoId)
+    .map((path) => path.split(SEP))
+  const loc = db.prepare<unknown[], LocationRow>(`SELECT lat, lon, alt, source FROM photo_location WHERE photo_id = ?`).get(photoId)
   return {
     state: {
       rating: p.rating,

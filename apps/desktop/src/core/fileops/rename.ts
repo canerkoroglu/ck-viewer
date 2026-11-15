@@ -75,10 +75,12 @@ export function planRename(ids: number[], opts: RenameOptions): RenamePlan {
   const rows: ItemRow[] = []
   const sidecars = new Map<number, SidecarRow[]>()
   for (const c of chunks(ids)) {
-    rows.push(...(core.sql.db.prepare(`${ITEM_SQL}(${qs(c.length)})`).all(...c) as ItemRow[]))
+    rows.push(...core.sql.db.prepare<unknown[], ItemRow>(`${ITEM_SQL}(${qs(c.length)})`).all(...c))
     const sc = core.sql.db
-      .prepare(`SELECT id, photo_id, folder_id, name FROM files WHERE role = 'sidecar_xmp' AND status = 'present' AND photo_id IN (${qs(c.length)})`)
-      .all(...c) as SidecarRow[]
+      .prepare<unknown[], SidecarRow>(
+        `SELECT id, photo_id, folder_id, name FROM files WHERE role = 'sidecar_xmp' AND status = 'present' AND photo_id IN (${qs(c.length)})`
+      )
+      .all(...c)
     for (const s of sc) sidecars.set(s.photo_id, [...(sidecars.get(s.photo_id) ?? []), s])
   }
   if (opts.sort === 'selection') {
@@ -118,12 +120,12 @@ export function planRename(ids: number[], opts: RenameOptions): RenamePlan {
   const byFolder = new Map(rows.map((r) => [r.folder_id, r]))
   const occupied = (folder: string | number): string[] => {
     const r = byFolder.get(Number(folder))!
-    const names = (core.sql.q('SELECT name FROM files WHERE folder_id = ?').all(r.folder_id) as { name: string }[]).map((x) => x.name)
+    const names = core.sql.col<string>('SELECT name FROM files WHERE folder_id = ?', r.folder_id)
     if (r.root_status === 'online') {
       try {
         names.push(...readdirSync(folderAbs(r)))
       } catch {
-        /* folder vanished: catalog names only */
+        // Folder vanished or unreadable: plan against catalog names only.
       }
     }
     return names
@@ -230,7 +232,7 @@ export function applyRename(ids: number[], opts: RenameOptions): Promise<FileOpR
 
 export function undoBatch(batchId: number): Promise<FileOpResultDTO> {
   return exclusive(() => {
-    const b = core.sql.q(`SELECT label, state FROM file_ops_batches WHERE id = ?`).get(batchId) as { label: string; state: string } | undefined
+    const b = core.sql.get<{ label: string; state: string }>(`SELECT label, state FROM file_ops_batches WHERE id = ?`, batchId)
     if (!b) throw new RpcError('NOT_FOUND', 'File operation not found')
     if (b.state !== 'applied' && b.state !== 'partial') throw new RpcError('CONFLICT', `This operation can't be undone (${b.state})`)
     const label = `Undo ${b.label.charAt(0).toLowerCase()}${b.label.slice(1)}`
@@ -240,14 +242,23 @@ export function undoBatch(batchId: number): Promise<FileOpResultDTO> {
   })
 }
 
+interface UndoneRow {
+  file_id: number | null
+  photo_id: number | null
+  role: string | null
+  from_path: string
+  to_path: string
+}
+
 /** Redo after undo: a new batch replaying the undone renames. */
 export function redoBatch(batchId: number): Promise<FileOpResultDTO> {
   return exclusive(() => {
-    const b = core.sql.q(`SELECT label, template FROM file_ops_batches WHERE id = ?`).get(batchId) as { label: string; template: string | null } | undefined
+    const b = core.sql.get<{ label: string; template: string | null }>(`SELECT label, template FROM file_ops_batches WHERE id = ?`, batchId)
     if (!b) throw new RpcError('NOT_FOUND', 'File operation not found')
-    const rows = core.sql
-      .q(`SELECT file_id, photo_id, role, from_path, to_path FROM file_ops_journal WHERE batch_id = ? AND op = 'rename' AND status = 'undone' ORDER BY id`)
-      .all(batchId) as { file_id: number | null; photo_id: number | null; role: string | null; from_path: string; to_path: string }[]
+    const rows = core.sql.all<UndoneRow>(
+      `SELECT file_id, photo_id, role, from_path, to_path FROM file_ops_journal WHERE batch_id = ? AND op = 'rename' AND status = 'undone' ORDER BY id`,
+      batchId
+    )
     const ops: PlannedOp[] = rows
       .filter((r) => r.file_id !== null && r.photo_id !== null)
       .map((r) => ({ fileId: r.file_id!, photoId: r.photo_id!, role: r.role === 'sidecar_xmp' ? 'sidecar_xmp' : 'primary', from: r.from_path, to: r.to_path }))
@@ -259,25 +270,28 @@ export function redoBatch(batchId: number): Promise<FileOpResultDTO> {
   })
 }
 
+interface BatchRow {
+  id: number
+  label: string
+  template: string | null
+  item_count: number
+  state: string
+  error: string | null
+  created_at: number
+  finished_at: number | null
+  undone_at: number | null
+  applied: number
+}
+
 export function listBatches(limit = 50): FileOpsBatchDTO[] {
-  const rows = core.sql
-    .q(
-      `SELECT b.*, (SELECT count(*) FROM file_ops_journal j WHERE j.batch_id = b.id AND j.op = 'rename' AND j.status = 'applied') AS applied
-       FROM file_ops_batches b ORDER BY b.created_at DESC, b.id DESC LIMIT ?`
-    )
-    .all(limit) as {
-    id: number
-    label: string
-    template: string | null
-    item_count: number
-    state: string
-    error: string | null
-    created_at: number
-    finished_at: number | null
-    undone_at: number | null
-    applied: number
-  }[]
-  const samples = core.sql.q(`SELECT from_path, to_path FROM file_ops_journal WHERE batch_id = ? AND op = 'rename' AND role = 'primary' ORDER BY id LIMIT 3`)
+  const rows = core.sql.all<BatchRow>(
+    `SELECT b.*, (SELECT count(*) FROM file_ops_journal j WHERE j.batch_id = b.id AND j.op = 'rename' AND j.status = 'applied') AS applied
+     FROM file_ops_batches b ORDER BY b.created_at DESC, b.id DESC LIMIT ?`,
+    limit
+  )
+  const samples = core.sql.q<{ from_path: string; to_path: string }>(
+    `SELECT from_path, to_path FROM file_ops_journal WHERE batch_id = ? AND op = 'rename' AND role = 'primary' ORDER BY id LIMIT 3`
+  )
   return rows.map((r) => ({
     id: r.id,
     label: r.label,
@@ -290,7 +304,7 @@ export function listBatches(limit = 50): FileOpsBatchDTO[] {
     undoneAt: r.undone_at,
     applied: r.applied,
     canUndo: (r.state === 'applied' || r.state === 'partial') && r.applied > 0,
-    samples: (samples.all(r.id) as { from_path: string; to_path: string }[]).map((s) => ({
+    samples: samples.all(r.id).map((s) => ({
       from: s.from_path.split(/[\\/]/).pop() ?? s.from_path,
       to: s.to_path.split(/[\\/]/).pop() ?? s.to_path
     }))
