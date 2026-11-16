@@ -6,6 +6,7 @@ import { parentEndpoint, portEndpoint, onPortHandoff } from '../node/endpoints'
 import { initLog, log } from '../node/log'
 import { installCrashHandlers } from '../node/crash'
 import { procEnv } from '../node/env'
+import { setLocale } from '@shared/i18n'
 import { core } from './ctx'
 import { openCatalog, openThumbs } from './db'
 import { startScheduler, setPowerState } from './scheduler'
@@ -23,6 +24,7 @@ import { coreModules } from './modules'
  */
 
 core.env = procEnv()
+setLocale(process.env.CK_LOCALE)
 initLog(core.env.logsDir, 'core')
 // Last resort: log, flush the WAL best-effort, exit(1) → main's supervisor restarts Core with backoff.
 // (Both DBs may still be unset if the crash happens while opening the catalog.)

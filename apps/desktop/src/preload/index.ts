@@ -65,7 +65,9 @@ const api: CkApi = {
     return () => void ipcRenderer.removeListener('ck:command', fn)
   },
   pathForFile: (file) => webUtils.getPathForFile(file),
-  platform: process.platform
+  platform: process.platform,
+  // Main passes the launch locale as `--ck-locale=<tag>` (webPreferences.additionalArguments).
+  locale: process.argv.find((a) => a.startsWith('--ck-locale='))?.slice('--ck-locale='.length) ?? 'en'
 }
 
 contextBridge.exposeInMainWorld('ck', api)

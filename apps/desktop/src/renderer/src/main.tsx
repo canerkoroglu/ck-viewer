@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- must run first: sets the UI locale before any module formats text
+import './locale'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'

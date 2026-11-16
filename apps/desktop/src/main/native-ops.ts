@@ -55,6 +55,8 @@ export const NATIVE_SCHEMAS: { [K in NativeOp]: z.ZodType<NativeOps[K]['args']> 
   'app.info': z.object({}).strict(),
   'app.egressLog': z.object({ limit: z.number().int().max(5000).optional() }).strict(),
   'app.setOffline': z.object({ on: z.boolean() }).strict(),
+  'app.setLanguage': z.object({ language: z.string().min(1).max(35) }).strict(),
+  'app.relaunch': z.object({}).strict(),
   'window.fullscreen': z.object({ on: z.boolean().optional() }).strict(),
   'secrets.seal': z.object({ plain: z.string().max(4096) }).strict(),
   'app.takeOpened': z.object({}).strict(),
@@ -67,7 +69,8 @@ export const NATIVE_SCHEMAS: { [K in NativeOp]: z.ZodType<NativeOps[K]['args']> 
   'crash.delete': z.object({}).strict(),
   'cache.location': z.object({}).strict(),
   'cache.chooseLocation': z.object({}).strict(),
-  'cache.resetLocation': z.object({}).strict()
+  'cache.resetLocation': z.object({}).strict(),
+  'update.installFromFile': z.object({}).strict()
 }
 
 /** Own keys only: `'toString' in NATIVE_SCHEMAS` is true, `Object.hasOwn` is not. */

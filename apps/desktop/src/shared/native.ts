@@ -28,6 +28,18 @@ export interface AppInfo {
   offline: boolean
   /** macOS accent colour as `#rrggbb` (System Settings › Appearance), null elsewhere. */
   accent: string | null
+  /** "Install Update from File…" (SYS-07): null when not offered (only macOS has it; the Microsoft Store updates Windows). */
+  update: UpdateSupport | null
+  /** Active UI locale for this launch and the chosen language ('system' or a locale tag; changes apply at restart). */
+  locale: string
+  language: string
+  /** Locales with a message catalog. */
+  locales: string[]
+}
+
+export interface UpdateSupport {
+  /** Why the item is disabled (null: enabled), e.g. a development build. */
+  disabled: string | null
 }
 
 /** Local crash reports (SYS-01): minidumps kept on this Mac, never uploaded. */
@@ -78,6 +90,9 @@ export interface NativeOps {
   'app.info': { args: Record<string, never>; result: AppInfo }
   'app.egressLog': { args: { limit?: number }; result: unknown[] }
   'app.setOffline': { args: { on: boolean }; result: void }
+  /** Settings › General › Language: stored for the next launch. */
+  'app.setLanguage': { args: { language: string }; result: void }
+  'app.relaunch': { args: Record<string, never>; result: void }
   'window.fullscreen': { args: { on?: boolean }; result: boolean }
   'secrets.seal': { args: { plain: string }; result: string }
   /** Files/folders opened from Finder since the last call (queued before the window was ready too). */
@@ -96,6 +111,8 @@ export interface NativeOps {
   /** Folder picker; null when cancelled. Applies at the next launch. */
   'cache.chooseLocation': { args: Record<string, never>; result: CacheLocationInfo | null }
   'cache.resetLocation': { args: Record<string, never>; result: CacheLocationInfo }
+  /** SYS-07: pick a downloaded .dmg/.zip, verify it, confirm, then quit and install (native dialogs report every outcome). */
+  'update.installFromFile': { args: Record<string, never>; result: void }
 }
 
 export type NativeOp = keyof NativeOps

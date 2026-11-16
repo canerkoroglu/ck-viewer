@@ -18,7 +18,9 @@ const BootPrefsSchema = z.object({
   offline: z.boolean().default(false),
   crashReports: z.boolean().default(false),
   cacheDir: z.string().min(1).nullable().default(null),
-  activeCacheDir: z.string().min(1).nullable().default(null)
+  activeCacheDir: z.string().min(1).nullable().default(null),
+  /** UI language (SYS-06): 'system' = the OS preference, else a catalog locale tag. Applies at launch. */
+  language: z.string().min(1).default('system')
 })
 export type BootPrefs = z.output<typeof BootPrefsSchema>
 

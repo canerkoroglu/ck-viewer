@@ -3,6 +3,7 @@ import { parentEndpoint, portEndpoint, onPortHandoff } from '../node/endpoints'
 import { initLog, log } from '../node/log'
 import { installCrashHandlers } from '../node/crash'
 import { procEnv } from '../node/env'
+import { setLocale } from '@shared/i18n'
 import { ai } from './ctx'
 import { openVectors } from './vectors'
 import * as faces from './features/faces'
@@ -15,6 +16,7 @@ import { configureOrt } from './ort'
  */
 
 ai.env = procEnv()
+setLocale(process.env.CK_LOCALE)
 initLog(ai.env.logsDir, 'ai')
 const checkpoint = () => ai.vectors.pragma('wal_checkpoint(TRUNCATE)')
 // exit(1) on anything unhandled (the supervisor restarts us); flush vectors.sqlite's WAL first, best effort.

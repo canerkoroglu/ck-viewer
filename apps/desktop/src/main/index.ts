@@ -15,6 +15,8 @@ import { llmMainHandlers } from './llm'
 import { initLog, log } from '../node/log'
 import { offlineAtLaunch, writeBootPrefs } from './boot-prefs'
 import { initBootState, initCacheDir } from './system'
+import { reportUpdateResult } from './updater'
+import { getLocale, setLocale } from '@shared/i18n'
 
 /** Main process: thin broker (SYSTEM_ARCHITECTURE §2.1). No SQL except thumbs PK lookups; no decoding. */
 
@@ -78,7 +80,9 @@ function createWindow(): BrowserWindow {
       webSecurity: true,
       webviewTag: false,
       allowRunningInsecureContent: false,
-      spellcheck: false
+      spellcheck: false,
+      // UI locale for this launch; the preload reads it synchronously so the first render is already localized.
+      additionalArguments: [`--ck-locale=${getLocale()}`]
     }
   })
   win.once('ready-to-show', () => win.show())
@@ -108,6 +112,8 @@ function hardenSession(): void {
 app.whenReady().then(async () => {
   const userData = app.getPath('userData')
   initLog(join(userData, 'logs'), 'main')
+  // Settings › General › Language, else the OS preference; English when no catalog matches (SYS-06).
+  setLocale(boot.language === 'system' ? (app.getPreferredSystemLanguages()[0] ?? app.getLocale()) : boot.language)
   initNet(userData, resourcesDir)
   // Offline from the very first gateway request (SYS-02): the mirrored setting, or offline until Core reports it.
   setOffline(offlineAtLaunch(boot))
@@ -129,7 +135,13 @@ app.whenReady().then(async () => {
 
   startProcesses({
     outDir,
-    env: { CK_USER_DATA: userData, CK_RESOURCES: resourcesDir, CK_CACHE_DIR: cacheDir, ...(dev ? { CK_DEV: '1' } : {}) },
+    env: {
+      CK_USER_DATA: userData,
+      CK_RESOURCES: resourcesDir,
+      CK_CACHE_DIR: cacheDir,
+      CK_LOCALE: getLocale(),
+      ...(dev ? { CK_DEV: '1' } : {})
+    },
     mainHandlers: {
       ...llmMainHandlers,
       ...mapMainHandlers,
@@ -189,6 +201,8 @@ app.whenReady().then(async () => {
   // Dark until the renderer applies the saved theme (app.setTheme), so a dark-theme launch never flashes white.
   nativeTheme.themeSource = 'dark'
   mainWindow = createWindow()
+  // SYS-07: the update helper's outcome from the previous quit (a failure is shown once).
+  void reportUpdateResult().catch((err: unknown) => log.warn('update: status unreadable', String(err)))
   app.on('activate', () => {
     if (!BrowserWindow.getAllWindows().length) mainWindow = createWindow()
   })

@@ -45,6 +45,8 @@ pnpm dist:mac        # → apps/desktop/dist/CK Viewer-<version>-arm64.dmg (+ .z
 
 Without notarization, open the app the first time with right-click → **Open**, or run `xattr -dr com.apple.quarantine "/Applications/CK Viewer.app"`. The release build also regenerates `resources/licenses/THIRD_PARTY_NOTICES.txt` from the production dependency tree (`scripts/gen-notices.mjs`).
 
+**Updating.** There is no update server and the app never checks for updates. To update an installed copy, use **CK Viewer › Install Update from File…** (or Settings › About) and pick the new `.dmg` or `.zip` from `pnpm dist:mac`. The app inside is verified first: `codesign --verify --deep --strict`, the same Team ID as the running app (ad-hoc builds refuse), the same bundle id, a newer version (equal offers Reinstall, older needs an explicit Downgrade) and Gatekeeper acceptance (`spctl`, i.e. notarized). After confirmation it is copied next to the installed bundle, the app quits and a small helper moves the old bundle to the Trash, puts the new one in its place and relaunches it; any failure keeps the installed app. The folder holding the app must be writable by your account (no admin prompt), and the item is disabled in development builds. Windows updates come from the Microsoft Store. The helper logs to `logs/update-helper.log` in the app's data folder.
+
 ## Build the Windows Microsoft Store package
 
 On Windows (x64), or with the manual **Microsoft Store package** GitHub Actions workflow (`.github/workflows/msstore.yml`):

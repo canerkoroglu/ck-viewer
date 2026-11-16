@@ -5,6 +5,7 @@ import { parentEndpoint, portEndpoint, onPortHandoff } from '../node/endpoints'
 import { initLog, log } from '../node/log'
 import { installCrashHandlers } from '../node/crash'
 import { procEnv } from '../node/env'
+import { setLocale } from '@shared/i18n'
 import {
   analysisImage,
   analysisWithInfo,
@@ -38,6 +39,7 @@ import { exposureOf, type Exposure } from '@shared/exposure'
  */
 
 const env = procEnv()
+setLocale(process.env.CK_LOCALE)
 initLog(env.logsDir, 'media')
 // Stateless: exit(1) on anything unhandled and let the supervisor restart us (the exit hook below removes temp files).
 installCrashHandlers()

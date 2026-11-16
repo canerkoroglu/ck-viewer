@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { AppInfo } from '@shared/native'
 import { native } from '../../lib/rpc'
 import { logged } from '../../lib/report'
-import { cx } from '../../components/ui'
+import { Button, cx } from '../../components/ui'
 import { ExternalLink, Group } from './parts'
 
 /** Settings › About: version, runtime details, acknowledgements and third-party notices. */
@@ -56,7 +56,22 @@ export function AboutPanel() {
         <div>
           <div className="text-[17px] font-semibold">CK Viewer</div>
           <div className="text-[12px] text-muted">Fast, private, offline-first photo manager</div>
-          {info && <div className="mt-0.5 text-[12px] text-muted tabular">Version {info.version}</div>}
+          {info && (
+            <div className="mt-0.5 flex items-center gap-3 text-[12px] text-muted tabular">
+              Version {info.version}
+              {info.update && (
+                <Button
+                  size="sm"
+                  disabled={!!info.update.disabled}
+                  title={info.update.disabled ?? 'Install a CK Viewer .dmg or .zip you downloaded'}
+                  onClick={() => void native('update.installFromFile', {}).catch(logged('update.installFromFile'))}
+                >
+                  Install Update from File…
+                </Button>
+              )}
+            </div>
+          )}
+          {info?.update?.disabled && <div className="mt-1 max-w-[420px] text-[11px] text-faint">{info.update.disabled}</div>}
         </div>
       </div>
       {info && (

@@ -8,7 +8,11 @@ import { sealSecret } from './secrets'
 import { issueToken } from './path-tokens'
 import { accentHex, buildMenu, checkNativeOp, parseNativeArgs, trashPrompt } from './native-ops'
 import { cacheLocation, chooseCacheLocation, crashReports, deleteCrashReports, resetCacheLocation, revealCrashReports, setCrashReports } from './system'
+import { installUpdateFromFile } from './updater'
+import { updateSupport } from './update-file'
 import { log } from '../node/log'
+import { getLocale, LOCALES } from '@shared/i18n'
+import { readBootPrefs, writeBootPrefs } from './boot-prefs'
 
 /**
  * Privileged renderer → main operations (SYSTEM_ARCHITECTURE §3.4): fixed allowlist, zod-validated,
@@ -128,10 +132,22 @@ const impl: Impl = {
     arch: process.arch,
     userData: app.getPath('userData'),
     offline: isOffline(),
-    accent: accentColor()
+    accent: accentColor(),
+    update: updateSupport(process.platform, app.isPackaged),
+    locale: getLocale(),
+    language: readBootPrefs(app.getPath('userData')).language,
+    locales: LOCALES
   }),
   'app.egressLog': ({ limit }) => readEgressLog(limit),
   'app.setOffline': ({ on }) => setOffline(on),
+  'app.setLanguage': ({ language }) => {
+    if (language !== 'system' && !LOCALES.includes(language)) throw new Error(`unsupported language: ${language}`)
+    writeBootPrefs(app.getPath('userData'), { language })
+  },
+  'app.relaunch': () => {
+    app.relaunch()
+    app.quit()
+  },
   'window.fullscreen'({ on }, e) {
     const w = winOf(e)
     if (!w) return false
@@ -170,7 +186,8 @@ const impl: Impl = {
   'crash.delete': () => deleteCrashReports(),
   'cache.location': () => cacheLocation(),
   'cache.chooseLocation': (_a, e) => chooseCacheLocation(winOf(e)),
-  'cache.resetLocation': () => resetCacheLocation()
+  'cache.resetLocation': () => resetCacheLocation(),
+  'update.installFromFile': (_a, e) => installUpdateFromFile(winOf(e))
 }
 
 /** Paths Finder opened with the app (open-file / second instance), waiting for the renderer to take them. */

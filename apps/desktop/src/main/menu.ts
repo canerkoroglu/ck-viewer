@@ -1,16 +1,31 @@
 import { app, BrowserWindow, Menu, shell, type MenuItemConstructorOptions } from 'electron'
 import type { MenuCommand } from '@shared/native'
+import { installUpdateFromFile } from './updater'
+import { updateSupport } from './update-file'
 
 /** Native app menu (UI_UX §8: full menu bar on macOS). Items send commands to the focused renderer. */
 export function buildAppMenu(): void {
   const send = (cmd: MenuCommand) => () => BrowserWindow.getFocusedWindow()?.webContents.send('ck:command', cmd)
   const isMac = process.platform === 'darwin'
+  // SYS-07: macOS only (null elsewhere); disabled with the reason as tooltip in development builds.
+  const update = updateSupport(process.platform, app.isPackaged)
+  const updateItems: MenuItemConstructorOptions[] = update
+    ? [
+        {
+          label: 'Install Update from File…',
+          enabled: !update.disabled,
+          toolTip: update.disabled ?? undefined,
+          click: () => void installUpdateFromFile(BrowserWindow.getFocusedWindow() ?? undefined)
+        }
+      ]
+    : []
   const appMenu: MenuItemConstructorOptions[] = isMac
     ? [
         {
           label: app.name,
           submenu: [
             { role: 'about' },
+            ...updateItems,
             { type: 'separator' },
             { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: send('settings') },
             { type: 'separator' },
