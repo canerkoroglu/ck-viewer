@@ -97,6 +97,11 @@ function sourceAsRule(src: Source): { rule: RuleNode | null; note: string | null
       }
     case 'bbox':
       return { rule: { field: 'bbox', cmp: 'in', value: [src.minLat, src.minLon, src.maxLat, src.maxLon] }, note: null }
+    case 'label': {
+      // By name: the rule editor shows and edits custom labels as text.
+      const name = core.sql.val<string>('SELECT name FROM custom_labels WHERE id = ?', src.id)
+      return { rule: { field: 'custom_label', cmp: 'has', value: [name ?? src.id] }, note: null }
+    }
     default:
       return {
         rule: null,

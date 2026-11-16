@@ -7,6 +7,7 @@ import { Button, IconButton, Toggle } from '../../components/ui'
 import { Field, Group } from './parts'
 import { parseEgressRows, summarizeEgress, type Egress } from './privacy'
 import { setSetting, useSettings } from './useSettings'
+import { CrashReportsGroup } from './CrashReports'
 
 /** Settings › Privacy: offline mode, what stays local, and the network activity log. */
 export function PrivacyPanel() {
@@ -32,11 +33,12 @@ export function PrivacyPanel() {
       <Group title="Network">
         <Field
           label="Offline mode"
-          description="Block every network request: map tiles come only from the local cache, model downloads and online services are disabled. Browsing, search, faces and duplicates keep working."
+          description="Block every network request: maps come only from the local cache, downloaded offline areas and the built-in world map; model downloads, map area downloads and online services are disabled. Browsing, search, faces and duplicates keep working."
         >
           <Toggle label="Offline mode" checked={s?.['privacy.offline'] ?? false} disabled={!s} onChange={(v) => void setSetting('privacy.offline', v)} />
         </Field>
       </Group>
+      <CrashReportsGroup />
       <Group title="What never leaves this Mac">
         <div className="flex gap-3 px-4 py-3 text-[12px] leading-[1.55] text-muted">
           <ShieldCheck size={18} className="mt-0.5 shrink-0 text-ok" />
@@ -48,8 +50,10 @@ export function PrivacyPanel() {
           </ul>
         </div>
         <div className="px-4 py-3 text-[12px] leading-[1.55] text-muted">
-          The only network traffic is map tiles you look at (OpenFreeMap, OpenStreetMap, terrain and imagery tiles, cached for 30 days), model files you choose
-          to download, and AI providers you configure yourself. Each request is listed below. There is no telemetry, analytics or account.
+          The only network traffic is map tiles you look at (OpenFreeMap, OpenStreetMap, terrain and imagery tiles, cached for 30 days), map areas you download
+          for offline use, model files you choose to download, place searches you send online (only if you turn on online place search in Maps &amp; Places —
+          just the search text goes to Photon or Nominatim), and AI providers you configure yourself. Each request is listed below. There is no telemetry,
+          analytics or account.
         </div>
       </Group>
       <Group

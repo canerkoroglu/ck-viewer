@@ -24,6 +24,9 @@ export function openVectors(catalogDir: string): Database.Database {
       model_id TEXT NOT NULL, person_id INTEGER NOT NULL, idx INTEGER NOT NULL, enc INTEGER NOT NULL DEFAULT 0,
       vec BLOB NOT NULL, support INTEGER NOT NULL, PRIMARY KEY (model_id, person_id, idx)) STRICT, WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+    CREATE TABLE IF NOT EXISTS label_embeddings (
+      model_id TEXT NOT NULL, vocab_version TEXT NOT NULL, idx INTEGER NOT NULL, label TEXT NOT NULL,
+      vec BLOB NOT NULL, PRIMARY KEY (model_id, vocab_version, idx)) STRICT, WITHOUT ROWID;
   `)
   return db
 }

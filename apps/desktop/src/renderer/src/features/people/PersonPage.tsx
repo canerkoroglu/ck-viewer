@@ -5,12 +5,13 @@ import { rpc } from '../../lib/rpc'
 import { fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Button, Empty, Input, Tabs } from '../../components/ui'
-import { act, personPhotos, useLive, useSummary } from './data'
-import { FaceThumb } from './parts'
+import { act, personPhotos, useLive, useMergeSuggestions, useSummary } from './data'
+import { FaceThumb, MergeSuggestions } from './parts'
 import { FaceGrid } from './FaceGrid'
 import { personMenu } from './PeopleHome'
+import { ageText, localNow } from './logic'
 
-/** Person page (UI_UX §4.6): header + Photos | Faces | Suggestions. */
+/** Person page (UI_UX §4.6): header (key face, name, birthday + age) + merge suggestions + Photos | Faces | Suggestions. */
 
 const PAGE = 400
 
@@ -35,6 +36,7 @@ export function PersonPage() {
     [id]
   )
   const { data: summary } = useSummary()
+  const { data: mergeHints } = useMergeSuggestions(!!summary?.enabled && id !== null, id ?? undefined)
   const [name, setName] = useState('')
   const [birth, setBirth] = useState('')
   // The edit fields follow the stored values when those change (state adjusted during render instead of an effect).
@@ -46,6 +48,7 @@ export function PersonPage() {
   }
   if (!id) return <Empty title="No person selected" />
   if (!p) return null
+  const age = ageText(p.birthDate, localNow())
   const saveName = () => {
     const n = name.trim()
     if (n && n !== p.name) void act(() => rpc('people.update', { id: p.id, name: n }), `Renamed to “${n}”`)
@@ -60,7 +63,7 @@ export function PersonPage() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-4 border-b border-line px-5 py-4">
-        <FaceThumb faceId={p.coverFaceId} size={72} />
+        <FaceThumb faceId={p.coverFaceId} size={72} title="Key face — select one of the faces below and choose “Use as Key Face”" />
         <div className="min-w-0 flex-1">
           <input
             value={name}
@@ -92,6 +95,7 @@ export function PersonPage() {
                 className="h-6 w-28 text-[12px]"
               />
             </label>
+            {age && <span className="tabular">age {age}</span>}
             {p.hidden && <span className="text-warn">Hidden</span>}
           </div>
         </div>
@@ -107,6 +111,7 @@ export function PersonPage() {
           •••
         </Button>
       </header>
+      {mergeHints.length > 0 && <MergeSuggestions items={mergeHints} className="border-b border-line px-5 py-3" />}
       <div className="flex items-center gap-3 px-5 py-2">
         <Tabs
           value={tab}
@@ -135,7 +140,24 @@ export function PersonPage() {
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
         {tab === 'faces' ? (
           <>
-            <FaceGrid faces={faces.items} personId={p.id} />
+            <FaceGrid
+              faces={faces.items}
+              personId={p.id}
+              renderExtra={(selected, clear) =>
+                selected.length === 1 &&
+                selected[0] !== p.coverFaceId && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      clear()
+                      void act(() => rpc('people.update', { id: p.id, coverFaceId: selected[0] }), 'Key face changed')
+                    }}
+                  >
+                    Use as Key Face
+                  </Button>
+                )
+              }
+            />
             {faces.total > faces.items.length && (
               <div className="mt-4 flex justify-center">
                 <Button onClick={() => setMore({ id, limit: limit + PAGE })}>Show more ({fmtCount(faces.total - faces.items.length)})</Button>

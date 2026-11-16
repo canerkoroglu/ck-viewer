@@ -61,6 +61,13 @@ export function redactText(s: string, opts: { maskNames: string[]; gps: boolean 
   return out
 }
 
+export interface ContextEntry {
+  field: FieldKey
+  /** Human key ("Date", "Tags", …) used in prompts and tool results. */
+  key: string
+  value: string
+}
+
 export interface BuiltContext {
   /** Lines of "Key: value" handed to the model (empty when nothing is allowed/known). */
   lines: string[]
@@ -68,57 +75,53 @@ export interface BuiltContext {
   sent: FieldKey[]
 }
 
+/** Person-name mask for a request: every catalog name (plus this photo's) unless names are allowed. */
+const maskFor = (fields: PayloadFields, allNames: string[], own: string[] = []) => (fields.people ? [] : [...allNames, ...own])
+
+/** Scrubs free text for a request (paths, e-mails, coordinates unless GPS is allowed, masked names). */
+export function cleanerFor(fields: PayloadFields, allNames: string[], own: string[] = []): (s: string) => string {
+  const mask = maskFor(fields, allNames, own)
+  return (s) => redactText(s, { maskNames: mask, gps: fields.gps }).slice(0, 2000)
+}
+
+/** Drops tags that are person names when names are not allowed (people are often also tagged by name). */
+export function allowedTags(tags: string[], fields: PayloadFields, allNames: string[], own: string[] = []): string[] {
+  const names = new Set(maskFor(fields, allNames, own).map((n) => n.toLowerCase()))
+  return tags.filter((t) => !names.has(t.toLowerCase()))
+}
+
 /**
- * Builds the metadata block for one photo. `allNames` are every person name in the catalog: they are masked in
+ * The allowed, redacted metadata of one photo. `allNames` are every person name in the catalog: they are masked in
  * free text unless person names are allowed.
  */
-export function buildContext(f: PhotoFacts, fields: PayloadFields, allNames: string[] = []): BuiltContext {
-  const lines: string[] = []
-  const sent = new Set<FieldKey>()
-  const mask = fields.people ? [] : [...allNames, ...f.people]
-  const clean = (s: string) => redactText(s, { maskNames: mask, gps: fields.gps }).slice(0, 2000)
-  const nameSet = new Set(mask.map((n) => n.toLowerCase()))
-  if (fields.date && f.taken !== null) {
-    lines.push(`Date: ${formatDate(f.taken, 'YYYY-MM')}`)
-    sent.add('date')
-  }
-  if (fields.camera && f.camera) {
-    lines.push(`Camera: ${clean(f.camera)}`)
-    sent.add('camera')
-  }
+export function contextEntries(f: PhotoFacts, fields: PayloadFields, allNames: string[] = []): ContextEntry[] {
+  const out: ContextEntry[] = []
+  const clean = cleanerFor(fields, allNames, f.people)
+  if (fields.date && f.taken !== null) out.push({ field: 'date', key: 'Date', value: formatDate(f.taken, 'YYYY-MM') })
+  if (fields.camera && f.camera) out.push({ field: 'camera', key: 'Camera', value: clean(f.camera) })
   if (fields.tags) {
-    const tags = f.tags.filter((t) => !nameSet.has(t.toLowerCase())).map(clean)
-    if (tags.length) {
-      lines.push(`Tags: ${tags.slice(0, 60).join(', ')}`)
-      sent.add('tags')
-    }
+    const tags = allowedTags(f.tags, fields, allNames, f.people).map(clean)
+    if (tags.length) out.push({ field: 'tags', key: 'Tags', value: tags.slice(0, 60).join(', ') })
   }
   if (fields.text) {
-    if (f.title?.trim()) lines.push(`Title: ${clean(f.title.trim())}`)
-    if (f.caption?.trim()) lines.push(`Caption: ${clean(f.caption.trim())}`)
-    if (f.title?.trim() || f.caption?.trim()) sent.add('text')
+    if (f.title?.trim()) out.push({ field: 'text', key: 'Title', value: clean(f.title.trim()) })
+    if (f.caption?.trim()) out.push({ field: 'text', key: 'Caption', value: clean(f.caption.trim()) })
   }
   if (fields.place) {
     const place = [f.city, f.admin1, f.country].filter((x): x is string => !!x?.trim()).join(', ')
-    if (place) {
-      lines.push(`Place: ${place}`)
-      sent.add('place')
-    }
+    if (place) out.push({ field: 'place', key: 'Place', value: place })
   }
-  if (fields.gps && f.lat !== null && f.lon !== null) {
-    lines.push(`GPS: ${f.lat.toFixed(4)}, ${f.lon.toFixed(4)}`)
-    sent.add('gps')
-  }
-  if (fields.people && f.people.length) {
-    lines.push(`People: ${f.people.slice(0, 30).join(', ')}`)
-    sent.add('people')
-  }
+  if (fields.gps && f.lat !== null && f.lon !== null) out.push({ field: 'gps', key: 'GPS', value: `${f.lat.toFixed(4)}, ${f.lon.toFixed(4)}` })
+  if (fields.people && f.people.length) out.push({ field: 'people', key: 'People', value: f.people.slice(0, 30).join(', ') })
   if (fields.filename && f.filename) {
     const base = f.filename.split(/[\\/]/).pop() ?? ''
-    if (base) {
-      lines.push(`File name: ${base}`)
-      sent.add('filename')
-    }
+    if (base) out.push({ field: 'filename', key: 'File name', value: base })
   }
-  return { lines, sent: [...sent] }
+  return out
+}
+
+/** Builds the metadata block for one photo (see contextEntries). */
+export function buildContext(f: PhotoFacts, fields: PayloadFields, allNames: string[] = []): BuiltContext {
+  const entries = contextEntries(f, fields, allNames)
+  return { lines: entries.map((e) => `${e.key}: ${e.value}`), sent: [...new Set(entries.map((e) => e.field))] }
 }

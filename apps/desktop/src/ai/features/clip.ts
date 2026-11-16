@@ -1,4 +1,5 @@
 import type { Handler } from '@shared/rpc'
+import { PROMPT_TEMPLATES, VOCAB, VOCAB_VERSION } from '@shared/ai-vocab'
 import { ai } from '../ctx'
 import { f32, f32buf } from '../vectors'
 import { log } from '../../node/log'
@@ -6,13 +7,15 @@ import { embedImages, embedTexts, releaseText } from '../clip/siglip'
 import { VectorIndex, centroid } from '../clip/vector-index'
 import { normalizeQuery } from '../clip/tokenizer'
 import type { Rgb } from '../clip/preprocess'
+import { labelVectors, scoreLabels, type LabelScore } from '../clip/zeroshot'
 
 /**
  * Image–text embeddings (SigLIP 2) and the in-memory similarity index (AI_ARCHITECTURE §5).
  * Canonical float32 vectors live in vectors.sqlite `image_embeddings`; the int8 matrix index per model is loaded
  * lazily on first use and updated incrementally on every write/remove. The text encoder is loaded on the first
  * query and released after TEXT_IDLE_MS without queries; recent query embeddings are cached so moving the
- * relevance slider does not re-encode.
+ * relevance slider does not re-encode. Zero-shot label vectors of the curated vocabulary are encoded once per
+ * (model, vocabulary version) and cached in `label_embeddings`.
  */
 
 const TEXT_IDLE_MS = 3 * 60_000
@@ -77,6 +80,33 @@ function rank(idx: VectorIndex, q: Float32Array, limit: number, minScore: number
   return { ids: hits.map((h) => h.id), scores: hits.map((h) => h.score) }
 }
 
+let labelCache: { key: string; vecs: Float32Array[] } | null = null
+
+/** Vocabulary label vectors (VOCAB order): from vectors.sqlite, or encoded with the text model and stored. */
+async function vocabVectors(modelId: string, textModel: string, tokenizer: string): Promise<Float32Array[]> {
+  const key = `${modelId}\n${VOCAB_VERSION}`
+  if (labelCache?.key === key) return labelCache.vecs
+  const rows = ai.vectors
+    .prepare<[string, string], { label: string; vec: Buffer }>('SELECT label, vec FROM label_embeddings WHERE model_id = ? AND vocab_version = ? ORDER BY idx')
+    .all(modelId, VOCAB_VERSION)
+  let vecs: Float32Array[]
+  if (rows.length === VOCAB.length && rows.every((r, i) => r.label === VOCAB[i].label)) vecs = rows.map((r) => f32(r.vec))
+  else {
+    const t0 = Date.now()
+    const texts = VOCAB.flatMap((v) => PROMPT_TEMPLATES.map((t) => t.replace('{}', v.phrase)))
+    touchText(textModel)
+    vecs = labelVectors(await embedTexts({ text: textModel, tokenizer }, texts), PROMPT_TEMPLATES.length)
+    const ins = ai.vectors.prepare('INSERT INTO label_embeddings(model_id, vocab_version, idx, label, vec) VALUES (?,?,?,?,?)')
+    ai.vectors.transaction(() => {
+      ai.vectors.prepare('DELETE FROM label_embeddings WHERE model_id = ?').run(modelId)
+      vecs.forEach((v, i) => ins.run(modelId, VOCAB_VERSION, i, VOCAB[i].label, f32buf(v)))
+    })()
+    log.info('zero-shot vocabulary encoded', { modelId, labels: vecs.length, ms: Date.now() - t0 })
+  }
+  labelCache = { key, vecs }
+  return vecs
+}
+
 export const handlers: Record<string, Handler> = {
   /** Embeds and stores the given analysis images; returns the stored photo ids. */
   async 'clip.embedImages'(p: { modelId: string; vision: string; items: { photoId: number; img: Rgb }[] }): Promise<number[]> {
@@ -139,6 +169,23 @@ export const handlers: Record<string, Handler> = {
       for (const id of p.photoIds) del.run(id)
     })()
     for (const idx of indexes.values()) for (const id of p.photoIds) idx.remove(id)
+  },
+
+  /** Zero-shot labels (AI-04) of embedded photos against the curated vocabulary; photos without an embedding are omitted. */
+  async 'clip.labels'(p: { modelId: string; textModel: string; tokenizer: string; photoIds: number[] }): Promise<{ photoId: number; labels: LabelScore[] }[]> {
+    const vecs = await vocabVectors(p.modelId, p.textModel, p.tokenizer)
+    const names = VOCAB.map((v) => v.label)
+    const q = ai.vectors.prepare<[string, number], { vec: Buffer }>('SELECT vec FROM image_embeddings WHERE model_id = ? AND photo_id = ?')
+    return p.photoIds.flatMap((photoId) => {
+      const r = q.get(p.modelId, photoId)
+      return r ? [{ photoId, labels: scoreLabels(f32(r.vec), vecs, names) }] : []
+    })
+  },
+
+  /** Settings › Maintenance "Clear embeddings": every image embedding (all models); Core re-queues the embed task. */
+  'clip.clear'(): void {
+    ai.vectors.exec('DELETE FROM image_embeddings')
+    indexes.clear()
   }
 }
 

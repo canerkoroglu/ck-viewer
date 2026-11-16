@@ -1,5 +1,24 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { AlertTriangle, Clock, CloudOff, Eye, EyeOff, Film, Flag, Folder, FolderPlus, HardDrive, Heart, Image, Import, Star, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  CalendarDays,
+  Clock,
+  CloudOff,
+  Eye,
+  EyeOff,
+  Film,
+  Flag,
+  Folder,
+  FolderPlus,
+  HardDrive,
+  Heart,
+  Image,
+  Import,
+  MapPinOff,
+  ScanFace,
+  Star,
+  X
+} from 'lucide-react'
 import type { Source } from '@shared/query'
 import type { FolderDTO, RootDTO } from '@shared/types'
 import { onEvent, native, rpc } from '../lib/rpc'
@@ -10,7 +29,7 @@ import { useApp, type SidebarReveal } from '../stores/app'
 import { IconButton } from './ui'
 import { SidebarAction, SidebarItem, SidebarSection } from './SidebarItem'
 
-/** The shell's own sidebar sections: Library (built-in smart sources) and Folders (roots → folder tree). */
+/** The shell's own sidebar sections: Library (built-in smart sources), Years and Folders (roots → folder tree). */
 
 const LIBRARY: { key: Extract<Source, { kind: 'builtin' }>['key']; label: string; icon: ReactNode; hideZero?: boolean }[] = [
   { key: 'all', label: 'All Photos', icon: <Image size={14} /> },
@@ -22,24 +41,40 @@ const LIBRARY: { key: Extract<Source, { kind: 'builtin' }>['key']; label: string
   { key: 'rejected', label: 'Rejected', icon: <X size={14} />, hideZero: true },
   { key: 'videos', label: 'Videos', icon: <Film size={14} />, hideZero: true },
   { key: 'raw', label: 'RAW', icon: <Eye size={14} />, hideZero: true },
+  { key: 'unidentified_faces', label: 'Unidentified Faces', icon: <ScanFace size={14} />, hideZero: true },
+  { key: 'no_gps', label: 'No Location', icon: <MapPinOff size={14} />, hideZero: true },
   { key: 'hidden', label: 'Hidden', icon: <EyeOff size={14} />, hideZero: true },
   { key: 'missing', label: 'Missing Files', icon: <AlertTriangle size={14} />, hideZero: true }
 ]
 
+/** Library built-ins, then the Years collection (COL-04); both refresh on library changes and invalidations. */
 export function LibrarySection() {
   const [counts, setCounts] = useState<Record<string, number>>({})
-  const load = useCallback(() => void rpc('library.counts', {}).then(setCounts).catch(logged('sidebar.counts')), [])
+  const [years, setYears] = useState<{ year: number; count: number }[]>([])
+  const load = useCallback(() => {
+    void rpc('library.counts', {}).then(setCounts).catch(logged('sidebar.counts'))
+    void rpc('library.years', {}).then(setYears).catch(logged('sidebar.years'))
+  }, [])
   useEffect(() => {
     load()
     const offs = [onEvent('library.changed', load), onEvent('query.invalidated', load)]
     return () => offs.forEach((o) => o())
   }, [load])
   return (
-    <SidebarSection title="Library">
-      {LIBRARY.filter((i) => !i.hideZero || (counts[i.key] ?? 0) > 0).map((i) => (
-        <SidebarItem key={i.key} icon={i.icon} label={i.label} count={counts[i.key]} source={{ kind: 'builtin', key: i.key }} />
-      ))}
-    </SidebarSection>
+    <>
+      <SidebarSection title="Library">
+        {LIBRARY.filter((i) => !i.hideZero || (counts[i.key] ?? 0) > 0).map((i) => (
+          <SidebarItem key={i.key} icon={i.icon} label={i.label} count={counts[i.key]} source={{ kind: 'builtin', key: i.key }} />
+        ))}
+      </SidebarSection>
+      {years.length > 0 && (
+        <SidebarSection title="Years">
+          {years.map((y) => (
+            <SidebarItem key={y.year} icon={<CalendarDays size={14} />} label={String(y.year)} count={y.count} source={{ kind: 'year', year: y.year }} />
+          ))}
+        </SidebarSection>
+      )}
+    </>
   )
 }
 

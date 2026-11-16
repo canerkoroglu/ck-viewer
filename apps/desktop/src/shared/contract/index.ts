@@ -18,6 +18,8 @@ import { fileopsMethods } from './fileops'
 import { llmMethods } from './llm'
 import { memoriesMethods } from './memories'
 import { stacksMethods } from './stacks'
+import { metadataMethods } from './metadata'
+import { cacheMethods } from './cache'
 
 /** Per-feature method groups (merged into `contract`); tests assert no method name is defined twice. */
 export const contractGroups = {
@@ -37,7 +39,9 @@ export const contractGroups = {
   fileops: fileopsMethods,
   llm: llmMethods,
   memories: memoriesMethods,
-  stacks: stacksMethods
+  stacks: stacksMethods,
+  metadata: metadataMethods,
+  cache: cacheMethods
 }
 
 export { CONTRACT_VERSION } from './version'
@@ -59,7 +63,9 @@ export const contract = {
   ...fileopsMethods,
   ...llmMethods,
   ...memoriesMethods,
-  ...stacksMethods
+  ...stacksMethods,
+  ...metadataMethods,
+  ...cacheMethods
 }
 
 export type Contract = typeof contract
@@ -99,6 +105,8 @@ export interface EventMap {
   'llm.changed': Record<string, never>
   /** Locations/places changed (geocoding, manual edits): places tree and map refresh. */
   'geo.changed': Record<string, never>
+  /** Offline area packs were added, progressed, finished or deleted (Settings › Maps & Places list). */
+  'geo.packs.changed': Record<string, never>
   /** Playable-copy (H.264 proxy) progress for ck://media/<id> ('media') or ck://live/<id> ('live'). */
   'media.proxy.progress': { id: number; part: 'media' | 'live'; state: ProxyStatusDTO['state']; progress: number | null; error: string | null }
   /** Recently Deleted list changed (trashed, put back, forgotten, expired). */
@@ -107,6 +115,8 @@ export interface EventMap {
   'drag.progress': { done: number; total: number }
   /** Stacks (RAW+JPEG pairs, bursts, manual) were created, changed or dissolved. */
   'stacks.changed': Record<string, never>
+  /** Custom labels were created, renamed, deleted or (un)assigned (RATE-05). */
+  'labels.changed': Record<string, never>
 }
 export type EventName = keyof EventMap
 

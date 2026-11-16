@@ -129,14 +129,23 @@ export const LABEL_COLORS: Record<ColorLabel, string> = {
 /** Color labels in display order (keys of LABEL_COLORS). */
 export const COLOR_LABELS: readonly ColorLabel[] = ['red', 'yellow', 'green', 'blue', 'purple']
 
-export function LabelPicker({ value, onChange }: { value: ColorLabel | null; onChange: (v: ColorLabel | null) => void }) {
+/** Colour label swatches; `names` = the `metadata.labelNames` setting (RATE-02) shown as tooltips. */
+export function LabelPicker({
+  value,
+  onChange,
+  names
+}: {
+  value: ColorLabel | null
+  onChange: (v: ColorLabel | null) => void
+  names?: Record<ColorLabel, string>
+}) {
   return (
     <div className="flex items-center gap-1.5">
       {COLOR_LABELS.map((l) => (
         <button
           key={l}
-          title={l[0].toUpperCase() + l.slice(1)}
-          aria-label={`${l} label`}
+          title={names?.[l] ?? l[0].toUpperCase() + l.slice(1)}
+          aria-label={`${names?.[l] ?? l} label`}
           aria-pressed={value === l}
           onClick={() => onChange(value === l ? null : l)}
           className={cx('h-4 w-4 rounded-full border-2 transition-transform', value === l ? 'scale-110 border-fg' : 'border-transparent')}

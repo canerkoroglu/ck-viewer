@@ -72,11 +72,12 @@ describe('map sources', () => {
 
   it('offline never goes to the network; fresh cache is served, stale cache refetched online', () => {
     const now = 10 * TILE_TTL
-    expect(mapPlan(null, now, true)).toBe('none')
-    expect(mapPlan(now - 2 * TILE_TTL, now, true)).toBe('cache')
-    expect(mapPlan(now - 1000, now, false)).toBe('cache')
-    expect(mapPlan(now - 2 * TILE_TTL, now, false)).toBe('fetch')
-    expect(mapPlan(null, now, false)).toBe('fetch')
+    const plan = (cachedMtimeMs: number | null, offline: boolean) => mapPlan({ cachedMtimeMs, pinned: false, tile: true, now, offline })
+    expect(plan(null, true)).toBe('none')
+    expect(plan(now - 2 * TILE_TTL, true)).toBe('cache')
+    expect(plan(now - 1000, false)).toBe('cache')
+    expect(plan(now - 2 * TILE_TTL, false)).toBe('fetch')
+    expect(plan(null, false)).toBe('fetch')
   })
 })
 

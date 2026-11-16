@@ -67,7 +67,9 @@ beforeAll(async () => {
   core.env = { userData: tmp, resources: join(APP, 'resources'), catalogDir: tmp, cacheDir: tmp, modelsDir: join(tmp, 'models'), logsDir: tmp, dev: false }
   const db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
-  const files = Object.fromEntries(['0001_init.sql', '0002_faces.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')]))
+  const files = Object.fromEntries(
+    ['0001_init.sql', '0002_faces.sql', '0013_people_merge.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')])
+  )
   migrate(db, loadMigrations(files))
   core.sql = new Sql(db)
   core.thumbs = openThumbs(tmp)

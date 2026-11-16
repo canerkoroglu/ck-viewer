@@ -264,6 +264,12 @@ export async function blurOf(a: RgbImage): Promise<number> {
   return laplacianVariance(data, info.width, info.height)
 }
 
+/** Encoded image bytes (e.g. a stored WebP thumbnail) → packed RGB. */
+export async function decodeRgb(bytes: Uint8Array): Promise<RgbImage> {
+  const { data, info } = await sharp(bytes).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true })
+  return { w: info.width, h: info.height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) }
+}
+
 /** Sharpness of a normalised region of the analysis image (face focus check). */
 export async function regionSharpness(a: RgbImage, box: { x: number; y: number; w: number; h: number }): Promise<number> {
   const left = Math.max(0, Math.floor(box.x * a.w))

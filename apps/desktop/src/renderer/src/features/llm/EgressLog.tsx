@@ -9,7 +9,15 @@ import { fmtDate } from '../fileops/form'
 
 /** Settings › AI Providers › Egress log (LLM-06): every request sent to a provider, paged and exportable. */
 
-const PURPOSE: Record<string, string> = { describe: 'Describe', tags: 'Suggest tags', rewrite: 'Rewrite search', test: 'Test' }
+const PURPOSE: Record<string, string> = {
+  describe: 'Describe',
+  tags: 'Suggest tags',
+  rewrite: 'Rewrite search',
+  test: 'Test',
+  ask: 'Ask library',
+  summary: 'Summarize',
+  analyze: 'Analyze photos'
+}
 const CONSENT: Record<string, string> = {
   per_request: 'Asked',
   session: 'Session',
@@ -63,7 +71,7 @@ export function EgressLog() {
             </span>
             <span className="w-24 shrink-0">{PURPOSE[r.purpose] ?? r.purpose}</span>
             <span className="min-w-0 flex-1 truncate text-muted" title={r.fields.join(', ')}>
-              {r.photoCount ? `${r.photoCount} photo · ` : ''}
+              {r.photoCount ? `${r.photoCount} ${r.photoCount === 1 ? 'photo' : 'photos'} · ` : ''}
               {r.fields.join(', ') || '—'}
             </span>
             <span className="w-14 shrink-0 text-right text-muted">{fmtBytes(r.bytesSent)}</span>

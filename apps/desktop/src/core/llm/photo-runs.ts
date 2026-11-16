@@ -2,7 +2,7 @@ import { RpcError } from '@shared/rpc'
 import type { LlmRunResultDTO, PayloadFields } from '@shared/contract/llm'
 import { core } from '../ctx'
 import { decodeInput, locateMany } from '../photos'
-import { setExternalJob } from '../scheduler'
+import { JobCancelled, startJob } from '../scheduler'
 import { notifyChanged } from '../tasks/media-tasks'
 import { log } from '../../node/log'
 import type { ChatImage, ChatRequest } from './adapters'
@@ -32,8 +32,11 @@ interface PhotoRun {
   extra: string[]
   /** Builds the request for one photo (image + redacted metadata lines). */
   build(image: ChatImage, meta: string[]): ChatRequest
-  /** Persists one answer; returns false when it carried nothing usable. */
-  store(photoId: number, text: string, p: Provider): boolean
+  /**
+   * Persists one answer; returns false when it carried nothing usable. `modelVersion` is the model the provider
+   * reports having answered with (null when its response names none), stored next to the configured model id.
+   */
+  store(photoId: number, text: string, p: Provider, modelVersion: string | null): boolean
 }
 
 async function runPhotos(r: PhotoRun): Promise<LlmRunResultDTO> {
@@ -56,31 +59,30 @@ async function photoBatch(r: PhotoRun): Promise<LlmRunResultDTO> {
   const out: LlmRunResultDTO = { done: 0, failed: 0, skipped: r.ids.length - online.length, denied: false, cancelled: false, message: '', errors: [] }
   if (!online.length) return { ...out, message: 'No selected photo is available (offline or missing)' }
   const fieldKeys = enabledFields(r.fields)
-  const consent = await askConsent(p, r.purpose, r.label, { requests: online.length, photos: online.length, images: true }, fieldKeys, r.extra)
+  const consent = await askConsent(p, r.purpose, r.label, { requests: online.length, photos: online.length, images: 1 }, fieldKeys, r.extra)
   if (!consent.granted || !consent.token) return { ...out, denied: true, message: 'Nothing was sent' }
 
   cancelRequested = false
   // Every known person name is masked in free text unless names are allowed for this request.
   const names = r.fields.people ? [] : allPersonNames()
   const started = Date.now()
+  // Job center: pause waits between photos, cancel works like the sheet's Cancel button.
+  const job = startJob('llm', { label: r.label, total: online.length })
   const progress = (msg: string) => {
     const n = out.done + out.failed
     const rate = n / Math.max(1, (Date.now() - started) / 1000)
-    setExternalJob('llm', {
-      label: r.label,
-      done: n,
-      total: online.length,
-      failed: out.failed,
-      rate,
-      etaSec: rate > 0 ? Math.round((online.length - n) / rate) : null,
-      state: 'running'
-    })
+    job.update({ done: n, failed: out.failed, rate, etaSec: rate > 0 ? Math.round((online.length - n) / rate) : null })
     core.emit('llm.progress', { purpose: r.purpose, done: n, total: online.length, message: msg })
   }
   try {
     progress(r.label)
     for (const l of online) {
-      if (cancelRequested) {
+      try {
+        await job.checkpoint()
+      } catch (e) {
+        if (!(e instanceof JobCancelled)) throw e
+      }
+      if (cancelRequested || job.cancelled) {
         out.cancelled = true
         break
       }
@@ -91,7 +93,7 @@ async function photoBatch(r: PhotoRun): Promise<LlmRunResultDTO> {
         const img = await core.media.call<ChatImage>('jpegForUpload', { input: decodeInput(l), maxEdge: IMAGE_EDGE, quality: 85 })
         const res = await call(p, consent.token, r.purpose, r.build(img, ctx.lines))
         bytes = res.bytesSent
-        const useful = r.store(l.photoId, res.text, p)
+        const useful = r.store(l.photoId, res.text, p, res.model ?? null)
         egress(p, r.purpose, 1, sent, bytes, consent.mode, useful ? 'ok' : 'ok: no usable answer')
         if (useful) out.done++
         else out.skipped++
@@ -107,7 +109,7 @@ async function photoBatch(r: PhotoRun): Promise<LlmRunResultDTO> {
       progress(r.label)
     }
   } finally {
-    setExternalJob('llm', null)
+    job.end()
     core.emit('llm.progress', { purpose: r.purpose, done: online.length, total: online.length, message: 'done' })
     core.emit('llm.changed', {})
   }
@@ -119,8 +121,10 @@ async function photoBatch(r: PhotoRun): Promise<LlmRunResultDTO> {
 }
 
 export function describe(ids: number[], providerId: number, kind: 'caption' | 'detailed', fields: PayloadFields, lang?: string): Promise<LlmRunResultDTO> {
+  // confidence is NULL on purpose: no supported provider reports one for generated text (AI-08).
   const ins = core.sql.q(
-    `INSERT INTO ai_descriptions(photo_id, kind, text, lang, origin, model_id, provider_id, status, created_at) VALUES (?,?,?,?,?,?,?, 'suggested', ?)`
+    `INSERT INTO ai_descriptions(photo_id, kind, text, lang, origin, model_id, model_version, confidence, provider_id, status, created_at)
+     VALUES (?,?,?,?,?,?,?, NULL, ?, 'suggested', ?)`
   )
   const clearPrev = core.sql.q(`DELETE FROM ai_descriptions WHERE photo_id = ? AND kind = ? AND provider_id = ? AND status = 'suggested'`)
   const dirty = core.sql.q('INSERT OR IGNORE INTO fts_dirty(photo_id) VALUES (?)')
@@ -132,12 +136,12 @@ export function describe(ids: number[], providerId: number, kind: 'caption' | 'd
     fields,
     extra: [],
     build: (image, meta) => describePrompt(kind, image, meta, lang),
-    store: (photoId, text, p) => {
+    store: (photoId, text, p, modelVersion) => {
       const caption = cleanCaption(text)
       if (!caption) return false
       core.sql.tx(() => {
         clearPrev.run(photoId, kind, p.row.id)
-        ins.run(photoId, kind, caption, lang ?? null, p.row.locality, p.row.model, p.row.id, Date.now())
+        ins.run(photoId, kind, caption, lang ?? null, p.row.locality, p.row.model, modelVersion, p.row.id, Date.now())
         dirty.run(photoId)
       })
       return true
@@ -150,7 +154,7 @@ export function suggestTags(ids: number[], providerId: number, fields: PayloadFi
   if (!vocab.names.length) throw new RpcError('VALIDATION', 'Create some tags first: suggestions only use your existing tags')
   // Never overwrites: existing accepted/rejected/user rows win (and the catalog trigger blocks AI overwrites).
   const ins = core.sql.q(
-    `INSERT INTO photo_tags(photo_id, tag_id, status, source, confidence, model_id, created_at) VALUES (?,?, 'suggested', ?,?,?,?)
+    `INSERT INTO photo_tags(photo_id, tag_id, status, source, confidence, model_id, model_version, created_at) VALUES (?,?, 'suggested', ?,?,?,?,?)
      ON CONFLICT(photo_id, tag_id) DO NOTHING`
   )
   let added = 0
@@ -162,11 +166,12 @@ export function suggestTags(ids: number[], providerId: number, fields: PayloadFi
     fields,
     extra: [`Tag names from your library (${vocab.names.length})`],
     build: (image, meta) => tagsPrompt(image, meta, vocab.names, max),
-    store: (photoId, text, p) => {
+    store: (photoId, text, p, modelVersion) => {
       const picks = parseTagsAnswer(text, vocab.names, max)
       const source = p.row.locality === 'cloud' ? 'ai_cloud' : 'ai_local'
       core.sql.tx(() => {
-        for (const t of picks) added += ins.run(photoId, vocab.byFold.get(t.name.toLowerCase())!, source, t.confidence, p.row.model, Date.now()).changes
+        for (const t of picks)
+          added += ins.run(photoId, vocab.byFold.get(t.name.toLowerCase())!, source, t.confidence, p.row.model, modelVersion, Date.now()).changes
       })
       return picks.length > 0
     }

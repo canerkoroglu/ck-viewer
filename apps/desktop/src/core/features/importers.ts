@@ -4,14 +4,14 @@ import type { HandlerModule } from '@shared/contract'
 import type { ImportKind, ImportOptions, ImportPreviewDTO, ImportResultStats, ImportRunDTO, ImportRunStatus } from '@shared/contract/importers'
 import { core } from '../ctx'
 import { pushUndo } from '../undo'
-import { setExternalJob } from '../scheduler'
+import { JobCancelled, startJob, type JobHandle } from '../scheduler'
 import { addToAlbum, assignTags, createAlbum, createAlbumFolder, ensureTagPath } from '../tags-api'
 import { refreshFaceCounts, seedNamedFaces } from '../faces/seed'
 import { openSourceSnapshot } from '../importers/open'
 import { readLightroom } from '../importers/lightroom'
 import { readDigikam } from '../importers/digikam'
 import { buildPlan, type ImportPlan } from '../importers/plan'
-import { applyPlan, emptyRecord, revertApplied, type AppliedRecord, type ImportSinks } from '../importers/apply'
+import { applyPlan, emptyRecord, parseRecord, revertApplied, serializeRecord, type AppliedRecord, type ImportSinks } from '../importers/apply'
 import { log } from '../../node/log'
 
 /** Lightroom/digiKam importers — feature module (handlers + init). */
@@ -22,6 +22,8 @@ const JOB_KIND = 'import'
 /** Previewed plans kept in memory for `importers.apply({runId})` (a few: each holds the whole source catalog). */
 const plans = new Map<number, ImportPlan>()
 const MAX_PLANS = 3
+/** How often a running import persists its undo record (a crash mid-import keeps what was applied undoable). */
+const SAVE_EVERY_MS = 10_000
 let busy = false
 
 interface RunRow {
@@ -32,7 +34,11 @@ interface RunRow {
   status: ImportRunStatus
   created_at: number
   finished_at: number | null
+  can_undo: number
 }
+
+/** Run columns without `applied_json` itself (it can be megabytes). */
+const RUN_COLS = `id, kind, source_path, stats_json, status, created_at, finished_at, applied_json IS NOT NULL AS can_undo`
 
 interface StoredStats {
   preview?: ImportPreviewDTO
@@ -41,9 +47,9 @@ interface StoredStats {
   error?: string
 }
 
-function progress(kind: ImportKind, done: number, total: number, message: string): void {
+function progress(job: JobHandle, kind: ImportKind, done: number, total: number, message: string): void {
   core.emit('import.progress', { kind, done, total, message })
-  setExternalJob(JOB_KIND, { label: `Import from ${KIND_LABEL[kind]}`, done, total, failed: 0, rate: 0, etaSec: null, state: 'running' })
+  job.update({ label: `Import from ${KIND_LABEL[kind]}`, done, total })
 }
 
 async function resolveFile(token: string): Promise<string> {
@@ -65,6 +71,13 @@ function setStatus(id: number, status: ImportRunStatus): void {
   core.sql.q(`UPDATE import_runs SET status = ? WHERE id = ?`).run(status, id)
 }
 
+const hasChanges = (rec: AppliedRecord) =>
+  rec.touched.size > 0 || rec.createdAlbums.length > 0 || rec.addedAlbumItems.length > 0 || rec.createdTags.length > 0 || rec.createdPeople.length > 0
+
+function saveApplied(id: number, rec: AppliedRecord): void {
+  core.sql.q(`UPDATE import_runs SET applied_json = ? WHERE id = ?`).run(hasChanges(rec) ? serializeRecord(rec) : null, id)
+}
+
 function runDto(r: RunRow): ImportRunDTO {
   let s: StoredStats = {}
   try {
@@ -82,24 +95,25 @@ function runDto(r: RunRow): ImportRunDTO {
     preview: s.preview ?? null,
     options: s.options ?? null,
     result: s.result ?? null,
-    error: s.error ?? null
+    error: s.error ?? null,
+    canUndo: !!r.can_undo && r.status !== 'undone'
   }
 }
 
 const getRun = (id: number): ImportRunDTO => {
-  const r = core.sql.get<RunRow>(`SELECT * FROM import_runs WHERE id = ?`, id)
+  const r = core.sql.get<RunRow>(`SELECT ${RUN_COLS} FROM import_runs WHERE id = ?`, id)
   if (!r) throw new RpcError('NOT_FOUND', 'Import run not found')
   return runDto(r)
 }
 
-async function preview(kind: ImportKind, pathToken: string): Promise<ImportPreviewDTO> {
+async function preview(job: JobHandle, kind: ImportKind, pathToken: string): Promise<ImportPreviewDTO> {
   const path = await resolveFile(pathToken)
-  progress(kind, 0, 0, 'Reading catalog…')
+  progress(job, kind, 0, 0, 'Reading catalog…')
   const src = openSourceSnapshot(path)
   let plan: ImportPlan
   try {
     const catalog = kind === 'lightroom' ? readLightroom(src.db, path) : readDigikam(src.db, path)
-    progress(kind, 0, 0, `Matching ${catalog.images.length.toLocaleString('en-US')} photos…`)
+    progress(job, kind, 0, 0, `Matching ${catalog.images.length.toLocaleString('en-US')} photos…`)
     plan = buildPlan(catalog, core.sql.db)
   } finally {
     src.close()
@@ -115,66 +129,111 @@ async function preview(kind: ImportKind, pathToken: string): Promise<ImportPrevi
   return dto
 }
 
-async function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+/** One import operation at a time, shown in the job center (pause between batches, cancel keeps what was applied undoable). */
+async function exclusive<T>(fn: (job: JobHandle) => Promise<T>): Promise<T> {
   if (busy) throw new RpcError('CONFLICT', 'Another import is running')
   busy = true
+  const job = startJob(JOB_KIND, { label: 'Import' })
   try {
-    return await fn()
+    return await fn(job)
   } finally {
     busy = false
-    setExternalJob(JOB_KIND, null)
+    job.end()
   }
 }
 
-async function apply(runId: number, opts: ImportOptions): Promise<ImportRunDTO> {
+/** Applies the plan into `rec`, persisting the undo record along the way; throws JobCancelled when cancelled. */
+async function applyRecorded(job: JobHandle, runId: number, plan: ImportPlan, opts: ImportOptions, rec: AppliedRecord): Promise<void> {
+  const { kind } = plan.catalog
+  let savedAt = Date.now()
+  try {
+    await applyPlan(
+      plan,
+      opts,
+      sinks,
+      rec,
+      (done, total, message) => progress(job, kind, done, total, message),
+      async () => {
+        if (Date.now() - savedAt > SAVE_EVERY_MS) {
+          saveApplied(runId, rec)
+          savedAt = Date.now()
+        }
+        await job.checkpoint()
+      }
+    )
+  } finally {
+    saveApplied(runId, rec)
+  }
+}
+
+async function apply(job: JobHandle, runId: number, opts: ImportOptions): Promise<ImportRunDTO> {
   const plan = plans.get(runId)
   if (!plan) throw new RpcError('NOT_FOUND', 'This preview has expired; choose the catalog again')
   const { kind } = plan.catalog
   const base: StoredStats = { preview: { ...plan.preview, runId }, options: opts }
   setStatus(runId, 'running')
-  let rec: AppliedRecord = emptyRecord()
-  const onProgress = (done: number, total: number, message: string) => progress(kind, done, total, message)
+  const rec = emptyRecord()
   try {
-    await applyPlan(plan, opts, sinks, rec, onProgress)
+    await applyRecorded(job, runId, plan, opts, rec)
     storeRun(runId, 'done', { ...base, result: rec.stats }, true)
   } catch (err) {
-    log.error('import failed', err)
-    storeRun(runId, 'failed', { ...base, result: rec.stats, error: err instanceof Error ? err.message : String(err) }, true)
+    const cancelled = err instanceof JobCancelled
+    if (!cancelled) log.error('import failed', err)
+    const error = cancelled ? 'Cancelled; the changes applied so far can be undone' : err instanceof Error ? err.message : String(err)
+    storeRun(runId, 'failed', { ...base, result: rec.stats, error }, true)
   }
-  if (rec.touched.size || rec.createdAlbums.length || rec.addedAlbumItems.length || rec.createdTags.length) {
+  if (hasChanges(rec)) {
     pushUndo({
       label: `Import from ${KIND_LABEL[kind]}`,
       undo: async () => {
-        await revertApplied(rec, sinks)
-        setStatus(runId, 'undone')
+        // Already reverted from the import history: nothing left to undo.
+        if (getRun(runId).canUndo) await undoRun(runId)
       },
-      redo: async () => {
-        rec = emptyRecord()
-        await applyPlan(plan, opts, sinks, rec, onProgress)
-        setExternalJob(JOB_KIND, null)
-        storeRun(runId, 'done', { ...base, result: rec.stats }, true)
-      }
+      redo: () =>
+        exclusive(async (redoJob) => {
+          const again = emptyRecord()
+          setStatus(runId, 'running')
+          await applyRecorded(redoJob, runId, plan, opts, again)
+          storeRun(runId, 'done', { ...base, result: again.stats }, true)
+        })
     })
   }
-  progress(kind, plan.items.length, plan.items.length, 'Done')
+  progress(job, kind, plan.items.length, plan.items.length, 'Done')
+  return getRun(runId)
+}
+
+/** Reverts a past run from its persisted record (Edit › Undo, or Undo in the import history after a restart). */
+async function undoRun(runId: number): Promise<ImportRunDTO> {
+  const row = core.sql.get<{ applied_json: string | null; status: ImportRunStatus }>(`SELECT applied_json, status FROM import_runs WHERE id = ?`, runId)
+  if (!row) throw new RpcError('NOT_FOUND', 'Import run not found')
+  const rec = row.status === 'undone' ? null : parseRecord(row.applied_json)
+  if (!rec) throw new RpcError('CONFLICT', 'This import has nothing left to undo')
+  await revertApplied(rec, sinks)
+  core.sql.q(`UPDATE import_runs SET status = 'undone', applied_json = NULL WHERE id = ?`).run(runId)
+  log.info('import undone', { runId })
   return getRun(runId)
 }
 
 export const handlers: HandlerModule = {
-  'importers.preview': ({ kind, pathToken }) => exclusive(() => preview(kind, pathToken)),
+  'importers.preview': ({ kind, pathToken }) => exclusive((job) => preview(job, kind, pathToken)),
 
   'importers.apply': ({ runId, kind, pathToken, options }) =>
-    exclusive(async () => {
-      if (runId !== undefined) return apply(runId, options)
+    exclusive(async (job) => {
+      if (runId !== undefined) return apply(job, runId, options)
       if (!kind || !pathToken) throw new RpcError('VALIDATION', 'runId or kind + pathToken required')
-      return apply((await preview(kind, pathToken)).runId, options)
+      return apply(job, (await preview(job, kind, pathToken)).runId, options)
     }),
 
   'importers.history': ({ limit }) =>
-    core.sql.all<RunRow>(`SELECT * FROM import_runs WHERE kind IN ('lightroom', 'digikam') ORDER BY id DESC LIMIT ?`, limit ?? 50).map(runDto)
+    core.sql.all<RunRow>(`SELECT ${RUN_COLS} FROM import_runs WHERE kind IN ('lightroom', 'digikam') ORDER BY id DESC LIMIT ?`, limit ?? 50).map(runDto),
+
+  'importers.undo': ({ runId }) => {
+    if (busy) throw new RpcError('CONFLICT', 'An import is running')
+    return undoRun(runId)
+  }
 }
 
 export function init(): void {
-  // Runs interrupted by a crash/quit stay 'running' forever otherwise.
+  // Runs interrupted by a crash/quit stay 'running' forever otherwise (their saved record stays undoable).
   core.sql.q(`UPDATE import_runs SET status = 'failed', finished_at = ? WHERE status = 'running'`).run(Date.now())
 }

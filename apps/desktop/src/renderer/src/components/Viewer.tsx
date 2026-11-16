@@ -36,6 +36,7 @@ import { Loupe } from './viewer/Loupe'
 import { InfoOverlay } from './viewer/InfoOverlay'
 import { Filmstrip } from './viewer/Filmstrip'
 import { ViewerToolbar } from './viewer/ViewerToolbar'
+import { ViewerMiniMap } from '../features/map/ViewerMiniMap'
 
 export { registerViewerOverlay, type ViewerOverlayProps } from './viewer/overlays'
 
@@ -44,7 +45,7 @@ export { registerViewerOverlay, type ViewerOverlayProps } from './viewer/overlay
  * fit or using the loupe), wheel zoom at cursor, drag pan, zoom presets, loupe (hold L / toggle, 100–400 %),
  * background styles, direction-aware pre-loading, filmstrip, info overlay cycle (none → basic → EXIF), auto-advance
  * after rating, stepping through the selection when 2+ are selected, video J/K/L shuttle + frame step with proxy
- * playback, Live Photo motion. Overlays (face boxes, focus check) plug in via `registerViewerOverlay`.
+ * playback, Live Photo motion, GPS mini-map (M). Overlays (face boxes, focus check) plug in via `registerViewerOverlay`.
  *
  * Key routing: App.tsx's global handler applies rating/label/flag keys (and returns early while the viewer is
  * open); `useViewerKeys` handles navigation/zoom keys and the video shuttle.
@@ -53,6 +54,8 @@ export { registerViewerOverlay, type ViewerOverlayProps } from './viewer/overlay
 const INFO_KEY = 'ck.viewer.info'
 const BG_KEY = 'ck.viewer.bg'
 const LOUPE_KEY = 'ck.viewer.loupe'
+const MINIMAP_KEY = 'ck.viewer.minimap'
+const parseFlag = (raw: string): boolean | null => (raw === 'true' ? true : raw === 'false' ? false : null)
 
 const ZOOM_PRESETS = [0.5, 1, 2, 4]
 
@@ -77,6 +80,10 @@ export function Viewer() {
   const [loupeHeld, setLoupeHeld] = useState(false)
   const [mouse, setMouse] = useState<Point | null>(null)
   const [strip, setStrip] = useState(true)
+  // Off by default: showing the map fetches tiles around the photo's location.
+  const [miniMap, setMiniMap] = useStoredState(MINIMAP_KEY, parseFlag, false, String)
+  // The previous photo's location stays until the next detail arrives, so stepping moves the pin without flicker.
+  const shownLocation = fetched?.location ?? null
   const videoRef = useRef<HTMLVideoElement>(null)
   const lastIndex = useRef(focusIndex)
   const travel = useRef<1 | -1>(1)
@@ -173,6 +180,8 @@ export function Viewer() {
         return setLoupeOn((v) => !v)
       case 'loupe-hold':
         return setLoupeHeld(true)
+      case 'minimap':
+        return setMiniMap((v) => !v)
     }
   }
   useViewerKeys({ isVideo, videoRef, shuttle, run, onLoupeRelease: () => setLoupeHeld(false) })
@@ -217,6 +226,9 @@ export function Viewer() {
         onNextBg={() => setBg((b) => nextBackground(b, 1))}
         info={info}
         onNextInfo={() => setInfo(nextInfoMode(info))}
+        miniMap={miniMap}
+        located={!!detail?.location}
+        onToggleMiniMap={() => setMiniMap((v) => !v)}
       />
       <div
         ref={stageRef}
@@ -268,6 +280,7 @@ export function Viewer() {
         {!isVideo && <LoadingIndicator active={!fitReady || (wantHi && !hiReady)} className="absolute left-1/2 top-3 -translate-x-1/2" />}
         {zoom !== 'fit' && <div className="absolute bottom-3 left-3 rounded bg-black/60 px-2 py-0.5 text-xs tabular">{Math.round(scale * 100)}%</div>}
         {info !== 'none' && detail && <InfoOverlay detail={detail} mode={info} raised={isVideo} />}
+        {miniMap && <ViewerMiniMap location={shownLocation} photoId={tileId} />}
       </div>
       {strip && <Filmstrip index={focusIndex} total={total} keepSelection={multi} />}
     </div>

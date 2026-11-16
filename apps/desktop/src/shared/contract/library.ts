@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { def } from './def'
+import { SelectionSchema } from './common'
 import type { FolderDTO, RootDTO, CoreStatusDTO, ColorLabel, MediaType } from '../types'
 import type { Source } from '../query'
 
@@ -71,6 +72,20 @@ export type PutBackDTO =
 /** Path opened from Finder ("Open With", dock drop) → where it is in the library. */
 export type LocatePathDTO = { status: 'inside'; target: FolderTargetDTO; photoId: number | null } | { status: 'outside'; isDir: boolean; exists: boolean }
 
+/** Photos of a selection whose original file is missing; `focus` is the "Locate File…" target. */
+export interface MissingSelectionDTO {
+  ids: number[]
+  focus: { id: number; name: string; /** Last known absolute path. */ path: string } | null
+}
+
+/**
+ * "Locate File…" outcome. `confirm`: the picked file's fingerprint differs from the catalogued one (`mismatch`)
+ * and/or another catalog entry already sits at that path (`replaces`, removed on confirm); pass `confirm` to
+ * `library.confirmLocate` to re-link anyway.
+ */
+export type LocateFileDTO =
+  { status: 'relinked' } | { status: 'confirm'; confirm: string; mismatch: boolean; replaces: { photoId: number; name: string } | null }
+
 export const libraryMethods = {
   'core.status': def<CoreStatusDTO>()(z.object({}).strict()),
   /** pathToken is issued by main after a native folder dialog or a validated drop. */
@@ -82,6 +97,10 @@ export const libraryMethods = {
   'library.rescan': def<void>()(z.object({ rootId: z.number().int().optional() }).strict()),
   'library.setRootOptions': def<RootDTO>()(z.object({ id: z.number().int(), watch: z.boolean().optional(), facesEnabled: z.boolean().optional() }).strict()),
   'library.counts': def<Record<string, number>>()(z.object({}).strict()),
+  /** Years collection (COL-04): visible photos per year taken, newest first. */
+  'library.years': def<{ year: number; count: number }[]>()(z.object({}).strict()),
+  /** Cameras (make + model as the `camera` rule field compares it) of visible photos, most used first. */
+  'library.cameras': def<{ camera: string; make: string | null; model: string | null; count: number }[]>()(z.object({}).strict()),
   'library.purgeMissing': def<{ removed: number }>()(z.object({ ids: z.array(z.number().int()).optional() }).strict()),
   /** Ranked fuzzy folder/root search (names + path segments, case/diacritics-insensitive); `boost` = recent picks. */
   'library.searchFolders': def<FolderHitDTO[]>()(
@@ -109,5 +128,10 @@ export const libraryMethods = {
   /** "Empty from list": forget items (the files in the Trash are not touched). */
   'trash.forget': def<number>()(z.object({ ids: z.array(z.number().int()).min(1).max(5000) }).strict()),
   /** Finder "Open With": a file or folder path → catalogued folder (+ photo), or outside the library. */
-  'library.locatePath': def<LocatePathDTO>()(z.object({ path: z.string().min(1).max(4096) }).strict())
+  'library.locatePath': def<LocatePathDTO>()(z.object({ path: z.string().min(1).max(4096) }).strict()),
+  /** Missing-file photos among a selection (photo context menu: Locate File… / Remove from Catalog…). */
+  'library.missingIn': def<MissingSelectionDTO>()(z.object({ sel: SelectionSchema, focusId: z.number().int().nullable() }).strict()),
+  /** Re-link a missing photo to the file picked in the open dialog (token from `dialog.openFile`). */
+  'library.locateFile': def<LocateFileDTO>()(z.object({ photoId: z.number().int(), pathToken: z.string().min(8).max(64) }).strict()),
+  'library.confirmLocate': def<LocateFileDTO>()(z.object({ confirm: z.string().uuid() }).strict())
 }

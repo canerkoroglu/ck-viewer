@@ -88,7 +88,7 @@ beforeAll(async () => {
     logsDir: join(userData, 'logs'),
     dev: false
   }
-  core.sql = openCatalog(core.env.catalogDir, join(userData, 'backups'))
+  core.sql = openCatalog(core.env.catalogDir, join(userData, 'backups'), core.env.cacheDir)
   core.thumbs = openThumbs(core.env.cacheDir)
 
   // Media stand-in: only the two calls the scanner can make (EXIF thumbnail rotation, Live Photo identifiers).

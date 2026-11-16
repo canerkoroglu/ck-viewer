@@ -22,7 +22,8 @@ export async function askConsent(
   p: Provider,
   purpose: LlmPurpose,
   purposeLabel: string,
-  n: { requests: number; photos: number; images: boolean },
+  /** `images`: images per request (0 = text only), each at most `maxEdge` px (default IMAGE_EDGE). */
+  n: { requests: number; photos: number; images: number; maxEdge?: number },
   fields: FieldKey[],
   extra: string[]
 ): Promise<ConsentResult> {
@@ -36,7 +37,7 @@ export async function askConsent(
     purposeLabel,
     requests: n.requests,
     photoCount: n.photos,
-    image: n.images ? { maxEdge: IMAGE_EDGE } : null,
+    image: n.images > 0 ? { maxEdge: n.maxEdge ?? IMAGE_EDGE, perRequest: n.images } : null,
     fields: fields.map((f) => FIELD_LABELS[f]),
     extra,
     localImagesConfirmed: p.params.localImagesConfirmed

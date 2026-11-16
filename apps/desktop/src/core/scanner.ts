@@ -7,10 +7,11 @@ import { fingerprint, listFolder, mapLimit, statFiles } from './scan/walk'
 import { pairLiveMotion } from './scan/live'
 import { linkMotion, linkSidecars, registerNew } from './scan/register'
 import { reconcile } from './scan/reconcile'
+import { currentFilter } from './scan/patterns'
 import {
   existingFiles,
   folderIdAt,
-  hasFolders,
+  hasContentTwin,
   knownFolderPaths,
   markFileSeen,
   refreshPhotoCounts,
@@ -44,6 +45,11 @@ export function isScanning(): boolean {
   return scanning.size > 0
 }
 
+/** Resolves once no scan of the root is running (waits out scans queued behind the current one too). */
+export async function scanSettled(rootId: number): Promise<void> {
+  for (let p = scanning.get(rootId); p; p = scanning.get(rootId)) await p.catch(() => undefined)
+}
+
 let invalidateTimer: ReturnType<typeof setTimeout> | null = null
 function invalidateSoon(): void {
   if (invalidateTimer) return
@@ -58,6 +64,7 @@ function invalidateSoon(): void {
 interface ScanRun {
   rootId: number
   scanId: number
+  /** The root never finished a scan (new, or just absorbed a nested root's folders): register new files right away. */
   firstScan: boolean
   stats: ScanStats
   /** New files held back until the missing sweep (move detection); registered immediately on a first scan. */
@@ -92,7 +99,7 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
   const run: ScanRun = {
     rootId,
     scanId: Date.now(),
-    firstScan: !hasFolders(rootId),
+    firstScan: root.last_scan_at === null,
     stats,
     deferred: [],
     sidecars: [],
@@ -102,9 +109,13 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
   }
   const known = knownFolderPaths(rootId)
   const partial = !!opts.folders?.length
+  const filter = currentFilter()
   const queue: { rel: string; parentId: number | null }[] = []
   for (const rel of opts.folders ?? ['']) {
-    const parentId = rel ? folderIdAt(rootId, rel.split('/').slice(0, -1).join('/')) : undefined
+    // Requested folders inside an excluded tree (watcher hints, open-file) are not catalogued.
+    const segs = rel ? rel.split('/') : []
+    if (segs.some((_, i) => !filter.walkDir(segs.slice(0, i + 1).join('/')))) continue
+    const parentId = rel ? folderIdAt(rootId, segs.slice(0, -1).join('/')) : undefined
     queue.push({ rel, parentId: parentId ?? null })
   }
   const visited: string[] = []
@@ -123,7 +134,7 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
     stats.folders++
     let listing
     try {
-      listing = await listFolder(abs)
+      listing = await listFolder(abs, rel, filter)
     } catch (err) {
       log.warn('opendir failed', { rel, err: String(err) })
       continue
@@ -145,6 +156,8 @@ async function doScan(rootId: number, opts: { folders?: string[] }): Promise<Sca
   const removedVideos = linkMotion(run.motions, run.scanId, swept.visitedIds)
   if (removedVideos.length) await core.hooks.emit('photos.removed', { ids: removedVideos })
   refreshPhotoCounts(rootId)
+  // Files relinked from (or found gone in) other roots changed those roots' folder counts too.
+  for (const other of swept.otherRoots) refreshPhotoCounts(other)
   core.sql.q('UPDATE roots SET last_scan_at = ? WHERE id = ?').run(swept.sweptAt, rootId)
 
   if (run.newIds.length) await core.hooks.emit('photos.added', { ids: run.newIds })
@@ -206,7 +219,11 @@ async function scanFiles(run: ScanRun, abs: string, rel: string, folderId: numbe
   })
   const ready = fps.filter((x): x is Fingerprinted => !!x)
   if (run.firstScan) {
-    const ids = await registerNew(ready, scanId)
+    // A first scan registers right away for a fast first grid; only files whose content is already catalogued
+    // (moved in from another root or onto a missing file) wait for move detection in the sweep.
+    const fresh: Fingerprinted[] = []
+    for (const f of ready) (hasContentTwin(f.size, f.quickHash) ? run.deferred : fresh).push(f)
+    const ids = await registerNew(fresh, scanId)
     run.newIds.push(...ids)
     stats.added += ids.length
     invalidateSoon()

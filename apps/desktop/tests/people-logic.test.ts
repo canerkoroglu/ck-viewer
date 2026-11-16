@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ageText,
   clickSelect,
   cullingKey,
+  dropSummary,
   pct,
   personToken,
   pickOptions,
@@ -120,5 +122,36 @@ describe('personToken', () => {
     expect(personToken('person:')?.query).toBe('')
     expect(personToken('ann')?.query).toBe('ann')
     expect(personToken('beach a')).toBeNull()
+  })
+
+  it('completes the last item of a comma list (OR)', () => {
+    const t = personToken('beach person:"Ann",Bo')
+    expect(t?.query).toBe('Bo')
+    expect(t?.insert('Bob')).toBe('person:"Ann","Bob"')
+    expect(personToken('-person:Ann,')?.insert('Cleo')).toBe('-person:Ann,"Cleo"')
+  })
+})
+
+describe('ageText', () => {
+  const at = Date.UTC(2026, 5, 15) // 2026-06-15, local wall-clock as UTC
+  it('counts whole years and marks partial birth dates', () => {
+    expect(ageText('2019-06-15', at)).toBe('7')
+    expect(ageText('2019-06-16', at)).toBe('6')
+    expect(ageText('2019-07-01', at)).toBe('6')
+    expect(ageText('2019-06', at)).toBe('about 7')
+    expect(ageText('2019-05', at)).toBe('7')
+    expect(ageText('2019', at)).toBe('about 7')
+    expect(ageText('2027-01-01', at)).toBeNull()
+    expect(ageText(null, at)).toBeNull()
+    expect(ageText('2019-06-15', null)).toBeNull()
+  })
+})
+
+describe('dropSummary', () => {
+  it('summarises assigned, already and to-pick photos', () => {
+    expect(dropSummary('Ann', { assigned: 2, already: 1, ambiguous: [5] })).toBe(
+      'Added 2 photos to “Ann” · 1 photo already showed Ann · pick Ann’s face in 1 photo'
+    )
+    expect(dropSummary('Ann', { assigned: 0, already: 0, ambiguous: [5, 6] })).toBe('Pick Ann’s face in 2 photos')
   })
 })

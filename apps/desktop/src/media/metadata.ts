@@ -3,6 +3,7 @@ import type { Tags, WriteTags } from 'exiftool-vendored'
 import { cpus } from 'node:os'
 import { z } from 'zod'
 import { log } from '../node/log'
+import { ownedFromTags, type OwnedTags } from '@shared/xmp-owned'
 
 /** A face region imported from XMP (MWG, Microsoft Photo, ACDSee). Coordinates are top-left based, normalised 0–1. */
 export interface ImportedRegion {
@@ -61,6 +62,8 @@ export interface MetadataRecord {
   regions: ImportedRegion[]
   /** Flattened raw tags for the inspector (binary/huge values dropped). */
   raw: Record<string, unknown>
+  /** Owned fields per source, before the sidecar-wins merge (META-02 conflicts, META-06 three-way merge). */
+  owned: { embedded: OwnedTags; sidecar: OwnedTags | null }
   extractedWith: string
 }
 
@@ -324,6 +327,7 @@ export function normalise(embedded: Tags, sidecar: Tags | null, version: string)
     hierarchical: [...new Set(hierarchical)],
     regions: regionsFrom(t),
     raw: clean(t),
+    owned: { embedded: ownedFromTags({ ...embedded }), sidecar: sidecar ? ownedFromTags({ ...sidecar }) : null },
     extractedWith: `exiftool ${version}`
   }
 }
@@ -339,6 +343,35 @@ export async function readMetadata(path: string, sidecar: string | null): Promis
     : null
   const [embedded, sideTags, version] = await Promise.all([tool.read(path), side, tool.version()])
   return normalise(embedded, sideTags, version)
+}
+
+/** One ExifTool group of the "All Metadata" dump (META-03), e.g. `EXIF`, `MakerNotes`, `XMP (sidecar)`. */
+export interface MetadataGroup {
+  group: string
+  tags: Record<string, unknown>
+}
+
+/** Raw tags keyed by ExifTool family-0 group (`-G`), sidecar groups suffixed; read on demand for the inspector. */
+export async function readMetadataGroups(path: string, sidecar: string | null): Promise<MetadataGroup[]> {
+  const tool = exiftool()
+  const readArgs = ['-struct', '-G', '-api', 'largefilesupport=1']
+  const [embedded, side] = await Promise.all([tool.read(path, { readArgs }), sidecar ? tool.read(sidecar, { readArgs }).catch(() => null) : null])
+  const groups = new Map<string, Record<string, unknown>>()
+  const add = (tags: Record<string, unknown>, suffix: string) => {
+    for (const [key, v] of Object.entries(clean(tags))) {
+      const i = key.indexOf(':')
+      // Values exiftool-vendored adds without a group (parsed GPS, zone) duplicate grouped tags.
+      if (i < 0) continue
+      const g = `${key.slice(0, i)}${suffix}`
+      let bucket = groups.get(g)
+      if (!bucket) groups.set(g, (bucket = {}))
+      bucket[key.slice(i + 1)] = v
+    }
+  }
+  // Spreading gives an anonymous object type, which (unlike the `Tags` interface) is assignable to a Record.
+  add({ ...embedded }, '')
+  if (side) add({ ...side }, ' (sidecar)')
+  return [...groups].map(([group, tags]) => ({ group, tags }))
 }
 
 export async function writeSidecar(path: string, tags: WriteTags): Promise<void> {

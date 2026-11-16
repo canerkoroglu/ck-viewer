@@ -9,9 +9,13 @@ import { RpcPeer, type Endpoint } from '@shared/rpc'
 import { core } from '../src/core/ctx'
 import { Sql, loadMigrations, migrate } from '../src/core/db'
 import { getTask } from '../src/core/scheduler'
+import { setSetting } from '../src/core/settings'
+import { mapLabel } from '../src/core/tasks/media-tasks'
 import { buildXmpTags, exifDate, sidecarNameFor, type XmpState } from '../src/core/xmp/sidecar'
 import { loadXmpState } from '../src/core/xmp/state'
 import { XMP_TASK, markXmpDirty, registerXmpContributor, registerXmpTask } from '../src/core/xmp/sync'
+import { resolveField } from '../src/core/xmp/owned'
+import { revertPhoto } from '../src/core/xmp/revert'
 import { ensureTagPath } from '../src/core/tags/model'
 import { endExiftool, readMetadata, writeSidecar, type MetadataRecord } from '../src/media/metadata'
 
@@ -29,6 +33,8 @@ const STATE: XmpState = {
   label: 'green',
   title: 'Skylab',
   caption: 'Crew portrait, 1973',
+  creator: 'Ann Example',
+  copyright: '© 2025 Ann Example',
   tags: [['Places', 'Italy', 'Rome'], ['Vacation'], ['People', 'Ünïcode, comma']],
   gps: { lat: -41.25, lon: 12.5, alt: 30 },
   taken: { local: Date.UTC(2025, 4, 3, 10, 11, 12), offsetMin: 120 }
@@ -69,9 +75,12 @@ describe('field mapping', () => {
       'XMP-digiKam:TagsList': ['Places/Italy/Rome', 'Vacation', 'People/Ünïcode, comma'],
       'XMP-dc:Title': 'Skylab',
       'XMP-dc:Description': 'Crew portrait, 1973',
+      'XMP-dc:Creator': ['Ann Example'],
+      'XMP-dc:Rights': '© 2025 Ann Example',
       'XMP-exif:GPSLatitude': -41.25,
       'XMP-exif:DateTimeOriginal': '2025:05:03 10:11:12+02:00'
     })
+    expect(buildXmpTags(STATE, { red: 'Rot', yellow: 'Gelb', green: 'Grün', blue: 'Blau', purple: 'Lila' })['XMP-xmp:Label']).toBe('Grün')
     const rejected = buildXmpTags({ ...STATE, flag: 'reject', label: null, tags: [], gps: undefined, taken: null })
     expect(rejected['XMP-xmp:Rating']).toBe(-1)
     expect(rejected['XMP-digiKam:PickLabel']).toBe(1)
@@ -137,13 +146,16 @@ describe('xmp sync task', () => {
   it('writes sidecars for dirty photos, registers them, journals, and respects read-only roots', async () => {
     const db = new Database(':memory:')
     db.pragma('foreign_keys = ON')
-    const files = Object.fromEntries(['0001_init.sql', '0005_organize.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')]))
+    const files = Object.fromEntries(
+      ['0001_init.sql', '0005_organize.sql', '0010_metadata_safety.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')])
+    )
     migrate(db, loadMigrations(files))
     core.sql = new Sql(db)
     const [ea, eb] = pair()
+    // oxlint-disable-next-line no-new -- the peer lives on through its endpoint listener
     new RpcPeer(eb, {
       metadata: (p: { items: { path: string; sidecar: string | null }[] }) =>
-        Promise.all(p.items.map((it) => readMetadata(it.path, it.sidecar).catch((e: unknown) => ({ error: String(e) })))),
+        Promise.all(p.items.map((item) => readMetadata(item.path, item.sidecar).catch((e: unknown) => ({ error: String(e) })))),
       writeSidecar: (p: { path: string; tags: WriteTags }) => writeSidecar(p.path, p.tags)
     })
     core.media.set(new RpcPeer(ea))
@@ -226,5 +238,93 @@ describe('xmp sync task', () => {
     await task.run([3], { signal: new AbortController().signal })
     expect((db.prepare('SELECT xmp_synced_rev s FROM photos WHERE id = 3').get() as { s: number }).s).toBe(0)
     expect(db.prepare(`SELECT name FROM files WHERE photo_id = 3 AND role = 'sidecar_xmp'`).get()).toEqual({ name: 'solo.xmp' })
+  }, 60000)
+})
+
+describe('sidecar data safety (META-06), revert (META-05), label names (RATE-02)', () => {
+  const run = (ids: number[]) => getTask(XMP_TASK)!.run(ids, { signal: new AbortController().signal })
+  let db: Database.Database
+  let xmp: string
+  const side = async () => (await readMetadata(xmp, null)).raw
+  const edit = (sql: string) => db.prepare(`UPDATE photos SET ${sql}, user_rev = user_rev + 1 WHERE id = 10`).run()
+
+  beforeAll(() => {
+    db = new Database(':memory:')
+    db.pragma('foreign_keys = ON')
+    const files = Object.fromEntries(
+      ['0001_init.sql', '0005_organize.sql', '0010_metadata_safety.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')])
+    )
+    migrate(db, loadMigrations(files))
+    core.sql = new Sql(db)
+    const [ea, eb] = pair()
+    // oxlint-disable-next-line no-new -- the peer lives on through its endpoint listener
+    new RpcPeer(eb, {
+      metadata: (p: { items: { path: string; sidecar: string | null }[] }) =>
+        Promise.all(p.items.map((item) => readMetadata(item.path, item.sidecar).catch((e: unknown) => ({ error: String(e) })))),
+      writeSidecar: (p: { path: string; tags: WriteTags }) => writeSidecar(p.path, p.tags)
+    })
+    core.media.set(new RpcPeer(ea))
+    const lib = mkdtempSync(join(dir, 'safe-'))
+    copyFileSync(FIXTURE, join(lib, 'a.jpg'))
+    xmp = join(lib, 'a.xmp')
+    db.exec(`
+      INSERT INTO roots(id, current_path, display_name, created_at) VALUES (1, '${lib.replace(/'/g, "''")}', 'lib', 0);
+      INSERT INTO folders(id, root_id, parent_id, rel_path, name) VALUES (1, 1, NULL, '', 'lib');
+      INSERT INTO photos(id, uuid, media_type, format, imported_at, updated_at, rating, title, user_rev) VALUES (10, 'p10', 'image', 'jpg', 0, 0, 2, 'CK title', 1);
+      INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (1, 10, 'primary', 'a.jpg', 'a.jpg', 'jpg', 1, 0, 0);
+    `)
+    if (!getTask(XMP_TASK)) registerXmpTask()
+  })
+
+  it('never overwrites a field another app changed since the last write; records a conflict; adopts untouched fields', async () => {
+    await run([10])
+    expect((await side()).Title).toBe('CK title')
+    // Another app edits the sidecar after CK wrote it…
+    await writeSidecar(xmp, { 'XMP-dc:Title': 'Lightroom title', 'XMP-xmp:Rating': 5 } as WriteTags)
+    // …and the user edits the same title in CK before the next sync.
+    edit(`title = 'CK new'`)
+    await run([10])
+    const raw = await side()
+    expect(raw.Title).toBe('Lightroom title')
+    expect(db.prepare('SELECT field, ck_val, file_val FROM xmp_conflicts WHERE photo_id = 10').all()).toEqual([
+      { field: 'title', ck_val: '"CK new"', file_val: '"Lightroom title"' }
+    ])
+    // The rating was changed only by the other app: the catalog follows the file, nothing is reported.
+    expect(raw.Rating).toBe(5)
+    expect((db.prepare('SELECT rating FROM photos WHERE id = 10').get() as { rating: number }).rating).toBe(5)
+
+    // Keep CK value: the next sync writes it and the conflict is gone.
+    expect(resolveField(10, 'title', 'keep')).toBe(true)
+    markXmpDirty([10])
+    await run([10])
+    expect((await side()).Title).toBe('CK new')
+    expect(db.prepare('SELECT count(*) n FROM xmp_conflicts').get()).toEqual({ n: 0 })
+  }, 60000)
+
+  it('reverts the latest sidecar write: catalog and sidecar get the before-values back', async () => {
+    edit('rating = 1')
+    await run([10])
+    expect((await side()).Rating).toBe(1)
+    const r = await revertPhoto(10)
+    expect(r.reverted).toContain('rating')
+    expect(r.skipped).toEqual([])
+    expect((db.prepare('SELECT rating FROM photos WHERE id = 10').get() as { rating: number }).rating).toBe(5)
+    expect((await side()).Rating).toBe(5)
+    expect(db.prepare(`SELECT count(*) n FROM metadata_journal WHERE photo_id = 10 AND field = 'XMP-xmp:Rating' AND reverted_at IS NOT NULL`).get()).toEqual({
+      n: 1
+    })
+  }, 60000)
+
+  it('writes and reads colour labels with the configured names, rewriting labels when the names change', async () => {
+    const names = { red: 'Red', yellow: 'Yellow', green: 'Client OK', blue: 'Blue', purple: 'Purple' }
+    await setSetting('metadata.labelNames', names)
+    edit(`color_label = 'green'`)
+    await run([10])
+    expect((await side()).Label).toBe('Client OK')
+    expect(mapLabel('client ok')).toBe('green')
+    await setSetting('metadata.labelNames', { ...names, green: 'Approved' })
+    await run([10])
+    expect((await side()).Label).toBe('Approved')
+    expect(db.prepare('SELECT count(*) n FROM xmp_conflicts').get()).toEqual({ n: 0 })
   }, 60000)
 })

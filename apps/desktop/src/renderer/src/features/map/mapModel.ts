@@ -1,5 +1,5 @@
 import type { BBox, MapItemDTO } from '@shared/contract/geo'
-import type { RuleNode } from '@shared/query'
+import { isLeaf, type RuleLeaf, type RuleNode } from '@shared/query'
 
 /** Pure geometry and decisions of the map view (no DOM, no MapLibre runtime; unit-tested). */
 
@@ -88,4 +88,40 @@ export function stripRule(tab: StripTab, bbox: BBox): RuleNode {
   if (tab === 'nogps') return { field: 'has_gps', cmp: '=', value: false }
   if (bbox.east - bbox.west >= 360) return { field: 'has_gps', cmp: '=', value: true }
   return { field: 'bbox', cmp: 'in', value: [bbox.south, wrapLon(bbox.west), bbox.north, wrapLon(bbox.east)] }
+}
+
+// Live area filter (GEO-02): the map's selected area is a top-level `bbox` leaf of the grid filters. -----------
+
+const isAreaLeaf = (n: RuleNode): n is RuleLeaf => isLeaf(n) && n.field === 'bbox'
+
+/** `bbox` leaf for an area; boxes spanning the whole globe keep every longitude. */
+export function areaLeaf(b: BBox): RuleLeaf {
+  if (b.east - b.west >= 360) return { field: 'bbox', cmp: 'in', value: [b.south, -180, b.north, 180] }
+  return { field: 'bbox', cmp: 'in', value: [b.south, wrapLon(b.west), b.north, wrapLon(b.east)] }
+}
+
+/** Filters without the area leaf (what the map itself clusters: it shows everything, the area only narrows the grid). */
+export function withoutArea(filters: RuleNode | null): RuleNode | null {
+  if (!filters || isAreaLeaf(filters)) return null
+  if (isLeaf(filters) || filters.op !== 'and' || !filters.rules.some(isAreaLeaf)) return filters
+  const rest = filters.rules.filter((r) => !isAreaLeaf(r))
+  return rest.length ? { op: 'and', rules: rest } : null
+}
+
+/** Filters with `area` as the only area leaf (null area = remove it). */
+export function withArea(filters: RuleNode | null, area: BBox | null): RuleNode | null {
+  const rest = withoutArea(filters)
+  if (!area) return rest
+  const leaf = areaLeaf(area)
+  if (!rest) return { op: 'and', rules: [leaf] }
+  return { op: 'and', rules: !isLeaf(rest) && rest.op === 'and' ? [...rest.rules, leaf] : [rest, leaf] }
+}
+
+/** Area of the filters' area leaf (east unwrapped past 180° when the box crosses the antimeridian). */
+export function areaOf(filters: RuleNode | null): BBox | null {
+  const leaf = !filters ? undefined : isAreaLeaf(filters) ? filters : !isLeaf(filters) && filters.op === 'and' ? filters.rules.find(isAreaLeaf) : undefined
+  if (!leaf || !Array.isArray(leaf.value) || leaf.value.length !== 4) return null
+  const [south, west, north, east] = leaf.value.map(Number)
+  if (![south, west, north, east].every(Number.isFinite)) return null
+  return { south, west, north, east: east < west ? east + 360 : east }
 }

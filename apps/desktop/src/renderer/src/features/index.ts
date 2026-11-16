@@ -16,6 +16,8 @@ import { feature as cull } from './cull'
 import { feature as tour } from './tour'
 import { feature as trash } from './trash'
 import { feature as finder } from './finder'
+import { feature as missing } from './missing'
+import { feature as metadata } from './metadata'
 
 /** All renderer feature modules. Order here only affects init order. */
 export const features: FeatureModule[] = [
@@ -35,6 +37,8 @@ export const features: FeatureModule[] = [
   tour,
   trash,
   finder,
+  missing,
+  metadata,
   settings
 ]
 
@@ -47,6 +51,7 @@ export function initFeatures(): void {
 
 export const sidebarSections = () => features.flatMap((f) => f.sidebar ?? []).sort((a, b) => a.order - b.order)
 export const inspectorSections = () => features.flatMap((f) => f.inspector ?? []).sort((a, b) => a.order - b.order)
+export const browseHeaders = () => features.flatMap((f) => f.browseHeaders ?? []).sort((a, b) => a.order - b.order)
 export const settingsSections = () => features.flatMap((f) => f.settings ?? []).sort((a, b) => a.order - b.order)
 export const viewFor = (key: CenterViewKey) => features.map((f) => f.views?.[key]).find(Boolean)
 export function runCommand(cmd: string): boolean {

@@ -215,14 +215,16 @@ let refining = false
 
 /**
  * Batch refinement (idle): deterministic re-clustering of the unassigned pool; cluster ids stay stable where the
- * membership overlap is ≥ 50%, so the UI doesn't reshuffle. Ignored clusters keep their flag when matched.
+ * membership overlap is ≥ 50%, so the UI doesn't reshuffle. Ignored clusters keep their flag when matched; groups the
+ * user merged (locked) are left out, so a merge sticks (incremental clustering can still add new faces to them).
  */
 export async function batchRefine(force = false): Promise<void> {
   if (refining || !setting('faces.enabled')) return
   refining = true
   try {
     const model = activeModel()
-    const pool = poolOf(model)
+    const locked = new Set(core.sql.col('SELECT id FROM face_clusters WHERE locked = 1'))
+    const pool = poolOf(model).filter((r) => r.cluster_id === null || !locked.has(r.cluster_id))
     const last = Number(getState('cluster.lastCount') ?? -1)
     const dirty = getState('cluster.dirty') === '1'
     if (!force && !dirty && last >= 0 && Math.abs(pool.length - last) < Math.max(20, last * 0.05)) return

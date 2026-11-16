@@ -23,6 +23,7 @@ Requirements: macOS 14+ on Apple Silicon, Node ≥ 22, pnpm 12, Xcode command-li
 pnpm install
 pnpm --filter @ck/desktop fetch:models     # YuNet + SFace face models (≈ 40 MB, SHA-256 verified)
 pnpm --filter @ck/desktop build:geonames   # offline reverse-geocoding DB from GeoNames (CC BY 4.0)
+pnpm --filter @ck/desktop fetch:basemap    # bundled offline world map from Natural Earth (≈ 5 MB, SHA-256 verified)
 pnpm dev                                    # Electron + Vite dev mode
 ```
 

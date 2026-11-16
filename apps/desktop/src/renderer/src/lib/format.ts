@@ -22,6 +22,13 @@ export function fmtTaken(ms: number | null | undefined, withTime = true): string
   })
 }
 
+/** Time-zone offset in minutes east of UTC → `UTC+05:30` / `UTC−03:00` / `UTC`. */
+export function fmtOffset(min: number): string {
+  if (min === 0) return 'UTC'
+  const a = Math.abs(min)
+  return `UTC${min < 0 ? '−' : '+'}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`
+}
+
 export function fmtDuration(ms: number | null | undefined): string {
   if (!ms) return ''
   const s = Math.round(ms / 1000)

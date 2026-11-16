@@ -11,8 +11,12 @@ import { Button, HEADING, Input, Sheet, cx } from '../../components/ui'
 import { MiniMap } from './MiniMap'
 import { formatCoords, parseCoords } from './coords'
 import { mountModal } from './state'
+import { OnlineRows, useOnlineSearch } from './OnlineSearch'
 
-/** "Set location…" (GEO-06): click/drag on a map, type coordinates, or search places offline (GeoNames). */
+/**
+ * "Set location…" (GEO-06): click/drag on a map, type coordinates, or search places offline (GeoNames) — plus online
+ * results on request when online place search is enabled (GEO-08).
+ */
 
 const placeLabel = (p: PlaceDTO) => [p.name, p.admin1, p.country].filter(Boolean).join(', ')
 
@@ -33,6 +37,7 @@ function SetLocationSheet({
   const [results, setResults] = useState<PlaceDTO[]>([])
   const [near, setNear] = useState<PlaceDTO | null>(null)
   const [busy, setBusy] = useState(false)
+  const online = useOnlineSearch()
 
   useEffect(() => {
     if (!q.trim()) return
@@ -117,7 +122,7 @@ function SetLocationSheet({
       <div className="flex h-[420px] gap-3">
         <div className="flex w-[250px] shrink-0 flex-col gap-2">
           <div id="ck-setloc-search" className={HEADING}>
-            Search places (offline)
+            {online.enabled ? 'Search places' : 'Search places (offline)'}
           </div>
           <div className="relative">
             <Search size={13} className="absolute left-2 top-2 text-faint" />
@@ -127,8 +132,10 @@ function SetLocationSheet({
               value={q}
               onChange={(e) => {
                 setQ(e.target.value)
+                online.reset()
                 if (!e.target.value.trim()) setResults([])
               }}
+              onKeyDown={(e) => e.key === 'Enter' && online.run(q)}
               placeholder="City or town"
               className="w-full pl-7"
             />
@@ -147,7 +154,8 @@ function SetLocationSheet({
                 </span>
               </button>
             ))}
-            {q.trim() && !results.length && <div className="p-3 text-[12px] text-faint">No places found</div>}
+            {q.trim() && !results.length && <div className="p-3 text-[12px] text-faint">No offline matches</div>}
+            <OnlineRows search={online} text={q} onPick={(p) => pick(p.lat, p.lon)} />
           </div>
           <div id="ck-setloc-coords" className={cx('mt-1', HEADING)}>
             Coordinates
@@ -162,7 +170,8 @@ function SetLocationSheet({
             className={cx('w-full', coords && !parsed && 'border-err')}
           />
           <p className="text-[11px] leading-snug text-faint">
-            Decimal degrees, degrees/minutes/seconds, or a pasted map link. Place search uses the built-in GeoNames data.
+            Decimal degrees, degrees/minutes/seconds, or a pasted map link. Place search uses the built-in GeoNames data
+            {online.enabled ? '; press Enter to also search online.' : '.'}
           </p>
         </div>
         <MiniMap

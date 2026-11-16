@@ -30,6 +30,25 @@ export interface AppInfo {
   accent: string | null
 }
 
+/** Local crash reports (SYS-01): minidumps kept on this Mac, never uploaded. */
+export interface CrashReportsInfo {
+  /** Setting (applies at the next launch). */
+  enabled: boolean
+  /** The crash reporter is running in this launch. */
+  active: boolean
+  /** Minidumps on disk. */
+  count: number
+}
+
+/** Cache folder (SYS-04): `active` is used now; `next` from the next launch on. */
+export interface CacheLocationInfo {
+  active: string
+  next: string
+  isDefault: boolean
+  /** The chosen folder could not be used at launch (e.g. drive not connected); the default is in use. */
+  fallback: boolean
+}
+
 export type ThemeSource = 'dark' | 'light' | 'system'
 
 /** A file or folder handed to the app by Finder ("Open With", dock drop, `open -a`). */
@@ -69,6 +88,14 @@ export interface NativeOps {
   'shell.showTrashed': { args: { id: number }; result: void }
   /** System Settings › Privacy & Security › Full Disk Access (needed to list the Trash for Put Back). */
   'shell.openFullDiskAccess': { args: Record<string, never>; result: void }
+  'crash.info': { args: Record<string, never>; result: CrashReportsInfo }
+  'crash.setEnabled': { args: { on: boolean }; result: CrashReportsInfo }
+  'crash.reveal': { args: Record<string, never>; result: void }
+  'crash.delete': { args: Record<string, never>; result: CrashReportsInfo }
+  'cache.location': { args: Record<string, never>; result: CacheLocationInfo }
+  /** Folder picker; null when cancelled. Applies at the next launch. */
+  'cache.chooseLocation': { args: Record<string, never>; result: CacheLocationInfo | null }
+  'cache.resetLocation': { args: Record<string, never>; result: CacheLocationInfo }
 }
 
 export type NativeOp = keyof NativeOps

@@ -1,4 +1,4 @@
-import { ArrowDownUp, ChevronLeft, ChevronRight, Filter, Globe, LayoutGrid, List, Navigation, PanelLeft, PanelRight, Rows3, Settings } from 'lucide-react'
+import { ArrowDownUp, ChevronLeft, ChevronRight, Filter, Globe, LayoutGrid, List, Navigation, PanelLeft, PanelRight, Rows3, Settings, X } from 'lucide-react'
 import type { RuleNode, SortKey } from '@shared/query'
 import { native } from '../lib/rpc'
 import { isMac } from '../lib/rpc'
@@ -7,6 +7,8 @@ import { SearchBox } from './SearchBox'
 import { COLOR_LABELS, IconButton, LABEL_COLORS, cx } from './ui'
 import { Breadcrumb } from '../features/goto/Breadcrumb'
 import { PreviewPaneButton, TileStyleButton } from '../features/viewer/BrowseControls'
+import { startsAscending } from '../features/viewer/listColumns'
+import { DateRangePicker, ListPicker, cameraOptions, personOptions, placeOptions, tagOptions } from './FilterPickers'
 
 /** Toolbar (UI_UX §2): navigation, Go to, breadcrumb, search, filter/sort, layouts + tile style + preview pane, panels. */
 
@@ -15,8 +17,19 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: 'imported', label: 'Date Added' },
   { key: 'modified', label: 'Date Modified' },
   { key: 'name', label: 'File Name' },
+  { key: 'folder', label: 'Folder' },
   { key: 'rating', label: 'Rating' },
+  { key: 'label', label: 'Color Label' },
+  { key: 'flag', label: 'Pick / Reject' },
   { key: 'size', label: 'File Size' },
+  { key: 'pixels', label: 'Dimensions' },
+  { key: 'type', label: 'File Type' },
+  { key: 'camera', label: 'Camera' },
+  { key: 'lens', label: 'Lens' },
+  { key: 'iso', label: 'ISO' },
+  { key: 'aperture', label: 'Aperture' },
+  { key: 'shutter', label: 'Shutter Speed' },
+  { key: 'focal', label: 'Focal Length' },
   { key: 'manual', label: 'Album Order' },
   { key: 'random', label: 'Shuffle' }
 ]
@@ -39,7 +52,7 @@ async function sortMenu() {
   else if (r === 'asc' || r === 'desc') st.setSort({ key: cur?.key ?? 'taken', dir: r })
   else {
     const key = SORTS.find((s) => s.key === r)?.key
-    if (key) st.setSort({ key, dir: cur?.dir ?? (key === 'name' ? 'asc' : 'desc') })
+    if (key) st.setSort({ key, dir: cur?.dir ?? (startsAscending(key) ? 'asc' : 'desc') })
   }
 }
 
@@ -103,24 +116,74 @@ function leaves(n: RuleNode | null): Leaf[] {
   return []
 }
 
-/** Filter bar (BRW-10): quick refinements combined with AND. */
+const PLACE_FIELDS = ['country', 'admin1', 'city']
+
+/** Filter bar (BRW-10): quick refinements combined with AND (wraps onto a second row when narrow). */
 export function FilterBar() {
   const filters = useApp((s) => s.filters)
   const setFilters = useApp((s) => s.setFilters)
   const ls = leaves(filters)
   const get = (field: string) => ls.find((l) => l.field === field)
-  const put = (field: string, leaf: Leaf | null) => {
-    const rest = ls.filter((l) => l.field !== field)
-    const next = leaf ? [...rest, leaf] : rest
-    setFilters(next.length ? { op: 'and', rules: next } : null)
+  /** Replace every leaf on `fields` by `next`. */
+  const putAll = (fields: string[], next: Leaf[]) => {
+    const all = [...ls.filter((l) => !fields.includes(l.field)), ...next]
+    setFilters(all.length ? { op: 'and', rules: all } : null)
   }
+  const put = (field: string, leaf: Leaf | null) => putAll([field], leaf ? [leaf] : [])
   const rating = get('rating')
   const label = get('label')
   const flag = get('flag')
   const type = get('media_type')
+  const camera = get('camera')
+  const tag = get('tag')
+  const person = get('person')
+  const country = get('country')
+  const city = get('city')
+  const first = (l: Leaf | undefined) => (l ? (Array.isArray(l.value) ? l.value[0] : l.value) : undefined)
+  const tagId = first(tag)
+  const personId = first(person)
   const chip = (on: boolean) => cx('h-6 rounded-md px-2 text-xs', on ? 'bg-accent/30 text-fg' : 'text-muted hover:bg-elev hover:text-fg')
   return (
-    <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line bg-panel px-3 text-xs">
+    <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-1.5 text-xs">
+      <DateRangePicker leaf={get('taken')} onChange={(l) => put('taken', l)} />
+      <ListPicker
+        title="Camera"
+        activeKey={camera ? `cam:${String(camera.value).toLowerCase()}` : null}
+        fallback={camera ? String(camera.value) : null}
+        load={cameraOptions}
+        onPick={(o) => putAll(['camera'], o?.leaves ?? [])}
+        empty="No camera metadata yet"
+      />
+      <ListPicker
+        title="Tag"
+        activeKey={tagId === undefined ? null : `tag:${tagId}`}
+        fallback={typeof tagId === 'string' ? tagId : null}
+        load={tagOptions}
+        onPick={(o) => putAll(['tag'], o?.leaves ?? [])}
+        empty="No tags yet"
+      />
+      <ListPicker
+        title="Person"
+        activeKey={personId === undefined ? null : `person:${personId}`}
+        fallback={typeof personId === 'string' ? personId : null}
+        load={personOptions}
+        onPick={(o) => putAll(['person'], o?.leaves ?? [])}
+        empty="No named people yet"
+      />
+      <ListPicker
+        title="Place"
+        activeKey={country || city ? (city ? `city:${String(country?.value ?? '')}:${String(city.value)}` : `cc:${String(country?.value)}`) : null}
+        fallback={city ? String(city.value) : country ? String(country.value) : null}
+        load={placeOptions}
+        onPick={(o) => putAll(PLACE_FIELDS, o?.leaves ?? [])}
+        empty="No places yet"
+      />
+      {get('bbox') && (
+        <button className={cx(chip(true), 'flex items-center gap-1')} title="Photos inside the area selected on the map" onClick={() => put('bbox', null)}>
+          Map area <X size={11} />
+        </button>
+      )}
+      <div className="mx-2 h-4 w-px bg-line" />
       <span className="mr-1 text-faint">Rating ≥</span>
       {[1, 2, 3, 4, 5].map((n) => (
         <button

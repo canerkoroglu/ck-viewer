@@ -14,6 +14,40 @@ export interface NormBox {
   h: number
 }
 
+/** Face embedders: bundled SFace and the optional high-accuracy AuraFace. */
+export const FACE_EMBEDDERS = ['sface-2021dec', 'auraface-v1'] as const
+export type FaceEmbedderId = (typeof FACE_EMBEDDERS)[number]
+export type FacePreset = 'strict' | 'balanced' | 'loose'
+
+/** Cosine-blend score thresholds: automatic assignment, suggestion, and clustering of unknown faces. */
+export interface FaceThresholds {
+  auto: number
+  suggest: number
+  cluster: number
+}
+
+/** Per-model preset table (AI_ARCHITECTURE §3.6); `faces.preset = 'custom'` uses `faces.thresholds` instead. */
+export const FACE_THRESHOLD_PRESETS: Record<FaceEmbedderId, Record<FacePreset, FaceThresholds>> = {
+  'auraface-v1': {
+    strict: { auto: 0.62, suggest: 0.48, cluster: 0.6 },
+    balanced: { auto: 0.55, suggest: 0.4, cluster: 0.52 },
+    loose: { auto: 0.48, suggest: 0.33, cluster: 0.45 }
+  },
+  'sface-2021dec': {
+    strict: { auto: 0.5, suggest: 0.4, cluster: 0.48 },
+    balanced: { auto: 0.45, suggest: 0.363, cluster: 0.42 },
+    loose: { auto: 0.4, suggest: 0.32, cluster: 0.38 }
+  }
+}
+
+export const FACE_THRESHOLD_MIN = 0.1
+export const FACE_THRESHOLD_MAX = 0.95
+const Score = z.number().min(FACE_THRESHOLD_MIN).max(FACE_THRESHOLD_MAX)
+export const FaceThresholdsSchema = z
+  .object({ auto: Score, suggest: Score, cluster: Score })
+  .strict()
+  .refine((t) => t.suggest <= t.auto, 'The suggest threshold cannot be above the auto-assign threshold')
+
 export interface PersonDTO {
   id: number
   name: string
@@ -24,6 +58,26 @@ export interface PersonDTO {
   birthDate: string | null
   /** Faces currently suggested for this person (review queue size). */
   suggestions: number
+}
+
+/** Two people whose face prototypes are close enough to probably be the same person. */
+export interface MergeSuggestionDTO {
+  a: PersonDTO
+  b: PersonDTO
+  /** Raw prototype similarity. */
+  score: number
+  /** Calibrated 0–1 confidence shown to users. */
+  confidence: number
+}
+
+/** Photos dropped onto a person: assigned when unambiguous, otherwise left for the user to pick a face. */
+export interface DropPhotosResultDTO {
+  /** Photos whose only unassigned face was assigned to the person. */
+  assigned: number
+  /** Photos that already show the person. */
+  already: number
+  /** Photos with no or several unassigned faces (the UI opens the face overlay for these). */
+  ambiguous: number[]
 }
 
 export interface ClusterDTO {
@@ -53,6 +107,8 @@ export interface FaceItemDTO extends NormBox {
   clusterId: number | null
   importedName: string | null
   taken: number | null
+  /** Birth date of the assigned person (age display). */
+  personBirthDate: string | null
 }
 
 export interface ReviewItemDTO {
@@ -82,6 +138,8 @@ export interface PeopleSummaryDTO {
     licenseUrl: string
     done: number
     total: number
+    /** High accuracy is on, but the user chose to re-index later (Settings › Faces, “Re-index now”). */
+    deferred: boolean
   }
   encryption: { enabled: boolean; keyAvailable: boolean; encrypted: number; plain: number }
   /** Review-confidence threshold of the current preset (Shift+Y default). */
@@ -171,6 +229,15 @@ export const peopleMethods = {
       .refine((p) => !!p.name !== !!p.personId, 'Give either a name or a person')
   ),
   'people.ignoreCluster': def<void>()(z.object({ clusterId: Id, ignored: z.boolean() }).strict()),
+  'people.mergeClusters': def<ClusterDTO>()(z.object({ ids: z.array(Id).min(2).max(500), into: Id }).strict()),
+  'people.mergeSuggestions': def<MergeSuggestionDTO[]>()(z.object({ personId: Id.optional(), limit: z.number().int().min(1).max(200).optional() }).strict()),
+  'people.dismissMerge': def<void>()(
+    z
+      .object({ a: Id, b: Id })
+      .strict()
+      .refine((p) => p.a !== p.b, 'Give two different people')
+  ),
+  'people.dropPhotos': def<DropPhotosResultDTO>()(z.object({ personId: Id, photoIds: z.array(Id).min(1).max(2000) }).strict()),
   'people.assignFaces': def<PersonDTO>()(
     z
       .object({ faceIds: FaceIds, personId: Id.optional(), name: Name.optional() })
@@ -196,5 +263,7 @@ export const peopleMethods = {
   ),
   'people.focus': def<FocusPhotoDTO[]>()(z.object({ ids: z.array(Id).max(2000) }).strict()),
   'people.reindex': def<{ queued: number }>()(z.object({ sel: SelectionSchema }).strict()),
+  /** Start (defer = false) or postpone (true) re-indexing with the high-accuracy model. */
+  'people.hqReindex': def<void>()(z.object({ defer: z.boolean() }).strict()),
   'people.deleteAllData': def<void>()(z.object({}).strict())
 }

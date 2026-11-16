@@ -3,8 +3,9 @@ import type { ProviderKind, ProviderParams } from '@shared/contract/llm'
 
 /**
  * Provider wire formats (ADR-015: thin adapters, no SDKs): OpenAI Chat Completions (+ OpenAI-compatible servers:
- * Ollama, LM Studio, vLLM, llama.cpp, custom), Anthropic Messages, Google Gemini generateContent.
- * Pure request builders / response parsers; the HTTP call itself happens in main (src/main/llm.ts).
+ * Ollama, LM Studio, vLLM, llama.cpp, custom), Anthropic Messages, Google Gemini generateContent — including
+ * function/tool calling. Pure request builders / response parsers; the HTTP call itself happens in main
+ * (src/main/llm.ts).
  */
 
 export interface ChatImage {
@@ -14,12 +15,59 @@ export interface ChatImage {
   h: number
 }
 
+/** JSON-Schema subset every provider accepts (Gemini rejects `additionalProperties`, `$ref`, …). */
+export interface ToolSchema {
+  type: 'object' | 'string' | 'integer' | 'number' | 'boolean' | 'array'
+  description?: string
+  properties?: Record<string, ToolSchema>
+  required?: string[]
+  items?: ToolSchema
+  enum?: string[]
+}
+
+export interface ToolSpec {
+  name: string
+  description: string
+  parameters: ToolSchema & { type: 'object' }
+}
+
+export interface ToolCall {
+  /** Provider call id (generated for Gemini, which has none on older models). */
+  id: string
+  name: string
+  args: Record<string, unknown>
+  /** Gemini thought signature: must be echoed back with the call on the next turn. */
+  signature?: string
+}
+
+export interface ToolResult {
+  id: string
+  name: string
+  /** JSON text handed back to the model. */
+  content: string
+}
+
+/** Conversation turns after the first user message (`ChatRequest.text`). */
+export type ChatTurn = { role: 'user'; text: string } | { role: 'assistant'; text: string; toolCalls: ToolCall[] } | { role: 'tool'; results: ToolResult[] }
+
 export interface ChatRequest {
   system: string
+  /** First user message (images are attached to it). */
   text: string
   images: ChatImage[]
   /** Ask for a JSON object answer (enforced where the API supports it; always also requested in the prompt). */
   json: boolean
+  /** Functions the model may call. */
+  tools?: ToolSpec[]
+  /** 'none' forces a plain answer even though tools are declared (last round of a tool loop). */
+  toolChoice?: 'auto' | 'none'
+  /** Later turns: earlier answers, tool calls and their results, follow-up questions. */
+  turns?: ChatTurn[]
+}
+
+export interface ChatReply {
+  text: string
+  toolCalls: ToolCall[]
 }
 
 export interface ProviderConfig {
@@ -37,24 +85,95 @@ export interface HttpRequest {
 
 const b64 = (d: Uint8Array) => Buffer.from(d.buffer, d.byteOffset, d.byteLength).toString('base64')
 
-function openaiBody(cfg: ProviderConfig, chat: ChatRequest): Record<string, unknown> {
+function openaiMessages(chat: ChatRequest): unknown[] {
   const content =
     chat.images.length === 0
       ? chat.text
       : [{ type: 'text', text: chat.text }, ...chat.images.map((i) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${b64(i.data)}` } }))]
-  const body: Record<string, unknown> = {
-    model: cfg.model,
-    messages: [
-      { role: 'system', content: chat.system },
-      { role: 'user', content }
-    ],
-    stream: false
+  const out: unknown[] = [
+    { role: 'system', content: chat.system },
+    { role: 'user', content }
+  ]
+  for (const t of chat.turns ?? []) {
+    if (t.role === 'user') out.push({ role: 'user', content: t.text })
+    else if (t.role === 'assistant')
+      out.push({
+        role: 'assistant',
+        content: t.text || null,
+        ...(t.toolCalls.length
+          ? { tool_calls: t.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) }
+          : {})
+      })
+    else for (const r of t.results) out.push({ role: 'tool', tool_call_id: r.id, content: r.content })
   }
+  return out
+}
+
+function openaiBody(cfg: ProviderConfig, chat: ChatRequest): Record<string, unknown> {
+  const body: Record<string, unknown> = { model: cfg.model, messages: openaiMessages(chat), stream: false }
   // OpenAI's current models take max_completion_tokens; compatible servers still expect max_tokens.
   body[cfg.kind === 'openai' ? 'max_completion_tokens' : 'max_tokens'] = cfg.params.maxTokens
   if (cfg.params.temperature !== null) body.temperature = cfg.params.temperature
   if (chat.json && cfg.kind === 'openai') body.response_format = { type: 'json_object' }
+  if (chat.tools?.length) {
+    body.tools = chat.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
+    // Compatible servers often reject an explicit "auto"; only the forcing value is sent.
+    if (chat.toolChoice === 'none') body.tool_choice = 'none'
+  }
   return body
+}
+
+function anthropicMessages(chat: ChatRequest): unknown[] {
+  const out: unknown[] = [
+    {
+      role: 'user',
+      content: [
+        ...chat.images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64(i.data) } })),
+        { type: 'text', text: chat.text }
+      ]
+    }
+  ]
+  for (const t of chat.turns ?? []) {
+    if (t.role === 'user') out.push({ role: 'user', content: [{ type: 'text', text: t.text }] })
+    else if (t.role === 'assistant')
+      out.push({
+        role: 'assistant',
+        content: [...(t.text ? [{ type: 'text', text: t.text }] : []), ...t.toolCalls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.args }))]
+      })
+    else out.push({ role: 'user', content: t.results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: r.content })) })
+  }
+  return out
+}
+
+function geminiContents(chat: ChatRequest): unknown[] {
+  const out: unknown[] = [
+    { role: 'user', parts: [{ text: chat.text }, ...chat.images.map((i) => ({ inline_data: { mime_type: 'image/jpeg', data: b64(i.data) } }))] }
+  ]
+  for (const t of chat.turns ?? []) {
+    if (t.role === 'user') out.push({ role: 'user', parts: [{ text: t.text }] })
+    else if (t.role === 'assistant')
+      out.push({
+        role: 'model',
+        parts: [
+          ...(t.text ? [{ text: t.text }] : []),
+          ...t.toolCalls.map((c) => ({ functionCall: { name: c.name, args: c.args }, ...(c.signature ? { thoughtSignature: c.signature } : {}) }))
+        ]
+      })
+    else out.push({ role: 'user', parts: t.results.map((r) => ({ functionResponse: { name: r.name, response: geminiResponse(r.content) } })) })
+  }
+  return out
+}
+
+/** Gemini wants the function response as an object (Struct), not a JSON string. */
+function geminiResponse(content: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(content) as unknown
+    const obj = JsonObject.safeParse(v)
+    return obj.success ? obj.data : { result: v }
+  } catch {
+    // Plain-text tool output.
+    return { result: content }
+  }
 }
 
 export function buildRequest(cfg: ProviderConfig, chat: ChatRequest, apiKey: string | null): HttpRequest {
@@ -64,17 +183,17 @@ export function buildRequest(cfg: ProviderConfig, chat: ChatRequest, apiKey: str
     case 'anthropic': {
       if (apiKey) headers['x-api-key'] = apiKey
       headers['anthropic-version'] = '2023-06-01'
-      const content = [
-        ...chat.images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64(i.data) } })),
-        { type: 'text', text: chat.text }
-      ]
       const body: Record<string, unknown> = {
         model: cfg.model,
         max_tokens: cfg.params.maxTokens,
         system: chat.system,
-        messages: [{ role: 'user', content }]
+        messages: anthropicMessages(chat)
       }
       if (cfg.params.temperature !== null) body.temperature = Math.min(1, cfg.params.temperature)
+      if (chat.tools?.length) {
+        body.tools = chat.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }))
+        if (chat.toolChoice === 'none') body.tool_choice = { type: 'none' }
+      }
       return { url: `${base}/messages`, headers, body: JSON.stringify(body) }
     }
     case 'google': {
@@ -82,12 +201,14 @@ export function buildRequest(cfg: ProviderConfig, chat: ChatRequest, apiKey: str
       const generationConfig: Record<string, unknown> = { maxOutputTokens: cfg.params.maxTokens }
       if (cfg.params.temperature !== null) generationConfig.temperature = cfg.params.temperature
       if (chat.json) generationConfig.responseMimeType = 'application/json'
-      const body = {
+      const body: Record<string, unknown> = {
         systemInstruction: { parts: [{ text: chat.system }] },
-        contents: [
-          { role: 'user', parts: [{ text: chat.text }, ...chat.images.map((i) => ({ inline_data: { mime_type: 'image/jpeg', data: b64(i.data) } }))] }
-        ],
+        contents: geminiContents(chat),
         generationConfig
+      }
+      if (chat.tools?.length) {
+        body.tools = [{ functionDeclarations: chat.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })) }]
+        body.toolConfig = { functionCallingConfig: { mode: chat.toolChoice === 'none' ? 'NONE' : 'AUTO' } }
       }
       const model = encodeURIComponent(cfg.model.replace(/^models\//, ''))
       return { url: `${base}/models/${model}:generateContent`, headers, body: JSON.stringify(body) }
@@ -107,25 +228,49 @@ export function buildRequest(cfg: ProviderConfig, chat: ChatRequest, apiKey: str
 }
 
 const TextPart = z.object({ type: z.string().optional(), text: z.string().optional() }).loose()
+const JsonObject = z.record(z.string(), z.unknown())
+const Args = z.union([z.string(), JsonObject, z.null()]).optional()
+const OpenAiToolCall = z.object({ id: z.string().optional(), function: z.object({ name: z.string(), arguments: Args }).loose() }).loose()
 const OpenAiResponse = z.object({
   choices: z
     .array(
       z
         .object({
-          message: z.object({ content: z.union([z.string(), z.array(TextPart), z.null()]).optional(), refusal: z.string().nullable().optional() }).loose()
+          message: z
+            .object({
+              content: z.union([z.string(), z.array(TextPart), z.null()]).optional(),
+              refusal: z.string().nullable().optional(),
+              tool_calls: z.array(OpenAiToolCall).nullable().optional()
+            })
+            .loose()
         })
         .loose()
     )
-    .min(1)
+    .min(1),
+  model: z.string().optional()
 })
-const AnthropicResponse = z.object({ content: z.array(TextPart), stop_reason: z.string().nullable().optional() })
+const AnthropicBlock = z
+  .object({ type: z.string().optional(), text: z.string().optional(), id: z.string().optional(), name: z.string().optional(), input: z.unknown().optional() })
+  .loose()
+const AnthropicResponse = z.object({ content: z.array(AnthropicBlock), stop_reason: z.string().nullable().optional(), model: z.string().optional() })
+const GeminiPart = z
+  .object({
+    text: z.string().optional(),
+    thought: z.boolean().optional(),
+    thoughtSignature: z.string().optional(),
+    functionCall: z
+      .object({ id: z.string().optional(), name: z.string(), args: z.record(z.string(), z.unknown()).optional() })
+      .loose()
+      .optional()
+  })
+  .loose()
 const GeminiResponse = z.object({
   candidates: z
     .array(
       z
         .object({
           content: z
-            .object({ parts: z.array(TextPart).optional() })
+            .object({ parts: z.array(GeminiPart).optional() })
             .loose()
             .optional(),
           finishReason: z.string().optional()
@@ -133,7 +278,8 @@ const GeminiResponse = z.object({
         .loose()
     )
     .optional(),
-  promptFeedback: z.object({ blockReason: z.string().optional() }).loose().optional()
+  promptFeedback: z.object({ blockReason: z.string().optional() }).loose().optional(),
+  modelVersion: z.string().optional()
 })
 
 export class ProviderError extends Error {
@@ -149,28 +295,68 @@ const joinParts = (parts: z.output<typeof TextPart>[]) =>
     .map((p) => p.text ?? '')
     .join('')
 
-/** Extracts the answer text from a successful response body. */
-export function parseResponse(kind: ProviderKind, json: unknown): string {
+/** Tool arguments arrive as a JSON string (OpenAI) or an object (Anthropic, Gemini, some local servers). */
+function parseArgs(a: unknown): Record<string, unknown> {
+  if (typeof a === 'string') {
+    try {
+      a = JSON.parse(a) as unknown
+    } catch {
+      // Malformed arguments: the tool runs with none and reports what is missing.
+      return {}
+    }
+  }
+  const r = JsonObject.safeParse(a)
+  return r.success ? r.data : {}
+}
+
+/** Extracts the answer text and any tool calls from a successful response body. */
+export function parseReply(kind: ProviderKind, json: unknown): ChatReply {
   let text: string
+  const toolCalls: ToolCall[] = []
   if (kind === 'anthropic') {
     const r = AnthropicResponse.safeParse(json)
     if (!r.success) throw new ProviderError('Unexpected response from Anthropic')
     text = joinParts(r.data.content)
+    for (const b of r.data.content)
+      if (b.type === 'tool_use' && b.name) toolCalls.push({ id: b.id ?? `call_${toolCalls.length}`, name: b.name, args: parseArgs(b.input) })
   } else if (kind === 'google') {
     const r = GeminiResponse.safeParse(json)
     if (!r.success) throw new ProviderError('Unexpected response from Gemini')
     if (r.data.promptFeedback?.blockReason) throw new ProviderError(`Request blocked by provider (${r.data.promptFeedback.blockReason})`)
-    text = joinParts(r.data.candidates?.[0]?.content?.parts ?? [])
+    const parts = r.data.candidates?.[0]?.content?.parts ?? []
+    text = parts
+      .filter((p) => !p.thought && !p.functionCall)
+      .map((p) => p.text ?? '')
+      .join('')
+    for (const p of parts)
+      if (p.functionCall)
+        toolCalls.push({
+          id: p.functionCall.id ?? `call_${toolCalls.length}`,
+          name: p.functionCall.name,
+          args: p.functionCall.args ?? {},
+          ...(p.thoughtSignature ? { signature: p.thoughtSignature } : {})
+        })
   } else {
     const r = OpenAiResponse.safeParse(json)
     if (!r.success) throw new ProviderError('Unexpected response from provider')
     const msg = r.data.choices[0].message
     if (msg.refusal) throw new ProviderError(`Provider refused: ${msg.refusal}`)
     text = typeof msg.content === 'string' ? msg.content : joinParts(msg.content ?? [])
+    for (const c of msg.tool_calls ?? [])
+      toolCalls.push({ id: c.id ?? `call_${toolCalls.length}`, name: c.function.name, args: parseArgs(c.function.arguments) })
   }
   text = text.trim()
-  if (!text) throw new ProviderError('Provider returned an empty answer')
-  return text
+  if (!text && !toolCalls.length) throw new ProviderError('Provider returned an empty answer')
+  return { text, toolCalls }
+}
+
+const ModelField = z.object({ model: z.string().optional(), modelVersion: z.string().optional() }).loose()
+
+/** Model (version) the provider reports having used, when it does. */
+export function responseModel(kind: ProviderKind, json: unknown): string | null {
+  const r = ModelField.safeParse(json)
+  const v = r.success ? (kind === 'google' ? r.data.modelVersion : r.data.model)?.trim() : undefined
+  return v ? v.slice(0, 200) : null
 }
 
 const ErrorBody = z.object({

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Database, RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { Database, FileInput, FolderOpen, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import type { Settings } from '@shared/contract'
-import type { BackupDTO, FileOpsBatchDTO, RestoreStatusDTO } from '@shared/contract/fileops'
+import type { BackupDTO, BackupLocationDTO, FileOpsBatchDTO, RestoreStatusDTO } from '@shared/contract/fileops'
 import { native, onEvent, rpc } from '../../lib/rpc'
 import { logged, toastError } from '../../lib/report'
 import { fmtBytes } from '../../lib/format'
@@ -9,6 +9,7 @@ import { useApp } from '../../stores/app'
 import { Button, IconButton, Input, cx } from '../../components/ui'
 import { Field, Select, fmtDate } from './form'
 import { undoRenameBatch } from './RenameSheet'
+import { pushDevicePrefs } from './devicePrefs'
 
 /** Settings › Backups & File Operations (LIB-11 backups/restore, LIB-08 rename history with undo). */
 
@@ -16,6 +17,7 @@ const KIND_LABEL: Record<BackupDTO['kind'], string> = {
   manual: 'Backup',
   'pre-migration': 'Before upgrade',
   'before-restore': 'Before restore',
+  imported: 'Restored file',
   other: 'Other'
 }
 
@@ -35,6 +37,7 @@ export function BackupsSettings() {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [backups, setBackups] = useState<BackupDTO[]>([])
   const [status, setStatus] = useState<RestoreStatusDTO | null>(null)
+  const [location, setLocation] = useState<BackupLocationDTO | null>(null)
   const [batches, setBatches] = useState<FileOpsBatchDTO[]>([])
   const [busy, setBusy] = useState(false)
   const toast = useApp((s) => s.toast)
@@ -42,6 +45,7 @@ export function BackupsSettings() {
   const refresh = useCallback(() => {
     void rpc('fileops.backups', {}).then(setBackups).catch(logged('fileops.backups'))
     void rpc('fileops.restoreStatus', {}).then(setStatus).catch(logged('fileops.restoreStatus'))
+    void rpc('fileops.backupLocation', {}).then(setLocation).catch(logged('fileops.backupLocation'))
     void rpc('fileops.batches', { limit: 30 }).then(setBatches).catch(logged('fileops.batches'))
   }, [])
   useEffect(() => {
@@ -61,6 +65,8 @@ export function BackupsSettings() {
   const backupNow = async () => {
     setBusy(true)
     try {
+      // The backup carries this window's theme/accent/layout: make sure the catalog copy is current.
+      await pushDevicePrefs()
       const b = await rpc('fileops.backupNow', {})
       toast(`Catalog backed up (${fmtBytes(b.bytes)})`, 'success')
     } catch (e) {
@@ -68,6 +74,52 @@ export function BackupsSettings() {
     } finally {
       setBusy(false)
       refresh()
+    }
+  }
+
+  const restartNotice = (what: string) =>
+    native('dialog.confirm', {
+      message: 'Restart CK Viewer to finish restoring',
+      detail: `The catalog will be replaced with ${what} when the app starts again. Quit and reopen CK Viewer now, or cancel the restore in Settings.`,
+      buttons: ['OK']
+    })
+
+  const restoreFromFile = async () => {
+    const f = await native('dialog.openFile', { title: 'Choose a CK Viewer catalog backup', filters: [{ name: 'Catalog backup', extensions: ['sqlite'] }] })
+    if (!f) return
+    const ok = await native('dialog.confirm', {
+      message: `Restore the catalog from ${f.path.split('/').pop()}?`,
+      detail:
+        'The file is checked now and copied into the app’s backups folder. Ratings, tags, people, albums, settings and appearance return to the state in that backup; the current catalog is kept as a “before restore” backup. Original files are not touched. The restore happens the next time CK Viewer starts.',
+      buttons: ['Restore on Next Start', 'Cancel'],
+      destructive: true
+    })
+    if (ok !== 0) return
+    try {
+      setStatus(await rpc('fileops.restoreFromFile', { token: f.token }))
+      refresh()
+      await restartNotice(f.path.split('/').pop() ?? f.path)
+    } catch (e) {
+      toastError(e, 'fileops.restoreFromFile')
+    }
+  }
+
+  const chooseFolder = async () => {
+    const f = await native('dialog.openFile', { title: 'Choose a folder for catalog backups', directory: true })
+    if (!f) return
+    try {
+      setLocation(await rpc('fileops.setBackupLocation', { token: f.token }))
+      refresh()
+    } catch (e) {
+      toastError(e, 'fileops.setBackupLocation')
+    }
+  }
+  const defaultFolder = async () => {
+    try {
+      setLocation(await rpc('fileops.setBackupLocation', { token: null }))
+      refresh()
+    } catch (e) {
+      toastError(e, 'fileops.setBackupLocation')
     }
   }
 
@@ -82,11 +134,7 @@ export function BackupsSettings() {
     if (ok !== 0) return
     try {
       setStatus(await rpc('fileops.restoreBackup', { name: b.name }))
-      await native('dialog.confirm', {
-        message: 'Restart CK Viewer to finish restoring',
-        detail: `The catalog will be replaced with ${b.name} when the app starts again. Quit and reopen CK Viewer now, or cancel the restore in Settings.`,
-        buttons: ['OK']
-      })
+      await restartNotice(b.name)
     } catch (e) {
       toastError(e, 'fileops.restoreBackup')
     }
@@ -113,14 +161,40 @@ export function BackupsSettings() {
         <div className="mb-2 flex items-center gap-2">
           <Database size={14} className="text-muted" />
           <h3 className="flex-1 text-[13px] font-semibold">Catalog backups</h3>
+          <Button size="sm" variant="ghost" onClick={() => void restoreFromFile()}>
+            <FileInput size={12} /> Restore from File…
+          </Button>
           <Button size="sm" disabled={busy} onClick={() => void backupNow()}>
             {busy ? 'Backing up…' : 'Back Up Now'}
           </Button>
         </div>
         <p className="mb-3 text-xs text-muted">
-          Backups contain the whole catalog: ratings, tags, people and face assignments, albums and settings. Thumbnails and AI vectors are rebuilt from your
-          photos and are not included.
+          Backups contain the whole catalog: ratings, tags, people and face assignments, albums and settings, plus this Mac’s appearance and layout preferences.
+          Thumbnails and AI vectors are rebuilt from your photos and are not included. Keep backups on another drive to survive a disk failure; “Restore from
+          File…” accepts a backup from any disk or Mac.
         </p>
+        {location && (
+          <div className="mb-3 flex items-center gap-2 rounded-md border border-line px-3 py-2 text-xs">
+            <FolderOpen size={13} className="shrink-0 text-muted" />
+            <div className="min-w-0 flex-1">
+              <div className="text-muted">Backups are saved in</div>
+              <div className="truncate font-mono text-[11px]" title={location.path}>
+                {location.path}
+              </div>
+              {!location.available && (
+                <div className="text-warn">{location.custom} is not reachable (drive disconnected?): backups go to the app’s folder until it is back.</div>
+              )}
+            </div>
+            <Button size="sm" onClick={() => void chooseFolder()}>
+              Choose Folder…
+            </Button>
+            {location.custom && (
+              <Button size="sm" variant="ghost" onClick={() => void defaultFolder()}>
+                Use Default
+              </Button>
+            )}
+          </div>
+        )}
         {settings && (
           <div className="mb-3 grid grid-cols-2 gap-3">
             <Field label="Automatic backups">
@@ -169,7 +243,10 @@ export function BackupsSettings() {
           {backups.map((b) => (
             <div key={b.name} className="flex items-center gap-2 border-b border-line/50 px-3 py-1 last:border-b-0">
               <span className="w-36 text-[12px]">{fmtDate(b.createdAt)}</span>
-              <span className="w-24 text-[11px] text-muted">{KIND_LABEL[b.kind]}</span>
+              <span className="w-24 text-[11px] text-muted">
+                {KIND_LABEL[b.kind]}
+                {b.inCustomFolder && ' · chosen folder'}
+              </span>
               <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-faint" title={b.name}>
                 {b.name}
               </span>

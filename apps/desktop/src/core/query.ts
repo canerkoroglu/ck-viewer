@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { RpcError } from '@shared/rpc'
-import { and, type QuerySpec, type RuleNode, type Source } from '@shared/query'
+import { RECENT_VIEWED_MAX, and, type QuerySpec, type RuleNode, type Source } from '@shared/query'
 import { parseSearch } from '@shared/search-syntax'
 import type { TileDTO, SelectionDTO } from '@shared/types'
 import type { DateBucket, QueryOpenResult } from '@shared/contract'
@@ -100,9 +100,14 @@ const MAX_OPEN = 12
 function sourceRule(src: Source): { rule: RuleNode | null; order?: string; label?: string; manual?: Compiled } {
   switch (src.kind) {
     case 'builtin':
+      if (src.key === 'recent_viewed') {
+        // Capped at the last RECENT_VIEWED_MAX views even if pruning (photo.markViewed) has not run yet.
+        const ids = core.sql.col('SELECT id FROM photos WHERE last_viewed_at IS NOT NULL ORDER BY last_viewed_at DESC, id DESC LIMIT ?', RECENT_VIEWED_MAX)
+        return { rule: { field: 'ids', cmp: 'in', value: ids }, order: 'p.last_viewed_at DESC, p.id DESC' }
+      }
       return {
         rule: builtinRule(src.key),
-        order: src.key === 'recent_viewed' ? 'p.last_viewed_at DESC' : src.key === 'recent_imported' ? 'p.imported_at DESC, p.id DESC' : undefined
+        order: src.key === 'recent_imported' ? 'p.imported_at DESC, p.id DESC' : undefined
       }
     case 'folder':
       return { rule: { field: 'folder', cmp: src.recursive ? 'in' : 'has_exact', value: src.id } }
@@ -158,6 +163,31 @@ function sourceRule(src: Source): { rule: RuleNode | null; order?: string; label
   }
 }
 
+/** Viewer opened a photo: stamp it and forget views beyond the newest RECENT_VIEWED_MAX (BRW-11). */
+export function recordView(photoId: number, now = Date.now()): void {
+  core.sql.tx(() => {
+    core.sql.q('UPDATE photos SET last_viewed_at = ? WHERE id = ?').run(now, photoId)
+    core.sql
+      .q(
+        `UPDATE photos SET last_viewed_at = NULL WHERE id IN
+          (SELECT id FROM photos WHERE last_viewed_at IS NOT NULL ORDER BY last_viewed_at DESC, id DESC LIMIT -1 OFFSET ?)`
+      )
+      .run(RECENT_VIEWED_MAX)
+  })
+}
+
+/** Years collection (COL-04): photos per year taken (local time), newest first; undated and hidden photos excluded. */
+export function yearCounts(): { year: number; count: number }[] {
+  return core.sql.all<{ year: number; count: number }>(
+    `SELECT CAST(strftime('%Y', taken_local / 1000, 'unixepoch') AS INTEGER) AS year, count(*) AS count
+     FROM photos WHERE hidden = 0 AND taken_local IS NOT NULL GROUP BY year ORDER BY year DESC`
+  )
+}
+
+/** Sort expression with photos lacking a value last in both directions, then a stable tie-break. */
+const valueSort = (expr: string, dir: string): string => `(${expr}) IS NULL, ${expr} ${dir}, p.taken_local DESC, p.id DESC`
+const META_SORT = (col: string) => `(SELECT m.${col} FROM photo_metadata m WHERE m.photo_id = p.id)`
+
 function orderBy(spec: QuerySpec, fallback?: string, manual?: Compiled): { sql: string; params: unknown[] } {
   const s = spec.sort
   if (!s)
@@ -176,6 +206,43 @@ function orderBy(spec: QuerySpec, fallback?: string, manual?: Compiled): { sql: 
       return { sql: `(SELECT f.size FROM files f WHERE f.photo_id = p.id AND f.role = 'primary' LIMIT 1) ${dir}, p.id ${dir}`, params: [] }
     case 'modified':
       return { sql: `(SELECT f.mtime_ms FROM files f WHERE f.photo_id = p.id AND f.role = 'primary' LIMIT 1) ${dir}, p.id ${dir}`, params: [] }
+    case 'pixels':
+      // Unknown dimensions (0) sort last.
+      return { sql: `(coalesce(p.width, 0) * coalesce(p.height, 0)) = 0, (coalesce(p.width, 0) * coalesce(p.height, 0)) ${dir}, p.id ${dir}`, params: [] }
+    case 'label':
+      return {
+        sql: valueSort(`CASE p.color_label WHEN 'red' THEN 1 WHEN 'yellow' THEN 2 WHEN 'green' THEN 3 WHEN 'blue' THEN 4 WHEN 'purple' THEN 5 END`, dir),
+        params: []
+      }
+    case 'flag':
+      // Descending: picks, unflagged, rejects.
+      return { sql: `CASE p.flag WHEN 'pick' THEN 2 WHEN 'reject' THEN 0 ELSE 1 END ${dir}, p.taken_local DESC, p.id DESC`, params: [] }
+    case 'type':
+      return { sql: `p.format ${dir}, p.media_type ${dir}, p.taken_local DESC, p.id DESC`, params: [] }
+    case 'camera':
+      return {
+        sql: valueSort(
+          `(SELECT nullif(lower(trim(coalesce(m.camera_make, '') || ' ' || coalesce(m.camera_model, ''))), '') FROM photo_metadata m WHERE m.photo_id = p.id)`,
+          dir
+        ),
+        params: []
+      }
+    case 'lens':
+      return { sql: valueSort(`(SELECT nullif(lower(trim(m.lens_model)), '') FROM photo_metadata m WHERE m.photo_id = p.id)`, dir), params: [] }
+    case 'iso':
+      return { sql: valueSort(META_SORT('iso'), dir), params: [] }
+    case 'aperture':
+      return { sql: valueSort(META_SORT('f_number'), dir), params: [] }
+    case 'shutter':
+      return { sql: valueSort(META_SORT('exposure_s'), dir), params: [] }
+    case 'focal':
+      return { sql: valueSort(`coalesce(${META_SORT('focal_35mm')}, ${META_SORT('focal_mm')})`, dir), params: [] }
+    case 'folder':
+      return {
+        sql: `(SELECT printf('%010d/', d.root_id) || d.rel_path FROM files f JOIN folders d ON d.id = f.folder_id WHERE f.photo_id = p.id AND f.role = 'primary' LIMIT 1) ${dir},
+          (SELECT f.name_fold FROM files f WHERE f.photo_id = p.id AND f.role = 'primary' LIMIT 1) ${dir}, p.id ${dir}`,
+        params: []
+      }
     case 'manual':
       return manual ? { sql: `${manual.sql} ${dir}, p.id ASC`, params: manual.params } : { sql: `p.taken_local DESC, p.id DESC`, params: [] }
     case 'random':

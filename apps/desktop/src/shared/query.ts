@@ -35,6 +35,8 @@ export const RULE_FIELDS = [
   'admin1',
   'city',
   'bbox',
+  /** GPS image direction (camera heading), degrees 0–360; `between` with min > max wraps through north. */
+  'direction',
   'event',
   'text',
   'filename',
@@ -43,8 +45,13 @@ export const RULE_FIELDS = [
   'height',
   'megapixels',
   'blur',
+  /** AI-03 exposure quality: 'under' | 'over' | 'ok' (measured photos only; see shared/exposure.ts). */
+  'exposure_quality',
   'duplicate',
+  /** AI-04 zero-shot label: 'label' or ['label', minScore 0–1]. */
   'ai_label',
+  /** RATE-05 user-defined labels: values are label ids or names. */
+  'custom_label',
   'missing',
   'ids'
 ] as const
@@ -166,12 +173,43 @@ export const SourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('semantic'), text: z.string().min(1).max(500), minScore: z.number().optional() }).strict(),
   z.object({ kind: z.literal('ids'), ids: z.array(z.number().int()).max(100000), label: z.string().max(200).optional() }).strict(),
   /** Members of one stack (RAW+JPEG pair, burst, manual), cover first. Never collapsed. */
-  z.object({ kind: z.literal('stack'), id: z.number().int() }).strict()
+  z.object({ kind: z.literal('stack'), id: z.number().int() }).strict(),
+  /** Photos with one custom label (RATE-05). */
+  z.object({ kind: z.literal('label'), id: z.number().int() }).strict()
 ])
 export type Source = z.infer<typeof SourceSchema>
 
-export const SORT_KEYS = ['taken', 'imported', 'name', 'rating', 'size', 'modified', 'score', 'manual', 'random'] as const
+/**
+ * Grid sort keys. Besides dates/name/rating/size: `pixels` (width × height), `label` (red → purple), `flag`
+ * (picks → rejects), `type` (file format), camera (make + model), lens, ISO, aperture, shutter, focal length and
+ * folder. Photos without a value sort last in both directions.
+ */
+export const SORT_KEYS = [
+  'taken',
+  'imported',
+  'name',
+  'rating',
+  'size',
+  'modified',
+  'pixels',
+  'label',
+  'flag',
+  'type',
+  'camera',
+  'lens',
+  'iso',
+  'aperture',
+  'shutter',
+  'focal',
+  'folder',
+  'score',
+  'manual',
+  'random'
+] as const
 export type SortKey = (typeof SORT_KEYS)[number]
+
+/** Recently Viewed holds at most this many photos (BRW-11); older views are pruned. */
+export const RECENT_VIEWED_MAX = 500
 
 export const QuerySpecSchema = z
   .object({

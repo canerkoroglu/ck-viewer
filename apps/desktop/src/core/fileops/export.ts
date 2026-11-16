@@ -4,7 +4,7 @@ import { RpcError } from '@shared/rpc'
 import type { ExportInfoDTO, ExportOptions, ExportResultDTO } from '@shared/contract/fileops'
 import { core } from '../ctx'
 import { decodeInput, locateMany, type PhotoLocator } from '../photos'
-import { setExternalJob } from '../scheduler'
+import { cancelJob, startJob } from '../scheduler'
 import { chunks, qs } from '../util'
 import type { CatalogFields, ExportFileParams, ExportFileResult } from '../../media/fileops'
 import { parseTemplate, planNames, renderStem, splitName, type PlanInput } from './template'
@@ -70,11 +70,10 @@ function catalogFields(ids: number[]): { meta: Map<number, MetaRow>; tags: Map<n
   return { meta, tags }
 }
 
-/** Aborted by `cancelExport`; a fresh controller per run (a cancel before a run starts has no effect). */
-let abort = new AbortController()
 let running = false
+/** Same as Cancel in the job center: stops after the files being written (a cancel before a run starts has no effect). */
 export function cancelExport(): void {
-  abort.abort()
+  if (running) cancelJob('export')
 }
 
 export async function runExport(ids: number[], destToken: string, opts: ExportOptions): Promise<ExportResultDTO> {
@@ -85,8 +84,7 @@ export async function runExport(ids: number[], destToken: string, opts: ExportOp
   if (!statSync(dest).isDirectory()) throw new RpcError('VALIDATION', 'Destination is not a folder')
   const parts = parseTemplate(opts.template)
   running = true
-  abort = new AbortController()
-  const { signal } = abort
+  const job = startJob('export', { label: 'Preparing export…' })
   const out: ExportResultDTO = { done: 0, failed: 0, skipped: 0, bytes: 0, dest, cancelled: false, errors: [] }
   try {
     const locs = locateMany(ids)
@@ -125,13 +123,19 @@ export async function runExport(ids: number[], destToken: string, opts: ExportOp
     const progress = () => {
       const n = out.done + out.failed + out.skipped
       const rate = n / Math.max(1, (Date.now() - started) / 1000)
-      setExternalJob('export', { label, done: n, total, failed: out.failed, rate, etaSec: rate > 0 ? Math.round((total - n) / rate) : null, state: 'running' })
+      job.update({ label, done: n, total, failed: out.failed, rate, etaSec: rate > 0 ? Math.round((total - n) / rate) : null })
       core.emit('fileops.progress', { op: 'export', done: n, total, message: label })
     }
     progress()
     let next = 0
     const worker = async () => {
-      while (next < plan.length && !signal.aborted) {
+      while (next < plan.length) {
+        try {
+          await job.checkpoint() // waits while paused
+        } catch {
+          break // JobCancelled
+        }
+        if (next >= plan.length) break
         const p = plan[next++]
         const l = byId.get(p.key)!
         if (p.status === 'blocked' || p.status === 'skipped') {
@@ -171,12 +175,12 @@ export async function runExport(ids: number[], destToken: string, opts: ExportOp
       }
     }
     await Promise.all(Array.from({ length: opts.mode === 'jpeg' ? 3 : 2 }, worker))
-    out.cancelled = signal.aborted
+    out.cancelled = job.cancelled
     out.errors = out.errors.slice(0, 100)
     return out
   } finally {
     running = false
-    setExternalJob('export', null)
+    job.end()
     core.emit('fileops.progress', { op: 'export', done: out.done, total: out.done, message: 'done' })
   }
 }

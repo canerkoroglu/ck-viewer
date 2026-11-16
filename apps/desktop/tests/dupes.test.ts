@@ -202,13 +202,23 @@ describe('fixture duplicates', () => {
 })
 
 describe('keeper', () => {
-  test('resolution, then size, then metadata, then age', () => {
-    const f = (id: number, w: number, size: number, meta: number, age: number | null): KeeperFacts => ({ id, w, h: w, size, meta, age })
-    expect(pickKeeper([f(1, 100, 10, 0, 1), f(2, 200, 5, 0, 2)]) === 2, 'higher resolution wins').toBe(true)
-    expect(pickKeeper([f(1, 100, 10, 0, 1), f(2, 100, 20, 0, 2)]) === 2, 'larger file wins').toBe(true)
-    expect(pickKeeper([f(1, 100, 10, 0, 1), f(2, 100, 10, 3, 2)]) === 2, 'more metadata wins').toBe(true)
-    expect(pickKeeper([f(1, 100, 10, 0, 9), f(2, 100, 10, 0, 2)]) === 2, 'older wins').toBe(true)
-    expect(pickKeeper([f(3, 100, 10, 0, null), f(2, 100, 10, 0, null)]) === 2, 'lowest id breaks ties').toBe(true)
+  test('copies of one shot: resolution, then size, then metadata, then age', () => {
+    const f = (id: number, w: number, size: number, meta: number, age: number | null): KeeperFacts => ({
+      id,
+      w,
+      h: w,
+      size,
+      meta,
+      age,
+      blur: null,
+      faceFocus: null,
+      exposure: null
+    })
+    expect(pickKeeper([f(1, 100, 10, 0, 1), f(2, 200, 5, 0, 2)], 'exact') === 2, 'higher resolution wins').toBe(true)
+    expect(pickKeeper([f(1, 100, 10, 0, 1), f(2, 100, 20, 0, 2)], 'exact') === 2, 'larger file wins').toBe(true)
+    expect(pickKeeper([f(1, 100, 10, 0, 1), f(2, 100, 10, 3, 2)], 'exact') === 2, 'more metadata wins').toBe(true)
+    expect(pickKeeper([f(1, 100, 10, 0, 9), f(2, 100, 10, 0, 2)], 'exact') === 2, 'older wins').toBe(true)
+    expect(pickKeeper([f(3, 100, 10, 0, null), f(2, 100, 10, 0, null)], 'exact') === 2, 'lowest id breaks ties').toBe(true)
   })
 })
 

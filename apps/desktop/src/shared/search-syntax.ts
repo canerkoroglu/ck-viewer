@@ -5,7 +5,9 @@ import type { RuleLeaf, RuleNode, RuleCmp } from './query'
  *   rating:>=4 tag:vacation person:"Alice" year:2025 camera:"X-T5" -tag:work label:red is:fav has:gps
  *   month:2024-07 date:2024-07-01..2024-07-14 iso:>3200 f:<2.8 lens:50mm type:raw ext:cr3 place:Italy
  *   city:Rome country:IT folder:… name:IMG_ size:>10mb mp:>20 album:"Trip" event:12 faces:>2
- * Remaining words become free text (FTS). Leading '-' negates a token. Unknown keys are kept as text.
+ * Remaining words become free text (FTS). Leading '-' (or `NOT`) negates a token. Unknown keys are kept as text.
+ * Tokens are ANDed; `OR` between two tokens matches either (`person:Alice OR person:Bob`), and a comma list is an OR
+ * within one key (`person:Alice,Bob`, `person:"Lee, Ann",Bob`). An explicit `AND` is accepted and ignored.
  */
 
 export interface ParsedSearch {
@@ -17,7 +19,8 @@ export interface ParsedSearch {
 
 function tokenize(input: string): string[] {
   const out: string[] = []
-  const re = /(-?[a-zA-Z_]+:(?:"[^"]*"|'[^']*'|\S+))|("[^"]*")|(\S+)/g
+  const value = `(?:"[^"]*"|'[^']*'|[^\\s,]+)`
+  const re = new RegExp(`(-?[a-zA-Z_]+:${value}(?:,${value})*)|("[^"]*")|(\\S+)`, 'g')
   let m: RegExpExecArray | null
   while ((m = re.exec(input))) out.push(m[0])
   return out
@@ -58,8 +61,11 @@ function keyed(key: string, raw: string): RuleLeaf | RuleNode | null {
       return { field: 'tag', cmp: 'has', value: v }
     case 'person':
     case 'people':
-    case 'who':
-      return { field: 'person', cmp: 'has', value: v }
+    case 'who': {
+      const names = listOf(raw)
+      if (!names.length) return null
+      return { field: 'person', cmp: 'has', value: names.length === 1 ? names[0] : names }
+    }
     case 'year':
       return /^\d{4}$/.test(v) ? { field: 'taken', cmp: 'year', value: Number(v) } : null
     case 'month':
@@ -145,6 +151,8 @@ function keyed(key: string, raw: string): RuleLeaf | RuleNode | null {
       if (v === 'hidden') return { field: 'hidden', cmp: '=', value: true }
       if (v === 'missing') return { field: 'missing', cmp: '=', value: true }
       if (v === 'blurry') return { field: 'blur', cmp: '<', value: 40 }
+      if (v === 'underexposed' || v === 'dark') return { field: 'exposure_quality', cmp: '=', value: 'under' }
+      if (v === 'overexposed' || v === 'blown') return { field: 'exposure_quality', cmp: '=', value: 'over' }
       if (v === 'duplicate' || v === 'dup') return { field: 'duplicate', cmp: '=', value: 'any' }
       if (v === 'unrated') return { field: 'rating', cmp: '=', value: 0 }
       return null
@@ -168,7 +176,7 @@ function describe(rule: RuleNode, token: string): string {
     case 'rating':
       return `★${rule.cmp === '=' ? '' : rule.cmp}${v}`
     case 'person':
-      return `👤 ${v}`
+      return `👤 ${Array.isArray(rule.value) ? rule.value.join(' or ') : v}`
     case 'tag':
       return `# ${v}`
     default:
@@ -176,29 +184,79 @@ function describe(rule: RuleNode, token: string): string {
   }
 }
 
+/** Comma list of (optionally quoted) values: `Alice,"Lee, Ann",'Bob'`. */
+function listOf(raw: string): string[] {
+  const out: string[] = []
+  for (const m of raw.matchAll(/"([^"]*)"|'([^']*)'|([^,]+)/g)) {
+    const s = (m[1] ?? m[2] ?? m[3]).trim()
+    if (s) out.push(s)
+  }
+  return out
+}
+
+/** `a OR b`: positive person tokens merge into one list (one subquery); otherwise an OR group (flattened). */
+function either(a: RuleNode, b: RuleNode): RuleNode {
+  if ('field' in a && 'field' in b && a.field === 'person' && b.field === 'person' && a.cmp === 'has' && b.cmp === 'has')
+    return { field: 'person', cmp: 'has', value: [a.value, b.value].flat() as (string | number)[] }
+  return { op: 'or', rules: 'op' in a && a.op === 'or' ? [...a.rules, b] : [a, b] }
+}
+
 export function parseSearch(input: string): ParsedSearch {
   const rules: RuleNode[] = []
   const text: string[] = []
   const chips: ParsedSearch['chips'] = []
+  // `OR` joins the previous rule with the next one; `NOT` negates the next token. Dangling operators stay text.
+  let or = false
+  let not = false
+  let lastRule = false
+  const flush = () => {
+    if (or) text.push('OR')
+    or = false
+  }
+  const add = (node: RuleNode, chip: ParsedSearch['chips'][number]) => {
+    if (or && lastRule) {
+      rules.push(either(rules.pop()!, node))
+      const prev = chips.pop()!
+      chips.push({ token: `${prev.token} OR ${chip.token}`, label: `${prev.label} or ${chip.label}`, negated: prev.negated && chip.negated })
+    } else {
+      rules.push(node)
+      chips.push(chip)
+    }
+    or = false
+    lastRule = true
+  }
   for (const tok of tokenize(input.trim())) {
-    const neg = tok.startsWith('-') && tok.length > 1
-    const body = neg ? tok.slice(1) : tok
+    if (tok === 'OR' && lastRule && !or && !not) {
+      or = true
+      continue
+    }
+    if (tok === 'AND' && lastRule && !or && !not) continue
+    if (tok === 'NOT' && !not) {
+      not = true
+      continue
+    }
+    const neg = not || (tok.startsWith('-') && tok.length > 1)
+    const body = tok.startsWith('-') && tok.length > 1 ? tok.slice(1) : tok
+    const token = neg ? `-${body}` : body
+    not = false
     const m = /^([a-zA-Z_]+):(.+)$/.exec(body)
     if (m) {
       const r = keyed(m[1].toLowerCase(), m[2])
       if (r) {
         const node: RuleNode = neg && 'field' in r && (r.field === 'tag' || r.field === 'person') ? { ...r, cmp: 'not_has' } : neg ? { op: 'not', rule: r } : r
-        rules.push(node)
-        chips.push({ token: tok, label: describe(r, body), negated: neg })
+        add(node, { token, label: describe(r, body), negated: neg })
         continue
       }
     }
     if (neg) {
-      rules.push({ field: 'text', cmp: 'not_has', value: unquote(body) })
-      chips.push({ token: tok, label: `−${unquote(body)}`, negated: true })
+      add({ field: 'text', cmp: 'not_has', value: unquote(body) }, { token, label: `−${unquote(body)}`, negated: true })
       continue
     }
+    flush()
+    lastRule = false
     text.push(unquote(tok))
   }
+  flush()
+  if (not) text.push('NOT')
   return { rules, text: text.join(' '), chips }
 }

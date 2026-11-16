@@ -1,6 +1,6 @@
 import { addFolder } from '../lib/actions'
 import { useApp } from '../stores/app'
-import { viewFor } from '../features'
+import { browseHeaders, viewFor } from '../features'
 import { FilterBar } from '../components/Toolbar'
 import { Grid } from '../components/Grid'
 import { Empty, Button } from '../components/ui'
@@ -25,6 +25,9 @@ export function Center() {
     <div className="flex h-full flex-col">
       {filterBar && <FilterBar />}
       <SemanticResultsHeader />
+      {browseHeaders().map(({ order, Component }) => (
+        <Component key={order} />
+      ))}
       <div className="min-h-0 flex-1">
         {/* oxlint-disable-next-line react/static-components -- registry lookup, stable identity */}
         {queryId && total === 0 ? <EmptyLibrary /> : <PreviewLayout>{Layout ? <Layout /> : <Grid />}</PreviewLayout>}

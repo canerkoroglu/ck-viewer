@@ -6,15 +6,19 @@ import type { ViewerOverlayProps } from '../../components/Viewer'
 import { rpc } from '../../lib/rpc'
 import { cx } from '../../components/ui'
 import { act, useLive } from './data'
-import { pct } from './logic'
+import { ageText, pct } from './logic'
 import { NamePicker } from './parts'
 import { useFaceUi } from './store'
 
-/** Viewer overlay: face boxes + names (toggle ⇧F) and draw-a-box to add a missing face (source 'manual'). */
+/**
+ * Viewer overlay: face boxes + names (toggle ⇧F) and draw-a-box to add a missing face (source 'manual'). After photos
+ * were dropped onto a person without a clear face (`assignTo`), clicking a box or drawing one assigns it to them.
+ */
 export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
   const boxes = useFaceUi((s) => s.boxes)
   const hover = useFaceUi((s) => s.hover)
   const drawing = useFaceUi((s) => s.drawing)
+  const assignTo = useFaceUi((s) => s.assignTo)
   const setUi = useFaceUi((s) => s.set)
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   const [pending, setPending] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
@@ -32,9 +36,9 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
       if (e.key.toLowerCase() === 'f' && e.shiftKey && !e.metaKey) {
         e.preventDefault()
         setUi({ boxes: !useFaceUi.getState().boxes, drawing: false })
-      } else if (e.key === 'Escape' && (useFaceUi.getState().drawing || pending)) {
+      } else if (e.key === 'Escape' && (useFaceUi.getState().drawing || pending || useFaceUi.getState().assignTo)) {
         e.stopImmediatePropagation()
-        setUi({ drawing: false })
+        setUi({ drawing: false, assignTo: null })
         setPending(null)
       }
     }
@@ -76,20 +80,50 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
         .map((f) => {
           const ai = f.assignment === 'auto' || f.assignment === 'suggested'
           const name = f.personName ?? f.suggestedPersonName
-          return (
+          const age = f.personId ? ageText(f.personBirthDate, f.taken) : null
+          const pickable = !!assignTo && f.personId !== assignTo.personId
+          const label = (
+            <div className="absolute left-0 top-full mt-0.5 flex items-center gap-1 whitespace-nowrap rounded bg-black/70 px-1.5 py-px text-[11px] text-white">
+              {ai && <Sparkles size={10} className="text-accent" />}
+              {name ?? 'Unknown'}
+              {age && <span className="text-white/60 tabular">· {age}</span>}
+              {ai && <span className="text-white/60 tabular">{pct(f.confidence)}</span>}
+            </div>
+          )
+          const style = { left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%` }
+          return pickable ? (
+            <button
+              key={f.id}
+              title={`This is ${assignTo.name}`}
+              aria-label={`Assign this face to ${assignTo.name}`}
+              className="pointer-events-auto absolute cursor-pointer rounded-sm border-2 border-white/90 hover:border-accent hover:bg-accent/20"
+              style={style}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                void act(() => rpc('people.assignFaces', { faceIds: [f.id], personId: assignTo.personId }), `Assigned to “${assignTo.name}”`)
+              }}
+            >
+              {label}
+            </button>
+          ) : (
             <div
               key={f.id}
               className={cx('absolute rounded-sm border-2', f.id === hover ? 'border-accent' : ai ? 'border-dashed border-white/80' : 'border-white/90')}
-              style={{ left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%` }}
+              style={style}
             >
-              <div className="absolute left-0 top-full mt-0.5 flex items-center gap-1 whitespace-nowrap rounded bg-black/70 px-1.5 py-px text-[11px] text-white">
-                {ai && <Sparkles size={10} className="text-accent" />}
-                {name ?? 'Unknown'}
-                {ai && <span className="text-white/60 tabular">{pct(f.confidence)}</span>}
-              </div>
+              {label}
             </div>
           )
         })}
+      {assignTo && (
+        <div className="pointer-events-auto absolute left-2 top-2 flex items-center gap-2 rounded bg-black/70 px-2 py-1 text-[11px] text-white">
+          Click {assignTo.name}’s face{faces.length ? '' : ' — none found, use Add face'}
+          <button className="text-accent hover:underline" onClick={() => setUi({ assignTo: null })}>
+            Done
+          </button>
+        </div>
+      )}
       {boxes && (
         <button
           className={cx(
@@ -112,7 +146,10 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
           }}
           onPointerMove={(e) => drag && setDrag({ ...drag, x1: norm(e).x, y1: norm(e).y })}
           onPointerUp={() => {
-            if (live && live.w > 0.01 && live.h > 0.01) setPending(live)
+            if (live && live.w > 0.01 && live.h > 0.01) {
+              if (assignTo) save(live, assignTo)
+              else setPending(live)
+            }
             setDrag(null)
           }}
           onMouseDown={(e) => e.stopPropagation()}

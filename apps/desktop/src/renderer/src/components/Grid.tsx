@@ -8,6 +8,8 @@ import { useApp } from '../stores/app'
 import { TileSlot } from '../features/viewer/PhotoTile'
 import { useVisibleHint } from '../features/viewer/hooks'
 import { DEFAULT_ASPECT, justify, masonry, pageNeighbor, verticalNeighbor, visibleRange, type PositionedLayout } from '../features/viewer/layout'
+import { positionedHits, uniformHits } from '../features/viewer/marquee'
+import { MarqueeRect, useMarquee, type MarqueeStart } from '../features/viewer/useMarquee'
 
 /**
  * Virtualized thumbnail grid (BRW-02) in four styles: square (cropped) and fit (letterboxed) uniform cells,
@@ -48,6 +50,9 @@ const hoverHandlers = {
     setHoverPhoto(null, 'grid')
   }
 }
+
+/** Marquee selection (BRW-08) starts on empty space only: dragging a tile is drag-and-drop. */
+const startOnEmpty = (t: Element): MarqueeStart => (t.closest('[data-photo-id]') ? null : 'empty')
 
 export function Grid() {
   const style = useApp((s) => s.tileStyle)
@@ -96,6 +101,7 @@ function UniformGrid({ cover }: { cover: boolean }) {
     if (row < first + 1 || row > last - 1) virt.scrollToIndex(row, { align: 'auto' })
   })
   useEffect(() => revealRow(Math.floor(focusIndex / cols)), [focusIndex, cols])
+  const marquee = useMarquee(scrollRef, { hitTest: (r) => uniformHits(r, { cols, cell, gap: GAP, pad: PAD, total }), startOn: startOnEmpty })
 
   return (
     <div
@@ -107,8 +113,11 @@ function UniformGrid({ cover }: { cover: boolean }) {
       tabIndex={0}
       id="ck-grid"
       {...hoverHandlers}
+      onMouseDown={marquee.onMouseDown}
+      onClickCapture={marquee.onClickCapture}
     >
       <div style={{ height: virt.getTotalSize(), position: 'relative' }}>
+        {marquee.rect && <MarqueeRect r={marquee.rect} />}
         {items.map((row) => (
           <div key={row.key} role="row" className="absolute left-0 flex" style={{ top: row.start, height: cell, left: PAD, gap: GAP }}>
             {Array.from({ length: cols }, (_, c) => {
@@ -239,6 +248,8 @@ function PositionedGrid({ kind }: { kind: 'justified' | 'masonry' }) {
     }
   }, [])
 
+  const marquee = useMarquee(scrollRef, { hitTest: (r) => positionedHits(layout, r), startOn: startOnEmpty })
+
   const cells = []
   for (let i = first; i < end; i++)
     cells.push(
@@ -253,8 +264,13 @@ function PositionedGrid({ kind }: { kind: 'justified' | 'masonry' }) {
       tabIndex={0}
       id="ck-grid"
       {...hoverHandlers}
+      onMouseDown={marquee.onMouseDown}
+      onClickCapture={marquee.onClickCapture}
     >
-      <div style={{ height: layout.height, position: 'relative' }}>{cells}</div>
+      <div style={{ height: layout.height, position: 'relative' }}>
+        {cells}
+        {marquee.rect && <MarqueeRect r={marquee.rect} />}
+      </div>
     </div>
   )
 }

@@ -10,6 +10,8 @@ import { Button, Input, Toggle, cx } from '../../components/ui'
 import { Badge, Choice, Field, Group } from './parts'
 import { setSetting, useSettings } from './useSettings'
 import { fmtDate } from '../fileops/form'
+import { ScanPatterns } from './ScanPatterns'
+import { LabelSettings } from '../metadata/LabelSettings'
 import { ACCENT_PRESETS, type ThemeMode } from './appearance'
 import { accentChoice, currentSystemAccent, setAccentChoice, setThemeMode, themeMode } from './theme'
 
@@ -260,6 +262,7 @@ export function LibraryPanel() {
           </div>
         ))}
       </Group>
+      <ScanPatterns />
     </>
   )
 }
@@ -309,6 +312,7 @@ export function MetadataPanel() {
           ]}
         />
       </Group>
+      <LabelSettings />
     </>
   )
 }
@@ -318,17 +322,36 @@ export function PerformancePanel() {
   if (!s) return null
   const cores = navigator.hardwareConcurrency || 8
   return (
-    <Group title="Background processing">
-      <Field label="Pause on battery" description="Thumbnails, faces and indexing wait while the Mac runs on battery power.">
-        <Toggle label="Pause on battery" checked={s['perf.pauseOnBattery']} onChange={(v) => void setSetting('perf.pauseOnBattery', v)} />
-      </Field>
-      <Field label="Only when idle" description="Run heavy jobs only after a minute without keyboard or mouse input.">
-        <Toggle label="Only when idle" checked={s['perf.onlyWhenIdle']} onChange={(v) => void setSetting('perf.onlyWhenIdle', v)} />
-      </Field>
-      <Field label="Worker threads" description={`Parallel decode/analysis workers. This Mac has ${cores} cores; leaving a few free keeps browsing smooth.`}>
-        <WorkerSlider value={s['perf.workers']} max={Math.min(32, Math.max(cores, 4))} />
-      </Field>
-    </Group>
+    <>
+      <Group title="Background processing">
+        <Field
+          label="Pause on battery"
+          description="Face recognition, search indexing, duplicate hashing and video analysis wait while the Mac runs on battery power. Thumbnails and metadata keep updating."
+        >
+          <Toggle label="Pause on battery" checked={s['perf.pauseOnBattery']} onChange={(v) => void setSetting('perf.pauseOnBattery', v)} />
+        </Field>
+        <Field
+          label="Only when idle"
+          description="Run that heavy work only after a minute without keyboard or mouse input; it waits again as soon as you use the Mac."
+        >
+          <Toggle label="Only when idle" checked={s['perf.onlyWhenIdle']} onChange={(v) => void setSetting('perf.onlyWhenIdle', v)} />
+        </Field>
+        <Field
+          label="Worker threads"
+          description={`Parallel decode/analysis batches (applies right away). This Mac has ${cores} cores; leaving a few free keeps browsing smooth.`}
+        >
+          <WorkerSlider value={s['perf.workers']} max={Math.min(32, Math.max(cores, 4))} />
+        </Field>
+      </Group>
+      <Group title="AI acceleration">
+        <Field
+          label="Use the GPU and Neural Engine"
+          description="Runs face and search models with Core ML (DirectML on Windows). Turn off to use the CPU only, e.g. if a model misbehaves. Takes effect the next time CK Viewer starts."
+        >
+          <Toggle label="Use the GPU and Neural Engine" checked={s['perf.gpu']} onChange={(v) => void setSetting('perf.gpu', v)} />
+        </Field>
+      </Group>
+    </>
   )
 }
 

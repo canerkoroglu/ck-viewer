@@ -216,6 +216,7 @@ export const PhotoTile = memo(function PhotoTile({
                 ))}
               </div>
             )}
+            {t.cl && <div className="truncate text-[10px] leading-tight opacity-80">{t.cl.join(' · ')}</div>}
             {showName && <div className="truncate text-[11px] leading-tight">{t.name}</div>}
           </div>
           <div className="flex shrink-0 items-center gap-1">

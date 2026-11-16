@@ -77,7 +77,13 @@ async function changePairs(label: string, ids: number[], tagIds: number[], op: (
 
 export const tagHandlers: HandlerModule = {
   'tags.list'() {
-    return core.sql.all<T.TagRow>('SELECT * FROM tags ORDER BY path COLLATE NOCASE').map(tagDto)
+    // Vocabulary tags created for on-device suggestions stay out of the tree until a photo carries them.
+    return core.sql
+      .all<T.TagRow>(
+        `SELECT * FROM tags WHERE NOT (kind = 'ai_vocab' AND photo_count = 0 AND NOT EXISTS (SELECT 1 FROM tags c WHERE c.parent_id = tags.id))
+         ORDER BY path COLLATE NOCASE`
+      )
+      .map(tagDto)
   },
 
   'tags.search'({ text, limit }) {
@@ -237,7 +243,8 @@ export const tagHandlers: HandlerModule = {
     const ids = resolveSelection(sel, 5000)
     if (!ids.length) return []
     return core.sql.all<SuggestionDTO>(
-      `SELECT pt.photo_id AS photoId, pt.tag_id AS tagId, t.path, t.name, pt.confidence, pt.source, pt.model_id AS modelId
+      `SELECT pt.photo_id AS photoId, pt.tag_id AS tagId, t.path, t.name, pt.confidence, pt.source, pt.model_id AS modelId,
+         pt.model_version AS modelVersion, pt.created_at AS createdAt
        FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
        WHERE pt.status = 'suggested' AND pt.photo_id IN (SELECT value FROM json_each(?))
        ORDER BY pt.confidence DESC LIMIT 2000`,

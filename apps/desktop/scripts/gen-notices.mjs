@@ -58,6 +58,8 @@ SFace face recognition (OpenCV Zoo) — Apache-2.0 — https://github.com/opencv
 AuraFace-v1 by fal (downloaded on demand) — Apache-2.0 — https://huggingface.co/fal/AuraFace-v1 (cites ArcFace)
 SigLIP 2 base by Google (downloaded on demand) — Apache-2.0 — https://huggingface.co/google/siglip2-base-patch16-224
 GeoNames cities1000 / admin1 / countryInfo — CC BY 4.0 — "Contains data from GeoNames (geonames.org)"
+Natural Earth II shaded relief 1:50m (bundled world map, world-lowzoom.pmtiles) — public domain — https://www.naturalearthdata.com
+Photon geocoder by Komoot / Nominatim (OpenStreetMap Foundation), only when online place search is turned on — results © OpenStreetMap contributors, ODbL 1.0
 OpenStreetMap data via OpenFreeMap tiles — ODbL 1.0 — "© OpenStreetMap contributors", https://openfreemap.org
 Terrain Tiles (AWS Open Data, Terrarium) — open sources incl. SRTM, GMTED2010, ETOPO1 — https://registry.opendata.aws/terrain-tiles/
 Sentinel-2 cloudless 2016 by EOX IT Services GmbH — CC BY 4.0 — https://s2maps.eu (contains modified Copernicus Sentinel data 2016)

@@ -9,18 +9,15 @@ export interface ScanRootRow {
   id: number
   current_path: string
   status: string
+  last_scan_at: number | null
 }
 
 export function scanRootRow(rootId: number): ScanRootRow | undefined {
-  return core.sql.get<ScanRootRow>('SELECT id, current_path, status FROM roots WHERE id = ?', rootId)
+  return core.sql.get<ScanRootRow>('SELECT id, current_path, status, last_scan_at FROM roots WHERE id = ?', rootId)
 }
 
 export function setRootStatus(rootId: number, status: 'online' | 'offline'): void {
   core.sql.q('UPDATE roots SET status = ? WHERE id = ?').run(status, rootId)
-}
-
-export function hasFolders(rootId: number): boolean {
-  return core.sql.val('SELECT 1 FROM folders WHERE root_id = ? LIMIT 1', rootId) !== undefined
 }
 
 export function knownFolderPaths(rootId: number): Set<string> {
@@ -54,7 +51,8 @@ export function presentFolderIds(rootId: number): number[] {
 export function upsertFolder(rootId: number, relPath: string, parentId: number | null, mtimeMs: number): number {
   const id = folderIdAt(rootId, relPath)
   if (id !== undefined) {
-    core.sql.q(`UPDATE folders SET mtime_ms = ?, status = 'present' WHERE id = ?`).run(Math.floor(mtimeMs), id)
+    // parent_id is repaired too: folders merged in from a nested root start without a parent in this root.
+    core.sql.q(`UPDATE folders SET mtime_ms = ?, status = 'present', parent_id = coalesce(?, parent_id) WHERE id = ?`).run(Math.floor(mtimeMs), parentId, id)
     return id
   }
   const name = relPath ? basename(relPath) : ''
@@ -124,6 +122,37 @@ export function markFileSeen(scanId: number, fileId: number): void {
 
 export function markFileMissing(fileId: number, now: number): void {
   core.sql.q(`UPDATE files SET status = 'missing', missing_since = ? WHERE id = ?`).run(now, fileId)
+}
+
+/** Catalogued primary file with the same (size, quick_hash) as a newly found one: a possible move source. */
+export interface ContentTwin extends MissingFile {
+  status: string
+  name: string
+  seen_scan_id: number
+  rel_path: string
+  root_id: number
+  root_path: string
+  root_status: string
+}
+
+/** Present or missing primary files of live roots with this fingerprint (any root, any folder). */
+export function contentTwins(size: number, quickHash: Buffer): ContentTwin[] {
+  return core.sql.all<ContentTwin>(
+    `SELECT f.id, f.size, f.quick_hash, f.photo_id, f.status, f.name, f.seen_scan_id, d.rel_path, d.root_id,
+       r.current_path AS root_path, r.status AS root_status
+     FROM files f JOIN folders d ON d.id = f.folder_id JOIN roots r ON r.id = d.root_id
+     WHERE f.quick_hash = ? AND f.size = ? AND f.role = 'primary' AND f.status IN ('present', 'missing') AND r.status <> 'removed'`,
+    quickHash,
+    size
+  )
+}
+
+/** Whether any catalogued primary file has this fingerprint (cheap indexed probe before deferring a first-scan file). */
+export function hasContentTwin(size: number, quickHash: Buffer): boolean {
+  return (
+    core.sql.val(`SELECT 1 FROM files WHERE quick_hash = ? AND size = ? AND role = 'primary' AND status IN ('present', 'missing') LIMIT 1`, quickHash, size) !==
+    undefined
+  )
 }
 
 export function refreshPhotoCounts(rootId: number): void {

@@ -325,7 +325,7 @@ ck-viewer/
     src/ai/            # ai utility process entry + pipelines
     src/shared/        # zod IPC contract, DTOs, constants, pure utils (no Node/DOM imports)
     migrations/        # NNNN_*.sql
-    resources/         # icons, geonames.sqlite, world-lowzoom.pmtiles, licenses
+    resources/         # icons, geo/geonames.sqlite, map/world-lowzoom.pmtiles, licenses
   packages/
     rules/             # smart album AST + SQL compiler (pure, heavily unit-tested)
     xmp/               # XMP field mapping + merge logic (pure)

@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { Sparkles, User } from 'lucide-react'
-import type { PersonDTO } from '@shared/contract/people'
+import { Merge, Sparkles, User } from 'lucide-react'
+import type { MergeSuggestionDTO, PersonDTO } from '@shared/contract/people'
 import { faceUrl } from '../../lib/thumb'
-import { rpc } from '../../lib/rpc'
+import { native, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
-import { cx } from '../../components/ui'
+import { PHOTO_DRAG_TYPE, readPhotoDrag } from '../../lib/photoDrag'
+import { fmtCount } from '../../lib/format'
+import { Button, HEADING, cx } from '../../components/ui'
+import { act, openPerson } from './data'
 import { pct, pickOptions, type PickResult } from './logic'
 
-/** Shared people UI parts: face crops, name autocomplete, confidence chip. */
+/** Shared people UI parts: face crops, name autocomplete, confidence chip, drop target, merge suggestions. */
 
 export const PERSON_DRAG_TYPE = 'application/x-ck-person'
 
@@ -170,17 +173,80 @@ export function NamePicker({
   )
 }
 
-/** Drop target for dragged people (merge by drag onto another person). */
-export function personDrop(onDrop: (personId: number) => void) {
+/** Drop target for dragged people (merge by drag onto another person) and, with `onPhotos`, dragged photos. */
+export function personDrop(onDrop: (personId: number) => void, onPhotos?: (photoIds: number[]) => void) {
+  const accepts = (e: DragEvent) => e.dataTransfer.types.includes(PERSON_DRAG_TYPE) || (!!onPhotos && e.dataTransfer.types.includes(PHOTO_DRAG_TYPE))
   return {
+    accepts,
     onDragOver: (e: DragEvent) => {
-      if (e.dataTransfer.types.includes(PERSON_DRAG_TYPE)) e.preventDefault()
+      if (accepts(e)) e.preventDefault()
     },
     onDrop: (e: DragEvent) => {
+      const photos = onPhotos ? readPhotoDrag(e.dataTransfer) : []
+      if (photos.length) {
+        e.preventDefault()
+        onPhotos!(photos)
+        return
+      }
       const raw = e.dataTransfer.getData(PERSON_DRAG_TYPE)
       if (!raw) return
       e.preventDefault()
       onDrop(Number(raw))
     }
   }
+}
+
+async function mergePair(s: MergeSuggestionDTO): Promise<void> {
+  const ok = await native('dialog.confirm', {
+    message: `Merge “${s.a.name}” and “${s.b.name}”?`,
+    detail: `All faces of both become one person. You can undo this.`,
+    buttons: [`Keep “${s.a.name}”`, `Keep “${s.b.name}”`, 'Cancel']
+  })
+  if (ok !== 0 && ok !== 1) return
+  const [into, from] = ok === 0 ? [s.a, s.b] : [s.b, s.a]
+  await act(() => rpc('people.merge', { ids: [from.id], into: into.id }), `Merged into “${into.name}”`)
+}
+
+/** "Possibly the same person" (FACE-09): merge, or dismiss for good. */
+export function MergeSuggestions({ items, className }: { items: MergeSuggestionDTO[]; className?: string }) {
+  if (!items.length) return null
+  return (
+    <section className={className}>
+      <h2 className={cx('mb-2 flex items-center gap-1.5', HEADING)}>
+        <Merge size={12} /> Possibly the same person · {items.length}
+      </h2>
+      <div className="flex max-w-2xl flex-col gap-0.5">
+        {items.map((s) => (
+          <div key={`${s.a.id}:${s.b.id}`} className="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-elev/60">
+            <button className="flex shrink-0 -space-x-2" onClick={() => openPerson(s.a)} aria-label={`Open ${s.a.name}`}>
+              <FaceThumb faceId={s.a.coverFaceId} size={36} className="ring-2 ring-bg" />
+              <FaceThumb faceId={s.b.coverFaceId} size={36} className="ring-2 ring-bg" />
+            </button>
+            <div className="min-w-0 flex-1 truncate text-[13px]">
+              <button className="hover:underline" onClick={() => openPerson(s.a)}>
+                {s.a.name}
+              </button>
+              <span className="text-muted"> and </span>
+              <button className="hover:underline" onClick={() => openPerson(s.b)}>
+                {s.b.name}
+              </button>
+              <span className="ml-2 text-[11px] text-faint tabular">
+                {pct(s.confidence)} · {fmtCount(s.a.photoCount)} + {fmtCount(s.b.photoCount)} photos
+              </span>
+            </div>
+            <Button size="sm" onClick={() => void mergePair(s)}>
+              Merge…
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void act(() => rpc('people.dismissMerge', { a: s.a.id, b: s.b.id }), `“${s.a.name}” and “${s.b.name}” stay separate`)}
+            >
+              Not the same person
+            </Button>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
 }

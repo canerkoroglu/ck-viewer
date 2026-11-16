@@ -60,7 +60,14 @@ export const NATIVE_SCHEMAS: { [K in NativeOp]: z.ZodType<NativeOps[K]['args']> 
   'app.takeOpened': z.object({}).strict(),
   'app.setTheme': z.object({ mode: z.enum(['dark', 'light', 'system']) }).strict(),
   'shell.showTrashed': z.object({ id: photoId }).strict(),
-  'shell.openFullDiskAccess': z.object({}).strict()
+  'shell.openFullDiskAccess': z.object({}).strict(),
+  'crash.info': z.object({}).strict(),
+  'crash.setEnabled': z.object({ on: z.boolean() }).strict(),
+  'crash.reveal': z.object({}).strict(),
+  'crash.delete': z.object({}).strict(),
+  'cache.location': z.object({}).strict(),
+  'cache.chooseLocation': z.object({}).strict(),
+  'cache.resetLocation': z.object({}).strict()
 }
 
 /** Own keys only: `'toString' in NATIVE_SCHEMAS` is true, `Object.hasOwn` is not. */

@@ -112,10 +112,12 @@ Build-/test-only (not shipped): Vite, Rolldown, electron-vite, electron-builder,
 |---|---|---|---|---|
 | GeoNames `cities1000`, `admin1CodesASCII`, `countryInfo` (optionally `alternateNamesV2` subset) | **CC BY 4.0** | Offline reverse geocoding, place search | ✅ (`geonames.sqlite`) | "Contains data from GeoNames (geonames.org), CC BY 4.0" |
 | Natural Earth admin-0/admin-1 | Public domain | Country/region polygons | ✅ (V1.1) | Not required (credited anyway) |
-| OpenStreetMap via Protomaps basemap PMTiles | **ODbL** (tiles = Produced Work) | Base map (planned offline packs) | Not in v0.1 | "© OpenStreetMap contributors" visible on map; "Protomaps" credit |
-| **OpenFreeMap** vector tiles + "liberty" style (v0.1 base map, fetched on demand by the NetGateway and cached on disk) | Data **ODbL** (OpenStreetMap); OpenFreeMap styles/hosting MIT/BSD; free, no key | 3D globe base map, 3D buildings | Cached tiles only | "© OpenStreetMap contributors", "OpenFreeMap" |
-| AWS Open Data **Terrain Tiles** (Terrarium DEM) | Mixed open sources (SRTM, GMTED2010, ETOPO1, …) with attribution | 3D terrain | Cached tiles only | Credit sources per registry.opendata.aws/terrain-tiles |
-| **Sentinel-2 cloudless 2016** by EOX (s2maps.eu) | **CC BY 4.0** (2016 edition only — later editions are CC BY-NC-SA and are not used) | Satellite map style | Cached tiles only | "Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)" |
+| **Natural Earth II** shaded relief with water, 1:50m (`NE2_50M_SR_W`, pinned by SHA-256 in `scripts/fetch-basemap.mjs`) | Public domain | Bundled low-zoom world map (`resources/map/world-lowzoom.pmtiles`, Web Mercator z0–5 WebP, ≈ 5 MB): offline fallback, raster-style underlay, vector-style relief layer | ✅ | "Natural Earth" in the map attribution (not required) |
+| **OpenFreeMap** vector tiles + "liberty" style (base map, fetched on demand by the NetGateway and cached on disk; downloadable as offline area packs) | Data **ODbL** (OpenStreetMap); OpenFreeMap styles/hosting MIT/BSD; free, no key | 3D globe base map, 3D buildings, offline areas | Cached / user-downloaded tiles only (unmodified Produced Work) | "© OpenStreetMap contributors", "OpenFreeMap" |
+| AWS Open Data **Terrain Tiles** (Terrarium DEM) | Mixed open sources (SRTM, GMTED2010, ETOPO1, …) with attribution | 3D terrain (optionally in offline areas) | Cached / user-downloaded tiles only | Credit sources per registry.opendata.aws/terrain-tiles |
+| **Sentinel-2 cloudless 2016** by EOX (s2maps.eu) | **CC BY 4.0** (2016 edition only — later editions are CC BY-NC-SA and are not used) | Satellite map style (optionally in offline areas) | Cached / user-downloaded tiles only | "Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)" |
+| OpenStreetMap raster tiles (tile.openstreetmap.org) | ODbL data, OSMF tile usage policy | "OpenStreetMap" raster style | Cached tiles only — **never** in offline area packs (the tile policy forbids bulk/offline downloading) | "© OpenStreetMap contributors" |
+| **Photon** (photon.komoot.io, by Komoot) / **Nominatim** (nominatim.openstreetmap.org, OSMF) | Results: OpenStreetMap data, ODbL; services under their usage policies (Nominatim: ≤ 1 request/s, identifying User-Agent, no autocomplete) | Optional online place search (off by default; one request per explicit search, ≥ 1.1 s apart) | Not shipped; queried only when enabled | Results labeled "online · Photon/Nominatim"; "© OpenStreetMap contributors" |
 | ESA WorldCover (if landcover layer displayed) | CC BY 4.0 | Map styling | Only if layer enabled | "© ESA WorldCover" |
 | Default tag vocabulary + prompt templates | Our own | Zero-shot tagging | ✅ | — |
 | Evaluation datasets (WIDER FACE val, LFW, CFP-FP, AgeDB) | Research terms | **Internal evaluation only** | ❌ never shipped, never used for training | — |
@@ -143,7 +145,7 @@ ODbL note: shipping unmodified tiles as a Produced Work with attribution is the 
 
 ## 7. Required in-app attributions (About → Acknowledgements; map corner where noted)
 
-- "© OpenStreetMap contributors" + "OpenFreeMap" (vector style), and the EOX credit when the satellite style is on — **always visible on the map**.
+- "© OpenStreetMap contributors" + "OpenFreeMap" (vector style), the EOX credit when the satellite style is on, and "Natural Earth" for the bundled world map — **always visible on the map**.
 - "Contains data from GeoNames (geonames.org), CC BY 4.0".
 - "Face detection: YuNet (OpenCV Zoo, MIT)"; "Face recognition: SFace (OpenCV Zoo, Apache-2.0)"; "AuraFace-v1 by fal (Apache-2.0)" when installed.
 - "Semantic search: SigLIP 2 by Google (Apache-2.0)" when installed.

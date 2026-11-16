@@ -19,7 +19,8 @@ export function procEnv(): ProcEnv {
     userData,
     resources,
     catalogDir: join(userData, 'catalog'),
-    cacheDir: join(userData, 'cache'),
+    // Settings › Maintenance › Cache location (main resolves it at launch); default inside userData.
+    cacheDir: process.env.CK_CACHE_DIR || join(userData, 'cache'),
     modelsDir: join(userData, 'models'),
     logsDir: join(userData, 'logs'),
     dev: !!process.env.CK_DEV

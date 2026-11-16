@@ -184,10 +184,38 @@ export interface KeeperFacts {
   meta: number
   /** Oldest of capture time and file mtime (ms), null when unknown. */
   age: number | null
+  /** Whole-image Laplacian variance (photos.blur_score), null when not measured. */
+  blur: number | null
+  /** Best face focus (eyes, else face Laplacian variance) among detected faces, null without faces. */
+  faceFocus: number | null
+  /** Worse of the under/over-exposure severities (0–1), null when not measured. */
+  exposure: number | null
 }
 
-/** Best copy to keep: highest resolution → largest file → most metadata/rating → oldest → lowest id. */
-export function pickKeeper(facts: KeeperFacts[]): number {
+/** Shot quality is compared in steps of this size, so measurement noise between near-identical frames is a tie. */
+const QUALITY_STEP = 0.03
+
+/**
+ * Shot quality 0–1 (AI-07): sharpness (or, when every candidate has faces, half sharpness / half face focus) minus
+ * an exposure penalty. Laplacian variances map through the same saturating curve as the focus check.
+ */
+function shotQuality(f: KeeperFacts, useFaces: boolean): number {
+  const sharp = f.blur === null ? 0 : 1 - Math.exp(-f.blur / 120)
+  const face = useFaces && f.faceFocus !== null ? 1 - Math.exp(-f.faceFocus / 160) : null
+  return (face === null ? sharp : (sharp + face) / 2) - 0.5 * (f.exposure ?? 0)
+}
+
+/**
+ * Best copy to keep: highest resolution → largest file → most metadata/rating → oldest → lowest id. Near duplicates
+ * (different shots of the same scene) are first ranked by shot quality — sharpness, face focus, exposure — when every
+ * candidate has a sharpness score; copies of one shot (exact / size / content) have the same quality by definition.
+ */
+export function pickKeeper(facts: KeeperFacts[], kind: DupKind): number {
   const px = (f: KeeperFacts) => (f.w ?? 0) * (f.h ?? 0)
-  return [...facts].sort((a, b) => px(b) - px(a) || b.size - a.size || b.meta - a.meta || (a.age ?? Infinity) - (b.age ?? Infinity) || a.id - b.id)[0].id
+  const byQuality = kind === 'near' && facts.every((f) => f.blur !== null)
+  const useFaces = facts.every((f) => f.faceFocus !== null)
+  const q = new Map(facts.map((f) => [f.id, byQuality ? Math.round(shotQuality(f, useFaces) / QUALITY_STEP) : 0]))
+  return [...facts].sort(
+    (a, b) => q.get(b.id)! - q.get(a.id)! || px(b) - px(a) || b.size - a.size || b.meta - a.meta || (a.age ?? Infinity) - (b.age ?? Infinity) || a.id - b.id
+  )[0].id
 }

@@ -12,7 +12,18 @@ export { ort }
 
 const sessions = new Map<string, Promise<Session>>()
 
+/** `perf.gpu` (pushed by Core on connect and on change); `CK_AI_CPU` forces CPU for debugging. */
+let gpu = !process.env.CK_AI_CPU
+
+/** Applies to sessions created afterwards; already-loaded models keep their EP until the AI process restarts. */
+export function configureOrt(o: { gpu: boolean }): void {
+  if (o.gpu === gpu) return
+  gpu = o.gpu && !process.env.CK_AI_CPU
+  log.info('onnx execution providers', { gpu })
+}
+
 function preferredEps(): string[] {
+  if (!gpu) return ['cpu']
   if (process.platform === 'darwin' && process.arch === 'arm64') return ['coreml', 'cpu']
   if (process.platform === 'win32') return ['dml', 'cpu']
   return ['cpu']
@@ -25,7 +36,7 @@ export interface SessionOpts {
 }
 
 async function create(path: string, opts: SessionOpts): Promise<Session> {
-  const eps = opts.cpuOnly || process.env.CK_AI_CPU ? ['cpu'] : preferredEps()
+  const eps = opts.cpuOnly ? ['cpu'] : preferredEps()
   const base: ort.InferenceSession.SessionOptions = {
     graphOptimizationLevel: 'all',
     intraOpNumThreads: opts.threads ?? Math.max(1, Math.min(8, Math.floor(availableParallelism() / 2))),

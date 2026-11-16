@@ -99,14 +99,53 @@ export function cullingKey(e: Keyish): number | 'open' | null {
 }
 
 /**
- * Search-box suggestion for the last token: `person:"Ann` / `-person:Ann` complete a person filter, plain text of
- * 2+ characters suggests one. `null` = nothing to look up.
+ * Search-box suggestion for the last token: `person:"Ann` / `-person:Ann` complete a person filter (also the last
+ * item of a comma list, `person:Ann,Bo` = Ann or Bob), plain text of 2+ characters suggests one. `null` = nothing to
+ * look up.
  */
 export function personToken(text: string): { query: string; insert: (name: string) => string } | null {
+  // The search box replaces the last whitespace-separated part with `insert`.
   const token = text.split(/\s+/).pop() ?? ''
-  const m = /^-?person:"?([^"]*)$/i.exec(token)
-  const query = m ? m[1] : token
+  const m = /^(-?)person:((?:(?:"[^"]*"|[^,"]*),)*)"?([^",]*)$/i.exec(token)
+  const query = m ? m[3] : token
   if (!m && query.length < 2) return null
   const neg = token.startsWith('-') ? '-' : ''
-  return { query, insert: (name) => `${neg}person:"${name.replace(/"/g, '')}"` }
+  const prefix = m?.[2] ?? ''
+  return { query, insert: (name) => `${neg}person:${prefix}"${name.replace(/"/g, '')}"` }
+}
+
+/**
+ * Age at `at` (ms; local wall-clock time stored as UTC, like `taken`) for a birth date 'YYYY', 'YYYY-MM' or
+ * 'YYYY-MM-DD': '7', or 'about 7' when the missing month/day could make it one less. null when unknown or before birth.
+ */
+export function ageText(birth: string | null | undefined, at: number | null | undefined): string | null {
+  const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(birth ?? '')
+  if (!m || at === null || at === undefined) return null
+  const d = new Date(at)
+  const [month, day] = [d.getUTCMonth() + 1, d.getUTCDate()]
+  let years = d.getUTCFullYear() - Number(m[1])
+  let approx = false
+  if (!m[2]) approx = true
+  else if (month < Number(m[2])) years--
+  else if (month === Number(m[2])) {
+    if (!m[3]) approx = true
+    else if (day < Number(m[3])) years--
+  }
+  if (years < 0 || (approx && years === 0)) return null
+  return approx ? `about ${years}` : String(years)
+}
+
+/** Now as local wall-clock time stored as UTC (the `taken` convention), for current ages. */
+export const localNow = () => Date.now() - new Date().getTimezoneOffset() * 60_000
+
+const photos = (n: number) => `${n.toLocaleString()} photo${n === 1 ? '' : 's'}`
+
+/** Toast for photos dropped onto a person. */
+export function dropSummary(name: string, r: { assigned: number; already: number; ambiguous: number[] }): string {
+  const parts: string[] = []
+  if (r.assigned) parts.push(`Added ${photos(r.assigned)} to “${name}”`)
+  if (r.already) parts.push(`${photos(r.already)} already showed ${name}`)
+  if (r.ambiguous.length) parts.push(`pick ${name}’s face in ${photos(r.ambiguous.length)}`)
+  const s = parts.join(' · ')
+  return s.charAt(0).toUpperCase() + s.slice(1)
 }

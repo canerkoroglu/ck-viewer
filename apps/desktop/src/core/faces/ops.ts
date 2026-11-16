@@ -11,7 +11,8 @@ import { announce } from './notify'
 
 /**
  * User corrections (AI_ARCHITECTURE §3.7). Every operation snapshots the touched faces / people / rejections /
- * clusters before and after, so undo and redo restore exact catalog state; prototypes and counts follow.
+ * "not the same person" pairs / clusters before and after, so undo and redo restore exact catalog state; prototypes and
+ * counts follow.
  */
 
 interface FaceState {
@@ -46,13 +47,20 @@ interface ClusterRow {
   size: number
   cover_face_id: number | null
   ignored: number
+  locked: number
   updated_at: number
+}
+interface NotSame {
+  a: number
+  b: number
+  created_at: number
 }
 interface Snap {
   faces: FaceState[]
   rejections: Rej[]
   people: Map<number, PersonRow>
   clusters: ClusterRow[]
+  notSame: NotSame[]
 }
 
 function selectIn<T>(sql: (ph: string) => string, ids: number[]): T[] {
@@ -74,12 +82,18 @@ function snap(faceIds: number[], personIds: number[]): Snap {
   const people = new Map(selectIn<PersonRow>((p) => `SELECT * FROM people WHERE id IN (${p})`, personIds).map((r) => [r.id, r]))
   const clusterIds = faces.map((f) => f.cluster_id).filter((c): c is number => c !== null)
   const clusters = selectIn<ClusterRow>((p) => `SELECT * FROM face_clusters WHERE id IN (${p})`, clusterIds)
-  return { faces, rejections: [...uniq.values()], people, clusters }
+  const notSame = new Map(
+    [
+      ...selectIn<NotSame>((p) => `SELECT a, b, created_at FROM person_not_same WHERE a IN (${p})`, personIds),
+      ...selectIn<NotSame>((p) => `SELECT a, b, created_at FROM person_not_same WHERE b IN (${p})`, personIds)
+    ].map((r) => [`${r.a}:${r.b}`, r])
+  )
+  return { faces, rejections: [...uniq.values()], people, clusters, notSame: [...notSame.values()] }
 }
 
 /**
- * Restore a snapshot: people/clusters upserted, face states written, rejections of `faceIds` and of the snapshot's
- * covered people replaced by the snapshot's rows, and `deletePeople` removed.
+ * Restore a snapshot: people/clusters upserted, face states written, rejections of `faceIds` and rejections /
+ * not-same pairs of the snapshot's covered people replaced by the snapshot's rows, and `deletePeople` removed.
  */
 function restore(s: Snap, faceIds: number[], covered: number[], deletePeople: number[]): void {
   inTx(() => {
@@ -91,8 +105,9 @@ function restore(s: Snap, faceIds: number[], covered: number[], deletePeople: nu
     )
     for (const p of s.people.values()) upP.run(p)
     const upC = core.sql.q(
-      `INSERT INTO face_clusters(id, model_id, size, cover_face_id, ignored, updated_at) VALUES (@id, @model_id, @size, @cover_face_id, @ignored, @updated_at)
-       ON CONFLICT(id) DO UPDATE SET ignored = excluded.ignored`
+      `INSERT INTO face_clusters(id, model_id, size, cover_face_id, ignored, locked, updated_at)
+       VALUES (@id, @model_id, @size, @cover_face_id, @ignored, @locked, @updated_at)
+       ON CONFLICT(id) DO UPDATE SET ignored = excluded.ignored, locked = excluded.locked`
     )
     for (const c of s.clusters) upC.run(c)
     const upF = core.sql.q(
@@ -104,6 +119,16 @@ function restore(s: Snap, faceIds: number[], covered: number[], deletePeople: nu
     for (const c of chunks(covered)) core.sql.db.prepare(`DELETE FROM face_rejections WHERE person_id IN (${qs(c.length)})`).run(...c)
     const insR = core.sql.q('INSERT OR IGNORE INTO face_rejections(face_id, person_id, created_at) VALUES (@face_id, @person_id, @created_at)')
     for (const r of s.rejections) if (!deletePeople.includes(r.person_id)) insR.run(r)
+    for (const c of chunks(covered)) {
+      const ph = qs(c.length)
+      core.sql.db.prepare(`DELETE FROM person_not_same WHERE a IN (${ph}) OR b IN (${ph})`).run(...c, ...c)
+    }
+    // The other person of a pair may be gone by now (deleted separately): such pairs are dropped.
+    const insN = core.sql.q(
+      `INSERT OR IGNORE INTO person_not_same(a, b, created_at) SELECT @a, @b, @created_at
+       WHERE EXISTS (SELECT 1 FROM people WHERE id = @a) AND EXISTS (SELECT 1 FROM people WHERE id = @b)`
+    )
+    for (const r of s.notSame) if (!deletePeople.includes(r.a) && !deletePeople.includes(r.b)) insN.run(r)
     const del = core.sql.q('DELETE FROM people WHERE id = ?')
     for (const id of deletePeople) del.run(id)
   })
@@ -306,6 +331,14 @@ export async function mergePeople(ids: number[], into: number): Promise<void> {
           `INSERT OR IGNORE INTO face_rejections(face_id, person_id, created_at) SELECT face_id, ?, created_at FROM face_rejections WHERE person_id IN (${ph})`
         )
         .run(into, ...c)
+      // "Not the same person" decisions about a merged person now apply to the person it was merged into.
+      const fromSet = new Set(from)
+      const pairs = core.sql.db.prepare<unknown[], NotSame>(`SELECT a, b, created_at FROM person_not_same WHERE a IN (${ph}) OR b IN (${ph})`).all(...c, ...c)
+      const keep = core.sql.q('INSERT OR IGNORE INTO person_not_same(a, b, created_at) VALUES (?,?,?)')
+      for (const r of pairs) {
+        const other = fromSet.has(r.a) ? r.b : r.a
+        if (other !== into && !fromSet.has(other)) keep.run(Math.min(into, other), Math.max(into, other), r.created_at)
+      }
       core.sql.db.prepare(`DELETE FROM people WHERE id IN (${ph})`).run(...c)
     }
     // A rejection can't stand against a face now confirmed for the merged person.
@@ -368,4 +401,53 @@ export async function updatePerson(id: number, p: { name?: string; birthDate?: s
       await after()
     }
   })
+}
+
+/**
+ * Merge unknown-face groups into `into` (FACE-06). The result is locked, so idle re-clustering doesn't split it again.
+ */
+export async function mergeClusters(ids: number[], into: number): Promise<void> {
+  const from = [...new Set(ids)].filter((id) => id !== into)
+  if (!core.sql.q('SELECT 1 FROM face_clusters WHERE id = ?').get(into)) throw new RpcError('NOT_FOUND', 'group not found')
+  if (!from.length) return
+  const groups = [into, ...from]
+  const members = core.sql.db
+    .prepare<unknown[], number>(`SELECT id FROM faces WHERE cluster_id IN (${qs(groups.length)})`)
+    .pluck()
+    .all(...groups)
+  await correction('Merge groups', members, [], () => {
+    const t = now()
+    for (const c of chunks(from))
+      core.sql.db.prepare(`UPDATE faces SET cluster_id = ?, updated_at = ? WHERE cluster_id IN (${qs(c.length)})`).run(into, t, ...c)
+    core.sql.q('UPDATE face_clusters SET locked = 1, updated_at = ? WHERE id = ?').run(t, into)
+    refreshClusters()
+  })
+}
+
+/**
+ * Photos dropped onto a person (BRW-09): a photo whose only open face isn't rejected for the person gets that face
+ * assigned; photos with no or several open faces are returned for the user to pick (never guessed).
+ */
+export async function dropPhotos(personId: number, photoIds: number[]): Promise<{ assigned: number; already: number; ambiguous: number[] }> {
+  const name = personName(personId)
+  if (name === null) throw new RpcError('NOT_FOUND', 'person not found')
+  const rejected = new Set(core.sql.col('SELECT face_id FROM face_rejections WHERE person_id = ?', personId))
+  const faces = core.sql.q<{ id: number; person_id: number | null; assignment: string }>(
+    `SELECT id, person_id, assignment FROM faces WHERE photo_id = ? AND assignment <> 'ignored'`
+  )
+  const assign: number[] = []
+  const ambiguous: number[] = []
+  let already = 0
+  for (const photoId of new Set(photoIds)) {
+    const rows = faces.all(photoId)
+    if (rows.some((f) => f.person_id === personId && (f.assignment === 'confirmed' || f.assignment === 'auto'))) {
+      already++
+      continue
+    }
+    const open = rows.filter((f) => f.person_id === null && (f.assignment === 'none' || f.assignment === 'suggested'))
+    if (open.length === 1 && !rejected.has(open[0].id)) assign.push(open[0].id)
+    else ambiguous.push(photoId)
+  }
+  if (assign.length) await correction(`Add to “${name}”`, assign, [personId], () => confirmTo(assign, personId, false))
+  return { assigned: assign.length, already, ambiguous }
 }

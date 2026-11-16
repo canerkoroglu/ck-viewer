@@ -1,9 +1,10 @@
+import { FACE_THRESHOLD_PRESETS, type FaceThresholds } from '@shared/contract/people'
 import { core } from '../ctx'
 import { setting } from '../settings'
 import { isInstalled, modelPath } from '../models'
 
 /**
- * Face pipeline configuration and persistent state: models, per-preset thresholds (AI_ARCHITECTURE §3.6),
+ * Face pipeline configuration and persistent state: models, per-preset or custom thresholds (AI_ARCHITECTURE §3.6),
  * the active embedder for recognition/clustering, and small key/value state in `face_state`.
  */
 
@@ -18,27 +19,10 @@ export const MIN_FACES = 3
 export const MARGIN = 0.08
 export const MIN_CONFIRMED_FOR_AUTO = 3
 
-export interface Thresholds {
-  auto: number
-  suggest: number
-  cluster: number
-}
-
-const TABLE: Record<EmbedderId, Record<'strict' | 'balanced' | 'loose', Thresholds>> = {
-  [HQ]: {
-    strict: { auto: 0.62, suggest: 0.48, cluster: 0.6 },
-    balanced: { auto: 0.55, suggest: 0.4, cluster: 0.52 },
-    loose: { auto: 0.48, suggest: 0.33, cluster: 0.45 }
-  },
-  [FAST]: {
-    strict: { auto: 0.5, suggest: 0.4, cluster: 0.48 },
-    balanced: { auto: 0.45, suggest: 0.363, cluster: 0.42 },
-    loose: { auto: 0.4, suggest: 0.32, cluster: 0.38 }
-  }
-}
-
-export function thresholds(model: EmbedderId = activeModel()): Thresholds {
-  return TABLE[model][setting('faces.preset')]
+/** Thresholds of the selected preset, or the user's numbers (`faces.thresholds`) with the 'custom' preset. */
+export function thresholds(model: EmbedderId = activeModel()): FaceThresholds {
+  const preset = setting('faces.preset')
+  return preset === 'custom' ? setting('faces.thresholds')[model] : FACE_THRESHOLD_PRESETS[model][preset]
 }
 
 /**
@@ -47,7 +31,7 @@ export function thresholds(model: EmbedderId = activeModel()): Thresholds {
  */
 export function confidence(score: number | null, model: EmbedderId = activeModel()): number | null {
   if (score === null) return null
-  const b = TABLE[model].balanced
+  const b = FACE_THRESHOLD_PRESETS[model].balanced
   const mid = (b.auto + b.suggest) / 2
   return 1 / (1 + Math.exp(-(score - mid) / 0.035))
 }

@@ -11,11 +11,12 @@ import { setHoverPhoto, useHover } from '../../lib/hover'
 import { PHOTO_DRAG_TYPE, parsePhotoDrag } from '../../lib/photoDrag'
 import { IconButton, cx } from '../../components/ui'
 import { useMapSpec } from './state'
-import { bboxOf, focusOf, isTinyDrag, wrapLon, type DragRect } from './mapModel'
+import { areaOf, bboxOf, focusOf, isTinyDrag, withArea, wrapLon, type DragRect } from './mapModel'
 import { useFitCamera, useFocusPin, useLook, useMapLibre } from './useMapLibre'
 import { useClusters, useMarkers } from './useMapLayer'
 import { MapToolbar } from './MapToolbar'
 import { AreaStrip } from './AreaStrip'
+import { MapActions } from './MapActions'
 
 /**
  * 3D globe map view (GEO-02, UI_UX §4.7): MapLibre globe projection with atmosphere, OpenFreeMap vector
@@ -28,6 +29,7 @@ import { AreaStrip } from './AreaStrip'
  */
 
 const SPLIT_KEY = 'ck.map.split'
+const LIVE_KEY = 'ck.map.liveArea'
 
 export function MapView() {
   const params = useApp((s) => s.nav.params)
@@ -36,7 +38,10 @@ export function MapView() {
   const box = useRef<HTMLDivElement>(null)
   const handle = useMapLibre(box, look, specKey)
   const { mapRef, ready, fallback } = handle
-  const [area, setArea] = useState<BBox | null>(null)
+  // An area applied to the grid earlier (live or "Show in Grid") is the map's selected area again.
+  const [area, setArea] = useState<BBox | null>(() => areaOf(useApp.getState().filters))
+  const [live, setLive] = useState(() => localStorage.getItem(LIVE_KEY) !== '0')
+  const filters = useApp((s) => s.filters)
   const [split, setSplit] = useState(() => localStorage.getItem(SPLIT_KEY) === '1')
   const [drag, setDrag] = useState<DragRect | null>(null)
   const [dropOver, setDropOver] = useState(false)
@@ -61,6 +66,25 @@ export function MapView() {
   )
 
   useEffect(() => localStorage.setItem(SPLIT_KEY, split ? '1' : '0'), [split])
+
+  // Live area (GEO-02, default on): the grid query follows the selected area as it is drawn, moved or cleared.
+  const wasLive = useRef(live)
+  useEffect(() => {
+    localStorage.setItem(LIVE_KEY, live ? '1' : '0')
+    const turnedOff = wasLive.current && !live
+    wasLive.current = live
+    if (!live && !turnedOff) return
+    const st = useApp.getState()
+    const next = withArea(st.filters, live ? area : null)
+    if (JSON.stringify(next) !== JSON.stringify(st.filters)) st.setFilters(next)
+  }, [area, live])
+  // The area filter was removed elsewhere (filter bar "Map area" chip, Clear filters): drop the drawn area too.
+  // Adjusted during render on filter edits only, not on area/live changes.
+  const [seenFilters, setSeenFilters] = useState(filters)
+  if (filters !== seenFilters) {
+    setSeenFilters(filters)
+    if (live && !areaOf(filters)) setArea(null)
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -168,9 +192,12 @@ export function MapView() {
         {(offlineMode || fallback) && (
           <div className="pointer-events-none absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/70 px-3 py-1 text-[12px] text-white shadow">
             <CloudOff size={13} />
-            {offlineMode ? 'Offline mode — only map areas viewed before are shown' : 'Map tiles unavailable — showing the cached world map'}
+            {offlineMode
+              ? 'Offline mode — showing areas viewed before, downloaded areas and the built-in world map'
+              : 'Map tiles unavailable — showing the built-in world map'}
           </div>
         )}
+        {ready && <MapActions mapRef={mapRef} area={area} />}
         {area && (
           <div className="absolute left-3 top-3 flex items-center gap-2 rounded-md bg-panel/90 px-2 py-1 text-[12px] shadow">
             <SquareDashed size={13} className="text-accent" /> Area selected
@@ -185,7 +212,17 @@ export function MapView() {
           </div>
         )}
       </div>
-      {split && <AreaStrip area={area} viewport={clusters.viewport} spec={spec} rev={clusters.data} onClearArea={() => setArea(null)} />}
+      {split && (
+        <AreaStrip
+          area={area}
+          viewport={clusters.viewport}
+          spec={spec}
+          rev={clusters.data}
+          onClearArea={() => setArea(null)}
+          live={live}
+          onToggleLive={() => setLive(!live)}
+        />
+      )}
     </div>
   )
 }

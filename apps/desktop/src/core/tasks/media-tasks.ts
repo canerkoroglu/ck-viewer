@@ -7,6 +7,9 @@ import type { MetadataRecord } from '../../media/metadata'
 import type { RenderResult } from '../../media'
 import { log } from '../../node/log'
 import { qs } from '../util'
+import { setting } from '../settings'
+import type { ColorLabel } from '@shared/types'
+import type { Exposure } from '@shared/exposure'
 
 /** Core tasks backed by the Media process: metadata extraction and thumbnail rendering. */
 
@@ -27,7 +30,14 @@ export function notifyChanged(ids: number[]): void {
   }, 300)
 }
 
-function writeMetadata(photoId: number, r: MetadataRecord): boolean {
+/** GPSImgDirection → indexed `photo_metadata.gps_dir` in [0, 360) (GEO-01); junk values are dropped. */
+export function gpsDirection(dir: number | null | undefined): number | null {
+  if (dir === null || dir === undefined || !Number.isFinite(dir)) return null
+  return ((dir % 360) + 360) % 360
+}
+
+/** Store one extracted record (catalog columns, location, raw tags); true on the photo's first extraction. */
+export function writeMetadata(photoId: number, r: MetadataRecord): boolean {
   const now = Date.now()
   const prev = core.sql.get<{ user_rev: number; taken_source: string | null }>('SELECT user_rev, taken_source FROM photos WHERE id = ?', photoId)
   if (!prev) return false
@@ -67,7 +77,7 @@ function writeMetadata(photoId: number, r: MetadataRecord): boolean {
       r.gps?.lat ?? null,
       r.gps?.lon ?? null,
       r.gps?.alt ?? null,
-      r.gps?.dir ?? null,
+      gpsDirection(r.gps?.dir),
       r.creator,
       r.copyright,
       r.headline,
@@ -106,16 +116,26 @@ function writeMetadata(photoId: number, r: MetadataRecord): boolean {
       now,
       photoId
     )
-  // XMP user state (rating/label/pick/title/caption) is imported only while the catalog holds no user edits (META-06).
+  // XMP user state (rating/label/pick/title/caption/creator/copyright) is imported only while the catalog holds no user edits (META-06).
   if (prev.user_rev === 0) {
     // digiKam PickLabel: 0 none, 1 rejected, 2 pending, 3 accepted.
     const reject = r.rating === -1 || r.pick === 1
     const label = r.label ? mapLabel(r.label) : null
     core.sql
       .q(
-        `UPDATE photos SET rating = ?, color_label = coalesce(?, color_label), flag = ?, title = coalesce(?, title), caption = coalesce(?, caption) WHERE id = ?`
+        `UPDATE photos SET rating = ?, color_label = coalesce(?, color_label), flag = ?, title = coalesce(?, title), caption = coalesce(?, caption),
+          creator = coalesce(?, creator), copyright = coalesce(?, copyright) WHERE id = ?`
       )
-      .run(r.rating && r.rating > 0 ? r.rating : 0, label, reject ? 'reject' : r.pick === 3 ? 'pick' : null, r.title, r.description, photoId)
+      .run(
+        r.rating && r.rating > 0 ? r.rating : 0,
+        label,
+        reject ? 'reject' : r.pick === 3 ? 'pick' : null,
+        r.title,
+        r.description,
+        r.creator,
+        r.copyright,
+        photoId
+      )
   }
   // Effective location: never overrides a manual/GPX location.
   const loc = core.sql.get<{ source: string }>('SELECT source FROM photo_location WHERE photo_id = ?', photoId)
@@ -144,10 +164,12 @@ function writeMetadata(photoId: number, r: MetadataRecord): boolean {
   return first
 }
 
-/** Lightroom/Bridge label names and digiKam numeric color labels → our label set. */
-export function mapLabel(v: string): string | null {
+/** Configured label names (`metadata.labelNames`, RATE-02), then Lightroom/Bridge names and digiKam numeric color labels → our label set. */
+export function mapLabel(v: string): ColorLabel | null {
   const s = v.trim().toLowerCase()
-  const byName: Record<string, string> = {
+  const names = setting('metadata.labelNames')
+  for (const [label, name] of Object.entries(names) as [ColorLabel, string][]) if (name.trim().toLowerCase() === s) return label
+  const byName: Record<string, ColorLabel> = {
     red: 'red',
     rot: 'red',
     rouge: 'red',
@@ -297,7 +319,7 @@ export function storeRender(photoId: number, r: RenderResult): void {
   const v = i.video
   core.sql
     .q(
-      `UPDATE photos SET dominant_rgb = ?, thumbhash = ?, phash = ?, blur_score = ?, thumb_rev = ?,
+      `UPDATE photos SET dominant_rgb = ?, thumbhash = ?, phash = ?, blur_score = ?, exposure_under = ?, exposure_over = ?, thumb_rev = ?,
         width = CASE WHEN ? THEN ? ELSE coalesce(width, ?, ?) END,
         height = CASE WHEN ? THEN ? ELSE coalesce(height, ?, ?) END,
         duration_ms = coalesce(?, duration_ms),
@@ -309,6 +331,8 @@ export function storeRender(photoId: number, r: RenderResult): void {
       Buffer.from(r.thumbhash),
       BigInt(r.phash),
       r.blur,
+      r.exposure.under,
+      r.exposure.over,
       RENDERED_REV,
       measured,
       i.width,
@@ -330,6 +354,45 @@ export function storeRender(photoId: number, r: RenderResult): void {
       photoId
     )
 }
+
+/** Photos rendered before exposure was measured (AI-03); new renders store it in storeRender. */
+const EXPOSURE_SCOPE = `p.exposure_under IS NULL AND p.thumb_rev >= 2`
+
+registerTask({
+  name: 'exposure',
+  version: '1',
+  label: 'Measuring exposure',
+  resource: 'cpu',
+  priority: 8,
+  batch: 16,
+  background: true,
+  scopeSql: EXPOSURE_SCOPE,
+  after: ['thumb'],
+  enabled: () => true,
+  async run(ids) {
+    const still = ids.filter((id) => !!core.sql.q(`SELECT 1 FROM photos p WHERE p.id = ? AND ${EXPOSURE_SCOPE}`).get(id))
+    const thumbQ = core.thumbs.q<{ data: Buffer }>('SELECT data FROM thumbnails WHERE photo_id = ? ORDER BY tier DESC LIMIT 1')
+    const upd = core.sql.q('UPDATE photos SET exposure_under = ?, exposure_over = ? WHERE id = ?')
+    const errors = new Map<number, string | null>()
+    const rerender: number[] = []
+    for (const id of still) {
+      const t = thumbQ.get(id)
+      if (!t) {
+        rerender.push(id)
+        continue
+      }
+      try {
+        // The stored medium thumbnail keeps the histogram's clipped ends; no need to decode the original again.
+        const e = await core.media.call<Exposure>('exposureOfThumb', { data: new Uint8Array(t.data) })
+        upd.run(e.under, e.over, id)
+      } catch (err) {
+        errors.set(id, err instanceof Error ? err.message : String(err))
+      }
+    }
+    if (rerender.length) for (const [id, e] of await renderBatch(rerender)) errors.set(id, e)
+    return errors
+  }
+})
 
 /** Render a specific photo right now (thumbnail cache miss on a visible tile). */
 const urgent = new Map<number, Promise<void>>()

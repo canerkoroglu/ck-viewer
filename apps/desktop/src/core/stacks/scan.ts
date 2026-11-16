@@ -2,7 +2,7 @@ import { inflateSync } from 'node:zlib'
 import { setImmediate as nextTick } from 'node:timers/promises'
 import { core } from '../ctx'
 import { setting } from '../settings'
-import { setExternalJob } from '../scheduler'
+import { JobCancelled, startJob, type JobHandle } from '../scheduler'
 import { focusScore } from '../faces/state'
 import { SIGLIP } from '../search/model'
 import { chunks, qs } from '../util'
@@ -217,11 +217,16 @@ function signature(): string {
 
 async function runPass(showJob: boolean): Promise<void> {
   const t0 = Date.now()
-  const job = (done: number) => showJob && setExternalJob(JOB, { label: 'Finding stacks', done, total: 3, failed: 0, rate: 0, etaSec: null, state: 'running' })
-  job(0)
+  // Quiet passes (after small edits) are not shown and run straight through; shown passes can be paused/cancelled.
+  const job: JobHandle | null = showJob ? startJob(JOB, { label: 'Finding stacks', total: 3 }) : null
+  const step = async (done: number) => {
+    job?.update({ done })
+    await job?.checkpoint()
+  }
   try {
+    await step(0)
     const tags = await backfillBurstTags()
-    job(1)
+    await step(1)
     const sig = signature()
     const rows = core.sql.all<Row>(ROWS_SQL)
     const gapMs = setting('stacks.burstGapSec') * 1000
@@ -234,7 +239,7 @@ async function runPass(showJob: boolean): Promise<void> {
       )
       if (near.size) similar = (a, b) => near.has(a < b ? `${a}:${b}` : `${b}:${a}`)
     }
-    job(2)
+    await step(2)
     const desired = desiredStacks({
       rows,
       autoRawJpeg: setting('stacks.autoRawJpeg'),
@@ -257,8 +262,11 @@ async function runPass(showJob: boolean): Promise<void> {
       ms: Date.now() - t0
     })
     if (res.added || res.removed || res.updated) stacksChanged(res.touched)
+  } catch (err) {
+    if (!(err instanceof JobCancelled)) throw err
+    log.info('stack pass cancelled')
   } finally {
-    if (showJob) setExternalJob(JOB, null)
+    job?.end()
   }
 }
 

@@ -99,7 +99,19 @@ export interface BackupDTO {
   name: string
   bytes: number
   createdAt: number
-  kind: 'manual' | 'pre-migration' | 'before-restore' | 'other'
+  /** imported: a backup file chosen for restore, copied into the app's backups folder. */
+  kind: 'manual' | 'pre-migration' | 'before-restore' | 'imported' | 'other'
+  /** Stored in the user-chosen backup folder (otherwise in the app's own backups folder). */
+  inCustomFolder: boolean
+}
+
+export interface BackupLocationDTO {
+  /** Folder new backups are written to right now. */
+  path: string
+  /** User-chosen folder (null = the app's backups folder). */
+  custom: string | null
+  /** False when the chosen folder is unreachable (drive not connected): backups go to the app's folder meanwhile. */
+  available: boolean
 }
 
 export interface RestoreStatusDTO {
@@ -111,6 +123,10 @@ const BackupName = z
   .string()
   .regex(/^catalog-[A-Za-z0-9._-]+\.sqlite$/)
   .max(200)
+
+const PathToken = z.string().min(8).max(64)
+/** Renderer localStorage device preferences (theme, accent, UI layout) carried in catalog backups. */
+const DevicePrefsSchema = z.record(z.string().min(1).max(120), z.string().max(200_000)).refine((m) => Object.keys(m).length <= 500, 'at most 500 preferences')
 
 export const fileopsMethods = {
   'fileops.renamePreview': def<RenamePreviewDTO>()(
@@ -127,5 +143,12 @@ export const fileopsMethods = {
   'fileops.deleteBackup': def<void>()(z.object({ name: BackupName }).strict()),
   'fileops.restoreBackup': def<RestoreStatusDTO>()(z.object({ name: BackupName }).strict()),
   'fileops.cancelRestore': def<RestoreStatusDTO>()(z.object({}).strict()),
-  'fileops.restoreStatus': def<RestoreStatusDTO>()(z.object({}).strict())
+  'fileops.restoreStatus': def<RestoreStatusDTO>()(z.object({}).strict()),
+  'fileops.backupLocation': def<BackupLocationDTO>()(z.object({}).strict()),
+  /** Folder picked with `dialog.openFile({ directory: true })`; null token = back to the app's backups folder. */
+  'fileops.setBackupLocation': def<BackupLocationDTO>()(z.object({ token: PathToken.nullable() }).strict()),
+  /** Validate a backup file from anywhere (file dialog token) and schedule its restore for the next start. */
+  'fileops.restoreFromFile': def<RestoreStatusDTO>()(z.object({ token: PathToken }).strict()),
+  'fileops.devicePrefs': def<Record<string, string>>()(z.object({}).strict()),
+  'fileops.setDevicePrefs': def<void>()(z.object({ prefs: DevicePrefsSchema }).strict())
 }

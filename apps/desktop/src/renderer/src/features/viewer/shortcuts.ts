@@ -39,6 +39,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: ['Arrows', 'Home', 'End', 'PgUp', 'PgDn'], action: 'Move focus' },
       { keys: ['Shift+Arrows'], action: 'Extend selection' },
       { keys: ['Mod+A', 'Mod+D'], action: 'Select all / none' },
+      { keys: ['Drag', 'Shift+Drag', 'Mod+Drag'], action: 'Marquee from empty space: select / add to / toggle selection' },
       { keys: ['Enter'], action: 'Open viewer' },
       { keys: ['Space'], action: 'Quick Look' },
       { keys: ['Mod+=', 'Mod+-'], action: 'Thumbnail size' },
@@ -75,6 +76,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: ['L', 'Shift+L'], action: 'Loupe while held / toggle (wheel: 100–400 %)' },
       { keys: ['B', 'Shift+B'], action: 'Cycle background (black / grey / light / checkerboard)' },
       { keys: ['R', 'Shift+R'], action: 'Rotate view CW / CCW' },
+      { keys: ['M'], action: 'Toggle mini-map (photos with a location; click it to open the map)' },
       { keys: ['Mod+Shift+S'], action: 'Slideshow' },
       { keys: ['Mod+Ctrl+F'], action: 'Full screen' },
       { keys: ['Esc'], action: 'Exit viewer' }

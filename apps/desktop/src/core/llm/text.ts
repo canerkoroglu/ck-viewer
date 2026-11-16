@@ -1,35 +1,42 @@
 import { RpcError } from '@shared/rpc'
-import type { LocalEndpointDTO } from '@shared/contract/llm'
+import type { LocalEndpointDTO, RewriteResultDTO } from '@shared/contract/llm'
 import { core } from '../ctx'
-import type { ChatRequest } from './adapters'
+import { decodeInput, locateMany } from '../photos'
+import type { ChatImage, ChatRequest } from './adapters'
 import { egress } from './egress'
+import { semanticAvailable } from './library-tools'
 import { parseRewriteAnswer, rewritePrompt, TEST_PROMPT } from './prompts'
 import { load, provider, rowById, type Provider } from './providers'
 import { placeNames, visiblePersonNames, vocabulary } from './queries'
 import { FIELD_LABELS } from './redact'
-import { askConsent, call, ensureOnline, errText } from './transport'
+import { askConsent, call, ensureOnline, errText, IMAGE_EDGE } from './transport'
 import type { LlmCallResult, LlmPurpose, ProbeResult } from './wire'
 
-/** Text-only use cases: connection test, search rewrite, local endpoint discovery. */
+/** Single-request use cases: connection test, search rewrite (optionally with attached photos), local endpoint discovery. */
+
+/** Photos a rewrite may carry as examples (only when the user attaches them). */
+export const MAX_REWRITE_PHOTOS = 4
 
 async function textRequest(
   p: Provider,
   purpose: LlmPurpose,
   label: string,
-  chat: ChatRequest,
+  /** Built after consent (attached images are only decoded once the user agreed). */
+  chat: () => ChatRequest | Promise<ChatRequest>,
   extra: string[],
-  logFields: string[]
+  logFields: string[],
+  photos = 0
 ): Promise<LlmCallResult | null> {
   await ensureOnline()
-  const consent = await askConsent(p, purpose, label, { requests: 1, photos: 0, images: false }, [], extra)
+  const consent = await askConsent(p, purpose, label, { requests: 1, photos, images: photos }, [], extra)
   if (!consent.granted || !consent.token) return null
   try {
-    const r = await call(p, consent.token, purpose, chat)
-    egress(p, purpose, 0, logFields, r.bytesSent, consent.mode, 'ok')
+    const r = await call(p, consent.token, purpose, await chat())
+    egress(p, purpose, photos, logFields, r.bytesSent, consent.mode, 'ok')
     return r
   } catch (e) {
     // Logged in the egress log, then surfaced to the caller.
-    egress(p, purpose, 0, logFields, 0, consent.mode, `error: ${errText(e)}`)
+    egress(p, purpose, photos, logFields, 0, consent.mode, `error: ${errText(e)}`)
     throw new RpcError('INTERNAL', errText(e))
   } finally {
     core.emit('llm.changed', {})
@@ -41,7 +48,7 @@ export async function testProvider(id: number): Promise<{ ok: boolean; message: 
   if (!row) throw new RpcError('NOT_FOUND', 'AI provider not found')
   const p = load(row)
   try {
-    const r = await textRequest(p, 'test', 'Test connection', TEST_PROMPT, ['A fixed test prompt (“Reply with OK”)'], ['test_prompt'])
+    const r = await textRequest(p, 'test', 'Test connection', () => TEST_PROMPT, ['A fixed test prompt (“Reply with OK”)'], ['test_prompt'])
     if (!r) return { ok: false, message: 'Cancelled — nothing was sent', latencyMs: 0 }
     return { ok: true, message: `Connected to ${row.model}: “${r.text.slice(0, 80)}”`, latencyMs: r.latencyMs }
   } catch (e) {
@@ -50,19 +57,36 @@ export async function testProvider(id: number): Promise<{ ok: boolean; message: 
   }
 }
 
-export async function rewriteSearch(providerId: number, text: string, includePeople: boolean): Promise<{ query: string; explanation: string | null }> {
+/** `photoIds`: photos the user explicitly attached as examples (sent as ≤ 1024 px JPEGs after consent). */
+export async function rewriteSearch(providerId: number, text: string, includePeople: boolean, photoIds: number[] = []): Promise<RewriteResultDTO> {
   const p = provider(providerId)
+  const attached = locateMany(photoIds.slice(0, MAX_REWRITE_PHOTOS)).filter((l) => l.rootStatus === 'online' && l.fileStatus === 'present' && l.mt !== 'video')
+  if (photoIds.length && !attached.length) throw new RpcError('VALIDATION', 'None of the attached photos is available (offline, missing or a video)')
+  if (attached.length && !p.params.vision) throw new RpcError('VALIDATION', `${p.row.name} has vision turned off; remove the attached photos`)
   const tags = vocabulary(300).names
   const places = placeNames(200)
   const people = includePeople ? visiblePersonNames(300) : []
   const extra = ['Your search text', 'Today’s date', `Tag names (${tags.length})`, `Place names (${places.length})`]
   if (people.length) extra.push(`${FIELD_LABELS.people} (${people.length})`)
-  const logFields = ['query', 'today', 'tag_vocabulary', 'place_vocabulary', ...(people.length ? ['person_vocabulary'] : [])]
+  const logFields = [
+    'query',
+    'today',
+    'tag_vocabulary',
+    'place_vocabulary',
+    ...(people.length ? ['person_vocabulary'] : []),
+    ...(attached.length ? ['image'] : [])
+  ]
   const today = new Date().toISOString().slice(0, 10)
-  const r = await textRequest(p, 'rewrite', 'Rewrite a search', rewritePrompt(text, { tags, places, people }, today), extra, logFields)
+  const build = async () => {
+    const imgs = await Promise.all(
+      attached.map((l) => core.media.call<ChatImage>('jpegForUpload', { input: decodeInput(l), maxEdge: IMAGE_EDGE, quality: 85 }))
+    )
+    return rewritePrompt(text, { tags, places, people }, today, imgs)
+  }
+  const r = await textRequest(p, 'rewrite', 'Rewrite a search', build, extra, logFields, attached.length)
   if (!r) throw new RpcError('CANCELLED', 'Nothing was sent')
   try {
-    return parseRewriteAnswer(r.text)
+    return { ...parseRewriteAnswer(r.text), semanticAvailable: semanticAvailable() }
   } catch (e) {
     // Unusable model answer → surfaced as an RPC error.
     throw new RpcError('INTERNAL', errText(e))

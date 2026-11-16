@@ -6,12 +6,13 @@ import { fmtCount, fmtEta } from '../../lib/format'
 import { logged, reportError, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { Button, IconButton, Progress } from '../../components/ui'
+import { JobControls, allPaused, jobStateText } from '../../components/JobCenter'
 import { Badge, Field, Group } from './parts'
+import { CachesSettings } from './CachesSettings'
 
-/** Settings › Maintenance: background jobs, failed items, purge of missing files. */
+/** Settings › Maintenance: background jobs, failed items, caches, purge of missing files. */
 
-const pauseResume = (paused: boolean, kind?: string) =>
-  void rpc(paused ? 'jobs.resume' : 'jobs.pause', kind ? { kind } : {}).catch((e: unknown) => toastError(e, 'jobs.pause'))
+const pauseResume = (paused: boolean) => void rpc(paused ? 'jobs.resume' : 'jobs.pause', {}).catch((e: unknown) => toastError(e, 'jobs.pause'))
 
 export function MaintenancePanel() {
   const jobs = useApp((s) => s.jobs)
@@ -45,10 +46,10 @@ export function MaintenancePanel() {
   const failedTotal = jobs.reduce((a, j) => a + j.failed, 0)
   useEffect(loadFailed, [failedTotal, loadFailed])
 
-  const retry = async () => {
+  const retry = async (item?: FailedItemDTO) => {
     try {
-      const n = await rpc('jobs.retryFailed', {})
-      useApp.getState().toast(n ? `Retrying ${fmtCount(n)} items` : 'Nothing to retry', 'success')
+      const n = await rpc('jobs.retryFailed', item ? { task: item.task, photoId: item.photoId } : {})
+      useApp.getState().toast(n ? `Retrying ${fmtCount(n)} ${n === 1 ? 'item' : 'items'}` : 'Nothing to retry', 'success')
       loadFailed()
     } catch (e) {
       toastError(e, 'jobs.retryFailed')
@@ -73,7 +74,7 @@ export function MaintenancePanel() {
     }
   }
 
-  const pausedAll = jobs.length > 0 && jobs.every((j) => j.state === 'paused')
+  const pausedAll = allPaused(jobs)
   return (
     <>
       <Group
@@ -91,20 +92,15 @@ export function MaintenancePanel() {
           <div key={j.kind} className="px-4 py-2.5">
             <div className="mb-1 flex items-center gap-2 text-[12px]">
               <span className="flex-1">{j.label}</span>
-              <Badge tone={j.state === 'running' ? 'accent' : 'muted'}>{j.state}</Badge>
+              <Badge tone={j.state === 'running' ? 'accent' : j.state === 'waiting' ? 'warn' : 'muted'}>{j.state}</Badge>
               <span className="w-40 text-right text-muted tabular">
                 {fmtCount(j.done)} / {fmtCount(j.total)}
                 {j.rate > 0 && ` · ${fmtEta(j.etaSec)}`}
               </span>
-              <IconButton
-                label={j.state === 'paused' ? `Resume ${j.label}` : `Pause ${j.label}`}
-                className="h-6 w-6"
-                onClick={() => pauseResume(j.state === 'paused', j.kind)}
-              >
-                {j.state === 'paused' ? <Play size={11} /> : <Pause size={11} />}
-              </IconButton>
+              <JobControls job={j} />
             </div>
             <Progress value={j.total ? j.done / j.total : 0} />
+            {j.state !== 'running' && <div className="mt-0.5 text-[11px] text-muted">{jobStateText(j)}</div>}
             {j.failed > 0 && <div className="mt-0.5 text-[11px] text-err">{fmtCount(j.failed)} failed</div>}
           </div>
         ))}
@@ -113,7 +109,7 @@ export function MaintenancePanel() {
         title="Failed items"
         right={
           <Button size="sm" variant="ghost" onClick={() => void retry()} disabled={!failed.length}>
-            <RotateCw size={12} /> Retry failed
+            <RotateCw size={12} /> Retry all
           </Button>
         }
       >
@@ -121,7 +117,7 @@ export function MaintenancePanel() {
         {failed.length > 0 && (
           <div className="max-h-64 overflow-auto py-1 text-[12px]">
             {failed.map((f) => (
-              <div key={`${f.task}-${f.photoId}`} className="flex gap-3 px-4 py-0.5">
+              <div key={`${f.task}-${f.photoId}`} className="flex items-center gap-3 px-4 py-0.5">
                 <span className="w-20 shrink-0 text-muted">{f.task}</span>
                 <span className="w-48 shrink-0 truncate" title={f.name}>
                   {f.name}
@@ -130,11 +126,15 @@ export function MaintenancePanel() {
                   {f.error}
                 </span>
                 <span className="shrink-0 text-faint tabular">×{f.attempts}</span>
+                <IconButton label={`Retry ${f.name || 'this item'}`} className="h-5 w-5" onClick={() => void retry(f)}>
+                  <RotateCw size={11} />
+                </IconButton>
               </div>
             ))}
           </div>
         )}
       </Group>
+      <CachesSettings />
       <Group title="Catalog">
         <Field
           label="Purge missing files"

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { def } from './def'
 import { Id, SelectionSchema } from './common'
 import type { MutationResult } from './photo'
+import type { RuleNode, Source } from '../query'
 
 /** LLM providers (LLM-01…07, AI_ARCHITECTURE §6): registry, consent-gated use cases, egress log. */
 
@@ -83,8 +84,87 @@ export interface AiDescriptionDTO {
   providerId: number | null
   providerName: string | null
   status: 'suggested' | 'accepted' | 'rejected'
+  /** Model version the provider reported (null = not reported). */
+  modelVersion: string | null
+  /** null = the provider/model reports no confidence. */
+  confidence: number | null
   createdAt: number
 }
+
+/** A collection that can carry an AI summary (LLM-05). */
+export const CollectionScopeSchema = z.object({ kind: z.enum(['album', 'smart', 'event']), id: Id }).strict()
+export type CollectionScope = z.output<typeof CollectionScopeSchema>
+
+export interface CollectionSummaryDTO {
+  id: number
+  scope: CollectionScope
+  text: string
+  lang: string | null
+  origin: 'local' | 'cloud'
+  modelId: string
+  providerId: number | null
+  providerName: string | null
+  /** Photos in the collection when the summary was written. */
+  photoCount: number
+  createdAt: number
+}
+
+/** Where "open results" from the library assistant navigates the grid. */
+export interface AskNavDTO {
+  source: Source
+  /** Extra filter rules (scope of a semantic search), or null. */
+  rules: RuleNode | null
+  /** Search-box text (structured tokens and keywords). */
+  search: string
+  label: string
+  count: number
+}
+
+export interface AskResultDTO {
+  answer: string
+  /** User declined consent (nothing was sent). */
+  denied: boolean
+  /** Library lookups the model made, for display ("Searched: …"). */
+  steps: { tool: string; summary: string }[]
+  /** Results the model asked to show in the grid. */
+  open: AskNavDTO | null
+}
+
+export interface SummaryResultDTO {
+  text: string | null
+  denied: boolean
+  /** Saved as the collection's summary (album / smart album / event targets). */
+  saved: boolean
+  photoCount: number
+  message: string
+}
+
+export interface AnalysisResultDTO {
+  /** Key for `llm.saveAnalysis`; null when nothing was answered. */
+  analysisId: string | null
+  text: string | null
+  denied: boolean
+  /** Photos actually sent (online, within the cap). */
+  photoIds: number[]
+  message: string
+}
+
+export interface RewriteResultDTO {
+  /** Whole suggestion as one search-box line (display / editing). */
+  query: string
+  explanation: string | null
+  /** Structured search tokens (rating:, tag:, date: …). */
+  filters: string
+  /** Free text describing the content (semantic search when available). */
+  text: string
+  /** Semantic search is on and its model installed: free text routes there. */
+  semanticAvailable: boolean
+}
+
+export const SummaryTargetSchema = z.union([CollectionScopeSchema, z.object({ kind: z.literal('selection'), sel: SelectionSchema }).strict()])
+
+export const AskMessageSchema = z.object({ role: z.enum(['user', 'assistant']), text: z.string().min(1).max(8000) }).strict()
+export type AskMessage = z.output<typeof AskMessageSchema>
 
 export interface EgressRowDTO {
   id: number
@@ -146,9 +226,55 @@ export const llmMethods = {
   'llm.suggestTags': def<LlmRunResultDTO>()(
     z.object({ sel: SelectionSchema, providerId: Id, fields: PayloadFieldsSchema, max: z.number().int().min(1).max(25).default(8) }).strict()
   ),
-  'llm.rewriteSearch': def<{ query: string; explanation: string | null }>()(
-    z.object({ providerId: Id, text: z.string().min(1).max(500), includePeople: z.boolean().default(false) }).strict()
+  'llm.rewriteSearch': def<RewriteResultDTO>()(
+    z
+      .object({
+        providerId: Id,
+        text: z.string().min(1).max(500),
+        includePeople: z.boolean().default(false),
+        /** Photos the user explicitly attached (sent as images with consent). */
+        photos: SelectionSchema.optional()
+      })
+      .strict()
   ),
+  /** "Ask about your library": the provider answers with tool calls over the local query API (metadata only). */
+  'llm.ask': def<AskResultDTO>()(
+    z
+      .object({
+        providerId: Id,
+        /** Visible conversation, oldest first; the last message is the new question. */
+        messages: z.array(AskMessageSchema).min(1).max(40),
+        fields: PayloadFieldsSchema
+      })
+      .strict()
+  ),
+  'llm.summarize': def<SummaryResultDTO>()(
+    z
+      .object({
+        providerId: Id,
+        target: SummaryTargetSchema,
+        fields: PayloadFieldsSchema,
+        /** Representative thumbnails to send (0 = metadata only). */
+        images: z.number().int().min(0).max(4).default(0),
+        lang: z.string().max(40).optional()
+      })
+      .strict()
+  ),
+  'llm.summary': def<CollectionSummaryDTO | null>()(z.object({ scope: CollectionScopeSchema }).strict()),
+  'llm.deleteSummary': def<void>()(z.object({ scope: CollectionScopeSchema }).strict()),
+  'llm.analyze': def<AnalysisResultDTO>()(
+    z
+      .object({
+        sel: SelectionSchema,
+        providerId: Id,
+        prompt: z.string().min(1).max(2000),
+        fields: PayloadFieldsSchema,
+        lang: z.string().max(40).optional()
+      })
+      .strict()
+  ),
+  /** Saves an analysis answer as a suggested detailed description of each analysed photo. */
+  'llm.saveAnalysis': def<{ count: number }>()(z.object({ analysisId: z.string().min(1).max(64) }).strict()),
   'llm.cancel': def<void>()(z.object({}).strict()),
   'llm.descriptions': def<AiDescriptionDTO[]>()(z.object({ photoId: Id }).strict()),
   'llm.useDescription': def<MutationResult>()(z.object({ id: Id }).strict()),

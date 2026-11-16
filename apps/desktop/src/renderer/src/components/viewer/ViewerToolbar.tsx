@@ -1,4 +1,4 @@
-import { Expand, Info, Presentation, Search, SquareDashed, X } from 'lucide-react'
+import { Expand, Info, Map as MapIcon, Presentation, Search, SquareDashed, X } from 'lucide-react'
 import { isMac } from '../../lib/rpc'
 import { useApp } from '../../stores/app'
 import { IconButton, Stars } from '../ui'
@@ -7,7 +7,7 @@ import { startSlideshow, toggleFullscreen } from '../../features/viewer/actions'
 import { StepToggle } from '../../features/viewer/StepToggle'
 import { BG_LABEL, type Background } from './logic'
 
-/** Viewer title bar: name, position, RAW badge, rating, zoom presets, loupe, background, slideshow, info, full screen. */
+/** Viewer title bar: name, position, RAW badge, rating, zoom presets, loupe, background, slideshow, mini-map, info, full screen. */
 export function ViewerToolbar(p: {
   name: string
   counter: string
@@ -24,6 +24,10 @@ export function ViewerToolbar(p: {
   onNextBg: () => void
   info: InfoMode
   onNextInfo: () => void
+  miniMap: boolean
+  /** The photo has a location (the mini-map shows only then). */
+  located: boolean
+  onToggleMiniMap: () => void
 }) {
   return (
     <div className="drag flex h-10 shrink-0 items-center gap-2 bg-black/80 px-3 pl-[80px]">
@@ -65,6 +69,14 @@ export function ViewerToolbar(p: {
       )}
       <IconButton label="Slideshow (⌘⇧S)" onClick={() => void startSlideshow()} className="text-white/70">
         <Presentation size={15} />
+      </IconButton>
+      <IconButton
+        label={p.located ? 'Mini-map (M)' : 'Mini-map (M) · this photo has no location'}
+        active={p.miniMap}
+        onClick={p.onToggleMiniMap}
+        className={p.located ? 'text-white/70' : 'text-white/35'}
+      >
+        <MapIcon size={15} />
       </IconButton>
       <IconButton label={`Info: ${p.info} (Tab)`} active={p.info !== 'none'} onClick={p.onNextInfo} className="text-white/70">
         <Info size={15} />

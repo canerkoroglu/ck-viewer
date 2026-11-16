@@ -83,6 +83,62 @@ export type BBox = z.infer<typeof BBoxSchema>
 const Lat = z.number().min(-90).max(90)
 const Lon = z.number().min(-180).max(180)
 
+/** Online place search result (GEO-08, opt-in): always shown labeled as online, with its provider. */
+export interface OnlinePlaceDTO {
+  /** Provider-scoped id (e.g. `photon:N123`). */
+  id: string
+  name: string
+  /** Region / country line. */
+  detail: string
+  lat: number
+  lon: number
+  provider: 'photon' | 'nominatim'
+}
+
+export type MapPackBase = 'vector' | 'satellite'
+
+/** Offline area pack (GEO-07): tiles of an area and zoom range pinned outside the map cache (no expiry, no eviction). */
+export interface MapPackDTO {
+  id: string
+  name: string
+  bbox: BBox
+  minZoom: number
+  maxZoom: number
+  base: MapPackBase
+  terrain: boolean
+  buildings: boolean
+  createdAt: number
+  /** `downloading` only while this session downloads it; `partial` = interrupted, cancelled or some items failed. */
+  state: 'downloading' | 'complete' | 'partial'
+  /** Resources in the pack (tiles + style documents, sprites, glyphs). */
+  total: number
+  done: number
+  failed: number
+  bytes: number
+}
+
+export interface MapPackEstimateDTO {
+  /** Resources to download (tiles + style documents). */
+  items: number
+  /** Approximate download/disk size. */
+  bytes: number
+  /** Upper limit of items per pack. */
+  maxItems: number
+}
+
+/** Deepest zoom an offline area pack downloads (vector tiles overzoom beyond it). */
+export const PACK_MAX_ZOOM = 14
+
+const packArea = {
+  bbox: BBoxSchema,
+  minZoom: z.number().int().min(0).max(PACK_MAX_ZOOM),
+  maxZoom: z.number().int().min(0).max(PACK_MAX_ZOOM),
+  base: z.enum(['vector', 'satellite']),
+  terrain: z.boolean(),
+  buildings: z.boolean()
+}
+const PackId = z.string().regex(/^p[a-z0-9]{4,24}$/)
+
 export const geoMethods = {
   /** Clustered markers for the current spec (source + filters + search) within a viewport. */
   'geo.clusters': def<ClustersDTO>()(z.object({ spec: QuerySpecSchema, bbox: BBoxSchema, zoom: z.number().min(0).max(24) }).strict()),
@@ -109,5 +165,17 @@ export const geoMethods = {
   'geo.clearLocation': def<number>()(z.object({ selection: SelectionSchema }).strict()),
   /** Restore the camera/EXIF location replaced by a manual edit (undoable). */
   'geo.revertLocation': def<number>()(z.object({ selection: SelectionSchema }).strict()),
-  'geo.status': def<GeoStatusDTO>()(z.object({}).strict())
+  'geo.status': def<GeoStatusDTO>()(z.object({}).strict()),
+  /** Online place search via the provider chosen in Settings (off by default; refused when disabled or offline). */
+  'geo.searchOnline': def<OnlinePlaceDTO[]>()(z.object({ text: z.string().min(2).max(200), limit: z.number().int().min(1).max(20).default(8) }).strict()),
+  /** Offline area packs, newest first. */
+  'geo.packs.list': def<MapPackDTO[]>()(z.object({}).strict()),
+  /** Size estimate of a pack before downloading it. */
+  'geo.packs.estimate': def<MapPackEstimateDTO>()(z.object(packArea).strict()),
+  /** Start downloading a pack (job center shows progress; refused while offline). */
+  'geo.packs.download': def<MapPackDTO>()(z.object({ ...packArea, name: z.string().trim().min(1).max(120) }).strict()),
+  /** Download the missing resources of an interrupted pack. */
+  'geo.packs.resume': def<MapPackDTO>()(z.object({ id: PackId }).strict()),
+  'geo.packs.cancel': def<void>()(z.object({ id: PackId }).strict()),
+  'geo.packs.delete': def<void>()(z.object({ id: PackId }).strict())
 }

@@ -28,6 +28,8 @@ export interface XmpState {
   label: 'red' | 'yellow' | 'green' | 'blue' | 'purple' | null
   title: string | null
   caption: string | null
+  creator: string | null
+  copyright: string | null
   /** Exportable accepted tags as full paths (segments). */
   tags: string[][]
   /** Manual location → written; null → location removed by the user (GPS tags deleted); undefined → camera/other source, untouched. */
@@ -38,11 +40,24 @@ export interface XmpState {
 
 export type XmpValue = string | number | string[] | null
 
-/** Lightroom/Bridge label names (XMP-xmp:Label) and digiKam numeric colour labels. */
-const LABEL_NAME = { red: 'Red', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple' } as const
+export type LabelNames = Record<NonNullable<XmpState['label']>, string>
+/** Lightroom/Bridge label names (XMP-xmp:Label); the `metadata.labelNames` setting overrides them (RATE-02). */
+export const DEFAULT_LABEL_NAMES: LabelNames = { red: 'Red', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple' }
+/** digiKam numeric colour labels. */
 const DIGIKAM_COLOR = { red: 1, yellow: 3, green: 4, blue: 5, purple: 6 } as const
 /** Windows Explorer star mapping. */
 const RATING_PERCENT = [0, 1, 25, 50, 75, 99]
+
+/** The sidecar tags that carry each owned field (META-06: a field is written, skipped or journaled as a whole). */
+export const OWNED_XMP_KEYS = {
+  rating: ['XMP-xmp:Rating', 'XMP-microsoft:RatingPercent', 'XMP-digiKam:PickLabel'],
+  label: ['XMP-xmp:Label', 'XMP-digiKam:ColorLabel'],
+  title: ['XMP-dc:Title'],
+  caption: ['XMP-dc:Description'],
+  creator: ['XMP-dc:Creator'],
+  copyright: ['XMP-dc:Rights'],
+  keywords: ['XMP-dc:Subject', 'XMP-lr:HierarchicalSubject', 'XMP-digiKam:TagsList']
+} as const
 
 /** 'YYYY:MM:DD HH:MM:SS[+HH:MM]' from the local-as-UTC timestamp convention. */
 export function exifDate(local: number, offsetMin: number | null): string {
@@ -55,13 +70,13 @@ export function exifDate(local: number, offsetMin: number | null): string {
 }
 
 /** Tags we own in the sidecar; everything else in an existing sidecar is left untouched (merge semantics). */
-export function buildXmpTags(s: XmpState): Record<string, XmpValue> {
+export function buildXmpTags(s: XmpState, labelNames: LabelNames = DEFAULT_LABEL_NAMES): Record<string, XmpValue> {
   const rejected = s.flag === 'reject'
   const leaves = [...new Set(s.tags.map((t) => t[t.length - 1]))]
   const out: Record<string, XmpValue> = {
     'XMP-xmp:Rating': rejected ? -1 : s.rating,
     'XMP-microsoft:RatingPercent': rejected ? 0 : (RATING_PERCENT[s.rating] ?? 0),
-    'XMP-xmp:Label': s.label ? LABEL_NAME[s.label] : null,
+    'XMP-xmp:Label': s.label ? labelNames[s.label] : null,
     'XMP-digiKam:ColorLabel': s.label ? DIGIKAM_COLOR[s.label] : null,
     // digiKam pick labels: 0 none, 1 rejected, 2 pending, 3 accepted.
     'XMP-digiKam:PickLabel': s.flag === 'pick' ? 3 : rejected ? 1 : 0,
@@ -69,7 +84,9 @@ export function buildXmpTags(s: XmpState): Record<string, XmpValue> {
     'XMP-lr:HierarchicalSubject': s.tags.length ? s.tags.map((t) => t.join('|')) : null,
     'XMP-digiKam:TagsList': s.tags.length ? s.tags.map((t) => t.join('/')) : null,
     'XMP-dc:Title': s.title,
-    'XMP-dc:Description': s.caption
+    'XMP-dc:Description': s.caption,
+    'XMP-dc:Creator': s.creator ? [s.creator] : null,
+    'XMP-dc:Rights': s.copyright
   }
   if (s.gps !== undefined) {
     out['XMP-exif:GPSLatitude'] = s.gps?.lat ?? null

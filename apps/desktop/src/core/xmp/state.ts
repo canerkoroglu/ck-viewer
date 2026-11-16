@@ -8,6 +8,8 @@ interface PhotoXmpRow {
   color_label: XmpState['label']
   title: string | null
   caption: string | null
+  creator: string | null
+  copyright: string | null
   taken_local: number | null
   taken_offset_min: number | null
   taken_source: string | null
@@ -26,7 +28,7 @@ interface LocationRow {
 export function loadXmpState(db: Database, photoId: number): { state: XmpState; userRev: number; syncedRev: number } | null {
   const p = db
     .prepare<unknown[], PhotoXmpRow>(
-      `SELECT rating, flag, color_label, title, caption, taken_local, taken_offset_min, taken_source, user_rev, xmp_synced_rev
+      `SELECT rating, flag, color_label, title, caption, creator, copyright, taken_local, taken_offset_min, taken_source, user_rev, xmp_synced_rev
        FROM photos WHERE id = ?`
     )
     .get(photoId)
@@ -50,6 +52,8 @@ export function loadXmpState(db: Database, photoId: number): { state: XmpState; 
       label: p.color_label,
       title: p.title,
       caption: p.caption,
+      creator: p.creator,
+      copyright: p.copyright,
       tags,
       gps: !loc ? null : loc.source === 'manual' ? { lat: loc.lat, lon: loc.lon, alt: loc.alt } : undefined,
       taken: p.taken_source === 'user' && p.taken_local !== null ? { local: p.taken_local, offsetMin: p.taken_offset_min } : null

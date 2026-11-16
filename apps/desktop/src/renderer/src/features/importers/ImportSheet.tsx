@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Copy, Database, FolderInput, Loader2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Copy, Database, FolderInput, Loader2, Undo2 } from 'lucide-react'
 import type { ImportKind, ImportOptions, ImportPreviewDTO, ImportRunDTO } from '@shared/contract/importers'
-import { rpc } from '../../lib/rpc'
+import { native, rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { Button, HEADING, Progress, Sheet, Toggle, cx } from '../../components/ui'
@@ -195,6 +195,25 @@ const STATUS_LABEL: Record<ImportRunDTO['status'], string> = {
   undone: 'Undone'
 }
 
+/** Reverts a past run from its saved record (works after a restart, unlike Edit › Undo). */
+async function undoRun(r: ImportRunDTO): Promise<void> {
+  const c = await native('dialog.confirm', {
+    message: `Undo the ${r.kind === 'xmp' ? 'XMP' : KIND_LABEL[r.kind]} import from ${new Date(r.createdAt).toLocaleString()}?`,
+    detail:
+      'Ratings, labels, picks, titles and captions return to their values before the import; keywords, albums and named faces it added are removed. Changes you made to the same photos afterwards are overwritten for those fields.',
+    buttons: ['Undo Import', 'Cancel'],
+    destructive: true
+  })
+  if (c !== 0) return
+  try {
+    await rpc('importers.undo', { runId: r.id })
+    useApp.getState().toast('Import undone', 'success')
+  } catch (e) {
+    toastError(e, 'importers.undo')
+  }
+  useImport.setState({ historyRev: useImport.getState().historyRev + 1 })
+}
+
 function History() {
   const rev = useImport((s) => s.historyRev)
   const [runs, setRuns] = useState<ImportRunDTO[] | null>(null)
@@ -231,6 +250,11 @@ function History() {
           {r.preview && r.preview.unmatched > 0 && (
             <Button size="sm" variant="ghost" title="Copy unmatched paths" onClick={() => void copyLines(r.preview?.unmatchedPaths ?? [])}>
               <Copy size={12} />
+            </Button>
+          )}
+          {r.canUndo && (
+            <Button size="sm" variant="ghost" title="Undo this import" onClick={() => void undoRun(r)}>
+              <Undo2 size={12} />
             </Button>
           )}
         </div>

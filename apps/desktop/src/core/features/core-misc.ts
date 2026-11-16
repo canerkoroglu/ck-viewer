@@ -1,7 +1,7 @@
 import type { FailedItemDTO, HandlerModule, RowDetailDTO } from '@shared/contract'
 import { core } from '../ctx'
 import { openQuery, windowOf, closeQuery, positionOf, idsOf, dateBuckets } from '../query'
-import { boost, jobList, setPaused, retryFailed } from '../scheduler'
+import { boost, cancelJob, jobList, setPaused, retryFailed } from '../scheduler'
 import { allSettings, setSetting } from '../settings'
 
 export const handlers: HandlerModule = {
@@ -29,7 +29,8 @@ export const handlers: HandlerModule = {
        FROM processing_state s WHERE s.status = 'failed' ORDER BY s.updated_at DESC LIMIT ?`,
       limit ?? 200
     ),
-  'jobs.retryFailed': ({ task }) => retryFailed(task),
+  'jobs.retryFailed': ({ task, photoId }) => retryFailed(task, photoId),
+  'jobs.cancel': ({ kind }) => cancelJob(kind),
 
   'settings.getAll': () => allSettings(),
   'settings.set': ({ key, value }) => setSetting(key, value),

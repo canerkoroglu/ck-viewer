@@ -1,11 +1,12 @@
 import { DUP_KINDS, type DupKind, type DupSummaryDTO } from '@shared/contract/dupes'
 import { core } from '../ctx'
 import { setting } from '../settings'
-import { setExternalJob } from '../scheduler'
+import { JobCancelled, startJob } from '../scheduler'
 import { log } from '../../node/log'
 import { SIGLIP } from '../search/model'
 import { detect, type DupRow } from './detect'
 import { persistGroups } from './store'
+import { VISIBLE_GROUP_SQL } from './queries'
 
 /**
  * Library-wide duplicate scan: loads (id, size, dimensions, content hash, dHash, colour) for every present photo,
@@ -33,7 +34,7 @@ const ROWS_SQL = `
   SELECT p.id, f.size, p.width AS w, p.height AS h, lower(hex(f.content_hash)) AS hash,
          (p.phash >> 32) & 4294967295 AS hi, p.phash & 4294967295 AS lo, p.dominant_rgb AS rgb, p.taken_local AS t
   FROM photos p JOIN files f ON f.photo_id = p.id AND f.role = 'primary'
-  WHERE f.status = 'present'`
+  WHERE f.status = 'present' AND p.hidden = 0`
 
 let running: Promise<void> | null = null
 let again = false
@@ -53,15 +54,11 @@ interface SignatureRow {
 async function signature(): Promise<string> {
   const r = core.sql.get<SignatureRow>(
     `SELECT count(*) AS n, total(p.phash & 65535) AS ph, count(f.content_hash) AS ch, total(f.size) AS sz, total(p.width) AS w
-       FROM photos p JOIN files f ON f.photo_id = p.id AND f.role = 'primary' WHERE f.status = 'present'`
+       FROM photos p JOIN files f ON f.photo_id = p.id AND f.role = 'primary' WHERE f.status = 'present' AND p.hidden = 0`
   )
   // Expected: the AI process may be down / model not installed; -1 still yields a stable signature.
   const emb = await core.ai.call<{ total: number }>('clip.count', { modelId: SIGLIP }).catch(() => ({ total: -1 }))
   return JSON.stringify([r, emb.total, setting('dupes.contentDistance'), setting('dupes.nearThreshold'), setting('dupes.nearWindowMin')])
-}
-
-function job(done: number, label = 'Finding duplicates'): void {
-  setExternalJob(JOB, { label, done, total: 4, failed: 0, rate: 0, etaSec: null, state: 'running' })
 }
 
 async function nearPairs(rows: RowSql[]): Promise<[number, number, number][]> {
@@ -91,16 +88,20 @@ async function nearPairs(rows: RowSql[]): Promise<[number, number, number][]> {
 
 async function runScan(): Promise<void> {
   const t0 = Date.now()
-  job(0)
+  const job = startJob(JOB, { label: 'Finding duplicates', total: 4 })
   try {
+    await job.checkpoint()
     const sig = await signature()
     const rows = core.sql.all<RowSql>(ROWS_SQL)
-    job(1)
+    job.update({ done: 1 })
+    await job.checkpoint()
     const near = await nearPairs(rows)
-    job(2)
+    job.update({ done: 2 })
+    await job.checkpoint()
     const input: DupRow[] = rows.map((r) => ({ id: r.id, size: r.size, w: r.w, h: r.h, hash: r.hash || null, hi: r.hi, lo: r.lo, rgb: r.rgb }))
     const cands = detect(input, { contentDistance: setting('dupes.contentDistance'), nearPairs: near })
-    job(3)
+    job.update({ done: 3 })
+    await job.checkpoint()
     const res = persistGroups(cands)
     lastScanAt = Date.now()
     lastSignature = sig
@@ -109,8 +110,12 @@ async function runScan(): Promise<void> {
       core.emit('dupes.changed', {})
       core.emit('query.invalidated', { reason: 'dupes' })
     }
+  } catch (err) {
+    // Cancelled from the job center: nothing was persisted; the next change requests a new scan.
+    if (!(err instanceof JobCancelled)) throw err
+    log.info('duplicate scan cancelled')
   } finally {
-    setExternalJob(JOB, null)
+    job.end()
   }
 }
 
@@ -164,7 +169,7 @@ export function summary(photoIds?: number[]): DupSummaryDTO {
   const rows = core.sql.all<KindSummaryRow>(
     `SELECT g.kind, count(*) AS groups, total(g.member_count) AS photos,
          total(g.total_bytes - coalesce((SELECT f.size FROM files f WHERE f.photo_id = g.keeper_photo_id AND f.role = 'primary'), 0)) AS reclaimable
-       FROM duplicate_groups g WHERE g.resolved = 0 ${filter} GROUP BY g.kind`,
+       FROM duplicate_groups g WHERE g.resolved = 0 AND ${VISIBLE_GROUP_SQL} ${filter} GROUP BY g.kind`,
     ...(photoIds ? [JSON.stringify(photoIds)] : [])
   )
   const kinds = Object.fromEntries(DUP_KINDS.map((k) => [k, { groups: 0, photos: 0, reclaimable: 0 }])) as DupSummaryDTO['kinds']

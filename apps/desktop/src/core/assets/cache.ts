@@ -99,6 +99,22 @@ class DiskLru {
     for (const k of evictionVictims(idx, this.budget(), name)) await this.drop(k)
     return p
   }
+  /** Bytes and files currently cached. */
+  stats(): { bytes: number; items: number } {
+    let bytes = 0
+    const idx = this.load()
+    for (const e of idx.values()) bytes += e.size
+    return { bytes, items: idx.size }
+  }
+  /** Evict to budget (after the cap was lowered). */
+  async trim(): Promise<void> {
+    for (const k of evictionVictims(this.load(), this.budget(), '')) await this.drop(k)
+  }
+  /** Delete every finished entry (temp files of renders in progress are left to their writers). */
+  async clear(): Promise<void> {
+    // Snapshot the keys: `drop` mutates the index, and entries written during the awaits must survive.
+    for (const k of Array.from(this.load().keys())) await this.drop(k)
+  }
   private async drop(name: string): Promise<void> {
     this.index?.delete(name)
     await unlink(join(this.dir, name)).catch((err: NodeJS.ErrnoException) => {
@@ -110,6 +126,104 @@ class DiskLru {
 
 export const fullCache = new DiskLru('full', () => setting('media.fullCacheGB') * GB)
 export const proxyCache = new DiskLru('proxy', () => setting('media.proxyCacheGB') * GB)
+
+// Thumbnails (thumbs.sqlite) and previews (cache/previews, indexed by thumbs.sqlite `previews`): byte budgets with
+// least-recently-used eviction. Evicted entries are re-rendered on demand (ck://thumb falls back to Core).
+
+/** Evict down to this share of the budget, so a full cache isn't trimmed again on every check. */
+const TRIM_TO = 0.9
+
+export function thumbStats(): { bytes: number; items: number } {
+  return core.thumbs.get<{ bytes: number; items: number }>('SELECT coalesce(sum(length(data)), 0) AS bytes, count(*) AS items FROM thumbnails')!
+}
+
+export function previewStats(): { bytes: number; items: number } {
+  return core.thumbs.get<{ bytes: number; items: number }>('SELECT coalesce(sum(bytes), 0) AS bytes, count(*) AS items FROM previews')!
+}
+
+export function faceCropStats(): { bytes: number; items: number } {
+  return core.thumbs.get<{ bytes: number; items: number }>('SELECT coalesce(sum(length(data)), 0) AS bytes, count(*) AS items FROM face_crops')!
+}
+
+/** Oldest-accessed thumbnails out until the table fits `cache.thumbsGB` (returns bytes freed). */
+export function trimThumbs(): number {
+  const budget = setting('cache.thumbsGB') * GB
+  const total = thumbStats().bytes
+  if (total <= budget) return 0
+  const excess = total - budget * TRIM_TO
+  let freed = 0
+  const pick = core.thumbs.q<{ photo_id: number; tier: number; n: number }>(
+    'SELECT photo_id, tier, length(data) AS n FROM thumbnails ORDER BY last_access LIMIT 5000'
+  )
+  const del = core.thumbs.q('DELETE FROM thumbnails WHERE photo_id = ? AND tier = ?')
+  while (freed < excess) {
+    const rows = pick.all()
+    if (!rows.length) break
+    freed += core.thumbs.tx(() => {
+      let batch = 0
+      for (const r of rows) {
+        if (freed + batch >= excess) break
+        del.run(r.photo_id, r.tier)
+        batch += r.n
+      }
+      return batch
+    })
+  }
+  if (freed) log.info('thumbnail cache trimmed', { freed })
+  return freed
+}
+
+/** Oldest-accessed previews out until they fit `cache.previewsGB` (returns bytes freed). */
+export async function trimPreviews(): Promise<number> {
+  const budget = setting('cache.previewsGB') * GB
+  const total = previewStats().bytes
+  if (total <= budget) return 0
+  let excess = total - budget * TRIM_TO
+  let freed = 0
+  const pick = core.thumbs.q<{ photo_id: number; path: string; bytes: number }>('SELECT photo_id, path, bytes FROM previews ORDER BY last_access LIMIT 2000')
+  const del = core.thumbs.q('DELETE FROM previews WHERE photo_id = ?')
+  while (excess > 0) {
+    const rows = pick.all()
+    if (!rows.length) break
+    for (const r of rows) {
+      if (excess <= 0) break
+      del.run(r.photo_id)
+      await rm(r.path, { force: true })
+      excess -= r.bytes
+      freed += r.bytes
+    }
+  }
+  if (freed) log.info('preview cache trimmed', { freed })
+  return freed
+}
+
+export const previewsDir = () => join(core.env.cacheDir, 'previews')
+
+export function clearThumbs(): void {
+  core.thumbs.q('DELETE FROM thumbnails').run()
+  compactThumbs()
+}
+
+export async function clearPreviews(): Promise<void> {
+  core.thumbs.q('DELETE FROM previews').run()
+  await rm(previewsDir(), { recursive: true, force: true })
+}
+
+export function clearFaceCrops(): void {
+  core.thumbs.q('DELETE FROM face_crops').run()
+  compactThumbs()
+}
+
+/** Give the freed pages back to the disk. */
+function compactThumbs(): void {
+  try {
+    core.thumbs.db.exec('VACUUM')
+    core.thumbs.db.pragma('wal_checkpoint(TRUNCATE)')
+  } catch (err) {
+    // Busy (a reader mid-transaction): the space is reused by new thumbnails instead.
+    log.warn('thumbs.sqlite vacuum skipped', String(err))
+  }
+}
 
 /** Cache key part that changes when the original's content changes. */
 export const contentTag = (l: PhotoLocator) => `${l.size.toString(36)}-${l.quickHash ? l.quickHash.subarray(0, 6).toString('hex') : 'x'}`

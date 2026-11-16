@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type DragEvent } from 'react'
 import type { AlbumDTO } from '@shared/contract/tags'
 import type { TileDTO } from '@shared/types'
 import { rpc } from '../../lib/rpc'
-import { fmtCount, fmtTaken } from '../../lib/format'
+import { fmtCount, fmtOffset, fmtTaken } from '../../lib/format'
 import { thumbUrl } from '../../lib/thumb'
 import { selectionCount, selectionDto, useApp } from '../../stores/app'
 import { Button, Input, Sheet, Tabs, cx } from '../../components/ui'
@@ -49,33 +49,55 @@ function PromptSheet({ spec }: { spec: PromptSpec }) {
 const toInput = (ms: number) => new Date(ms).toISOString().slice(0, 16)
 const fromInput = (s: string) => Date.parse(`${s}:00Z`)
 
-/** META-07: shift by ±days/hours/minutes (camera clock / timezone errors) or set an exact date. */
+/** UTC offsets in use worldwide, in minutes (META-07 time-zone picker). */
+const OFFSETS = [
+  -720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120, -60, 0, 60, 120, 180, 210, 240, 270, 300, 330, 345, 360, 390, 420, 480, 525,
+  540, 570, 600, 630, 660, 720, 765, 780, 840
+]
+
+/** META-07: shift by ±days/hours/minutes (camera clock / timezone errors), set an exact date, or set the time zone. */
 function DateShiftSheet() {
   const close = () => useOverlay.getState().set('dateShift', false)
   const focusId = useApp((s) => s.focusId)
   const count = useApp((s) => selectionCount(s)) || (focusId !== null ? 1 : 0)
-  const [mode, setMode] = useState<'shift' | 'set'>('shift')
+  const [mode, setMode] = useState<'shift' | 'set' | 'zone'>('shift')
   const [sign, setSign] = useState<1 | -1>(1)
   const [d, setD] = useState(0)
   const [h, setH] = useState(0)
   const [m, setM] = useState(0)
   const [taken, setTaken] = useState<number | null>(null)
+  const [takenOffset, setTakenOffset] = useState<number | null>(null)
   const [exact, setExact] = useState('')
+  /** 'none' = remove the offset (unknown zone). */
+  const [zone, setZone] = useState<number | 'none'>(() => -new Date().getTimezoneOffset())
+  const [keepInstant, setKeepInstant] = useState(false)
   useEffect(() => {
     if (focusId === null) return
     void rpc('photo.detail', { id: focusId })
       .then((p) => {
         setTaken(p.taken)
+        setTakenOffset(p.takenOffsetMin)
+        if (p.takenOffsetMin !== null) setZone(p.takenOffsetMin)
         if (p.taken) setExact(toInput(p.taken))
       })
       .catch(logged('organize.dateShift.detail'))
   }, [focusId])
   const delta = sign * (d * 1440 + h * 60 + m)
-  const preview = taken === null ? null : mode === 'shift' ? taken + delta * 60000 : exact ? fromInput(exact) : null
+  const zoneShift = mode === 'zone' && keepInstant && zone !== 'none' && takenOffset !== null ? (zone - takenOffset) * 60000 : 0
+  const preview = taken === null ? null : mode === 'shift' ? taken + delta * 60000 : mode === 'zone' ? taken + zoneShift : exact ? fromInput(exact) : null
   const apply = async () => {
     const sel = selectionDto()
     if (!sel) return
-    const r = await run(() => rpc('organize.shiftDate', mode === 'shift' ? { sel, deltaMinutes: delta } : { sel, setLocal: fromInput(exact) }))
+    const r = await run(() =>
+      rpc(
+        'organize.shiftDate',
+        mode === 'shift'
+          ? { sel, deltaMinutes: delta }
+          : mode === 'set'
+            ? { sel, setLocal: fromInput(exact) }
+            : { sel, offsetMin: zone === 'none' ? null : zone, keepInstant: zone !== 'none' && keepInstant }
+      )
+    )
     if (r) close()
   }
   const num = (v: number, set: (n: number) => void, label: string) => (
@@ -92,7 +114,7 @@ function DateShiftSheet() {
       footer={
         <>
           <Button onClick={close}>Cancel</Button>
-          <Button variant="primary" disabled={!count || (mode === 'shift' ? delta === 0 : !exact)} onClick={() => void apply()}>
+          <Button variant="primary" disabled={!count || (mode === 'shift' ? delta === 0 : mode === 'set' ? !exact : false)} onClick={() => void apply()}>
             Adjust
           </Button>
         </>
@@ -104,7 +126,8 @@ function DateShiftSheet() {
           onChange={setMode}
           tabs={[
             { id: 'shift', label: 'Shift by' },
-            { id: 'set', label: 'Set to' }
+            { id: 'set', label: 'Set to' },
+            { id: 'zone', label: 'Time zone' }
           ]}
         />
       </div>
@@ -123,6 +146,30 @@ function DateShiftSheet() {
           {num(h, setH, 'hours')}
           {num(m, setM, 'minutes')}
         </div>
+      ) : mode === 'zone' ? (
+        <div>
+          <select
+            value={zone}
+            onChange={(e) => setZone(e.target.value === 'none' ? 'none' : Number(e.target.value))}
+            className="h-7 rounded-md border border-line bg-bg px-1 text-[13px]"
+            aria-label="Time zone offset"
+          >
+            <option value="none">Unknown (remove offset)</option>
+            {OFFSETS.map((o) => (
+              <option key={o} value={o}>
+                {fmtOffset(o)}
+              </option>
+            ))}
+          </select>
+          <label className="mt-2 flex items-center gap-2 text-[13px]">
+            <input type="checkbox" checked={keepInstant} disabled={zone === 'none'} onChange={(e) => setKeepInstant(e.target.checked)} />
+            Keep the same moment (move the clock time by the zone difference)
+          </label>
+          <div className="mt-1 text-[12px] text-faint">
+            Off: the clock time stays and only the zone changes — use this when the camera showed the right local time. Photos without a known zone keep their
+            clock time.
+          </div>
+        </div>
       ) : (
         <div>
           <Input type="datetime-local" value={exact} onChange={(e) => setExact(e.target.value)} className="w-60" aria-label="Date and time" />
@@ -131,7 +178,9 @@ function DateShiftSheet() {
       )}
       {taken !== null && (
         <div className="mt-4 text-[13px] text-muted">
-          Focused photo: <span className="text-fg">{fmtTaken(taken)}</span> → <span className="text-fg">{preview === null ? '—' : fmtTaken(preview)}</span>
+          Focused photo: <span className="text-fg">{fmtTaken(taken)}</span>
+          {takenOffset !== null && ` ${fmtOffset(takenOffset)}`} → <span className="text-fg">{preview === null ? '—' : fmtTaken(preview)}</span>
+          {mode === 'zone' && <span className="text-fg"> {zone === 'none' ? '(no zone)' : fmtOffset(zone)}</span>}
         </div>
       )}
       <div className="mt-2 text-[12px] text-faint">

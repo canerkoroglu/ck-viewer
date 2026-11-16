@@ -1,9 +1,11 @@
-import type { LayerSpec, SourceSpec, StyleSpec } from './maplibre'
+import type { LayerSpec, SourceSpec, StyleSpec } from './specs'
 
 /**
  * Map styles. Every resource goes through the main-process proxy `ck://map/<source>/…`
  * (OpenFreeMap vector tiles/fonts/sprites, OSM raster, EOX Sentinel-2 cloudless imagery, AWS terrarium DEM), which caches
- * tiles for offline use. Style JSON fetched through the proxy already has upstream URLs rewritten.
+ * tiles for offline use and serves offline area packs. Style JSON fetched through the proxy already has upstream URLs
+ * rewritten. `ck://map/base/…` is the bundled Natural Earth world map (z0–5, no network): the offline fallback style,
+ * the underlay of the raster styles (visible wherever their tiles are not cached) and the vector style's relief layer.
  */
 
 export type BaseStyle = 'vector' | 'raster' | 'satellite'
@@ -90,18 +92,30 @@ async function loadLiberty(): Promise<StyleSpec | null> {
   }
 }
 
+/** Bundled low-zoom world map (resources/map/world-lowzoom.pmtiles); MapLibre overzooms it past z5. */
+export const WORLD_SOURCE: SourceSpec = { type: 'raster', tiles: ['ck://map/base/{z}/{x}/{y}.webp'], tileSize: 256, maxzoom: 5 }
+const NATURAL_EARTH = 'Natural Earth'
+
 function raster(id: string, tiles: string, maxzoom: number): { sources: StyleSpec['sources']; layers: LayerSpec[] } {
   return {
-    sources: { [id]: { type: 'raster', tiles: [tiles], tileSize: 256, maxzoom } },
+    sources: { 'ck-world': WORLD_SOURCE, [id]: { type: 'raster', tiles: [tiles], tileSize: 256, maxzoom } },
     layers: [
       { id: 'ck-bg', type: 'background', paint: { 'background-color': '#0e1a26' } },
+      { id: 'ck-world', type: 'raster', source: 'ck-world' },
       { id, type: 'raster', source: id }
     ]
   }
 }
 
-/** Natural Earth shaded relief from OpenFreeMap (z0–6, usually cached) when the full style is unavailable. */
-const fallbackStyle = (): StyleSpec => ({ version: 8, ...raster('ck-ne', 'ck://map/ofm/natural_earth/ne2sr/{z}/{x}/{y}.png', 6) })
+/** The bundled world map alone, when the vector style cannot be loaded (offline and never cached). */
+const fallbackStyle = (): StyleSpec => ({
+  version: 8,
+  sources: { 'ck-world': WORLD_SOURCE },
+  layers: [
+    { id: 'ck-bg', type: 'background', paint: { 'background-color': '#0e1a26' } },
+    { id: 'ck-world', type: 'raster', source: 'ck-world' }
+  ]
+})
 
 export async function buildStyle(look: MapLook): Promise<BuiltStyle> {
   let style: StyleSpec
@@ -116,11 +130,13 @@ export async function buildStyle(look: MapLook): Promise<BuiltStyle> {
       const at = i >= 0 ? i : style.layers.findIndex((l) => l.type === 'symbol')
       style.layers = style.layers.filter((l) => l.id !== 'building-3d')
       style.layers.splice(at < 0 ? style.layers.length : at, 0, look.buildings ? buildings3d('hsl(35,8%,85%)', 0.85) : BUILDINGS_FLAT)
-      attribution.push('OpenFreeMap', '© OpenMapTiles', OSM)
+      // The style's Natural Earth relief layer comes from the bundled archive: same imagery, no network, works offline.
+      if (style.sources.ne2_shaded) style.sources.ne2_shaded = WORLD_SOURCE
+      attribution.push('OpenFreeMap', '© OpenMapTiles', OSM, NATURAL_EARTH)
     } else {
       style = fallbackStyle()
       fallback = true
-      attribution.push('Natural Earth', 'OpenFreeMap')
+      attribution.push(NATURAL_EARTH)
     }
   } else {
     const base = look.base === 'satellite' ? raster('ck-eox', 'ck://map/eox/{z}/{y}/{x}.jpg', 14) : raster('ck-osm', 'ck://map/osm/{z}/{x}/{y}.png', 19)
@@ -133,6 +149,7 @@ export async function buildStyle(look: MapLook): Promise<BuiltStyle> {
       look.base === 'satellite' ? 'Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)' : OSM
     )
     if (look.buildings) attribution.push('OpenFreeMap', OSM)
+    attribution.push(NATURAL_EARTH)
   }
   if (look.terrain) {
     style.sources['ck-dem'] = DEM

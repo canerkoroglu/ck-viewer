@@ -113,8 +113,9 @@ export function planFolder(found: (FoundFile | null)[], existing: Map<string, Ex
 const sigOf = (size: number, quickHash: Buffer): string => `${size}:${quickHash.toString('hex')}`
 
 /**
- * Move detection: a new file whose (size, quick_hash) matches exactly one missing file is that file moved/renamed.
- * Each missing file is relinked at most once; everything else stays new.
+ * Move detection: a new file whose (size, quick_hash) matches exactly one candidate (missing, vanished or unseen
+ * file) is that file moved/renamed. Ambiguous signatures (several candidates, or several new files sharing one,
+ * e.g. identical copies) relink nothing: those files stay new.
  */
 export function matchMoves(fresh: Fingerprinted[], missing: MissingFile[]): { moves: { file: Fingerprinted; id: number }[]; stillNew: Fingerprinted[] } {
   const bySig = new Map<string, MissingFile[]>()
@@ -122,18 +123,21 @@ export function matchMoves(fresh: Fingerprinted[], missing: MissingFile[]): { mo
     if (!m.quick_hash) continue
     const k = sigOf(m.size, m.quick_hash)
     const arr = bySig.get(k) ?? []
-    arr.push(m)
+    if (!arr.some((x) => x.id === m.id)) arr.push(m)
     bySig.set(k, arr)
+  }
+  const freshPerSig = new Map<string, number>()
+  for (const f of fresh) {
+    const k = sigOf(f.size, f.quickHash)
+    freshPerSig.set(k, (freshPerSig.get(k) ?? 0) + 1)
   }
   const moves: { file: Fingerprinted; id: number }[] = []
   const stillNew: Fingerprinted[] = []
-  const relinked = new Set<number>()
   for (const f of fresh) {
-    const cands = bySig.get(sigOf(f.size, f.quickHash))
-    if (cands?.length === 1 && !relinked.has(cands[0].id)) {
-      moves.push({ file: f, id: cands[0].id })
-      relinked.add(cands[0].id)
-    } else stillNew.push(f)
+    const k = sigOf(f.size, f.quickHash)
+    const cands = bySig.get(k)
+    if (cands?.length === 1 && freshPerSig.get(k) === 1) moves.push({ file: f, id: cands[0].id })
+    else stillNew.push(f)
   }
   return { moves, stillNew }
 }

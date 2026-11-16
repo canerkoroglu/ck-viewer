@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { def } from './def'
 import { RuleNodeSchema, SORT_KEYS, SourceSchema } from '../query'
+import { FACE_THRESHOLD_PRESETS, FaceThresholdsSchema } from './people'
 
 /** Browse view options remembered per folder/root (`view.perSource`) and as the folder default. */
 export const ViewPrefsSchema = z
@@ -26,8 +27,24 @@ export const SETTINGS_SCHEMA = {
   'app.firstRunDone': z.boolean().default(false),
   'metadata.writePolicy': z.enum(['catalog', 'sidecar', 'embedded']).default('sidecar'),
   'metadata.sidecarNaming': z.enum(['basename', 'fullname']).default('basename'),
+  /** RATE-02: names written as XMP-xmp:Label for each colour label (and recognised when reading), for interop. */
+  'metadata.labelNames': z
+    .object({
+      red: z.string().trim().min(1).max(60),
+      yellow: z.string().trim().min(1).max(60),
+      green: z.string().trim().min(1).max(60),
+      blue: z.string().trim().min(1).max(60),
+      purple: z.string().trim().min(1).max(60)
+    })
+    .strict()
+    .default({ red: 'Red', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple' }),
   'faces.enabled': z.boolean().default(false),
-  'faces.preset': z.enum(['strict', 'balanced', 'loose']).default('balanced'),
+  'faces.preset': z.enum(['strict', 'balanced', 'loose', 'custom']).default('balanced'),
+  /** Per-model auto-assign / suggest / cluster thresholds used when `faces.preset` is 'custom' (advanced editor). */
+  'faces.thresholds': z
+    .object({ 'sface-2021dec': FaceThresholdsSchema, 'auraface-v1': FaceThresholdsSchema })
+    .strict()
+    .default({ 'sface-2021dec': FACE_THRESHOLD_PRESETS['sface-2021dec'].balanced, 'auraface-v1': FACE_THRESHOLD_PRESETS['auraface-v1'].balanced }),
   'faces.highAccuracy': z.boolean().default(true),
   'faces.encryptVectors': z.boolean().default(true),
   'faces.writeXmpRegions': z.boolean().default(false),
@@ -37,12 +54,19 @@ export const SETTINGS_SCHEMA = {
   'perf.workers': z.number().int().min(1).max(32).default(4),
   'perf.onlyWhenIdle': z.boolean().default(false),
   'perf.pauseOnBattery': z.boolean().default(true),
+  /** Hardware acceleration for AI models (CoreML / DirectML); off = CPU only. Applies to models loaded after a restart. */
+  'perf.gpu': z.boolean().default(true),
   'viewer.autoAdvance': z.boolean().default(false),
   'grid.thumbSize': z.number().int().min(64).max(480).default(180),
   'grid.square': z.boolean().default(true),
   'map.style': z.enum(['vector', 'raster', 'satellite']).default('vector'),
   'map.terrain': z.boolean().default(true),
   'map.buildings3d': z.boolean().default(true),
+  /** Disk budget (GB) for viewed map tiles (oldest fetched are evicted); offline area packs are not counted or evicted. */
+  'map.cacheGB': z.number().min(0.25).max(64).default(2),
+  /** Online place search (GEO-08): off by default; search text is sent to the provider below only when enabled. */
+  'geo.onlineSearch': z.boolean().default(false),
+  'geo.onlineProvider': z.enum(['photon', 'nominatim']).default('photon'),
   'events.gapHours': z.number().min(1).max(168).default(8),
   'events.tripKm': z.number().min(10).max(5000).default(100),
   'privacy.offline': z.boolean().default(false),
@@ -69,6 +93,10 @@ export const SETTINGS_SCHEMA = {
     .default(null),
   /** Default relevance floor for semantic search (SigLIP cosine; calibrated: subjects ≥ 0.08, unrelated ≤ 0.06). */
   'semantic.minScore': z.number().min(0).max(0.3).default(0.07),
+  /** On-device zero-shot tag suggestions from the semantic model (AI-04); runs while semantic search is on. */
+  'ai.tagSuggestions': z.boolean().default(true),
+  /** "Accept all ≥ N%" floor for AI tag suggestions in the Tags panel (TAG-05), 0–1. */
+  'tags.acceptAllMin': z.number().min(0.5).max(1).default(0.8),
   /** Rescan duplicates automatically when hashes, thumbnails or embeddings change. */
   'dupes.autoScan': z.boolean().default(true),
   /** Max dHash Hamming distance (of 64 bits) for visual duplicates (resized / re-encoded copies). */
@@ -81,6 +109,10 @@ export const SETTINGS_SCHEMA = {
   'media.fullCacheGB': z.number().min(0.5).max(256).default(4),
   /** Disk budget (GB) for H.264 playback proxies of videos Chromium cannot play (LRU). */
   'media.proxyCacheGB': z.number().min(0.5).max(512).default(8),
+  /** Disk budget (GB) for grid thumbnails in thumbs.sqlite (least recently used are evicted; re-rendered on demand). */
+  'cache.thumbsGB': z.number().min(0.5).max(512).default(20),
+  /** Disk budget (GB) for viewer previews (least recently used are evicted; re-rendered on demand). */
+  'cache.previewsGB': z.number().min(0.5).max(512).default(10),
   /** View shown on launch: the last session (view, folder, filters, selection, scroll), All Photos, or "For You" memories. */
   'app.startScreen': z.enum(['last', 'browse', 'memories']).default('last'),
   /**
@@ -122,6 +154,29 @@ export const SETTINGS_SCHEMA = {
     .default({}),
   /** "Use as Default for All Folders": options for folders without their own. Null = folders inherit the general view. */
   'view.folderDefault': ViewPrefsSchema.nullable().default(null),
+  /**
+   * Scanner/watcher exclude globs (LIB-02, see core/scan/patterns.ts): a pattern without `/` matches any folder or
+   * file name, one with `/` the path inside the library folder. Defaults: hidden items, NAS/Windows system folders,
+   * app bundles and Lightroom/Photos/Aperture/Capture One libraries.
+   */
+  'library.exclude': z
+    .array(z.string().min(1).max(300))
+    .max(200)
+    .default([
+      '.*',
+      '@eaDir',
+      '$RECYCLE.BIN',
+      'System Volume Information',
+      'node_modules',
+      '*.lrdata',
+      '*.photoslibrary',
+      '*.photolibrary',
+      '*.aplibrary',
+      '*.cocatalog',
+      '*.app'
+    ]),
+  /** Include globs: when non-empty only matching media files are catalogued (folders are still walked). */
+  'library.include': z.array(z.string().min(1).max(300)).max(200).default([]),
   /** ⌥⇧-drag to Finder / other apps: resized JPEG copies generated into a temp folder (≤ 50 photos). */
   'drag.resized': z
     .object({

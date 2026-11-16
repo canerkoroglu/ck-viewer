@@ -9,17 +9,36 @@ export interface MutationResult {
   label: string
 }
 
+/** One ExifTool group of the "All Metadata" dump (META-03). */
+export interface MetadataGroupDTO {
+  group: string
+  tags: Record<string, unknown>
+}
+
 export const photoMethods = {
   'photo.detail': def<PhotoDetailDTO>()(z.object({ id: Id }).strict()),
-  'photo.metadataRaw': def<Record<string, unknown>>()(z.object({ id: Id }).strict()),
+  /**
+   * All metadata grouped by ExifTool group, read from the file (sidecar groups are suffixed " (sidecar)"); when the file
+   * is offline, the catalog's last ungrouped copy as one group.
+   */
+  'photo.metadataRaw': def<{ groups: MetadataGroupDTO[]; live: boolean }>()(z.object({ id: Id }).strict()),
   'photo.setRating': def<MutationResult>()(z.object({ sel: SelectionSchema, rating: z.number().int().min(0).max(5) }).strict()),
   'photo.setLabel': def<MutationResult>()(z.object({ sel: SelectionSchema, label: z.enum(['red', 'yellow', 'green', 'blue', 'purple']).nullable() }).strict()),
   'photo.setFlag': def<MutationResult>()(z.object({ sel: SelectionSchema, flag: z.enum(['pick', 'reject']).nullable() }).strict()),
   'photo.setFavorite': def<MutationResult>()(z.object({ sel: SelectionSchema, favorite: z.boolean() }).strict()),
   'photo.toggleFavorite': def<MutationResult>()(z.object({ sel: SelectionSchema }).strict()),
   'photo.setHidden': def<MutationResult>()(z.object({ sel: SelectionSchema, hidden: z.boolean() }).strict()),
+  /** Text fields for every selected photo (META-04); omitted fields are unchanged, null/empty clears. */
   'photo.setText': def<MutationResult>()(
-    z.object({ id: Id, title: z.string().max(2000).nullable().optional(), caption: z.string().max(20000).nullable().optional() }).strict()
+    z
+      .object({
+        sel: SelectionSchema,
+        title: z.string().max(2000).nullable().optional(),
+        caption: z.string().max(20000).nullable().optional(),
+        creator: z.string().max(500).nullable().optional(),
+        copyright: z.string().max(2000).nullable().optional()
+      })
+      .strict()
   ),
   'photo.markViewed': def<void>()(z.object({ id: Id }).strict()),
   /** Resolve a selection to ids (bounded). */

@@ -85,6 +85,8 @@ export interface ImportRunDTO {
   options: ImportOptions | null
   result: ImportResultStats | null
   error: string | null
+  /** The changes this run applied are recorded and can be reverted (also after a restart). */
+  canUndo: boolean
 }
 
 const Token = z.string().min(8).max(64)
@@ -103,5 +105,7 @@ export const importersMethods = {
       })
       .strict()
   ),
-  'importers.history': def<ImportRunDTO[]>()(z.object({ limit: z.number().int().min(1).max(500).optional() }).strict())
+  'importers.history': def<ImportRunDTO[]>()(z.object({ limit: z.number().int().min(1).max(500).optional() }).strict()),
+  /** Revert everything a past run applied (from the persisted record); the run becomes `undone`. */
+  'importers.undo': def<ImportRunDTO>()(z.object({ runId: z.number().int().positive() }).strict())
 }

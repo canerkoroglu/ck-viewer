@@ -6,6 +6,7 @@ import { logged } from '../../lib/report'
 import { selectionDto, useApp } from '../../stores/app'
 import type { InspectorProps } from '../types'
 import { HEADING, Section, cx } from '../../components/ui'
+import { useSettings } from '../settings/useSettings'
 import { prettyPath, pushRecentTags, recentTags, run, useQuickSlots, useTags } from './data'
 
 /** Inspector "Tags" panel (UI_UX §4.10 #3): chips, autocomplete input (T), AI suggestions review. */
@@ -26,6 +27,9 @@ interface SuggestionGroup {
   name: string
   confidence: number | null
   source: string
+  modelId: string | null
+  modelVersion: string | null
+  createdAt: number
   photos: number
 }
 
@@ -36,7 +40,7 @@ function groupSuggestions(rows: SuggestionDTO[]): SuggestionGroup[] {
     if (g) {
       g.photos++
       g.confidence = Math.max(g.confidence ?? 0, r.confidence ?? 0)
-    } else m.set(r.tagId, { tagId: r.tagId, path: r.path, name: r.name, confidence: r.confidence, source: r.source, photos: 1 })
+    } else m.set(r.tagId, { ...r, photos: 1 })
   }
   return [...m.values()].sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
 }
@@ -47,9 +51,17 @@ function fromDetail(detail: NonNullable<InspectorProps['detail']>): { chips: Chi
     chips: detail.tags.filter((t) => t.status === 'accepted').map((t) => ({ id: t.id, path: t.path, name: t.name, color: null, count: 1 })),
     suggestions: detail.tags
       .filter((t) => t.status === 'suggested')
-      .map((t) => ({ tagId: t.id, path: t.path, name: t.name, confidence: t.confidence, source: t.source, photos: 1 }))
+      .map((t) => ({ ...t, tagId: t.id, photos: 1 }))
       .sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
   }
+}
+
+/** Suggestion tooltip with its provenance (AI-08): origin, model id + version, confidence, when. */
+function provenance(s: SuggestionGroup, multi: boolean): string {
+  const origin = s.source === 'ai_cloud' ? 'cloud AI' : 'on-device AI'
+  const model = s.modelId ? ` · ${s.modelId}${s.modelVersion ? ` (${s.modelVersion})` : ''}` : ''
+  const conf = s.confidence === null ? 'no confidence reported' : `${Math.round(s.confidence * 100)}% confidence`
+  return `${prettyPath(s.path)} · ${origin}${model} · ${conf} · ${new Date(s.createdAt).toLocaleString()}${multi ? ` · ${s.photos} photos` : ''}`
 }
 
 function TagInput({ onApply }: { onApply: (t: { tagId?: number; path?: string }) => void }) {
@@ -165,6 +177,7 @@ export function TagsPanel({ detail, count, refresh }: InspectorProps) {
   const [multiSuggestions, setMultiSuggestions] = useState<SuggestionGroup[]>([])
   const { data: slots } = useQuickSlots()
   const { data: allTags } = useTags()
+  const acceptMin = useSettings()?.['tags.acceptAllMin'] ?? 0.8
   const multi = count > 1
   // One photo: chips and suggestions come with the detail; several: loaded for the selection and kept live.
   const single = useMemo(() => (!multi && detail ? fromDetail(detail) : null), [multi, detail])
@@ -213,7 +226,7 @@ export function TagsPanel({ detail, count, refresh }: InspectorProps) {
     .map((id) => allTags.find((t) => t.id === id))
     .filter((t): t is TagDTO => !!t)
     .slice(0, 6)
-  const highConf = suggestions.filter((s) => (s.confidence ?? 0) >= 0.8).length
+  const highConf = suggestions.filter((s) => (s.confidence ?? 0) >= acceptMin).length
   return (
     <Section title={multi ? `Tags · ${count} selected` : 'Tags'}>
       <div className="flex flex-wrap gap-1">
@@ -260,8 +273,8 @@ export function TagsPanel({ detail, count, refresh }: InspectorProps) {
             <Sparkles size={11} /> Suggested
             <div className="flex-1" />
             {highConf > 0 && (
-              <button className="normal-case text-accent hover:underline" onClick={() => void review('accept', undefined, 0.8)}>
-                Accept all ≥ 80% ({highConf})
+              <button className="normal-case text-accent hover:underline" onClick={() => void review('accept', undefined, acceptMin)}>
+                Accept all ≥ {Math.round(acceptMin * 100)}% ({highConf})
               </button>
             )}
           </div>
@@ -270,7 +283,7 @@ export function TagsPanel({ detail, count, refresh }: InspectorProps) {
               <span
                 key={s.tagId}
                 className="flex items-center gap-1 rounded-md border border-dashed border-accent/60 px-1.5 py-0.5 text-[12px]"
-                title={`${prettyPath(s.path)} · ${s.source === 'ai_cloud' ? 'cloud AI' : 'on-device AI'}${multi ? ` · ${s.photos} photos` : ''}`}
+                title={provenance(s, multi)}
               >
                 <Sparkles size={10} className="text-accent" />
                 {s.name}

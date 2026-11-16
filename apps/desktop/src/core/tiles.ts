@@ -26,11 +26,15 @@ interface TileRow {
   root_status: string | null
   stack_id: number | null
   stack_kind: TileDTO['stackKind'] | null
+  /** Custom label names joined with U+001F (RATE-05). */
+  custom_labels: string | null
 }
 
 const TILES_SQL = `SELECT p.id, p.width, p.height, p.rating, p.color_label, p.flag, p.favorite, p.hidden, p.media_type, p.format, p.thumbhash,
               p.dominant_rgb, p.thumb_rev, p.duration_ms, p.taken_local, p.has_live, f.name, f.status AS file_status, r.status AS root_status,
-              p.stack_id, st.kind AS stack_kind
+              p.stack_id, st.kind AS stack_kind,
+              (SELECT group_concat(cl.name, char(31)) FROM photo_custom_labels pcl JOIN custom_labels cl ON cl.id = pcl.label_id
+                WHERE pcl.photo_id = p.id) AS custom_labels
        FROM photos p
        LEFT JOIN files f ON f.photo_id = p.id AND f.role = 'primary'
        LEFT JOIN folders d ON d.id = f.folder_id
@@ -58,7 +62,8 @@ function toTile(r: TileRow): TileDTO {
     dur: r.duration_ms,
     taken: r.taken_local,
     name: r.name ?? '',
-    ...(r.stack_id !== null && r.stack_kind ? { stackId: r.stack_id, stackKind: r.stack_kind } : {})
+    ...(r.stack_id !== null && r.stack_kind ? { stackId: r.stack_id, stackKind: r.stack_kind } : {}),
+    ...(r.custom_labels ? { cl: r.custom_labels.split('\u001f') } : {})
   }
 }
 

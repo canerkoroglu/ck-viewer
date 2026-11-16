@@ -2,17 +2,20 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname } from 'node:path'
 import { RpcError } from '@shared/rpc'
+import { RECENT_VIEWED_MAX } from '@shared/query'
 import type { FolderHitDTO, HandlerModule } from '@shared/contract'
 import type { RootDTO, FolderDTO } from '@shared/types'
 import { adjacentNode, normalizeUserPath, rankFolders } from '@shared/folders'
-import { idsOf } from '../query'
+import { idsOf, resolveSelection, yearCounts } from '../query'
 import { core } from '../ctx'
-import { scanRoot } from '../scanner'
-import { watchRoot, unwatchRoot } from '../watcher'
+import { scanRoot, scanSettled } from '../scanner'
+import { startWatchers, stopWatchers, watchRoot, unwatchRoot } from '../watcher'
 import { setting } from '../settings'
 import { chunks, qs } from '../util'
 import { log } from '../../node/log'
 import { forgetTrash, initTrash, listTrash, photoAt, putBack, trashCount, trashThumb } from '../trash'
+import { mergeNestedRoot, repairRemovedRoots } from '../scan/merge'
+import { confirmLocate, locateFile, missingAmong } from '../scan/relink'
 import { catalogFolderOf, folderOfRef, getFolderIndex, targetOf } from './folder-index'
 
 interface RootRow {
@@ -57,12 +60,13 @@ function rootDto(id: number): RootDTO {
   }
 }
 
-async function resolveToken(token: string): Promise<string> {
+/** Redeem a path token from main; throws unless it names an existing folder (or file with `kind: 'file'`). */
+async function resolveToken(token: string, kind: 'folder' | 'file' = 'folder'): Promise<string> {
   const path = await core.main.call<string | null>('main.resolvePathToken', { token })
-  if (!path) throw new RpcError('PERMISSION', 'Folder access token expired; choose the folder again')
-  // Vanished/unreadable path: reported as "Not a folder" below.
+  if (!path) throw new RpcError('PERMISSION', `${kind === 'file' ? 'File' : 'Folder'} access token expired; choose it again`)
+  // Vanished/unreadable path: reported as "Not a folder/file" below.
   const s = await stat(path).catch(() => null)
-  if (!s?.isDirectory()) throw new RpcError('VALIDATION', 'Not a folder')
+  if (kind === 'folder' ? !s?.isDirectory() : !s?.isFile()) throw new RpcError('VALIDATION', kind === 'file' ? 'Not a file' : 'Not a folder')
   return path
 }
 
@@ -72,6 +76,28 @@ function startScan(rootId: number): void {
 
 export function init(): void {
   initTrash()
+  // Catalogs from versions that marked nested roots 'removed' (and let the parent register duplicates) are merged.
+  const dropped = repairRemovedRoots()
+  // Deferred so every feature module has registered its hooks.
+  if (dropped.length) setTimeout(() => void core.hooks.emit('photos.removed', { ids: dropped }), 0)
+  core.hooks.on('settings.changed', async ({ key }) => {
+    if (key !== 'library.exclude' && key !== 'library.include') return
+    // New patterns: re-subscribe watchers (native ignore list) and rescan every root. Newly excluded folders are
+    // swept like deleted ones (their photos go to Missing Files, data kept until removed from the catalog).
+    await stopWatchers()
+    await startWatchers()
+    for (const id of core.sql.col<number>(`SELECT id FROM roots WHERE status = 'online'`)) startScan(id)
+  })
+}
+
+/** CONFLICT unless `path` is disjoint from every other library folder (not equal, inside or containing). */
+function assertNoOverlap(path: string, exceptId: number): void {
+  for (const o of core.sql.all<{ id: number; current_path: string }>(`SELECT id, current_path FROM roots WHERE status <> 'removed' AND id <> ?`, exceptId)) {
+    if (o.current_path === path) throw new RpcError('CONFLICT', `${path} is already a library folder`)
+    if (path.startsWith(o.current_path + '/')) throw new RpcError('CONFLICT', `Already inside library folder ${o.current_path}`)
+    if (o.current_path.startsWith(path + '/'))
+      throw new RpcError('CONFLICT', `Contains library folder ${o.current_path}; remove it first or choose another folder`)
+  }
 }
 
 export const handlers: HandlerModule = {
@@ -94,8 +120,16 @@ export const handlers: HandlerModule = {
       core.sql.q(`INSERT INTO roots(current_path, display_name, status, created_at) VALUES (?,?, 'online', ?)`).run(path, basename(path) || path, Date.now())
         .lastInsertRowid
     )
-    // Nested roots added earlier get merged into the new parent root on its scan: remove them (their photos are re-linked by move detection).
-    for (const o of overlap) if (o.current_path.startsWith(path + '/')) core.sql.q(`UPDATE roots SET status = 'removed' WHERE id = ?`).run(o.id)
+    // Library folders inside the new one are merged into it: their folders and files move over (photo ids,
+    // ratings, tags, faces, albums kept), then the new root's first scan picks up the rest.
+    const merged: number[] = []
+    for (const o of overlap) {
+      if (!o.current_path.startsWith(path + '/')) continue
+      await unwatchRoot(o.id)
+      await scanSettled(o.id)
+      merged.push(...mergeNestedRoot(o.id, id, o.current_path.slice(path.length + 1)))
+    }
+    if (merged.length) await core.hooks.emit('photos.removed', { ids: merged })
     core.emit('library.changed', {})
     startScan(id)
     void watchRoot(id, path)
@@ -120,9 +154,13 @@ export const handlers: HandlerModule = {
 
   async 'library.relocateRoot'({ id, pathToken }) {
     const path = await resolveToken(pathToken)
+    rootDto(id) // NOT_FOUND for unknown roots
+    assertNoOverlap(path, id)
+    await unwatchRoot(id)
+    await scanSettled(id)
     core.sql.q(`UPDATE roots SET current_path = ?, status = 'online' WHERE id = ?`).run(path, id)
     startScan(id)
-    void watchRoot(id, path)
+    if (rootDto(id).watch) void watchRoot(id, path)
     core.emit('library.changed', {})
     return rootDto(id)
   },
@@ -181,29 +219,51 @@ export const handlers: HandlerModule = {
       raw: one(`SELECT count(*) AS n FROM photos WHERE media_type = 'raw' AND hidden = 0`),
       missing: one(`SELECT count(DISTINCT photo_id) AS n FROM files WHERE role = 'primary' AND status = 'missing'`),
       has_gps: one('SELECT count(*) AS n FROM photos WHERE has_gps = 1 AND hidden = 0'),
+      no_gps: one('SELECT count(*) AS n FROM photos WHERE has_gps = 0 AND hidden = 0'),
+      unidentified_faces: one(
+        `SELECT count(DISTINCT fa.photo_id) AS n FROM faces fa JOIN photos p ON p.id = fa.photo_id
+          WHERE fa.person_id IS NULL AND fa.assignment IN ('none','suggested') AND p.hidden = 0`
+      ),
       recent_imported: one('SELECT count(*) AS n FROM photos WHERE imported_at >= ? AND hidden = 0', Date.now() - 30 * 86400000),
-      recent_viewed: one('SELECT count(*) AS n FROM photos WHERE last_viewed_at IS NOT NULL AND hidden = 0')
+      recent_viewed: one(
+        'SELECT count(*) AS n FROM (SELECT hidden FROM photos WHERE last_viewed_at IS NOT NULL ORDER BY last_viewed_at DESC, id DESC LIMIT ?) WHERE hidden = 0',
+        RECENT_VIEWED_MAX
+      )
     }
   },
+
+  'library.years': () => yearCounts(),
+
+  'library.cameras': () =>
+    core.sql.all<{ camera: string; make: string | null; model: string | null; count: number }>(
+      `SELECT trim(coalesce(m.camera_make, '') || ' ' || coalesce(m.camera_model, '')) AS camera, m.camera_make AS make, m.camera_model AS model,
+         count(*) AS count
+       FROM photo_metadata m JOIN photos p ON p.id = m.photo_id
+       WHERE p.hidden = 0 GROUP BY camera HAVING camera <> '' ORDER BY count DESC, camera LIMIT 500`
+    ),
 
   async 'library.purgeMissing'({ ids }) {
     const target = ids?.length
       ? ids
       : core.sql.col(`SELECT DISTINCT photo_id AS id FROM files WHERE role = 'primary' AND status = 'missing' AND photo_id IS NOT NULL`)
-    let removed = 0
+    const removed: number[] = []
     core.sql.tx(() => {
       for (const c of chunks(target)) {
-        removed += core.sql.db
-          .prepare(
-            `DELETE FROM photos WHERE id IN (${qs(c.length)}) AND EXISTS (SELECT 1 FROM files f WHERE f.photo_id = photos.id AND f.role = 'primary' AND f.status = 'missing')`
+        const gone = core.sql.db
+          .prepare<unknown[], number>(
+            `DELETE FROM photos WHERE id IN (${qs(c.length)}) AND EXISTS (SELECT 1 FROM files f WHERE f.photo_id = photos.id AND f.role = 'primary' AND f.status = 'missing')
+             RETURNING id`
           )
-          .run(...c).changes
+          .pluck()
+          .all(...c)
+        for (const id of gone) removed.push(id)
       }
     })
-    await core.hooks.emit('photos.removed', { ids: target })
+    for (const c of chunks(removed)) core.thumbs.db.prepare(`DELETE FROM thumbnails WHERE photo_id IN (${qs(c.length)})`).run(...c)
+    if (removed.length) await core.hooks.emit('photos.removed', { ids: removed })
     core.emit('query.invalidated', { reason: 'purge' })
     core.emit('library.changed', {})
-    return { removed }
+    return { removed: removed.length }
   },
 
   'library.searchFolders'({ text, limit, boost }) {
@@ -288,5 +348,13 @@ export const handlers: HandlerModule = {
       photoId = fileIn(at)
     }
     return { status: 'inside', target: targetOf(at.idx, at.folder), photoId }
-  }
+  },
+
+  'library.missingIn': ({ sel, focusId }) => missingAmong(resolveSelection(sel), focusId),
+
+  async 'library.locateFile'({ photoId, pathToken }) {
+    return locateFile(photoId, await resolveToken(pathToken, 'file'))
+  },
+
+  'library.confirmLocate': ({ confirm }) => confirmLocate(confirm)
 }

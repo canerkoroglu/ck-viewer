@@ -30,13 +30,16 @@ function pair(): [Endpoint, Endpoint] {
 function setup(): void {
   const db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
-  const files = Object.fromEntries(['0001_init.sql', '0004_dupes_semantic.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')]))
+  const files = Object.fromEntries(
+    ['0001_init.sql', '0004_dupes_semantic.sql', '0014_ai_quality.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')])
+  )
   migrate(db, loadMigrations(files))
   core.sql = new Sql(db)
   core.env = { userData: '/tmp', resources: join(APP, 'resources'), catalogDir: '/tmp', cacheDir: '/tmp', modelsDir: '/tmp', logsDir: '/tmp', dev: false }
   ai.vectors = openVectors(mkdtempSync(join(tmpdir(), 'ck-vec-')))
   const [ea, eb] = pair()
   core.ai.set(new RpcPeer(ea, {}))
+  // oxlint-disable-next-line no-new -- the peer lives on through its endpoint listener
   new RpcPeer(eb, clipHandlers)
   core.sql.q(`INSERT INTO roots(id, current_path, display_name, created_at) VALUES (1, '/lib', 'Library', 0)`).run()
   core.sql.q(`INSERT INTO folders(id, root_id, rel_path, name) VALUES (1, 1, '', '')`).run()

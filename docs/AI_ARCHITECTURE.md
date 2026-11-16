@@ -125,13 +125,18 @@ Complexity: at 300k faces, kNN via the in-process vector index (§5.3) at ~5–2
 
 Grounding: Immich defaults to cosine **distance** 0.5 (similarity 0.5) with `minFaces` 3 on buffalo_l; OpenCV's SFace reference threshold is cosine 0.363. All values ship in each model's manifest and are **re-derived from ROC curves on the internal consented eval set** in the Phase 4 spike (TESTING_STRATEGY §7). Confidence displayed to users = calibrated probability from a logistic fit of score → P(same), not raw cosine.
 
+The preset table lives in `shared/contract/people.ts` (`FACE_THRESHOLD_PRESETS`). Settings › Faces › Thresholds is the advanced numeric editor: choosing a preset writes its numbers into `faces.thresholds` (per model); editing any number switches `faces.preset` to `custom`, and recognition then uses `faces.thresholds` (T_suggest ≤ T_auto enforced). Any change re-scores open faces and marks clustering dirty.
+
 ### 3.7 User corrections
 | Action | Effect |
 |---|---|
 | Name cluster | All cluster faces → `confirmed` for new/existing person; cluster deleted; prototypes recomputed |
 | Accept suggestion | `confirmed` |
 | Reject suggestion / "Not X" | `none` + `face_rejections(face, X)` |
-| Merge people A+B | Faces of B → A; rejections unioned; B deleted (undoable via journal of face ids) |
+| Merge people A+B | Faces of B → A; rejections and "not the same person" pairs unioned; B deleted (undoable via journal of face ids) |
+| Merge suggestion | People whose prototypes score ≥ T_auto against each other (0.7 · best medoid–medoid + 0.3 · centroid cosine) are offered as "Possibly the same person", except pairs dismissed as "Not the same person" (`person_not_same`), pairs where a face of one was rejected for the other, and people seen together in a photo |
+| Merge unknown groups | Faces of the selected clusters move to the largest one, which is `locked`: idle batch re-clustering leaves it alone (incremental clustering can still add new faces) |
+| Photos dropped on a person | A photo whose only open face isn't rejected for the person gets it confirmed; photos with none or several open faces open in the viewer, where clicking a box (or drawing one) assigns it |
 | Split | Selected faces → new person or `none` with cannot-link to source person |
 | Move face | `confirmed` to target + rejection for source |
 | Ignore face | `ignored` (excluded from clustering, people search, counts) |
@@ -202,9 +207,9 @@ flowchart LR
 - Re-rank top-k' with float32 for accuracy.
 
 ### 5.4 Zero-shot tagging (AI-04)
-- A curated vocabulary (~1,000 concepts across scenes, objects, animals, food, events, documents; maps onto default categories) with 3–5 prompt templates each, pre-embedded once per model and shipped inside the model package.
-- Per photo: cosine vs vocabulary → calibrated probability (per-concept temperature/threshold fitted on the internal labeled set) → top concepts above threshold become `photo_tags(status='suggested', source='ai_local')`.
-- User-rejected (photo, tag) pairs are permanent negatives; user-accepted tags never change.
+- A curated English vocabulary (`shared/ai-vocab.ts`, ~360 noun phrases across scenes, objects, animals, food, events, documents; grouped by default category) with 2 prompt templates each. Label vectors (mean of the template embeddings) are encoded once per (model, `VOCAB_VERSION`) with the text encoder and cached in `vectors.sqlite` `label_embeddings`.
+- Per photo (scheduler task `labels`, after `embed`, while semantic search and "Suggest tags on this Mac" are on): cosine of the stored image embedding vs every label, measured against the image's mean cosine over the vocabulary (flat or synthetic images otherwise score high on everything), mapped through a logistic calibrated on the fixture library (`ai/clip/zeroshot.ts`). Up to 6 labels with score ≥ 0.5 go to `ai_labels` (model id + version, score, time; read by the `ai_label` rule, whose value may carry a minimum score) and become `photo_tags(status='suggested', source='ai_local')` under `Category|Label` (an existing tag of that name wins; new ones are `ai_vocab` tags, hidden from the tag tree until a photo carries them).
+- User-rejected (photo, tag) pairs are permanent negatives; user-accepted tags never change. Re-labelling (new embedding or vocabulary version) only refreshes still-pending suggestions of the same model.
 
 ### 5.5 Duplicates & quality (AI-02/03)
 | Signal | Method | Use |
@@ -212,8 +217,8 @@ flowchart LR
 | Exact duplicate | BLAKE3 `content_hash` equality | Duplicate group `exact` |
 | Same image, re-encoded/resized | 64-bit dHash/pHash Hamming ≤ 6 (BK-tree or multi-index hashing over 4×16-bit bands) | Candidate near-dup |
 | Burst / similar shot | Image embedding cosine ≥ 0.95 **and** capture time within 10 s | Near-dup group `near`, best-shot candidate |
-| Blur | Variance of Laplacian on 512 px grayscale (sharp `convolve`) normalised by image content; face-region sharpness when faces exist | Quality score, "Blurry" smart filter |
-| Exposure | Histogram clipping ratio | Quality score |
+| Blur | Variance of Laplacian on 512 px grayscale (sharp `convolve`) normalised by image content; face-region sharpness when faces exist | Quality score, "Blurry" smart filter, near-duplicate keeper |
+| Exposure | Luminance-histogram clipping (≤ 16 / ≥ 245) weighted by mean brightness → `exposure_under` / `exposure_over` 0–1 (`shared/exposure.ts`) | `is:underexposed` / `is:overexposed`, rule `exposure_quality`, near-duplicate keeper |
 
 ## 6. LLM integrations
 
@@ -252,9 +257,10 @@ All provider HTTP goes through **main-process NetGateway** (SYSTEM_ARCHITECTURE 
 |---|---|---|
 | Describe photos | Selected images (+ allowed metadata) | `ai_descriptions(kind='caption'|'detailed', status='suggested')` |
 | Suggest tags | Images + user's existing tag vocabulary (names only) | `photo_tags(status='suggested', source='ai_cloud' or 'ai_local')`, mapped only onto existing tags unless user allows new |
-| Summarize collection | Captions/tags/dates of up to N photos (text only), optionally a sample of thumbnails | Shown in panel; savable to album description |
-| NL search rewrite | Query text + vocabulary (tag/person/place/camera names) → JSON filter + semantic text (JSON schema enforced) | Not stored; shown as editable chips |
-| Ask the library | Chat with **read-only tools**: `search(filters, text)`, `count`, `facets`, `photoDetails(ids)` (metadata only) | Answers cite photo ids rendered as thumbnails; any proposed mutation (e.g., "tag these 40 photos") is presented for user confirmation, never executed by the model |
+| Summarize collection | Aggregated, policy-filtered statistics of an album / smart album / event / selection (counts, date spread, top tags/cameras/places/people, sample captions — only allowed fields), optionally ≤ 4 thumbnails (≤ 512 px) with explicit consent | `collection_summaries(scope='album:ID'|'smart:ID'|'event:ID')`, shown above the grid; selection summaries are shown in the sheet only |
+| Analyze selected photos | User question + ≤ 8 selected images (≤ 1024 px) + their allowed metadata, one request | Shown in a sheet; optionally saved as `ai_descriptions(kind='detailed', status='suggested')` per photo |
+| NL search rewrite | Query text + vocabulary (tag/place, opt-in person names) → JSON `{filters, text}`; photos only if the user attaches them (≤ 4, with consent) | Not stored; editable in the sheet. Free text runs as a semantic search when semantic search is on and installed, otherwise as keywords (`shared/search-route.ts`) |
+| Ask the library | Chat with **read-only tools** over the local query engine (`core/llm/library-tools.ts`): `search_photos(query, about, in)`, `count_by(field, …)`, `list_people/places/tags/albums/events`, `open_results(ids | query)`; native tool calling for OpenAI, Anthropic, Gemini and OpenAI-compatible APIs; ≤ 6 requests per question, each egress-logged | Answers list the lookups made; `open_results` offers "Show N photos" in the grid. Tool results carry counts, photo ids and only the allowed payload fields; any mutation stays a UI action |
 
 Prompt-injection posture: text in photo metadata/OCR is untrusted; tools are read-only; tool results returned to the model are size-capped; mutations require UI confirmation.
 

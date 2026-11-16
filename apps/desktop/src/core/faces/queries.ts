@@ -6,7 +6,7 @@ import { confidence, focusScore, kpsFromBlob } from './state'
 /** Read models for the people UI. */
 
 const FACE_COLS = `f.id, f.photo_id, f.x, f.y, f.w, f.h, f.person_id, pe.name AS person_name, f.suggested_person_id, sp.name AS sugg_name,
-  f.assignment, f.match_score, f.quality, f.sharpness, f.source, f.cluster_id, f.imported_name, p.taken_local`
+  f.assignment, f.match_score, f.quality, f.sharpness, f.source, f.cluster_id, f.imported_name, p.taken_local, pe.birth_date AS person_birth`
 export const FACE_FROM = `FROM faces f JOIN photos p ON p.id = f.photo_id
   LEFT JOIN people pe ON pe.id = f.person_id LEFT JOIN people sp ON sp.id = f.suggested_person_id`
 
@@ -29,6 +29,7 @@ interface FaceRow {
   cluster_id: number | null
   imported_name: string | null
   taken_local: number | null
+  person_birth: string | null
 }
 
 const toFace = (r: FaceRow): FaceItemDTO => ({
@@ -50,12 +51,21 @@ const toFace = (r: FaceRow): FaceItemDTO => ({
   source: r.source,
   clusterId: r.cluster_id,
   importedName: r.imported_name,
-  taken: r.taken_local
+  taken: r.taken_local,
+  personBirthDate: r.person_birth
 })
 
-export function faceItems(where: string, params: unknown[], order = 'f.id', limit = 100000, offset = 0): FaceItemDTO[] {
+/**
+ * Faces of hidden photos (LIB-13) stay out of people/cluster/suggestion grids; `scope: 'all'` is for lookups of
+ * one photo's or face's own faces (inspector, viewer overlay), which also work while browsing the Hidden view.
+ */
+export type FaceScope = 'visible' | 'all'
+
+export function faceItems(where: string, params: unknown[], order = 'f.id', limit = 100000, offset = 0, scope: FaceScope = 'visible'): FaceItemDTO[] {
   return core.sql.db
-    .prepare<unknown[], FaceRow>(`SELECT ${FACE_COLS} ${FACE_FROM} WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`)
+    .prepare<unknown[], FaceRow>(
+      `SELECT ${FACE_COLS} ${FACE_FROM} WHERE ${scope === 'all' ? where : `(${where}) AND p.hidden = 0`} ORDER BY ${order} LIMIT ? OFFSET ?`
+    )
     .all(...params, limit, offset)
     .map(toFace)
 }
@@ -63,7 +73,7 @@ export function faceItems(where: string, params: unknown[], order = 'f.id', limi
 export function faceCount(where: string, params: unknown[]): number {
   return (
     core.sql.db
-      .prepare<unknown[], number>(`SELECT count(*) AS n ${FACE_FROM} WHERE ${where}`)
+      .prepare<unknown[], number>(`SELECT count(*) AS n ${FACE_FROM} WHERE (${where}) AND p.hidden = 0`)
       .pluck()
       .get(...params) ?? 0
   )
@@ -80,8 +90,17 @@ interface PersonRow {
   sugg: number
 }
 
-const PERSON_SQL = `SELECT pe.id, pe.name, pe.cover_face_id, pe.face_count, pe.photo_count, pe.hidden, pe.birth_date,
-  (SELECT count(*) FROM faces s WHERE s.suggested_person_id = pe.id AND s.assignment = 'suggested') AS sugg FROM people pe`
+const ASSIGNED = `f.assignment IN ('confirmed','auto')`
+
+/** Counts, cover and suggestions leave out hidden photos (stored counts include them; hidden ones are subtracted). */
+const PERSON_SQL = `SELECT pe.id, pe.name, pe.hidden, pe.birth_date,
+  CASE WHEN EXISTS (SELECT 1 FROM faces cf JOIN photos cp ON cp.id = cf.photo_id WHERE cf.id = pe.cover_face_id AND cp.hidden = 0) THEN pe.cover_face_id
+    ELSE (SELECT f.id FROM faces f JOIN photos p ON p.id = f.photo_id WHERE f.person_id = pe.id AND ${ASSIGNED} AND p.hidden = 0
+          ORDER BY f.assignment = 'confirmed' DESC, coalesce(f.quality, 0) DESC, f.id LIMIT 1) END AS cover_face_id,
+  pe.face_count - (SELECT count(*) FROM faces f JOIN photos p ON p.id = f.photo_id WHERE f.person_id = pe.id AND ${ASSIGNED} AND p.hidden = 1) AS face_count,
+  pe.photo_count - (SELECT count(*) FROM photo_people pp JOIN photos p ON p.id = pp.photo_id WHERE pp.person_id = pe.id AND p.hidden = 1) AS photo_count,
+  (SELECT count(*) FROM faces s JOIN photos sp ON sp.id = s.photo_id WHERE s.suggested_person_id = pe.id AND s.assignment = 'suggested' AND sp.hidden = 0) AS sugg
+  FROM people pe`
 
 const toPerson = (r: PersonRow): PersonDTO => ({
   id: r.id,
@@ -106,19 +125,24 @@ export function person(id: number): PersonDTO | null {
 }
 
 export function clusters(where: string, params: unknown[], limit: number): ClusterDTO[] {
+  // Size, cover and samples count only faces of visible photos; clusters made only of hidden photos are left out.
   const rows = core.sql.db
     .prepare<unknown[], { id: number; size: number; cover_face_id: number | null; ignored: number }>(
-      `SELECT id, size, cover_face_id, ignored FROM face_clusters c WHERE ${where} ORDER BY size DESC, id LIMIT ?`
+      `SELECT c.id, c.ignored,
+         (SELECT count(*) FROM faces f JOIN photos p ON p.id = f.photo_id WHERE f.cluster_id = c.id AND p.hidden = 0) AS size,
+         CASE WHEN EXISTS (SELECT 1 FROM faces cf JOIN photos cp ON cp.id = cf.photo_id WHERE cf.id = c.cover_face_id AND cp.hidden = 0)
+           THEN c.cover_face_id END AS cover_face_id
+       FROM face_clusters c WHERE ${where} ORDER BY c.size DESC, c.id LIMIT ?`
     )
     .all(...params, limit)
-  const sample = `SELECT id FROM faces WHERE cluster_id = ? ORDER BY coalesce(quality, 0) DESC, id LIMIT 6`
-  return rows.map((r) => ({
-    id: r.id,
-    size: r.size,
-    coverFaceId: r.cover_face_id,
-    ignored: !!r.ignored,
-    sampleFaceIds: core.sql.col(sample, r.id)
-  }))
+  const sample = `SELECT f.id FROM faces f JOIN photos p ON p.id = f.photo_id WHERE f.cluster_id = ? AND p.hidden = 0
+    ORDER BY coalesce(f.quality, 0) DESC, f.id LIMIT 6`
+  return rows
+    .filter((r) => r.size > 0)
+    .map((r) => {
+      const sampleFaceIds = core.sql.col<number>(sample, r.id)
+      return { id: r.id, size: r.size, coverFaceId: r.cover_face_id ?? sampleFaceIds[0] ?? null, ignored: !!r.ignored, sampleFaceIds }
+    })
 }
 
 const BURST_MS = 30_000

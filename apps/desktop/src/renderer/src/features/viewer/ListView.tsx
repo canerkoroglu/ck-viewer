@@ -10,11 +10,24 @@ import { rowDetails, useRowDetailsVersion } from './details'
 import { useLatest, useVisibleHint } from './hooks'
 import { COLS, DEFAULT_PREFS, clampColWidth, columnsFor, isColId, nextSort, parseColPrefs, toggleColumn, type Col, type ColPrefs } from './listColumns'
 import { ListRow, ROW_H } from './ListRows'
+import { rowHits } from './marquee'
+import { MarqueeRect, useMarquee, type MarqueeStart } from './useMarquee'
 
 /** List (details) view (BRW-03, UI_UX §4.2): virtualized 28 px rows, sortable headers, column chooser, resizable columns. */
 
 const HEADER_H = 28
 const STORE_KEY = 'ck.list.columns'
+
+/**
+ * Marquee (BRW-08) starts on empty space or on a row's cells other than thumbnail and name (Finder-style: those drag
+ * the photos); never on the header.
+ */
+function startOnList(t: Element): MarqueeStart {
+  if (t.closest('[aria-rowindex="1"], button')) return null
+  const col = t.closest<HTMLElement>('[role="gridcell"]')?.dataset.col
+  if (col === 'thumb' || col === 'name') return null
+  return t.closest('[role="row"]') ? 'row' : 'empty'
+}
 
 const loadPrefs = (): ColPrefs => parseColPrefs(localStorage.getItem(STORE_KEY))
 const savePrefs = (p: ColPrefs) => localStorage.setItem(STORE_KEY, JSON.stringify(p))
@@ -75,6 +88,8 @@ export function ListView() {
     savePrefs(p)
   }
 
+  const marquee = useMarquee(scrollRef, { hitTest: (r) => rowHits(r, HEADER_H, ROW_H, total), startOn: startOnList })
+
   const onSort = (c: Col) => {
     if (!c.sort) return
     const st = useApp.getState()
@@ -123,8 +138,11 @@ export function ListView() {
       aria-multiselectable
       tabIndex={0}
       id="ck-grid"
+      onMouseDown={marquee.onMouseDown}
+      onClickCapture={marquee.onClickCapture}
     >
       <div style={{ height: virt.getTotalSize(), minWidth: totalWidth, position: 'relative' }}>
+        {marquee.rect && <MarqueeRect r={marquee.rect} />}
         <div
           role="row"
           aria-rowindex={1}

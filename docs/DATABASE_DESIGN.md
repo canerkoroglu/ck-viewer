@@ -281,7 +281,8 @@ CREATE TABLE duplicate_groups (
 
 ```sql
 CREATE TABLE custom_labels (
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, color TEXT
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, color TEXT,
+  name_fold TEXT NOT NULL DEFAULT ''               -- 0011: case-insensitive uniqueness (ux_custom_labels_fold)
 ) STRICT;
 CREATE TABLE photo_custom_labels (
   photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
@@ -362,6 +363,7 @@ CREATE TABLE face_clusters (
   size        INTEGER NOT NULL,
   cover_face_id INTEGER,
   ignored     INTEGER NOT NULL DEFAULT 0 CHECK (ignored IN (0,1)),
+  locked      INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0,1)),  -- merged by the user: kept out of batch re-clustering (0014)
   updated_at  INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX ix_clusters_size ON face_clusters(size DESC) WHERE ignored = 0;
@@ -398,6 +400,16 @@ CREATE TABLE face_rejections (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (face_id, person_id)
 ) STRICT, WITHOUT ROWID;
+
+-- Dismissed merge suggestions ("Not the same person", FACE-09; migration 0014). Never suggested again.
+CREATE TABLE person_not_same (
+  a          INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  b          INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (a, b),
+  CHECK (a < b)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX ix_person_not_same_b ON person_not_same(b);
 
 -- "Search by people" join helper: fast AND queries (photo must have all N people).
 -- Maintained by triggers on faces; only confirmed+auto assignments count.
@@ -567,6 +579,27 @@ CREATE TABLE metadata_journal (
 ) STRICT;
 CREATE INDEX ix_mj_photo ON metadata_journal(photo_id, applied_at);
 CREATE INDEX ix_mj_batch ON metadata_journal(batch_id);
+
+-- Sidecar three-way merge (META-02/06, migration 0011). Owned fields: rating(+flag), label, title, caption,
+-- creator, copyright, keywords; values are normalised JSON. A field is written only when CK changed it since the last
+-- reconcile; a field only another app changed is adopted; a field both changed becomes an xmp_conflicts row and is
+-- never overwritten until the user picks Keep CK value / Use file value / Merge (keywords).
+CREATE TABLE xmp_state (
+  photo_id    INTEGER PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
+  file_base   TEXT,                    -- sidecar values at the last reconcile (NULL = unknown)
+  cat_base    TEXT,                    -- catalog values at that moment
+  embedded    TEXT,                    -- embedded values at the last metadata read (inspector differences)
+  sidecar     TEXT,                    -- sidecar values at the last metadata read
+  regions     INTEGER NOT NULL DEFAULT 0,  -- CK wrote RegionInfo (FACE-14: removed again when stale)
+  updated_at  INTEGER NOT NULL
+) STRICT;
+CREATE TABLE xmp_conflicts (
+  photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+  field TEXT NOT NULL, ck_val TEXT, file_val TEXT, detected_at INTEGER NOT NULL,
+  PRIMARY KEY (photo_id, field)
+) STRICT, WITHOUT ROWID;
+-- "Revert Metadata Change" restores the latest unreverted batch of a photo: a changed owned field journals all of its
+-- tags; a field is reverted only while the sidecar still holds the journaled after-value; the revert is journaled too.
 
 -- Rename / move / trash operations on originals (LIB-08/09/12).
 CREATE TABLE file_ops_journal (

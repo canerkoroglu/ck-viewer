@@ -3,20 +3,21 @@ import type { HandlerModule } from '@shared/contract'
 import { core } from '../ctx'
 import { setting } from '../settings'
 import { fold } from '../util'
-import { dequeue, enqueue, setExternalJob } from '../scheduler'
+import { dequeue, enqueue, startJob } from '../scheduler'
 import { installModel, modelStatus } from '../models'
 import { registerSourceCompiler, resolveSelection } from '../query'
 import { log } from '../../node/log'
 import { seedNamedFaces } from '../faces/seed'
 import { embedFaces, indexNow, reindexPhotos } from '../faces/pipeline'
 import { batchRefine, ensureActiveModel, recognize, scheduleRescore } from '../faces/recognize'
-import { HQ, activeModel, confidence, setState, thresholds } from '../faces/state'
+import { HQ, activeModel, confidence, getState, setState, thresholds } from '../faces/state'
 import { inTx, refreshClusters, refreshFaceCounts } from '../faces/people'
 import { clusters, faceCount, faceItems, focusRows, people, person } from '../faces/queries'
 import * as ops from '../faces/ops'
 import { faceRegionsChanged, initFaceXmp, photosWithNamedFaces } from '../faces/xmp'
 import { deleteAllFaceData } from '../faces/purge'
 import { announce } from '../faces/notify'
+import { dismissMerge, mergeSuggestions } from '../faces/merge-suggest'
 
 /** People and faces — feature module (handlers + init). Pipeline in core/faces/*, vector math in the AI process. */
 
@@ -62,7 +63,8 @@ export const handlers: HandlerModule = {
         license: hq?.license ?? '',
         licenseUrl: hq?.licenseUrl ?? '',
         done: one(`SELECT count(*) AS n FROM faces WHERE embedder_id = '${HQ}' AND assignment <> 'ignored'`),
-        total: one(`SELECT count(*) AS n FROM faces WHERE embedder_id IS NOT NULL AND assignment <> 'ignored'`)
+        total: one(`SELECT count(*) AS n FROM faces WHERE embedder_id IS NOT NULL AND assignment <> 'ignored'`),
+        deferred: getState('hq.deferred') === '1'
       },
       encryption: { enabled: setting('faces.encryptVectors'), keyAvailable: !!stats?.keyAvailable, encrypted, plain: total - encrypted },
       acceptThreshold: confidence(t.auto, model) ?? 0.8
@@ -112,12 +114,13 @@ export const handlers: HandlerModule = {
   'people.reviewQueue'() {
     const rows = core.sql.all<{ id: number; name: string; cover_face_id: number | null; n: number; best: number | null }>(
       `SELECT pe.id, pe.name, pe.cover_face_id, count(*) AS n, max(f.match_score) AS best FROM faces f JOIN people pe ON pe.id = f.suggested_person_id
-       WHERE f.assignment = 'suggested' AND pe.hidden = 0 GROUP BY pe.id ORDER BY n DESC, pe.name COLLATE NOCASE`
+       JOIN photos p ON p.id = f.photo_id
+       WHERE f.assignment = 'suggested' AND pe.hidden = 0 AND p.hidden = 0 GROUP BY pe.id ORDER BY n DESC, pe.name COLLATE NOCASE`
     )
     return rows.map((r) => ({ personId: r.id, name: r.name, coverFaceId: r.cover_face_id, count: r.n, maxConfidence: confidence(r.best) ?? 0 }))
   },
 
-  'people.photoFaces': ({ photoId }) => faceItems(`f.photo_id = ? AND f.assignment <> 'ignored'`, [photoId], 'f.x'),
+  'people.photoFaces': ({ photoId }) => faceItems(`f.photo_id = ? AND f.assignment <> 'ignored'`, [photoId], 'f.x', 100000, 0, 'all'),
 
   async 'people.create'({ name, faceIds }) {
     return mustPerson(await ops.createPerson(name, faceIds ?? []))
@@ -142,6 +145,24 @@ export const handlers: HandlerModule = {
   'people.ignoreCluster'({ clusterId, ignored }) {
     core.sql.q('UPDATE face_clusters SET ignored = ?, updated_at = ? WHERE id = ?').run(ignored ? 1 : 0, Date.now(), clusterId)
     announce()
+  },
+
+  async 'people.mergeClusters'({ ids, into }) {
+    await ops.mergeClusters(ids, into)
+    const [c] = clusters('c.id = ?', [into], 1)
+    if (!c) throw new RpcError('NOT_FOUND', 'group not found')
+    return c
+  },
+
+  'people.mergeSuggestions': ({ personId, limit }) => mergeSuggestions(personId, limit ?? 20),
+
+  'people.dismissMerge': ({ a, b }) => dismissMerge(a, b),
+
+  async 'people.dropPhotos'({ personId, photoIds }) {
+    mustPerson(personId)
+    // Photos the background task hasn't reached yet are indexed now (first 50) so their faces can be assigned.
+    await indexNow(photoIds.slice(0, 50)).catch((err: unknown) => log.warn('on-demand face indexing failed', String(err)))
+    return ops.dropPhotos(personId, photoIds)
   },
 
   async 'people.assignFaces'({ faceIds, personId, name }) {
@@ -176,7 +197,7 @@ export const handlers: HandlerModule = {
       await recognize([id]).catch((err: unknown) => log.warn('recognition of manual face failed', { faceId: id, err: String(err) }))
       announce([photoId], true)
     }
-    const [face] = faceItems('f.id = ?', [id])
+    const [face] = faceItems('f.id = ?', [id], 'f.id', 1, 0, 'all')
     return face
   },
 
@@ -190,6 +211,12 @@ export const handlers: HandlerModule = {
   'people.reindex'({ sel }) {
     if (!setting('faces.enabled')) throw new RpcError('VALIDATION', 'Face recognition is turned off')
     return { queued: reindexPhotos(resolveSelection(sel)) }
+  },
+
+  'people.hqReindex'({ defer }) {
+    setState('hq.deferred', defer ? '1' : null)
+    if (defer) dequeue('faces_hq')
+    else startHq()
   },
 
   'people.deleteAllData': () => deleteAllFaceData()
@@ -214,14 +241,11 @@ let converting = false
 async function convertVectors(): Promise<void> {
   if (converting) return
   converting = true
-  setExternalJob('faces_crypto', {
+  // A single long AI call: there is no point in between where it could pause or stop.
+  const job = startJob('faces_crypto', {
     label: setting('faces.encryptVectors') ? 'Encrypting face data' : 'Decrypting face data',
-    done: 0,
-    total: 1,
-    failed: 0,
-    rate: 0,
-    etaSec: null,
-    state: 'running'
+    pausable: false,
+    cancellable: false
   })
   try {
     const n = await core.ai.call<number>('faces.convert', { encrypt: setting('faces.encryptVectors') }, { timeoutMs: 3600_000 })
@@ -229,7 +253,7 @@ async function convertVectors(): Promise<void> {
   } catch (err) {
     log.warn('face vector conversion failed', String(err))
   } finally {
-    setExternalJob('faces_crypto', null)
+    job.end()
     converting = false
   }
 }
@@ -279,10 +303,15 @@ export function init(): void {
         break
       case 'faces.highAccuracy':
         if (value === true) startHq()
-        else dequeue('faces_hq')
+        else {
+          dequeue('faces_hq')
+          // Turning it on again asks again (Settings › Faces).
+          setState('hq.deferred', null)
+        }
         await ensureActiveModel()
         break
       case 'faces.preset':
+      case 'faces.thresholds':
         scheduleRescore(100)
         setState('cluster.dirty', '1')
         break

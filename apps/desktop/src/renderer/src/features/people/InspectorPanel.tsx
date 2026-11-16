@@ -8,6 +8,7 @@ import { useApp } from '../../stores/app'
 import { act, openPerson, useLive } from './data'
 import { AiChip, FaceThumb, NamePicker } from './parts'
 import { useFaceUi } from './store'
+import { ageText } from './logic'
 
 /** Inspector "People" panel (order 40): faces in the photo with name / suggestion + confidence and actions. */
 
@@ -16,6 +17,7 @@ function FaceRow({ f }: { f: FaceItemDTO }) {
   const setUi = useFaceUi((s) => s.set)
   const name = f.personName ?? (f.assignment === 'suggested' ? f.suggestedPersonName : null)
   const open = f.assignment === 'auto' || f.assignment === 'suggested'
+  const age = ageText(f.personBirthDate, f.taken)
   return (
     <div
       className="group flex items-center gap-2 py-1"
@@ -47,9 +49,12 @@ function FaceRow({ f }: { f: FaceItemDTO }) {
         ) : open && name ? (
           <AiChip confidence={f.confidence}>{name}</AiChip>
         ) : f.personName && f.personId ? (
-          <button className="truncate text-left text-[13px] hover:underline" onClick={() => openPerson({ id: f.personId!, name: f.personName! })}>
-            {f.personName}
-          </button>
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <button className="truncate text-left text-[13px] hover:underline" onClick={() => openPerson({ id: f.personId!, name: f.personName! })}>
+              {f.personName}
+            </button>
+            {age && <span className="shrink-0 text-[11px] text-faint">age {age} in this photo</span>}
+          </div>
         ) : (
           <button className="text-[13px] text-muted hover:text-fg" onClick={() => setNaming(true)}>
             Unknown — name…

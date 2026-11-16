@@ -25,6 +25,8 @@ extraResources:
       - licenses/**
       # ck-imageio Swift helper (scripts/build-imageio.mjs): outside asar, executable, ad-hoc signed.
       - bin/**
+      # Bundled low-zoom world map (scripts/fetch-basemap.mjs, Natural Earth, public domain).
+      - map/*.pmtiles
 asar: true
 asarUnpack:
   - '**/*.node'

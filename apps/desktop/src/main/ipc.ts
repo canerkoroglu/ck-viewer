@@ -7,6 +7,7 @@ import { isOffline, readEgressLog, setOffline } from './net'
 import { sealSecret } from './secrets'
 import { issueToken } from './path-tokens'
 import { accentHex, buildMenu, checkNativeOp, parseNativeArgs, trashPrompt } from './native-ops'
+import { cacheLocation, chooseCacheLocation, crashReports, deleteCrashReports, resetCacheLocation, revealCrashReports, setCrashReports } from './system'
 import { log } from '../node/log'
 
 /**
@@ -162,7 +163,14 @@ const impl: Impl = {
   },
   async 'shell.openFullDiskAccess'() {
     if (process.platform === 'darwin') await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles')
-  }
+  },
+  'crash.info': () => crashReports(),
+  'crash.setEnabled': ({ on }) => setCrashReports(on),
+  'crash.reveal': () => revealCrashReports(),
+  'crash.delete': () => deleteCrashReports(),
+  'cache.location': () => cacheLocation(),
+  'cache.chooseLocation': (_a, e) => chooseCacheLocation(winOf(e)),
+  'cache.resetLocation': () => resetCacheLocation()
 }
 
 /** Paths Finder opened with the app (open-file / second instance), waiting for the renderer to take them. */

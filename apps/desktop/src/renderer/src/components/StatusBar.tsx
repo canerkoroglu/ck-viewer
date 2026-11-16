@@ -54,7 +54,7 @@ export function StatusBar() {
       )}
       {main && (
         <button className="flex items-center gap-1.5 hover:text-fg" onClick={() => s.set('jobCenter', !s.jobCenter)}>
-          {main.state === 'paused' ? <Pause size={11} /> : <Loader2 size={11} className="animate-spin" />}
+          {main.state === 'paused' || main.state === 'waiting' ? <Pause size={11} /> : <Loader2 size={11} className="animate-spin" />}
           <span className="tabular">
             {main.label} {fmtCount(main.done)}/{fmtCount(main.total)}
             {main.rate > 0 && ` (${main.rate.toFixed(main.rate < 10 ? 1 : 0)}/s, ${fmtEta(main.etaSec)})`}

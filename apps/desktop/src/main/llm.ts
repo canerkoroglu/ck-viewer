@@ -5,7 +5,7 @@ import { OfflineError } from './gateway'
 import { openSecret } from './secrets'
 import { checkGrant, consentDetail, issueGrant, localityFor, scrubSecret } from './llm-consent'
 import { log } from '../node/log'
-import { buildRequest, parseError, parseModels, parseResponse, ProviderError } from '../core/llm/adapters'
+import { buildRequest, parseError, parseModels, parseReply, responseModel, ProviderError } from '../core/llm/adapters'
 import { LOCAL_PRESETS } from '../core/llm/locality'
 import type { ConsentRequest, ConsentResult, LlmCall, LlmCallResult, ProbeResult } from '../core/llm/wire'
 
@@ -25,7 +25,7 @@ async function consent(r: ConsentRequest): Promise<ConsentResult> {
   const textOnly = r.image === null
   const grant = (mode: ConsentResult['mode'], confirmedLocalImages = false): ConsentResult => ({
     granted: true,
-    token: issueGrant({ providerId: r.providerId, purpose: r.purpose, locality, remaining: r.requests, maxImages: textOnly ? 0 : 1 }),
+    token: issueGrant({ providerId: r.providerId, purpose: r.purpose, locality, remaining: r.requests, maxImages: r.image?.perRequest ?? 0 }),
     mode,
     confirmedLocalImages
   })
@@ -78,10 +78,17 @@ async function request(c: LlmCall, ctx: HandlerCtx): Promise<LlmCallResult> {
     try {
       json = JSON.parse(raw)
     } catch {
-      json = null // non-JSON body (proxy error page, plain text): parseError/parseResponse handle null
+      json = null // non-JSON body (proxy error page, plain text): parseError/parseReply handle null
     }
     if (!res.ok) throw new ProviderError(parseError(res.status, json))
-    return { text: parseResponse(c.provider.kind, json), bytesSent: Buffer.byteLength(req.body), latencyMs: Date.now() - started }
+    const reply = parseReply(c.provider.kind, json)
+    return {
+      text: reply.text,
+      toolCalls: reply.toolCalls,
+      model: responseModel(c.provider.kind, json),
+      bytesSent: Buffer.byteLength(req.body),
+      latencyMs: Date.now() - started
+    }
   } catch (err) {
     const msg = err instanceof Error ? (err.name === 'TimeoutError' ? `Timed out after ${c.provider.params.timeoutSec} s` : err.message) : String(err)
     log.warn('llm request failed', { provider: c.provider.id, purpose: c.purpose, err: scrubSecret(msg, key) })

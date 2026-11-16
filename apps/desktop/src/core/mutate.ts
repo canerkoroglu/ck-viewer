@@ -4,7 +4,7 @@ import { pushUndo } from './undo'
 import { notifyChanged } from './tasks/media-tasks'
 
 /** Columns of `photos` that user mutations may change (whitelist: never interpolate user input). */
-export type UserColumn = 'rating' | 'color_label' | 'flag' | 'favorite' | 'hidden' | 'title' | 'caption'
+export type UserColumn = 'rating' | 'color_label' | 'flag' | 'favorite' | 'hidden' | 'title' | 'caption' | 'creator' | 'copyright'
 type Value = string | number | null
 
 interface PrevValueRow {

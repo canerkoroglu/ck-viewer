@@ -5,16 +5,17 @@ import { rpc } from '../../lib/rpc'
 import { tiles } from '../../lib/tiles'
 import { useApp, type AppState } from '../../stores/app'
 import { PanelBoundary } from '../../components/ErrorBoundary'
+import { withoutArea } from './mapModel'
 
 /** Shared helpers of the map feature (spec of the current view, viewer opening, modal mounting). */
 
 const specOf = (source: Source, filters: RuleNode | null, search: string): QuerySpec => ({
   source,
-  rules: filters ?? undefined,
+  rules: withoutArea(filters) ?? undefined,
   text: search.trim() || undefined
 })
 
-/** The query the grid shows (source + filters + search); the map mirrors it. */
+/** The query the grid shows (source + filters + search) minus the map's own area filter; the map mirrors it. */
 export function currentSpec(s: AppState = useApp.getState()): QuerySpec {
   return specOf(s.nav.source, s.filters, s.search)
 }

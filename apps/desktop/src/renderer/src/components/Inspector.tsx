@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import type { PhotoDetailDTO } from '@shared/types'
+import type { MetadataGroupDTO } from '@shared/contract/photo'
 import { native, onEvent, rpc } from '../lib/rpc'
 import { toastError } from '../lib/report'
-import { fmtBytes, fmtExposure, fmtTaken } from '../lib/format'
+import { fmtBytes, fmtExposure, fmtOffset, fmtTaken } from '../lib/format'
 import { thumbUrl } from '../lib/thumb'
-import { setFlag, setLabel, setRating, toggleFavorite } from '../lib/actions'
-import { selectionCount, useApp } from '../stores/app'
+import { setFlag, setLabel, setRating, toggleFavorite, undoAction } from '../lib/actions'
+import { selectionCount, selectionDto, useApp } from '../stores/app'
 import { inspectorSections } from '../features'
 import type { InspectorProps } from '../features/types'
+import { useSettings } from '../features/settings/useSettings'
 import { Empty, FavButton, Input, LabelPicker, Row, Section, Stars, cx } from './ui'
 
 /** Right inspector (UI_UX §4.10). Feature panels plug in via FeatureModule.inspector. */
@@ -44,6 +46,7 @@ export function usePhotoDetail(id: number | null): { detail: PhotoDetailDTO | nu
 }
 
 function RatingPanel({ detail, count }: InspectorProps) {
+  const names = useSettings()?.['metadata.labelNames']
   if (!detail) return null
   return (
     <Section title={count > 1 ? `Rating · ${count} selected` : 'Rating & Labels'}>
@@ -53,7 +56,7 @@ function RatingPanel({ detail, count }: InspectorProps) {
         <FavButton value={count > 1 ? false : detail.fav} onChange={() => toggleFavorite()} />
       </div>
       <div className="mt-2.5 flex items-center gap-3">
-        <LabelPicker value={count > 1 ? null : detail.label} onChange={setLabel} />
+        <LabelPicker value={count > 1 ? null : detail.label} onChange={setLabel} names={names} />
         <div className="flex-1" />
         <div className="flex gap-1">
           {(['pick', 'reject'] as const).map((f) => (
@@ -74,57 +77,57 @@ function RatingPanel({ detail, count }: InspectorProps) {
   )
 }
 
-function DescriptionPanel({ detail, count }: InspectorProps) {
-  const source = { id: detail?.id, title: detail?.title ?? '', caption: detail?.caption ?? '' }
+type TextField = 'title' | 'caption' | 'creator' | 'copyright'
+
+/**
+ * Editable text fields (META-04). One photo: shows and saves its values (empty clears). Several photos: starts empty
+ * and applies what is typed to every selected photo.
+ */
+function useTextFields(detail: PhotoDetailDTO | null, count: number, fields: TextField[]) {
+  const multi = count > 1
+  const source = { key: `${detail?.id}:${multi}`, values: fields.map((f) => (multi ? '' : (detail?.[f] ?? ''))) }
   const [synced, setSynced] = useState(source)
-  const [title, setTitle] = useState(source.title)
-  const [caption, setCaption] = useState(source.caption)
-  // The photo (or its saved text) changed: drop local edits and show the stored text.
-  if (synced.id !== source.id || synced.title !== source.title || synced.caption !== source.caption) {
+  const [values, setValues] = useState(source.values)
+  // The photo, the selection mode or the saved text changed: drop local edits and show the stored text.
+  if (synced.key !== source.key || synced.values.join('\u0000') !== source.values.join('\u0000')) {
     setSynced(source)
-    setTitle(source.title)
-    setCaption(source.caption)
+    setValues(source.values)
   }
-  if (!detail || count > 1) return null
+  const set = (i: number, v: string) => setValues(values.map((x, j) => (j === i ? v : x)))
   const save = () => {
-    if (title !== (detail.title ?? '') || caption !== (detail.caption ?? ''))
-      void rpc('photo.setText', { id: detail.id, title, caption }).catch((e: unknown) => toastError(e, 'photo.setText'))
+    const sel = multi ? selectionDto() : detail && { include: [detail.id] }
+    if (!sel) return
+    const patch: Partial<Record<TextField, string>> = {}
+    fields.forEach((f, i) => {
+      if (values[i] === source.values[i]) return
+      // Several photos: an empty box means "leave as is".
+      if (multi && !values[i].trim()) return
+      patch[f] = values[i]
+    })
+    if (!Object.keys(patch).length) return
+    void rpc('photo.setText', { sel, ...patch })
+      .then((r) => multi && useApp.getState().toast(r.label, 'success', { label: 'Undo', run: () => void undoAction() }))
+      .catch((e: unknown) => toastError(e, 'photo.setText'))
   }
+  return { values, set, save, multi }
+}
+
+function DescriptionPanel({ detail, count }: InspectorProps) {
+  const t = useTextFields(detail, count, ['title', 'caption'])
+  if (!detail) return null
+  const hint = t.multi ? ` for all ${count} photos` : ''
   return (
-    <Section title="Description">
-      <Input value={title} placeholder="Title" onChange={(e) => setTitle(e.target.value)} onBlur={save} className="mb-1.5 w-full" />
+    <Section title={t.multi ? `Description · ${count} selected` : 'Description'}>
+      <Input value={t.values[0]} placeholder={`Title${hint}`} onChange={(e) => t.set(0, e.target.value)} onBlur={t.save} className="mb-1.5 w-full" />
       <textarea
-        value={caption}
-        placeholder="Caption"
-        onChange={(e) => setCaption(e.target.value)}
-        onBlur={save}
+        value={t.values[1]}
+        placeholder={`Caption${hint}`}
+        onChange={(e) => t.set(1, e.target.value)}
+        onBlur={t.save}
         rows={3}
         className="w-full resize-none rounded-md border border-line bg-bg px-2 py-1 text-[13px] outline-none focus:border-accent"
       />
-    </Section>
-  )
-}
-
-function CameraPanel({ detail, count }: InspectorProps) {
-  const e = detail?.exif
-  if (!detail || count > 1) return null
-  return (
-    <Section title="Camera & Exposure">
-      <Row k="Taken" v={fmtTaken(detail.taken)} />
-      {e && (
-        <>
-          <Row k="Camera" v={[e.make, e.model].filter(Boolean).join(' ') || '—'} />
-          <Row k="Lens" v={e.lens ?? '—'} />
-          <Row
-            k="Exposure"
-            v={[e.fNumber && `ƒ/${e.fNumber}`, fmtExposure(e.exposure), e.iso && `ISO ${e.iso}`].filter((x) => x && x !== '—').join('  ') || '—'}
-          />
-          <Row k="Focal length" v={e.focal ? `${e.focal} mm${e.focal35 && e.focal35 !== e.focal ? ` (${e.focal35} mm eq.)` : ''}` : '—'} />
-          <Row k="Flash" v={e.flash === null ? '—' : e.flash ? 'Fired' : 'No flash'} />
-          {e.creator && <Row k="Creator" v={e.creator} />}
-          {e.copyright && <Row k="Copyright" v={e.copyright} />}
-        </>
-      )}
+      {t.multi && <div className="mt-1 text-[11px] text-faint">Typed text replaces the field on every selected photo; empty fields stay unchanged.</div>}
     </Section>
   )
 }
@@ -149,30 +152,111 @@ function FilePanel({ detail, count }: InspectorProps) {
       <Row k="Size" v={fmtBytes(f?.size)} />
       <Row k="Modified" v={f ? new Date(f.mtime).toLocaleString() : '—'} />
       <Row k="Status" v={detail.off ? 'Offline / missing' : (f?.status ?? '—')} />
-      <Row k="XMP sidecar" v={detail.xmpState === 'none' ? 'None' : detail.xmpState === 'pending' ? 'Pending sync' : 'In sync'} />
       {detail.blur !== null && <Row k="Sharpness" v={detail.blur.toFixed(0)} />}
     </Section>
   )
 }
 
-function AllMetadata({ detail, count }: InspectorProps) {
-  const [raw, setRaw] = useState<Record<string, unknown> | null>(null)
+function CameraPanel({ detail, count }: InspectorProps) {
+  const e = detail?.exif
+  if (!detail || count > 1 || !e) return null
+  return (
+    <Section title="Camera">
+      <Row k="Camera" v={[e.make, e.model].filter(Boolean).join(' ') || '—'} />
+      <Row k="Lens" v={e.lens ?? '—'} />
+      {e.serial && <Row k="Serial" v={e.serial} />}
+      {e.software && <Row k="Software" v={e.software} />}
+      {e.colorSpace && <Row k="Color" v={`${e.colorSpace}${e.bitDepth ? ` · ${e.bitDepth}-bit` : ''}`} />}
+    </Section>
+  )
+}
+
+function ExposurePanel({ detail, count }: InspectorProps) {
+  if (!detail || count > 1) return null
+  const e = detail.exif
+  return (
+    <Section title="Exposure">
+      <Row k="Taken" v={`${fmtTaken(detail.taken)}${detail.takenOffsetMin !== null ? ` (${fmtOffset(detail.takenOffsetMin)})` : ''}`} />
+      {e && (
+        <>
+          <Row k="Shutter" v={fmtExposure(e.exposure)} />
+          <Row k="Aperture" v={e.fNumber ? `ƒ/${e.fNumber}` : '—'} />
+          <Row k="ISO" v={e.iso ?? '—'} />
+          <Row k="Focal length" v={e.focal ? `${e.focal} mm${e.focal35 && e.focal35 !== e.focal ? ` (${e.focal35} mm eq.)` : ''}` : '—'} />
+          {e.bias !== null && <Row k="Compensation" v={`${e.bias > 0 ? '+' : ''}${e.bias} EV`} />}
+          <Row k="Flash" v={e.flash === null ? '—' : e.flash ? 'Fired' : 'No flash'} />
+          {e.metering && <Row k="Metering" v={e.metering} />}
+          {e.whiteBalance && <Row k="White balance" v={e.whiteBalance} />}
+        </>
+      )}
+    </Section>
+  )
+}
+
+const SOURCE_NAME: Record<string, string> = { exif: 'Camera', xmp: 'XMP', manual: 'Set by you', gpx: 'GPX track', inferred: 'Estimated' }
+
+function GpsPanel({ detail, count }: InspectorProps) {
+  const l = detail?.location
+  if (!detail || count > 1 || !l) return null
+  return (
+    <Section title="GPS">
+      <Row k="Latitude" v={l.lat.toFixed(6)} />
+      <Row k="Longitude" v={l.lon.toFixed(6)} />
+      {l.alt !== null && <Row k="Altitude" v={`${Math.round(l.alt)} m`} />}
+      <Row k="Source" v={SOURCE_NAME[l.source] ?? l.source} />
+      {(l.city || l.country) && <Row k="Place" v={[l.city, l.admin1, l.country].filter(Boolean).join(', ')} />}
+    </Section>
+  )
+}
+
+function IptcPanel({ detail, count }: InspectorProps) {
+  const t = useTextFields(detail, count, ['creator', 'copyright'])
+  if (!detail) return null
+  const e = detail.exif
+  const hint = t.multi ? ` for all ${count} photos` : ''
+  return (
+    <Section title={t.multi ? `IPTC · ${count} selected` : 'IPTC'}>
+      <label className="mb-1.5 flex items-center gap-2">
+        <span className="w-24 shrink-0 text-muted">Creator</span>
+        <Input value={t.values[0]} placeholder={`Name${hint}`} onChange={(ev) => t.set(0, ev.target.value)} onBlur={t.save} className="min-w-0 flex-1" />
+      </label>
+      <label className="mb-1.5 flex items-center gap-2">
+        <span className="w-24 shrink-0 text-muted">Copyright</span>
+        <Input value={t.values[1]} placeholder={`© Year Name${hint}`} onChange={(ev) => t.set(1, ev.target.value)} onBlur={t.save} className="min-w-0 flex-1" />
+      </label>
+      {!t.multi && e && (
+        <>
+          {e.headline && <Row k="Headline" v={e.headline} />}
+          {(e.iptcCity || e.iptcState || e.iptcCountry) && <Row k="Location" v={[e.iptcCity, e.iptcState, e.iptcCountry].filter(Boolean).join(', ')} />}
+          {e.creator && e.creator !== detail.creator && <Row k="In file" v={e.creator} />}
+        </>
+      )}
+    </Section>
+  )
+}
+
+/** "Raw tags": every tag the file (and its sidecar) carries, grouped by ExifTool group (META-03). */
+function RawTagsPanel({ detail, count }: InspectorProps) {
+  const [data, setData] = useState<{ groups: MetadataGroupDTO[]; live: boolean } | null>(null)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [rawFor, setRawFor] = useState(detail?.id)
   if (rawFor !== detail?.id) {
     setRawFor(detail?.id)
-    setRaw(null)
+    setData(null)
+    setOpen(false)
   }
   if (!detail || count > 1) return null
   const showAll = () => {
     setOpen(true)
     void rpc('photo.metadataRaw', { id: detail.id })
-      .then(setRaw)
+      .then(setData)
       .catch((e: unknown) => toastError(e, 'inspector.metadataRaw'))
   }
+  const needle = q.toLowerCase()
+  const match = (k: string, v: unknown) => !needle || k.toLowerCase().includes(needle) || String(v).toLowerCase().includes(needle)
   return (
-    <Section title="All Metadata" defaultOpen={false}>
+    <Section title="Raw Tags" defaultOpen={false}>
       {!open ? (
         <button className="text-accent hover:underline" onClick={showAll}>
           Show all fields
@@ -180,18 +264,25 @@ function AllMetadata({ detail, count }: InspectorProps) {
       ) : (
         <>
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter fields" className="mb-2 w-full" />
-          <div className="max-h-80 overflow-auto font-mono text-[11px]">
-            {raw &&
-              Object.entries(raw)
-                .filter(([k, v]) => !q || k.toLowerCase().includes(q.toLowerCase()) || String(v).toLowerCase().includes(q.toLowerCase()))
-                .map(([k, v]) => (
-                  <div key={k} className="flex gap-2 border-b border-line/50 py-0.5">
-                    <span className="w-36 shrink-0 truncate text-muted" title={k}>
-                      {k}
-                    </span>
-                    <span className="min-w-0 flex-1 break-all">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</span>
-                  </div>
-                ))}
+          {data && !data.live && <div className="mb-1 text-[11px] text-faint">File offline: showing the copy from the last read.</div>}
+          <div className="max-h-96 overflow-auto font-mono text-[11px]">
+            {data?.groups.map((g) => {
+              const rows = Object.entries(g.tags).filter(([k, v]) => match(k, v))
+              if (!rows.length) return null
+              return (
+                <div key={g.group} className="mb-2">
+                  <div className="sticky top-0 bg-panel py-0.5 font-sans text-[11px] font-semibold text-muted">{g.group}</div>
+                  {rows.map(([k, v]) => (
+                    <div key={k} className="flex gap-2 border-b border-line/50 py-0.5">
+                      <span className="w-36 shrink-0 truncate text-muted" title={k}>
+                        {k}
+                      </span>
+                      <span className="min-w-0 flex-1 break-all">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</span>
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
           </div>
         </>
       )}
@@ -199,12 +290,16 @@ function AllMetadata({ detail, count }: InspectorProps) {
   )
 }
 
+/** META-03 order: File, Camera, Exposure, GPS, IPTC, XMP (metadata feature, 86), Raw tags. */
 const CORE_PANELS = [
   { order: 10, Component: RatingPanel },
   { order: 30, Component: DescriptionPanel },
-  { order: 70, Component: CameraPanel },
-  { order: 80, Component: FilePanel },
-  { order: 95, Component: AllMetadata }
+  { order: 81, Component: FilePanel },
+  { order: 82, Component: CameraPanel },
+  { order: 83, Component: ExposurePanel },
+  { order: 84, Component: GpsPanel },
+  { order: 85, Component: IptcPanel },
+  { order: 95, Component: RawTagsPanel }
 ]
 
 export function Inspector() {

@@ -6,7 +6,20 @@ import { notifyChanged } from '../tasks/media-tasks'
 import { recoverBatches } from '../fileops/journal'
 import { applyRename, listBatches, previewRename, undoBatch } from '../fileops/rename'
 import { cancelExport, exportInfo, runExport } from '../fileops/export'
-import { backupNow, cancelRestore, deleteBackup, listBackups, maybeScheduledBackup, requestRestore, restoreStatus } from '../fileops/backup'
+import {
+  backupLocation,
+  backupNow,
+  cancelRestore,
+  deleteBackup,
+  devicePrefs,
+  listBackups,
+  maybeScheduledBackup,
+  requestRestore,
+  restoreFromFile,
+  restoreStatus,
+  setBackupLocation,
+  setDevicePrefs
+} from '../fileops/backup'
 
 /** Batch rename, export, catalog backup/restore — feature module (handlers + init). */
 export const handlers: HandlerModule = {
@@ -22,7 +35,12 @@ export const handlers: HandlerModule = {
   'fileops.deleteBackup': ({ name }) => deleteBackup(name),
   'fileops.restoreBackup': ({ name }) => requestRestore(name),
   'fileops.cancelRestore': () => cancelRestore(),
-  'fileops.restoreStatus': () => restoreStatus()
+  'fileops.restoreStatus': () => restoreStatus(),
+  'fileops.backupLocation': () => backupLocation(),
+  'fileops.setBackupLocation': ({ token }) => setBackupLocation(token),
+  'fileops.restoreFromFile': ({ token }) => restoreFromFile(token),
+  'fileops.devicePrefs': () => devicePrefs(),
+  'fileops.setDevicePrefs': ({ prefs }) => setDevicePrefs(prefs)
 }
 
 export function init(): void {

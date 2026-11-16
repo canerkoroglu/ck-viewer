@@ -41,6 +41,8 @@ jobs:
             apps/desktop/resources/geo
             apps/desktop/.cache/geonames
             apps/desktop/.cache/fixtures
+            apps/desktop/resources/map
+            apps/desktop/.cache/basemap
           key: ck-data-${{ hashFiles('apps/desktop/scripts/fetch-models.mjs', 'apps/desktop/scripts/build-geonames.mjs', 'apps/desktop/scripts/make-fixtures.mjs', 'apps/desktop/scripts/make-media-fixtures.mjs') }}
 
       - name: Data (models, GeoNames, media helper, fixtures)
@@ -49,6 +51,7 @@ jobs:
           pnpm build:geonames
           pnpm build:imageio
           pnpm fixtures
+          pnpm fetch:basemap
 
       - name: Typecheck
         run: pnpm typecheck
@@ -71,3 +74,4 @@ jobs:
           APP="dist/mac-arm64/CK Viewer.app"
           test -x "$APP/Contents/Resources/resources/bin/ck-imageio"
           echo '{"id":1,"op":"ping"}' | "$APP/Contents/Resources/resources/bin/ck-imageio" | grep -q '"ok":true'
+          test -s "$APP/Contents/Resources/resources/map/world-lowzoom.pmtiles"

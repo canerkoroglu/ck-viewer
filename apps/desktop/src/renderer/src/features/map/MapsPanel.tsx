@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
-import { House, MapPin } from 'lucide-react'
-import type { GeoStatusDTO, PlaceDTO } from '@shared/contract/geo'
+import { House } from 'lucide-react'
+import type { GeoStatusDTO } from '@shared/contract/geo'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
 import { Button, Input, Toggle } from '../../components/ui'
 import { Badge, Choice, Field, Group } from '../settings/parts'
 import { setSetting, useSettings } from '../settings/useSettings'
 import type { BaseStyle } from './style'
+import { OfflineMapsGroup, PlacePicker } from './OfflineMaps'
 
-/** Settings → Maps & Places: basemap, terrain/buildings, offline geocoding, events/trips parameters and home. */
+/**
+ * Settings → Maps & Places: basemap, terrain/buildings, tile cache, offline maps, offline geocoding and opt-in online
+ * place search, events/trips parameters and home.
+ */
 
 function NumberField({
   value,
@@ -55,56 +59,6 @@ function NumberField({
   )
 }
 
-function HomePicker({ onDone }: { onDone: () => void }) {
-  const [q, setQ] = useState('')
-  const [res, setRes] = useState<PlaceDTO[]>([])
-  useEffect(() => {
-    if (!q.trim()) return
-    let alive = true
-    const t = setTimeout(
-      () =>
-        void rpc('geo.search', { text: q, limit: 8 })
-          .then((r) => alive && setRes(r))
-          .catch(logged('settings.maps.homeSearch')),
-      150
-    )
-    return () => {
-      alive = false
-      clearTimeout(t)
-    }
-  }, [q])
-  return (
-    <div className="px-4 pb-3">
-      <Input
-        autoFocus
-        value={q}
-        onChange={(e) => {
-          setQ(e.target.value)
-          if (!e.target.value.trim()) setRes([])
-        }}
-        placeholder="Search your home town"
-        className="w-full"
-      />
-      <div className="mt-1">
-        {res.map((p) => (
-          <button
-            key={p.id}
-            className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-elev"
-            onClick={() => {
-              void setSetting('events.home', { lat: p.lat, lon: p.lon, label: p.name })
-              onDone()
-            }}
-          >
-            <MapPin size={12} className="text-muted" />
-            <span className="text-[13px]">{p.name}</span>
-            <span className="truncate text-[11px] text-faint">{[p.admin1, p.country].filter(Boolean).join(', ')}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 export function MapsPanel() {
   const s = useSettings()
   const [status, setStatus] = useState<GeoStatusDTO | null>(null)
@@ -139,8 +93,14 @@ export function MapsPanel() {
         <Field label="3D buildings" description="Extruded buildings when zoomed in close.">
           <Toggle checked={s['map.buildings3d']} onChange={(v) => void setSetting('map.buildings3d', v)} label="3D buildings" />
         </Field>
-        <Field label="Offline use" description="Map tiles you have viewed are cached for 30 days and keep working without a connection or in Offline mode." />
+        <Field
+          label="Map cache limit"
+          description="Map tiles you view are cached for 30 days and keep working without a connection or in Offline mode. The oldest are removed above this size."
+        >
+          <NumberField value={s['map.cacheGB']} min={0.25} max={64} step={0.25} suffix="GB" onCommit={(v) => void setSetting('map.cacheGB', v)} />
+        </Field>
       </Group>
+      <OfflineMapsGroup />
       <Group title="Places">
         <Field
           label="Offline place names"
@@ -155,6 +115,31 @@ export function MapsPanel() {
           {status && (status.geonames ? <Badge tone="ok">Available</Badge> : <Badge tone="err">Missing</Badge>)}
           {!!status?.ungeocoded && <Badge tone="accent">{status.ungeocoded} pending</Badge>}
         </Field>
+        <Field
+          label="Online place search"
+          description={
+            s['geo.onlineSearch']
+              ? `On: when you search for a place (Set Location, map search) and press Enter, the search text — and nothing else — is sent to ${s['geo.onlineProvider'] === 'photon' ? 'Photon by Komoot (photon.komoot.io)' : 'OpenStreetMap Nominatim (nominatim.openstreetmap.org)'}. Results are marked “online”; requests appear in Settings › Privacy. Photo locations are still named offline.`
+              : 'Off: place search uses only the built-in GeoNames data. Turn on to also find addresses, landmarks and small places online.'
+          }
+        >
+          <Toggle checked={s['geo.onlineSearch']} onChange={(v) => void setSetting('geo.onlineSearch', v)} label="Online place search" />
+        </Field>
+        {s['geo.onlineSearch'] && (
+          <Choice<'photon' | 'nominatim'>
+            label="Online search provider"
+            value={s['geo.onlineProvider']}
+            onChange={(v) => void setSetting('geo.onlineProvider', v)}
+            options={[
+              { id: 'photon', title: 'Photon', description: 'By Komoot, from OpenStreetMap data (photon.komoot.io). Fair-use public service.' },
+              {
+                id: 'nominatim',
+                title: 'Nominatim',
+                description: 'Operated by the OpenStreetMap Foundation (nominatim.openstreetmap.org). At most one request per second.'
+              }
+            ]}
+          />
+        )}
       </Group>
       <Group title="Events & Trips">
         <Field label="New event after a gap of" description="Photos further apart in time start a new event.">
@@ -184,7 +169,15 @@ export function MapsPanel() {
             </Button>
           )}
         </Field>
-        {picking && <HomePicker onDone={() => setPicking(false)} />}
+        {picking && (
+          <PlacePicker
+            placeholder="Search your home town"
+            onPick={(p) => {
+              void setSetting('events.home', { lat: p.lat, lon: p.lon, label: p.name })
+              setPicking(false)
+            }}
+          />
+        )}
       </Group>
     </>
   )

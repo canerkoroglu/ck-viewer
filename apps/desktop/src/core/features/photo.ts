@@ -2,11 +2,12 @@ import { inflateSync } from 'node:zlib'
 import { RpcError } from '@shared/rpc'
 import { BROWSER_NATIVE } from '@shared/formats'
 import type { HandlerModule } from '@shared/contract'
+import type { MetadataGroupDTO } from '@shared/contract/photo'
 import type { ColorLabel, FaceDTO, Flag, PhotoDetailDTO, PhotoFileDTO, PhotoTagDTO } from '@shared/types'
 import { core } from '../ctx'
 import { locate } from '../photos'
 import { proxyStatus } from '../assets/proxy'
-import { resolveSelection } from '../query'
+import { recordView, resolveSelection } from '../query'
 import { setColumn } from '../mutate'
 import { undo, redo } from '../undo'
 import { countryNameOf } from '../util'
@@ -31,6 +32,8 @@ interface DetailRow {
   hidden: number
   title: string | null
   caption: string | null
+  creator: string | null
+  copyright: string | null
   blur_score: number | null
   face_count: number | null
   event_id: number | null
@@ -91,6 +94,14 @@ interface MetadataRow {
   color_space: string | null
   creator: string | null
   copyright: string | null
+  serial: string | null
+  metering: string | null
+  white_balance: string | null
+  bit_depth: number | null
+  headline: string | null
+  iptc_city: string | null
+  iptc_state: string | null
+  iptc_country: string | null
 }
 
 interface LocationRow {
@@ -154,7 +165,8 @@ export const handlers: HandlerModule = {
     const m = core.sql.get<MetadataRow>('SELECT * FROM photo_metadata WHERE photo_id = ?', id)
     const loc = core.sql.get<LocationRow>('SELECT * FROM photo_location WHERE photo_id = ?', id)
     const tags = core.sql.all<PhotoTagDTO>(
-      `SELECT t.id, t.path, t.name, pt.status, pt.source, pt.confidence FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
+      `SELECT t.id, t.path, t.name, pt.status, pt.source, pt.confidence, pt.model_id AS modelId, pt.model_version AS modelVersion,
+         pt.created_at AS createdAt FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
        WHERE pt.photo_id = ? AND pt.status <> 'rejected' ORDER BY pt.status, t.path`,
       id
     )
@@ -164,13 +176,8 @@ export const handlers: HandlerModule = {
     )
     const eventTitle = p.event_id ? core.sql.val<string | null>('SELECT title FROM events WHERE id = ?', p.event_id) : undefined
     const countryName = loc?.country_cc ? countryNameOf(loc.country_cc) : null
-    const xmpState: PhotoDetailDTO['xmpState'] = l?.sidecar
-      ? p.xmp_synced_rev < p.user_rev
-        ? 'pending'
-        : 'synced'
-      : p.xmp_synced_rev < p.user_rev
-        ? 'pending'
-        : 'none'
+    const conflicted = !!core.sql.val('SELECT 1 FROM xmp_conflicts WHERE photo_id = ? LIMIT 1', id)
+    const xmpState: PhotoDetailDTO['xmpState'] = conflicted ? 'conflict' : p.xmp_synced_rev < p.user_rev ? 'pending' : l?.sidecar ? 'synced' : 'none'
     const big = (p.width ?? 0) * (p.height ?? 0) > 60_000_000
     return {
       id: p.id,
@@ -192,6 +199,8 @@ export const handlers: HandlerModule = {
       hidden: !!p.hidden,
       title: p.title,
       caption: p.caption,
+      creator: p.creator,
+      copyright: p.copyright,
       blur: p.blur_score,
       faceCount: p.face_count,
       file:
@@ -213,7 +222,15 @@ export const handlers: HandlerModule = {
             software: m.software,
             colorSpace: m.icc_desc ?? m.color_space,
             creator: m.creator,
-            copyright: m.copyright
+            copyright: m.copyright,
+            serial: m.serial,
+            metering: m.metering,
+            whiteBalance: m.white_balance,
+            bitDepth: m.bit_depth,
+            headline: m.headline,
+            iptcCity: m.iptc_city,
+            iptcState: m.iptc_state,
+            iptcCountry: m.iptc_country
           }
         : null,
       location: loc
@@ -251,10 +268,17 @@ export const handlers: HandlerModule = {
     }
   },
 
-  'photo.metadataRaw'({ id }) {
+  async 'photo.metadataRaw'({ id }) {
+    const l = locate(id)
+    if (l && l.rootStatus === 'online' && l.fileStatus === 'present') {
+      const groups = await core.media.call<MetadataGroupDTO[]>('metadataGroups', { path: l.path, sidecar: l.sidecar })
+      return { groups, live: true }
+    }
+    // Offline: the flattened copy stored by the last metadata read (no group names).
     const data = core.sql.val<Buffer>('SELECT data FROM metadata_raw WHERE photo_id = ?', id)
-    if (!data) return {}
-    return JSON.parse(inflateSync(data).toString('utf8')) as Record<string, unknown> // ExifTool's JSON object, stored by writeMetadata
+    if (!data) return { groups: [], live: false }
+    const tags = JSON.parse(inflateSync(data).toString('utf8')) as Record<string, unknown> // ExifTool's JSON object, stored by writeMetadata
+    return { groups: [{ group: 'Catalog copy', tags }], live: false }
   },
 
   async 'photo.setRating'({ sel, rating }) {
@@ -289,13 +313,24 @@ export const handlers: HandlerModule = {
     const n = await setColumn(ids, 'hidden', hidden ? 1 : 0, hidden ? 'Hide' : 'Unhide')
     return { count: n, undoable: true, label: hidden ? `Hid ${plural(n)}` : `Unhid ${plural(n)}` }
   },
-  async 'photo.setText'({ id, title, caption }) {
-    if (title !== undefined) await setColumn([id], 'title', title?.trim() || null, 'Edit title')
-    if (caption !== undefined) await setColumn([id], 'caption', caption?.trim() || null, 'Edit caption')
-    return { count: 1, undoable: true, label: 'Updated description' }
+  async 'photo.setText'({ sel, title, caption, creator, copyright }) {
+    const ids = resolveSelection(sel)
+    const fields = [
+      ['title', title],
+      ['caption', caption],
+      ['creator', creator],
+      ['copyright', copyright]
+    ] as const
+    const changed: string[] = []
+    for (const [column, value] of fields) {
+      if (value === undefined) continue
+      await setColumn(ids, column, value?.trim() || null, `Edit ${column} of ${plural(ids.length)}`)
+      changed.push(column)
+    }
+    return { count: ids.length, undoable: true, label: `Updated ${changed.join(', ') || 'nothing'} of ${plural(ids.length)}` }
   },
   'photo.markViewed'({ id }) {
-    core.sql.q('UPDATE photos SET last_viewed_at = ? WHERE id = ?').run(Date.now(), id)
+    recordView(id)
   },
   'photo.resolve': ({ sel, limit }) => resolveSelection(sel, limit),
   async 'edit.undo'() {

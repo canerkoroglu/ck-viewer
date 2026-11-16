@@ -118,6 +118,13 @@ const INDEXED: Partial<Record<RuleField, Case[]>> = {
       uses: /SCAN g VIRTUAL TABLE INDEX 2:[A-F]\d/
     }
   ],
+  direction: [
+    {
+      name: 'heading range',
+      spec: () => rules({ field: 'direction', cmp: 'between', value: [80, 100] }),
+      uses: /SEARCH m USING (COVERING )?INDEX ix_meta_gps_dir \(gps_dir>\? AND gps_dir<\?\)/
+    }
+  ],
   text: [{ name: 'free text', spec: () => ({ source: ALL, text: 'beach' }), uses: /SCAN photos_fts VIRTUAL TABLE INDEX 0:M/ }],
   event: [{ name: 'event source', spec: (c) => ({ source: { kind: 'event', id: c.eventId } }), uses: /SEARCH p USING INDEX ix_photos_event \(event_id=\?\)/ }],
   duplicate: [
@@ -138,6 +145,13 @@ const INDEXED: Partial<Record<RuleField, Case[]>> = {
       name: 'AI label',
       spec: () => rules({ field: 'ai_label', cmp: '=', value: 'dog' }),
       uses: /SEARCH al USING COVERING INDEX ix_ai_labels_label \(label=\? AND score>\?\)/
+    }
+  ],
+  custom_label: [
+    {
+      name: 'custom label',
+      spec: () => rules({ field: 'custom_label', cmp: 'has', value: [1] }),
+      uses: /SEARCH pcl USING COVERING INDEX ix_pcl_label \(label_id=\?\)/
     }
   ],
   // Stack members / selections.
@@ -173,6 +187,7 @@ const SCANS: Partial<Record<RuleField, string>> = {
   height: 'numeric comparison on a column without index',
   megapixels: 'computed from width × height',
   blur: 'numeric comparison on a column without index',
+  exposure_quality: 'severity threshold on columns without index (filter-bar / search refinement)',
   missing: 'EXISTS probe per photo; the Missing view is small and rare'
 }
 

@@ -41,6 +41,8 @@ export interface TileDTO {
   stackHead?: boolean
   /** Member of a stack expanded inline in a collapsed query (tinted). */
   stackOpen?: boolean
+  /** Custom label names (RATE-05). */
+  cl?: string[]
 }
 
 export type StackKind = 'raw_jpeg' | 'burst' | 'manual'
@@ -89,8 +91,17 @@ export interface ExifDTO {
   bias: number | null
   software: string | null
   colorSpace: string | null
+  /** Embedded/sidecar values as read from the file (the editable catalog values are PhotoDetailDTO.creator/copyright). */
   creator: string | null
   copyright: string | null
+  serial: string | null
+  metering: string | null
+  whiteBalance: string | null
+  bitDepth: number | null
+  headline: string | null
+  iptcCity: string | null
+  iptcState: string | null
+  iptcCountry: string | null
 }
 
 export interface LocationDTO {
@@ -111,6 +122,10 @@ export interface PhotoTagDTO {
   status: 'accepted' | 'suggested' | 'rejected'
   source: string
   confidence: number | null
+  /** AI provenance (AI-08): producing model id + version, null for manual/imported tags. */
+  modelId: string | null
+  modelVersion: string | null
+  createdAt: number
 }
 
 export interface FaceDTO {
@@ -152,6 +167,9 @@ export interface PhotoDetailDTO {
   hidden: boolean
   title: string | null
   caption: string | null
+  /** User-editable creator / copyright (META-04), written to XMP dc:creator / dc:rights. */
+  creator: string | null
+  copyright: string | null
   blur: number | null
   faceCount: number | null
   file: PhotoFileDTO | null
@@ -196,7 +214,12 @@ export interface JobDTO {
   /** items per second (EWMA) */
   rate: number
   etaSec: number | null
-  state: 'running' | 'paused' | 'idle'
+  /** paused: by the user (persists across restarts) · waiting: held back by Performance settings (`hold`) · cancelling: stopping after the current item. */
+  state: 'running' | 'paused' | 'waiting' | 'cancelling'
+  /** Why a background job is waiting: on battery power, or the Mac is in use while "Only when idle" is on. */
+  hold: 'battery' | 'active' | null
+  pausable: boolean
+  cancellable: boolean
 }
 
 /** State of a playable copy for ck://media/<id> or ck://live/<id>. */

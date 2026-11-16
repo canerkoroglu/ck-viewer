@@ -12,7 +12,7 @@ const req = (over: Partial<ConsentRequest> = {}): ConsentRequest => ({
   purposeLabel: 'Describe photos',
   requests: 2,
   photoCount: 2,
-  image: { maxEdge: 1024 },
+  image: { maxEdge: 1024, perRequest: 1 },
   fields: ['Camera model'],
   extra: [],
   localImagesConfirmed: false,

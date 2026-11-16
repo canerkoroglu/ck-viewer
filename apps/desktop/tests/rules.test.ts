@@ -100,12 +100,30 @@ const SAMPLES: Record<RuleField, RuleLeaf[]> = {
   height: [{ field: 'height', cmp: '<', value: 1000 }],
   megapixels: [{ field: 'megapixels', cmp: '>', value: 20 }],
   blur: [{ field: 'blur', cmp: '<', value: 40 }],
+  direction: [
+    { field: 'direction', cmp: 'between', value: [330, 30] },
+    { field: 'direction', cmp: '>=', value: 90 },
+    { field: 'direction', cmp: 'is_null', value: null }
+  ],
+  exposure_quality: [
+    { field: 'exposure_quality', cmp: '=', value: 'under' },
+    { field: 'exposure_quality', cmp: '=', value: 'ok' },
+    { field: 'exposure_quality', cmp: '!=', value: 'over' }
+  ],
   duplicate: [
     { field: 'duplicate', cmp: '=', value: 'any' },
     { field: 'duplicate', cmp: '=', value: 'none' },
     { field: 'duplicate', cmp: '=', value: 'near' }
   ],
-  ai_label: [{ field: 'ai_label', cmp: '=', value: 'dog' }],
+  ai_label: [
+    { field: 'ai_label', cmp: '=', value: 'dog' },
+    { field: 'ai_label', cmp: '=', value: ['dog', 0.8] }
+  ],
+  custom_label: [
+    { field: 'custom_label', cmp: 'has', value: ['Client A', 2] },
+    { field: 'custom_label', cmp: 'not_has', value: ['client a'] },
+    { field: 'custom_label', cmp: 'not_null', value: null }
+  ],
   missing: [{ field: 'missing', cmp: '=', value: true }],
   ids: [{ field: 'ids', cmp: 'in', value: [1, 2, 3] }]
 }
@@ -118,7 +136,8 @@ function count(rule: RuleNode): number {
 beforeAll(() => {
   db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
-  for (const f of ['0001_init.sql', '0005_organize.sql']) db.exec(readFileSync(join(APP, 'migrations', f), 'utf8'))
+  for (const f of ['0001_init.sql', '0005_organize.sql', '0010_metadata_safety.sql', '0014_ai_quality.sql'])
+    db.exec(readFileSync(join(APP, 'migrations', f), 'utf8'))
   const now = Date.now()
   db.exec(`
     INSERT INTO roots(id, current_path, display_name, created_at) VALUES (1, '/lib', 'lib', 0);
@@ -197,6 +216,13 @@ describe('rules compiler', () => {
     expect(count({ field: 'tag', cmp: 'has', value: 'Egypt' })).toBe(1)
     expect(count({ field: 'tag', cmp: 'has_exact', value: [100] })).toBe(0)
     expect(count({ field: 'tag', cmp: 'not_has', value: [100] })).toBe(2)
+    // Exposure quality (AI-03): severities ≥ 0.5 flag; unmeasured photos match neither = 'ok' nor = 'under'.
+    db.exec(`UPDATE photos SET exposure_under = 0.9, exposure_over = 0 WHERE id = 1; UPDATE photos SET exposure_under = 0.1, exposure_over = 0.2 WHERE id = 2`)
+    expect(count({ field: 'exposure_quality', cmp: '=', value: 'under' })).toBe(1)
+    expect(count({ field: 'exposure_quality', cmp: '=', value: 'ok' })).toBe(1)
+    expect(count({ field: 'exposure_quality', cmp: '!=', value: 'under' })).toBe(2)
+    expect(count(and(...parseSearch('is:underexposed').rules))).toBe(1)
+    expect(count(and(...parseSearch('is:overexposed').rules))).toBe(0)
   })
 
   it('maps English country names to ISO codes (case-insensitive) with a text fallback', () => {
@@ -248,5 +274,34 @@ describe('search syntax', () => {
     expect(r.rules).toContainEqual({ field: 'text', cmp: 'not_has', value: 'sunset' })
     expect(() => count(and(...r.rules))).not.toThrow()
     expect(count(and(...parseSearch('rating:>=4 place:Italy').rules))).toBe(1)
+  })
+
+  it('combines people with OR (keyword and comma list), AND and NOT', () => {
+    db.exec(`
+      INSERT INTO people(id, uuid, name, name_fold, created_at, updated_at) VALUES (2, 'pb', 'Bob', 'bob', 0, 0), (3, 'pc', 'Lee, Ann', 'lee, ann', 0, 0);
+      INSERT INTO photo_people(photo_id, person_id) VALUES (1, 2), (3, 2), (2, 3);
+    `)
+    const n = (q: string) => count(and(...parseSearch(q).rules))
+    const or = parseSearch('person:Alice OR person:Bob')
+    expect(or.rules).toEqual([{ field: 'person', cmp: 'has', value: ['Alice', 'Bob'] }])
+    expect(or.text).toBe('')
+    expect(or.chips).toEqual([{ token: 'person:Alice OR person:Bob', label: '👤 Alice or 👤 Bob', negated: false }])
+    expect(parseSearch('person:Alice,Bob').rules).toEqual(or.rules)
+    expect(parseSearch('person:"Lee, Ann",Bob').rules).toEqual([{ field: 'person', cmp: 'has', value: ['Lee, Ann', 'Bob'] }])
+    expect(n('person:Alice OR person:Bob')).toBe(2)
+    expect(n('person:Alice,Bob')).toBe(2)
+    expect(n('person:"Lee, Ann",Alice')).toBe(2)
+    expect(n('person:Alice OR person:Bob OR person:"Lee, Ann"')).toBe(3)
+    // AND (implicit or explicit) and NOT keep their meaning; OR binds the neighbouring tokens only.
+    expect(n('person:Alice person:Bob')).toBe(1)
+    expect(n('person:Alice AND person:Bob')).toBe(1)
+    expect(n('person:Bob NOT person:Alice')).toBe(1)
+    expect(n('person:Bob -person:Alice')).toBe(1)
+    expect(n('-person:Alice,Bob')).toBe(1) // neither Alice nor Bob
+    expect(n('rating:>=4 person:Alice OR person:"Lee, Ann"')).toBe(0)
+    expect(n('person:Alice OR rating:>=4')).toBe(2)
+    // Dangling / free-text operators stay text.
+    expect(parseSearch('beach OR sunset').text).toBe('beach OR sunset')
+    expect(parseSearch('person:Alice OR').text).toBe('OR')
   })
 })

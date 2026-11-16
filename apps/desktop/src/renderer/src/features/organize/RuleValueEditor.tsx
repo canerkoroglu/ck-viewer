@@ -1,8 +1,9 @@
 import type { AlbumDTO, TagDTO } from '@shared/contract/tags'
 import type { RuleLeaf, RuleValue } from '@shared/query'
+import { VOCAB } from '@shared/ai-vocab'
 import { Input, Stars } from '../../components/ui'
 import { AlbumPicker, FolderPicker, TagPicker } from './RulePickers'
-import { MB, dayOf, fieldDef, msOfDay, valueList } from './rules'
+import { MB, aiLabelValue, dayOf, fieldDef, msOfDay, valueList } from './rules'
 
 /** Value input of one smart-album rule, chosen by the field kind and comparison. */
 
@@ -107,5 +108,22 @@ export function ValueEditor({ leaf, onChange, tags, albums }: { leaf: RuleLeaf; 
       )
     case 'text':
       return <Input value={v === null ? '' : String(v)} onChange={(e) => onChange(e.target.value)} className="min-w-0 flex-1" />
+    case 'ai_label': {
+      // Label from the on-device vocabulary + minimum calibrated score (stored labels start at 50 %).
+      const [label, min] = aiLabelValue(v)
+      return (
+        <div className="flex flex-1 items-center gap-1">
+          <Input list="ck-ai-labels" value={label} onChange={(e) => onChange([e.target.value, min])} className="min-w-0 flex-1" />
+          <datalist id="ck-ai-labels">
+            {VOCAB.map((x) => (
+              <option key={x.label} value={x.label} aria-label={x.label} />
+            ))}
+          </datalist>
+          <span className="text-faint">score ≥</span>
+          <NumberInput value={min} scale={0.01} step={5} onChange={(n) => onChange([label, Math.min(1, Math.max(0, n))])} />
+          <span className="text-faint">%</span>
+        </div>
+      )
+    }
   }
 }

@@ -6,6 +6,7 @@ import { mountSheetHost, openSheet } from './host'
 import { RenameSheet } from './RenameSheet'
 import { ExportSheet } from './ExportSheet'
 import { BackupsSettings } from './BackupsSettings'
+import { initDevicePrefs } from './devicePrefs'
 
 /** File operations: batch rename (LIB-08), export (LIB-10), catalog backup & restore (LIB-11). */
 
@@ -24,6 +25,7 @@ export const feature: FeatureModule = {
   commands: { 'rename-files': openRename, 'export-photos': openExport },
   init() {
     mountSheetHost()
+    void initDevicePrefs()
     registerPhotoMenu({
       items: () => [
         { id: 'fileops:export', label: 'Export…' },

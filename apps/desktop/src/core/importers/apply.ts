@@ -92,6 +92,23 @@ export function emptyRecord(): AppliedRecord {
   }
 }
 
+/** JSON for `import_runs.applied_json`, so a run can be undone after a restart (LIB-14). */
+export function serializeRecord(rec: AppliedRecord): string {
+  return JSON.stringify({ ...rec, touched: [...rec.touched] })
+}
+
+/** Inverse of `serializeRecord`; null for a missing or unreadable record. */
+export function parseRecord(json: string | null): AppliedRecord | null {
+  if (!json) return null
+  try {
+    // Written only by serializeRecord in this module (same shape, `touched` as an array).
+    const raw = JSON.parse(json) as Omit<AppliedRecord, 'touched'> & { touched: number[] }
+    return { ...emptyRecord(), ...raw, touched: new Set(raw.touched) }
+  } catch {
+    return null
+  }
+}
+
 export type Progress = (done: number, total: number, message: string) => void
 
 const CHUNK = 400
@@ -101,8 +118,18 @@ const maxId = (table: IdTable): number => core.sql.val(`SELECT coalesce(max(id),
 /** Rows created since `maxId(table)` returned `after` (ids are monotonic). */
 const idsAfter = (table: Exclude<IdTable, 'faces'>, after: number): number[] => core.sql.col(`SELECT id FROM ${table} WHERE id > ? ORDER BY id`, after)
 
-/** Apply a plan to the catalog in batches. `rec` accumulates what changed (also on failure). */
-export async function applyPlan(plan: ImportPlan, opts: ImportOptions, sinks: ImportSinks, rec: AppliedRecord, progress: Progress): Promise<void> {
+/**
+ * Apply a plan to the catalog in batches. `rec` accumulates what changed (also on failure). `between` runs after each
+ * batch (job-center pause/cancel: it may wait, or throw to stop with everything so far recorded in `rec`).
+ */
+export async function applyPlan(
+  plan: ImportPlan,
+  opts: ImportOptions,
+  sinks: ImportSinks,
+  rec: AppliedRecord,
+  progress: Progress,
+  between?: () => Promise<void>
+): Promise<void> {
   const { items, catalog } = plan
   const total = items.length
   try {
@@ -123,6 +150,7 @@ export async function applyPlan(plan: ImportPlan, opts: ImportOptions, sinks: Im
       done += batch.length
       progress(done, total, `Applying… ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}`)
       await yieldLoop()
+      await between?.()
     }
     if (opts.collections && catalog.collections.length) {
       progress(done, total, 'Creating albums…')

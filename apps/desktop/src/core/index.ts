@@ -8,7 +8,8 @@ import { installCrashHandlers } from '../node/crash'
 import { procEnv } from '../node/env'
 import { core } from './ctx'
 import { openCatalog, openThumbs } from './db'
-import { startScheduler, setThrottled } from './scheduler'
+import { startScheduler, setPowerState } from './scheduler'
+import { setting } from './settings'
 import { startFtsIndexer, drainFts } from './fts'
 import { startWatchers, stopWatchers } from './watcher'
 import { scanRoot } from './scanner'
@@ -30,7 +31,7 @@ installCrashHandlers({
     for (const s of [core.sql, core.thumbs]) if (s) s.db.pragma('wal_checkpoint(PASSIVE)')
   }
 })
-core.sql = openCatalog(core.env.catalogDir, join(core.env.userData, 'backups'))
+core.sql = openCatalog(core.env.catalogDir, join(core.env.userData, 'backups'), core.env.cacheDir)
 core.thumbs = openThumbs(core.env.cacheDir)
 
 const modules = Object.values(coreModules)
@@ -62,7 +63,7 @@ const mainPeer = new RpcPeer(
   {
     ...assetHandlers,
     'core.thumbNow': ({ id }: { id: number }) => renderNow(id),
-    'core.setThrottled': ({ on }: { on: boolean }) => setThrottled(on),
+    'core.setPower': (p: { onBattery?: boolean; idleSec?: number }) => setPowerState(p),
     'core.shutdown': async () => {
       await stopWatchers()
       drainFts(100000)
@@ -80,6 +81,11 @@ const mainPeer = new RpcPeer(
 core.main.set(mainPeer)
 // Main mirrors some catalog settings (offline switch) into the NetGateway.
 core.hooks.on('settings.changed', (p) => mainPeer.emit('settings.changed', p))
+// GPU vs CPU execution providers (SYS-03): models loaded after this use the new choice.
+core.hooks.on('settings.changed', ({ key }) => {
+  if (key === 'perf.gpu')
+    void core.ai.call('ort.configure', { gpu: setting('perf.gpu') }).catch((err: unknown) => log.warn('ort.configure failed', String(err)))
+})
 
 onPortHandoff((h, port) => {
   if (h.name === 'renderer') {
@@ -91,7 +97,10 @@ onPortHandoff((h, port) => {
   } else if (h.name === 'media') {
     core.media.set(new RpcPeer(portEndpoint(port), {}, { name: 'core->media' }))
   } else if (h.name === 'ai') {
-    core.ai.set(new RpcPeer(portEndpoint(port), {}, { name: 'core->ai' }))
+    const peer = new RpcPeer(portEndpoint(port), {}, { name: 'core->ai' })
+    // First message on the new port, so no model session is created before the EP choice is known.
+    void peer.call('ort.configure', { gpu: setting('perf.gpu') }).catch((err: unknown) => log.warn('ort.configure failed', String(err)))
+    core.ai.set(peer)
   }
 })
 

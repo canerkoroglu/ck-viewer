@@ -18,14 +18,16 @@ interface Row {
 }
 
 export function initFaceXmp(): void {
+  // FACE-14: null RegionInfo (export off, or no named faces left) removes regions CK wrote earlier; the sync task
+  // keeps regions it did not write.
   registerXmpContributor((photoId) => {
-    if (!setting('faces.writeXmpRegions')) return null
+    if (!setting('faces.writeXmpRegions')) return { RegionInfo: null }
     const rows = core.sql.all<Row>(
       `SELECT f.x, f.y, f.w, f.h, pe.name FROM faces f JOIN people pe ON pe.id = f.person_id
        WHERE f.photo_id = ? AND f.assignment = 'confirmed' ORDER BY f.x, f.id`,
       photoId
     )
-    if (!rows.length) return null
+    if (!rows.length) return { RegionInfo: null }
     const dims = core.sql.get<{ width: number | null; height: number | null }>('SELECT width, height FROM photos WHERE id = ?', photoId)
     return {
       RegionInfo: {

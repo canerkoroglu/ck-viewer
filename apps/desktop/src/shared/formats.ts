@@ -105,23 +105,6 @@ export const SHARP_FAST = flags(['jpg', 'jpeg', 'jpe', 'png', 'webp', 'gif', 'ti
 export const LIVE_STILL = flags(['heic', 'heif', 'hif', 'jpg', 'jpeg', 'dng'])
 export const LIVE_MOTION = flags(['mov', 'mp4'])
 
-const EXCLUDED_DIRS = flags(['@eaDir', '$RECYCLE.BIN', 'System Volume Information', 'node_modules'])
-
-/** Lightroom/Capture One/Photos internals that must never be scanned. */
-export function isExcludedDir(name: string): boolean {
-  if (name.startsWith('.')) return true
-  if (EXCLUDED_DIRS[name]) return true
-  const l = name.toLowerCase()
-  return (
-    l.endsWith('.lrdata') ||
-    l.endsWith('.photoslibrary') ||
-    l.endsWith('.photolibrary') ||
-    l.endsWith('.aplibrary') ||
-    l.endsWith('.cocatalog') ||
-    l.endsWith('.app')
-  )
-}
-
 export function extOf(name: string): string {
   const i = name.lastIndexOf('.')
   return i <= 0 ? '' : name.slice(i + 1).toLowerCase()

@@ -25,18 +25,18 @@ export const COLS: Col[] = [
   { id: 'name', label: 'Name', width: 240, sort: 'name' },
   { id: 'taken', label: 'Date Taken', width: 170, sort: 'taken' },
   { id: 'rating', label: 'Rating', width: 84, sort: 'rating' },
-  { id: 'label', label: 'Label', width: 84 },
-  { id: 'flag', label: 'Flag', width: 70 },
-  { id: 'dims', label: 'Dimensions', width: 104, align: 'right' },
+  { id: 'label', label: 'Label', width: 84, sort: 'label' },
+  { id: 'flag', label: 'Flag', width: 70, sort: 'flag' },
+  { id: 'dims', label: 'Dimensions', width: 104, align: 'right', sort: 'pixels' },
   { id: 'size', label: 'Size', width: 84, align: 'right', sort: 'size', detail: true },
-  { id: 'type', label: 'Type', width: 64 },
-  { id: 'camera', label: 'Camera', width: 160, detail: true },
-  { id: 'lens', label: 'Lens', width: 180, detail: true },
-  { id: 'iso', label: 'ISO', width: 60, align: 'right', detail: true },
-  { id: 'aperture', label: 'Aperture', width: 70, align: 'right', detail: true },
-  { id: 'shutter', label: 'Shutter', width: 76, align: 'right', detail: true },
-  { id: 'focal', label: 'Focal', width: 70, align: 'right', detail: true },
-  { id: 'folder', label: 'Folder', width: 260, detail: true }
+  { id: 'type', label: 'Type', width: 64, sort: 'type' },
+  { id: 'camera', label: 'Camera', width: 160, sort: 'camera', detail: true },
+  { id: 'lens', label: 'Lens', width: 180, sort: 'lens', detail: true },
+  { id: 'iso', label: 'ISO', width: 60, align: 'right', sort: 'iso', detail: true },
+  { id: 'aperture', label: 'Aperture', width: 70, align: 'right', sort: 'aperture', detail: true },
+  { id: 'shutter', label: 'Shutter', width: 76, align: 'right', sort: 'shutter', detail: true },
+  { id: 'focal', label: 'Focal', width: 70, align: 'right', sort: 'focal', detail: true },
+  { id: 'folder', label: 'Folder', width: 260, sort: 'folder', detail: true }
 ]
 const COL_BY_ID = new Map<string, Col>(COLS.map((c) => [c.id, c]))
 export const DEFAULT_VISIBLE: ColId[] = ['thumb', 'name', 'taken', 'rating', 'label', 'flag', 'dims', 'size', 'type', 'camera', 'folder']
@@ -85,10 +85,14 @@ export interface ListSort {
   dir: 'asc' | 'desc'
 }
 
-/** Header click: same key flips the direction; a new key starts ascending for names (and dates when unsorted). */
+/** Sort keys over text (and the label colour order) that read naturally A → Z; numbers and dates start descending. */
+const ASC_FIRST: Partial<Record<SortKey, true>> = { name: true, label: true, type: true, camera: true, lens: true, folder: true }
+export const startsAscending = (key: SortKey): boolean => !!ASC_FIRST[key]
+
+/** Header click: same key flips the direction; a new key starts ascending for text columns (and dates when unsorted). */
 export function nextSort(cur: ListSort | null, key: SortKey): ListSort {
   if (cur?.key === key) return { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' }
-  return { key, dir: key === 'name' || (key === 'taken' && !cur) ? 'asc' : 'desc' }
+  return { key, dir: startsAscending(key) || (key === 'taken' && !cur) ? 'asc' : 'desc' }
 }
 
 /** Camera column: model alone when it already names the maker. */

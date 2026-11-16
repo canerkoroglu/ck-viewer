@@ -22,6 +22,7 @@ export type ViewerCommand =
   | 'bg-prev'
   | 'loupe-toggle'
   | 'loupe-hold'
+  | 'minimap'
 
 export interface ViewerKey {
   key: string
@@ -69,6 +70,7 @@ export function viewerKeyCommand(e: ViewerKey, o: { isVideo: boolean; autoAdvanc
   if (k === 'f') return e.shiftKey ? null : 'strip'
   if (k === 'r') return e.shiftKey ? 'rotate-ccw' : 'rotate-cw'
   if (k === 'b') return e.shiftKey ? 'bg-prev' : 'bg-next'
+  if (k === 'm' && !e.shiftKey) return 'minimap'
   // Hold L = loupe while held; Shift+L toggles it.
   if (k === 'l' && !o.isVideo) return e.shiftKey ? 'loupe-toggle' : e.repeat ? null : 'loupe-hold'
   return null

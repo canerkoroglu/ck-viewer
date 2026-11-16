@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3'
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { z } from 'zod'
 import { log } from '../../node/log'
 
@@ -30,7 +30,13 @@ export const stamp = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').re
 function quickCheck(path: string): number {
   const db = new Database(path, { readonly: true, fileMustExist: true })
   try {
-    const qc = db.pragma('quick_check', { simple: true })
+    let qc: unknown
+    try {
+      qc = db.pragma('quick_check', { simple: true })
+    } catch (err) {
+      // e.g. SQLITE_NOTADB for an arbitrary file picked in the restore dialog.
+      throw new Error(`not a CK Viewer catalog backup (${err instanceof Error ? err.message : String(err)})`, { cause: err })
+    }
     if (qc !== 'ok') throw new Error(`backup failed integrity check (${String(qc)})`)
     const hasPhotos = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'photos'`).get()
     if (!hasPhotos) throw new Error('not a CK Viewer catalog')
@@ -48,8 +54,8 @@ export function validateBackup(path: string, latestVersion: number): number {
   return v
 }
 
-function clearThumbs(catalogDir: string): void {
-  const file = join(dirname(catalogDir), 'cache', 'thumbs.sqlite')
+function clearThumbs(cacheDir: string): void {
+  const file = join(cacheDir, 'thumbs.sqlite')
   if (!existsSync(file)) return
   const db = new Database(file)
   try {
@@ -65,8 +71,11 @@ function clearThumbs(catalogDir: string): void {
   }
 }
 
-/** Swaps a pending backup in. Never throws: on failure the current catalog stays and the result says why. */
-export function applyPendingRestore(catalogDir: string, backupDir: string, latestVersion: number): RestoreResult | null {
+/**
+ * Swaps a pending backup in. Never throws: on failure the current catalog stays and the result says why.
+ * `cacheDir` holds thumbs.sqlite, whose derived rows are cleared (photo ids may differ).
+ */
+export function applyPendingRestore(catalogDir: string, backupDir: string, latestVersion: number, cacheDir: string): RestoreResult | null {
   const marker = join(catalogDir, RESTORE_MARKER)
   if (!existsSync(marker)) return null
   let result: RestoreResult = { ok: false, file: '', at: Date.now(), savedAs: null }
@@ -103,7 +112,7 @@ export function applyPendingRestore(catalogDir: string, backupDir: string, lates
     const tmp = join(catalogDir, 'catalog.sqlite.restoring')
     copyFileSync(src, tmp)
     renameSync(tmp, cur)
-    clearThumbs(catalogDir)
+    clearThumbs(cacheDir)
     result = { ...result, ok: true }
     log.info('catalog restored from backup', { file, savedAs: result.savedAs })
   } catch (err) {

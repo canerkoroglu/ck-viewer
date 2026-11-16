@@ -6,6 +6,7 @@ dist/
 apps/desktop/resources/models/*.onnx
 apps/desktop/resources/geo/*.sqlite
 apps/desktop/resources/bin/
+apps/desktop/resources/map/*.pmtiles
 .cache/
 coverage/
 *.tsbuildinfo

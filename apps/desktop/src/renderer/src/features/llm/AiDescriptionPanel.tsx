@@ -55,7 +55,10 @@ export function AiDescriptionPanel({ detail, count }: InspectorProps) {
           <div key={d.id} className={cx('rounded-md border border-dashed p-2', d.status === 'accepted' ? 'border-line' : 'border-accent/60')}>
             <div className="mb-1 flex items-center gap-1 text-[11px] text-muted">
               <Sparkles size={11} className="text-accent" />
-              <span className="min-w-0 flex-1 truncate" title={`${d.modelId} via ${d.providerName ?? 'removed provider'} (${d.origin})`}>
+              <span
+                className="min-w-0 flex-1 truncate"
+                title={`${d.modelId}${d.modelVersion ? ` (${d.modelVersion})` : ''} via ${d.providerName ?? 'removed provider'} · ${d.origin} · confidence: ${d.confidence === null ? 'not reported by provider' : `${Math.round(d.confidence * 100)}%`} · ${new Date(d.createdAt).toLocaleString()}`}
+              >
                 {d.kind === 'detailed' ? 'Detailed' : 'Caption'} · {d.modelId}
                 {d.providerName ? ` · ${d.providerName}` : ''} · {d.origin === 'cloud' ? 'cloud' : 'local'}
               </span>

@@ -7,12 +7,14 @@ import { startProcesses, stopProcesses, connectRenderer, peer, tryPeer } from '.
 import { queueOpened, registerIpc } from './ipc'
 import { resolvePathToken } from './path-tokens'
 import { buildAppMenu } from './menu'
-import { initNet, setOffline, gatewayFetch, isOffline } from './net'
+import { initNet, setOffline, gatewayFetch, isOffline, mapMainHandlers } from './net'
 import { offlineFromCoreEvent } from './gateway'
 import { initSecrets, getVectorKey } from './secrets'
 import { download } from './download'
 import { llmMainHandlers } from './llm'
 import { initLog, log } from '../node/log'
+import { offlineAtLaunch, writeBootPrefs } from './boot-prefs'
+import { initBootState, initCacheDir } from './system'
 
 /** Main process: thin broker (SYSTEM_ARCHITECTURE §2.1). No SQL except thumbs PK lookups; no decoding. */
 
@@ -27,6 +29,8 @@ app.setName('CK Viewer')
 // Isolated profiles for development and automated tests.
 if (process.env.CK_USER_DATA_DIR) app.setPath('userData', process.env.CK_USER_DATA_DIR)
 registerScheme()
+// Device prefs main needs before anything else: crash reporter (started here, before `ready`), offline flag, cache folder.
+const boot = initBootState()
 
 const outDir = import.meta.dirname
 const resourcesDir = dev ? join(outDir, '../../resources') : join(process.resourcesPath, 'resources')
@@ -104,19 +108,31 @@ function hardenSession(): void {
 app.whenReady().then(async () => {
   const userData = app.getPath('userData')
   initLog(join(userData, 'logs'), 'main')
-  initNet(userData)
+  initNet(userData, resourcesDir)
+  // Offline from the very first gateway request (SYS-02): the mirrored setting, or offline until Core reports it.
+  setOffline(offlineAtLaunch(boot))
+  const applyOffline = (on: boolean) => {
+    if (on !== isOffline()) setOffline(on)
+    try {
+      writeBootPrefs(userData, { offline: on })
+    } catch (err) {
+      log.warn('could not persist offline flag', String(err))
+    }
+  }
+  const cacheDir = initCacheDir(boot)
   initSecrets(userData)
   hardenSession()
-  handleScheme(join(userData, 'cache'))
+  handleScheme(cacheDir)
   handleAppScheme(join(outDir, '../renderer'))
   registerIpc(isAppUrl)
   buildAppMenu()
 
   startProcesses({
     outDir,
-    env: { CK_USER_DATA: userData, CK_RESOURCES: resourcesDir, ...(dev ? { CK_DEV: '1' } : {}) },
+    env: { CK_USER_DATA: userData, CK_RESOURCES: resourcesDir, CK_CACHE_DIR: cacheDir, ...(dev ? { CK_DEV: '1' } : {}) },
     mainHandlers: {
       ...llmMainHandlers,
+      ...mapMainHandlers,
       'main.resolvePathToken': ({ token }: { token: string }) => resolvePathToken(token),
       'main.vectorKey': async () => {
         const k = await getVectorKey()
@@ -136,29 +152,31 @@ app.whenReady().then(async () => {
     },
     onCoreEvent: (event, payload) => {
       const off = offlineFromCoreEvent(event, payload)
-      if (off !== null) setOffline(off)
+      if (off !== null) applyOffline(off)
     }
   })
 
-  // Throttle background AI/CPU work on battery (SYS-03).
+  // Background work policy (SYS-03): Core decides from the battery state, the system idle time and the perf.* settings.
   const updatePower = () =>
     tryPeer('core')
-      ?.call('core.setThrottled', { on: powerMonitor.isOnBatteryPower() })
-      // Core restarting: the next power event or Core's own startup state catches up.
-      .catch((err: unknown) => log.debug('throttle update failed', String(err)))
+      ?.call('core.setPower', { onBattery: powerMonitor.isOnBatteryPower(), idleSec: powerMonitor.getSystemIdleTime() })
+      // Core restarting: the next poll catches up.
+      .catch((err: unknown) => log.debug('power update failed', String(err)))
   powerMonitor.on('on-battery', updatePower)
   powerMonitor.on('on-ac', updatePower)
-  setTimeout(updatePower, 4000)
+  setInterval(updatePower, 5000)
 
-  // Offline switch is a catalog setting; mirror it into the gateway once Core is up.
-  setTimeout(async () => {
+  // Offline switch is a catalog setting: confirm the mirrored value as soon as Core answers (e.g. after a restore).
+  const syncOffline = async (attempt: number): Promise<void> => {
     try {
-      const s = await peer('core').call<Record<string, unknown>>('core.invoke', { method: 'settings.getAll', params: {} })
-      setOffline(s['privacy.offline'] === true)
+      const s = await peer('core').call<Record<string, unknown>>('core.invoke', { method: 'settings.getAll', params: {} }, { timeoutMs: 10_000 })
+      applyOffline(s['privacy.offline'] === true)
     } catch (err) {
-      log.warn('could not read settings', String(err))
+      if (attempt < 30) setTimeout(() => void syncOffline(attempt + 1), 1000)
+      else log.warn('could not read settings', String(err))
     }
-  }, 1500)
+  }
+  void syncOffline(0)
 
   if (process.platform === 'darwin') {
     // Accent / highlight colour changes in System Settings › Appearance: the renderer re-reads app.info.

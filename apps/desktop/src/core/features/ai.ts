@@ -1,18 +1,47 @@
 import type { HandlerModule } from '@shared/contract'
-import { installModel, modelStatus, removeModel } from '../models'
+import { RpcError } from '@shared/rpc'
+import { installFromPath, installModel, modelSpec, modelStatus, removeModel, setActiveModel, syncModelRegistry } from '../models'
+import { enqueue } from '../scheduler'
 import { core } from '../ctx'
 import { log } from '../../node/log'
+// oxlint-disable-next-line import/no-unassigned-import -- intentional: the module registers the `labels` task and its settings hook on load.
+import '../search/labels'
 
-/** Model manager handlers. Installs run in the background; progress arrives as `ai.models.progress` events. */
+/** Model manager handlers. Downloads run in the background; progress arrives as `ai.models.progress` events. */
+
+/** Work that waited for a model: AuraFace re-embeds faces, SigLIP indexes photos (then zero-shot labels). */
+function afterInstall(id: string): void {
+  const task = modelSpec(id).task
+  // enqueue() is a no-op while the feature using the model is turned off.
+  if (task === 'face_embed') enqueue('faces_hq', undefined, true)
+  if (task === 'image_text_embed') enqueue('embed')
+}
+
 export const handlers: HandlerModule = {
   'ai.models.list': () => modelStatus(),
   'ai.models.install'({ id }) {
-    void installModel(id).catch((err: unknown) => {
-      log.error('model install failed', err)
-      core.emit('toast', { message: `Model download failed: ${err instanceof Error ? err.message : String(err)}`, kind: 'error' })
-    })
+    void installModel(id)
+      .then(() => afterInstall(id))
+      .catch((err: unknown) => {
+        log.error('model install failed', err)
+        core.emit('toast', { message: `Model download failed: ${err instanceof Error ? err.message : String(err)}`, kind: 'error' })
+      })
   },
+  async 'ai.models.installFromFile'({ id, pathToken }) {
+    const path = await core.main.call<string | null>('main.resolvePathToken', { token: pathToken })
+    if (!path) throw new RpcError('PERMISSION', 'File access token expired; choose the file again')
+    const r = await installFromPath(id, path)
+    if (!r.missing.length) afterInstall(id)
+    return r
+  },
+  'ai.models.setActive': ({ id }) => setActiveModel(id),
   'ai.models.remove': ({ id }) => removeModel(id)
 }
 
-export function init(): void {}
+export function init(): void {
+  syncModelRegistry()
+  // The face-recognition choice is also offered in Settings › People; keep the registry's active flag current.
+  core.hooks.on('settings.changed', ({ key }) => {
+    if (key === 'faces.highAccuracy') syncModelRegistry()
+  })
+}

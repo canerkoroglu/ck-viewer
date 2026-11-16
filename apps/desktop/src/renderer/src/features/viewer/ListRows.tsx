@@ -60,6 +60,7 @@ function LoadedRow({ t, index, top, cols, widths, width, selected, focused }: Ro
         <div
           key={c.id}
           role="gridcell"
+          data-col={c.id}
           className={cx('flex min-w-0 shrink-0 items-center overflow-hidden whitespace-nowrap px-2 tabular', c.align === 'right' && 'justify-end')}
           style={{ width: widths[c.id] ?? c.width }}
         >

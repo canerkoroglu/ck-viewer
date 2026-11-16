@@ -37,6 +37,8 @@ export interface SuggestionDTO {
   confidence: number | null
   source: string
   modelId: string | null
+  modelVersion: string | null
+  createdAt: number
 }
 
 export interface AlbumDTO {
@@ -63,6 +65,8 @@ export interface XmpStatusDTO {
   enabled: boolean
   pending: number
   failed: number
+  /** Photos with sidecar conflicts waiting for Keep / Use file / Merge (META-06). */
+  conflicts: number
 }
 
 const Name = z.string().min(1).max(300)
@@ -150,10 +154,15 @@ export const tagsMethods = {
           .max(525600 * 200)
           .optional(),
         /** Or set an exact local wall-clock time (local-as-UTC ms, the taken_local convention). */
-        setLocal: z.number().int().optional()
+        setLocal: z.number().int().optional(),
+        /** And/or set the time-zone offset in minutes east of UTC (null = unknown / remove), META-07. */
+        offsetMin: z.number().int().min(-720).max(840).nullable().optional(),
+        /** With `offsetMin`: shift the wall-clock time by the offset change so the moment in time stays the same. */
+        keepInstant: z.boolean().optional()
       })
       .strict()
-      .refine((p) => (p.deltaMinutes === undefined) !== (p.setLocal === undefined), 'Pass exactly one of deltaMinutes or setLocal')
+      .refine((p) => p.deltaMinutes === undefined || p.setLocal === undefined, 'Pass at most one of deltaMinutes or setLocal')
+      .refine((p) => p.deltaMinutes !== undefined || p.setLocal !== undefined || p.offsetMin !== undefined, 'Nothing to change')
   ),
 
   // XMP sync ------------------------------------------------------------------------------------

@@ -10,6 +10,7 @@ import {
   analysisWithInfo,
   orientBuffer,
   blurOf,
+  decodeRgb,
   cropRegion,
   dHashOf,
   dominantOf,
@@ -25,10 +26,11 @@ import {
   type ViewerJpeg
 } from './decode'
 import { closeImageio, HelperError, imageio, type HelperTranscode, type HelperVideo } from './imageio'
-import { endExiftool, readMetadata, writeSidecar, type MetadataRecord } from './metadata'
+import { endExiftool, readMetadata, readMetadataGroups, writeSidecar, type MetadataRecord } from './metadata'
 import type { WriteTags } from 'exiftool-vendored'
 import { exportFile, jpegForUpload } from './fileops'
 import { cleanupTmp } from './sources'
+import { exposureOf, type Exposure } from '@shared/exposure'
 
 /**
  * Media utility process: stateless decoders/encoders. Never writes the catalog; Core persists results.
@@ -46,6 +48,8 @@ export interface RenderResult {
   dominant: number
   phash: string
   blur: number
+  /** Under/over-exposure severities from the luminance histogram (AI-03). */
+  exposure: Exposure
   w: number
   h: number
   /** Decoder provenance + full-resolution size + video facts (stored on the photo by Core). */
@@ -74,7 +78,24 @@ const handlers = {
       dHashOf(a),
       blurOf(a)
     ])
-    return { tiers, thumbhash, dominant, phash, blur, w: a.w, h: a.h, info, analysis: p.wantAnalysis ? a : undefined }
+    return {
+      tiers,
+      thumbhash,
+      dominant,
+      phash,
+      blur,
+      exposure: exposureOf(a.data, a.w, a.h, 3),
+      w: a.w,
+      h: a.h,
+      info,
+      analysis: p.wantAnalysis ? a : undefined
+    }
+  },
+
+  /** Exposure of an already rendered thumbnail (backfill for photos rendered before exposure was measured). */
+  async exposureOfThumb(p: { data: Uint8Array }): Promise<Exposure> {
+    const px = await decodeRgb(p.data)
+    return exposureOf(px.data, px.w, px.h, 3)
   },
 
   /** Full-resolution viewer JPEG (ck://full): RAW via the sensor decode, capped at 16384 px. */
@@ -135,6 +156,9 @@ const handlers = {
       p.items.map((it) => readMetadata(it.path, it.sidecar).catch((err: unknown) => ({ error: err instanceof Error ? err.message : String(err) })))
     )
   },
+
+  /** "All Metadata" dump grouped by ExifTool group (META-03), read on demand. */
+  metadataGroups: (p: { path: string; sidecar: string | null }) => readMetadataGroups(p.path, p.sidecar),
 
   contentHash: (p: { path: string }) => blake3File(p.path),
 

@@ -6,7 +6,7 @@ import { pushUndo } from '../undo'
 import { afterUserChange } from '../mutate'
 import { notifyOrganize } from '../tags-api'
 import { addToAlbum } from '../tags/albums'
-import { groupHead, groupMemberIds } from './queries'
+import { groupHead, VISIBLE_GROUP_SQL, visibleMemberIds } from './queries'
 import { setResolved } from './store'
 
 /** Duplicate group listing and bulk resolution (keeper choice, Not duplicates, merge metadata, trash plan). */
@@ -19,7 +19,7 @@ export interface DupTarget {
 const RECLAIM_SQL = `g.total_bytes - coalesce((SELECT f.size FROM files f WHERE f.photo_id = g.keeper_photo_id AND f.role = 'primary'), 0)`
 
 function filterSql(f: { kind?: DupKind; photoIds?: number[] }): { sql: string; params: unknown[] } {
-  const parts = ['g.resolved = 0']
+  const parts = ['g.resolved = 0', VISIBLE_GROUP_SQL]
   const params: unknown[] = []
   if (f.kind) {
     parts.push('g.kind = ?')
@@ -134,7 +134,7 @@ export function listGroups(p: { kind?: DupKind; photoIds?: number[]; offset: num
     .all(...w.params, p.limit, p.offset)
   const members = new Map<number, DupMemberDTO[]>()
   for (const c of chunks(rows.map((r) => r.id))) {
-    const ms = core.sql.db.prepare<unknown[], MemberRow>(`${MEMBERS_SQL} WHERE m.group_id IN (${qs(c.length)})`).all(...c)
+    const ms = core.sql.db.prepare<unknown[], MemberRow>(`${MEMBERS_SQL} WHERE m.group_id IN (${qs(c.length)}) AND p.hidden = 0`).all(...c)
     for (const m of ms) {
       let l = members.get(m.group_id)
       if (!l) members.set(m.group_id, (l = []))
@@ -199,7 +199,7 @@ function groupMembers(groupIds: number[]): { keeper: number; others: number[] }[
   for (const gid of groupIds) {
     const g = groupHead(gid)
     if (!g || g.keeper_photo_id === null) continue
-    const ids = groupMemberIds(gid)
+    const ids = visibleMemberIds(gid)
     const keeper = g.keeper_photo_id
     if (ids.includes(keeper)) out.push({ keeper, others: ids.filter((id) => id !== keeper) })
   }

@@ -1,9 +1,9 @@
 import type { Locality, ProviderKind, ProviderParams } from '@shared/contract/llm'
-import type { ChatRequest } from './adapters'
+import type { ChatRequest, ToolCall } from './adapters'
 
 /** Core ↔ main messages for LLM requests (`main.llm.*`). Main shows consent and performs the HTTP call. */
 
-export type LlmPurpose = 'describe' | 'tags' | 'rewrite' | 'test'
+export type LlmPurpose = 'describe' | 'tags' | 'rewrite' | 'test' | 'ask' | 'summary' | 'analyze'
 
 export interface ConsentRequest {
   providerId: number
@@ -17,8 +17,8 @@ export interface ConsentRequest {
   /** Number of HTTP requests this consent covers. */
   requests: number
   photoCount: number
-  /** One image per request at most this size, or null for text-only requests. */
-  image: { maxEdge: number } | null
+  /** Images per request (each at most `maxEdge` px), or null for text-only requests. */
+  image: { maxEdge: number; perRequest: number } | null
   /** Human labels of metadata fields that may be included. */
   fields: string[]
   /** Other content (query text, vocabularies) as human labels. */
@@ -54,6 +54,10 @@ export interface LlmCall {
 
 export interface LlmCallResult {
   text: string
+  /** Functions the model asked to call (tool-calling requests only). */
+  toolCalls: ToolCall[]
+  /** Model (version) the provider reported, when it does. */
+  model?: string | null
   bytesSent: number
   latencyMs: number
 }

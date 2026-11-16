@@ -1,5 +1,6 @@
 import { RpcError } from '@shared/rpc'
 import { isLeaf, type RuleLeaf, type RuleNode, type BuiltinKey } from '@shared/query'
+import { EXPOSURE_FLAG } from '@shared/exposure'
 import { fold, nameKey, qs } from './util'
 import { asBool, asList, asNum, asStr, bad, countryCodes, dateField, ftsQuery, numeric, textCmp, type Compiled } from './rules-sql-base'
 
@@ -193,6 +194,18 @@ function leaf(l: RuleLeaf): Compiled {
         params: [minLat, maxLat, minLon, maxLon]
       }
     }
+    case 'direction': {
+      // Seeks ix_meta_gps_dir; a `between` whose min exceeds max is a range through north (e.g. 330..30).
+      const sub = (cond: string) => `p.id IN (SELECT m.photo_id FROM photo_metadata m WHERE ${cond})`
+      if (l.cmp === 'is_null') return { sql: `p.id NOT IN (SELECT m.photo_id FROM photo_metadata m WHERE m.gps_dir IS NOT NULL)`, params: [] }
+      if (l.cmp === 'between') {
+        const [a, b] = asList(l).map(Number)
+        if (!Number.isFinite(a) || !Number.isFinite(b)) bad(l)
+        if (a > b) return { sql: sub('(m.gps_dir >= ? OR m.gps_dir <= ?)'), params: [a, b] }
+      }
+      const c = numeric('m.gps_dir', l)
+      return { sql: sub(c.sql), params: c.params }
+    }
     case 'event':
       return { sql: 'p.event_id = ?', params: [asNum(l)] }
     case 'text': {
@@ -212,6 +225,21 @@ function leaf(l: RuleLeaf): Compiled {
       return numeric('(p.width * p.height / 1000000.0)', l)
     case 'blur':
       return numeric('p.blur_score', l)
+    case 'exposure_quality': {
+      // Same 0–1 severity cut-off the search tokens and the inspector use (shared/exposure.ts).
+      const v = asStr(l)
+      const cond =
+        v === 'under'
+          ? `p.exposure_under >= ${EXPOSURE_FLAG}`
+          : v === 'over'
+            ? `p.exposure_over >= ${EXPOSURE_FLAG}`
+            : v === 'ok'
+              ? `(p.exposure_under < ${EXPOSURE_FLAG} AND p.exposure_over < ${EXPOSURE_FLAG})`
+              : bad(l)
+      if (l.cmp === '=') return { sql: cond, params: [] }
+      if (l.cmp === '!=') return { sql: `NOT coalesce(${cond}, 0)`, params: [] }
+      return bad(l)
+    }
     case 'duplicate': {
       const v = asStr(l)
       if (v === 'none')
@@ -226,8 +254,29 @@ function leaf(l: RuleLeaf): Compiled {
         params: [v]
       }
     }
-    case 'ai_label':
-      return { sql: `p.id IN (SELECT al.photo_id FROM ai_labels al WHERE al.label = ? AND al.score >= ?)`, params: [asStr(l), 0] }
+    case 'ai_label': {
+      // Value: 'label' (any stored score) or ['label', minScore] with minScore 0–1 (calibrated zero-shot score).
+      const [label, min] = Array.isArray(l.value) ? l.value : [l.value, 0]
+      const minScore = Number(min)
+      if (typeof label !== 'string' || !label.trim() || !Number.isFinite(minScore)) bad(l)
+      return {
+        sql: `p.id IN (SELECT al.photo_id FROM ai_labels al WHERE al.label = ? AND al.score >= ?)`,
+        params: [label.trim().toLowerCase(), Math.min(1, Math.max(0, minScore))]
+      }
+    }
+    case 'custom_label': {
+      if (l.cmp === 'is_null' || l.cmp === 'not_null')
+        return { sql: `${l.cmp === 'is_null' ? 'NOT ' : ''}EXISTS (SELECT 1 FROM photo_custom_labels pcl WHERE pcl.photo_id = p.id)`, params: [] }
+      const vals = asList(l)
+      const ids = vals.filter((v): v is number => typeof v === 'number')
+      const names = vals.filter((v): v is string => typeof v === 'string').map((s) => fold(s.trim()))
+      const neg = l.cmp === 'not_has' || l.cmp === '!=' || l.cmp === 'not_in'
+      return {
+        sql: `p.id ${neg ? 'NOT IN' : 'IN'} (SELECT pcl.photo_id FROM photo_custom_labels pcl WHERE pcl.label_id IN
+               (SELECT id FROM custom_labels WHERE id IN (${qs(ids.length)}) OR name_fold IN (${qs(names.length)})))`,
+        params: [...ids, ...names]
+      }
+    }
     case 'missing':
       return {
         sql: `${asBool(l) ? '' : 'NOT '}EXISTS (SELECT 1 FROM files f WHERE f.photo_id = p.id AND f.role = 'primary' AND f.status = 'missing')`,

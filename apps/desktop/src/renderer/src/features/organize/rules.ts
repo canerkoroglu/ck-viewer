@@ -2,7 +2,7 @@ import { RULE_CMPS, RULE_FIELDS, isLeaf, type RuleCmp, type RuleField, type Rule
 
 /** Smart-album rule editing (pure): the field catalogue the editor offers, default values, group modes, normalisation. */
 
-export type FieldKind = 'stars' | 'number' | 'text' | 'enum' | 'bool' | 'date' | 'tag' | 'album' | 'folder' | 'size'
+export type FieldKind = 'stars' | 'number' | 'text' | 'enum' | 'bool' | 'date' | 'tag' | 'album' | 'folder' | 'size' | 'ai_label'
 
 export interface CmpOption {
   cmp: RuleCmp
@@ -72,6 +72,18 @@ export const FIELDS: FieldDef[] = [
     group: 'Rating & labels'
   },
   { field: 'favorite', label: 'Favorite', kind: 'bool', cmps: BOOL, group: 'Rating & labels' },
+  {
+    field: 'custom_label',
+    label: 'Custom label',
+    kind: 'text',
+    cmps: [
+      { cmp: 'has', label: 'is' },
+      { cmp: 'not_has', label: 'is not' },
+      { cmp: 'not_null', label: 'has any' },
+      { cmp: 'is_null', label: 'has none' }
+    ],
+    group: 'Rating & labels'
+  },
   {
     field: 'tag',
     label: 'Tag',
@@ -146,6 +158,18 @@ export const FIELDS: FieldDef[] = [
   { field: 'megapixels', label: 'Megapixels', kind: 'number', unit: 'MP', cmps: NUM, group: 'File' },
   { field: 'blur', label: 'Sharpness score', kind: 'number', cmps: NUM, group: 'File' },
   {
+    field: 'exposure_quality',
+    label: 'Exposure',
+    kind: 'enum',
+    cmps: IS,
+    options: [
+      { value: 'under', label: 'underexposed' },
+      { value: 'over', label: 'overexposed' },
+      { value: 'ok', label: 'well exposed' }
+    ],
+    group: 'File'
+  },
+  {
     field: 'duplicate',
     label: 'Duplicate',
     kind: 'enum',
@@ -164,10 +188,11 @@ export const FIELDS: FieldDef[] = [
   { field: 'country', label: 'Country', kind: 'text', cmps: TEXT.slice(0, 3), group: 'Places & people' },
   { field: 'admin1', label: 'Region', kind: 'text', cmps: TEXT.slice(0, 3), group: 'Places & people' },
   { field: 'city', label: 'City', kind: 'text', cmps: TEXT.slice(0, 3), group: 'Places & people' },
+  { field: 'direction', label: 'Camera direction', kind: 'number', unit: '°', cmps: NUM, group: 'Places & people' },
   { field: 'has_faces', label: 'Has faces', kind: 'bool', cmps: BOOL, group: 'Places & people' },
   { field: 'face_count', label: 'Number of faces', kind: 'number', cmps: NUM, group: 'Places & people' },
   { field: 'unnamed_faces', label: 'Has unnamed faces', kind: 'bool', cmps: BOOL, group: 'Places & people' },
-  { field: 'ai_label', label: 'AI label', kind: 'text', cmps: [{ cmp: '=', label: 'is' }], group: 'Other' },
+  { field: 'ai_label', label: 'AI label', kind: 'ai_label', cmps: [{ cmp: '=', label: 'is' }], group: 'Other' },
   {
     field: 'text',
     label: 'Any text',
@@ -227,6 +252,8 @@ export function defaultValue(def: FieldDef, cmp: RuleCmp, now = new Date()): Rul
       return cmp === 'between' ? [0, 100] : 0
     case 'text':
       return ''
+    case 'ai_label':
+      return ['', 0.5]
   }
 }
 
@@ -248,6 +275,12 @@ export function changeCmp(leaf: RuleLeaf, cmp: RuleCmp): RuleLeaf {
 export function valueList(v: RuleValue): (string | number)[] {
   if (Array.isArray(v)) return v
   return typeof v === 'string' || typeof v === 'number' ? [v] : []
+}
+
+/** AI-label rule value → [label, minimum score 0–1]; a bare label (search syntax, older rules) means any stored score. */
+export function aiLabelValue(v: RuleValue): [string, number] {
+  if (Array.isArray(v)) return [String(v[0] ?? ''), Number(v[1] ?? 0) || 0]
+  return [typeof v === 'string' ? v : '', 0]
 }
 
 /** A NOT node is shown as a group with "none" semantics: not(or(...)). */
@@ -275,6 +308,8 @@ export function forEditor(node: RuleNode): RuleNode {
     if ((node.field === 'label' || node.field === 'flag') && isNullCmp(node.cmp))
       return { field: node.field, cmp: node.cmp === 'is_null' ? '=' : '!=', value: 'none' }
     if (node.field === 'tag' && !Array.isArray(node.value) && node.value !== null && typeof node.value !== 'boolean') return { ...node, value: [node.value] }
+    if (node.field === 'ai_label') return { ...node, value: aiLabelValue(node.value) }
+    if (node.field === 'custom_label' && Array.isArray(node.value) && node.value.length === 1) return { ...node, value: String(node.value[0]) }
     return node
   }
   if (node.op === 'not') return { op: 'not', rule: forEditor(node.rule) }
@@ -288,6 +323,7 @@ export function prune(node: RuleNode): RuleNode | null {
     if (def && (def.kind === 'tag' || def.kind === 'album') && Array.isArray(node.value) && !node.value.length) return null
     if (def?.kind === 'folder' && !node.value) return null
     if (def?.kind === 'text' && !isNullCmp(node.cmp) && !String(node.value ?? '').trim()) return null
+    if (def?.kind === 'ai_label' && !aiLabelValue(node.value)[0].trim()) return null
     return node
   }
   if (node.op === 'not') {

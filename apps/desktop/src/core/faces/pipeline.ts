@@ -7,7 +7,7 @@ import { chunks, qs } from '../util'
 import { log } from '../../node/log'
 import type { RgbImage } from '../../media/decode'
 import type { DetectedFace, EmbedFaceIn, EmbedFaceOut } from '../../ai/features/faces'
-import { DETECTOR, FAST, HQ, hqAvailable, kpsFromBlob, kpsToBlob, requirePath } from './state'
+import { DETECTOR, FAST, HQ, getState, hqAvailable, kpsFromBlob, kpsToBlob, requirePath } from './state'
 import { iou, matchBoxes, parseAltBox, type Box } from './geom'
 import { inTx, refreshFaceCounts } from './people'
 import { ensureActiveModel, recognize, refreshPrototypes } from './recognize'
@@ -290,7 +290,8 @@ registerTask({
   batch: 4,
   background: true,
   after: ['faces'],
-  enabled: () => setting('faces.enabled') && setting('faces.highAccuracy') && isInstalled(HQ),
+  // 'hq.deferred': the user chose "Later" when asked before re-indexing (people.hqReindex).
+  enabled: () => setting('faces.enabled') && setting('faces.highAccuracy') && isInstalled(HQ) && getState('hq.deferred') !== '1',
   scopeSql: `${ROOT_SCOPE} AND coalesce(p.face_count, 0) > 0`,
   async run(ids) {
     const errors = new Map<number, string | null>()

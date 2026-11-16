@@ -13,6 +13,9 @@ import { resolveHome } from '../events/store'
 import { geocoder, geocodePhotos, placeDto } from '../geo/service'
 import { areaIds, clusters, invalidateMapIndex, noLocationIds } from '../geo/clusters'
 import { clearLocation, revertLocation, setLocation } from '../geo/locations'
+import { cancelPack, deletePack, estimatePack, listPacks, resumePack, startPack } from '../geo/packs'
+import { searchOnline } from '../geo/online'
+import { setting } from '../settings'
 
 /** Map, places, geocoding — feature module (handlers + init). */
 
@@ -90,7 +93,32 @@ export const handlers: HandlerModule = {
       home: home ? { lat: home.lat, lon: home.lon, label: home.label, source: home.source } : null,
       ungeocoded
     }
-  }
+  },
+  'geo.searchOnline': ({ text, limit }) =>
+    searchOnline(text, limit, {
+      enabled: setting('geo.onlineSearch'),
+      provider: setting('geo.onlineProvider'),
+      isOffline: () => core.main.call<boolean>('main.isOffline', {}),
+      fetchJson: (url) => core.main.call<unknown>('main.fetchJson', { url, purpose: 'place search' }, { timeoutMs: 20000 })
+    }),
+  'geo.packs.list': () => listPacks(),
+  'geo.packs.estimate': (area) => estimatePack(area),
+  'geo.packs.download': (spec) => startPack(spec),
+  'geo.packs.resume': ({ id }) => resumePack(id),
+  'geo.packs.cancel': ({ id }) => cancelPack(id),
+  'geo.packs.delete': ({ id }) => deletePack(id)
+}
+
+const GB = 1024 ** 3
+const EVICT_EVERY_MS = 10 * 60000
+let lastEvict = 0
+/** Keep the viewed-tile cache within `map.cacheGB` (main deletes the oldest-fetched; offline area packs are exempt). */
+function evictTileCache(): void {
+  lastEvict = Date.now()
+  void core.main
+    .call<{ removed: number; total: number }>('main.mapCache.evict', { budget: setting('map.cacheGB') * GB }, { timeoutMs: 120000 })
+    .then((r) => r.removed && log.info('map tile cache trimmed', r))
+    .catch((err: unknown) => log.warn('map tile cache eviction failed', String(err)))
 }
 
 let geoChangedTimer: NodeJS.Timeout | undefined
@@ -149,6 +177,10 @@ export function init(): void {
   core.hooks.on('photos.added', () => invalidateMapIndex())
   core.hooks.on('photos.removed', () => geoChanged())
   core.hooks.on('photos.userChanged', () => invalidateMapIndex())
+  core.hooks.on('idle.tick', () => {
+    if (Date.now() - lastEvict >= EVICT_EVERY_MS) evictTileCache()
+  })
+  core.hooks.on('settings.changed', ({ key }) => key === 'map.cacheGB' && evictTileCache())
 
   // FTS: country names (ISO code alone is not searchable as "Italy") plus city/region.
   addFtsContributor((ids) => {

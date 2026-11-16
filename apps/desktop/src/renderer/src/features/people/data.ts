@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { EventName } from '@shared/contract'
-import type { PeopleSummaryDTO, PersonDTO } from '@shared/contract/people'
+import type { MergeSuggestionDTO, PeopleSummaryDTO, PersonDTO } from '@shared/contract/people'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged, toastError } from '../../lib/report'
 import { undoAction } from '../../lib/actions'
 import { useApp } from '../../stores/app'
+import { dropSummary } from './logic'
+import { useFaceUi } from './store'
 
 /** Data hooks and shared actions for the people feature. */
 
@@ -46,6 +48,15 @@ export const usePeople = (includeHidden = false) => useLive<PersonDTO[]>(() => r
 export const useSummary = () =>
   useLive<PeopleSummaryDTO | null>(() => rpc('people.summary', {}), ['people.changed', 'settings.changed', 'ai.models.changed'], null)
 
+/** Likely duplicates (all, or those involving `personId`); off while recognition is off. */
+export const useMergeSuggestions = (enabled: boolean, personId?: number) =>
+  useLive<MergeSuggestionDTO[]>(
+    () => (enabled ? rpc('people.mergeSuggestions', personId ? { personId, limit: 10 } : { limit: 20 }) : Promise.resolve([])),
+    ['people.changed'],
+    [],
+    [enabled, personId]
+  )
+
 /** Run a people mutation with a success toast (+ Undo) or an error toast. */
 export async function act<T>(fn: () => Promise<T>, message: string | ((r: T) => string), undoable = true): Promise<T | null> {
   try {
@@ -70,4 +81,29 @@ export function openCluster(id: number): void {
 
 export function personPhotos(p: { id: number; name: string }): void {
   useApp.getState().go({ view: 'browse', source: { kind: 'person', id: p.id }, label: p.name })
+}
+
+/**
+ * Photos dropped onto a person (BRW-09): unambiguous faces are assigned; photos with no or several open faces open
+ * in the viewer with face boxes, where clicking a box (or drawing one) assigns that face to the person.
+ */
+export async function dropOnPerson(p: { id: number; name: string }, photoIds: number[]): Promise<void> {
+  try {
+    const r = await rpc('people.dropPhotos', { personId: p.id, photoIds })
+    const st = useApp.getState()
+    st.toast(dropSummary(p.name, r), 'success', r.assigned ? { label: 'Undo', run: () => void undoAction() } : undefined)
+    if (!r.ambiguous.length) return
+    useFaceUi.getState().set({ boxes: true, assignTo: { personId: p.id, name: p.name } })
+    const label = `Pick ${p.name}’s face`
+    st.go({ view: 'browse', source: { kind: 'ids', ids: r.ambiguous, label }, label })
+    useApp.getState().set('viewerOpen', true)
+    // Picking ends with the viewer (or Escape in the overlay).
+    const off = useApp.subscribe((s) => {
+      if (s.viewerOpen) return
+      off()
+      useFaceUi.getState().set({ assignTo: null })
+    })
+  } catch (e) {
+    toastError(e, 'people.dropPhotos')
+  }
 }

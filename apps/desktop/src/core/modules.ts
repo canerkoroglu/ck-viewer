@@ -15,6 +15,8 @@ import * as fileops from './features/fileops'
 import * as llm from './features/llm'
 import * as memories from './features/memories'
 import * as stacks from './features/stacks'
+import * as labels from './features/labels'
+import * as cache from './features/cache'
 
 export interface CoreModule {
   handlers: HandlerModule
@@ -38,5 +40,7 @@ export const coreModules: Record<string, CoreModule> = {
   fileops,
   llm,
   memories,
-  stacks
+  stacks,
+  labels,
+  cache
 }

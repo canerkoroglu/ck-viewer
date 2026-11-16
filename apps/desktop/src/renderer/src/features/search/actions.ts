@@ -1,4 +1,4 @@
-import { parseSearch } from '@shared/search-syntax'
+import { routeSearch, type RoutedSearch } from '@shared/search-route'
 import { toastError } from '../../lib/report'
 import { selectedIds } from '../../lib/actions'
 import { useApp } from '../../stores/app'
@@ -26,11 +26,14 @@ export async function findSimilar(ids?: number[]): Promise<void> {
  * search box and filter the ranked results.
  */
 export function searchSemantic(query: string): void {
-  const parsed = parseSearch(query)
-  const text = parsed.text.trim()
-  if (!text) return
+  const r = routeSearch(query, '', true)
+  if (r.semantic) openRoutedSearch(r)
+}
+
+/** Runs a routed search (SRCH-06): free text as a semantic source when routed there, tokens/keywords in the search box. */
+export function openRoutedSearch(r: RoutedSearch): void {
   const st = useApp.getState()
-  st.go({ view: 'browse', source: { kind: 'semantic', text: text.slice(0, 500) }, label: `“${text}”` })
-  const tokens = parsed.chips.map((c) => c.token).join(' ')
-  if (tokens) st.setSearch(tokens)
+  if (r.semantic) st.go({ view: 'browse', source: { kind: 'semantic', text: r.semantic }, label: `“${r.semantic}”` })
+  else if (st.nav.view !== 'browse') st.go({ view: 'browse' })
+  if (r.search || !r.semantic) st.setSearch(r.search)
 }

@@ -6,9 +6,9 @@ import { rpc } from '../../lib/rpc'
 import { fmtCount } from '../../lib/format'
 import { logged, reportError } from '../../lib/report'
 import { useApp } from '../../stores/app'
-import { Button, Tabs } from '../../components/ui'
+import { Button, Tabs, Toggle } from '../../components/ui'
 import { prefetchLocations } from './hoverSync'
-import { STRIP_LIMIT, stripRule, type StripTab } from './mapModel'
+import { STRIP_LIMIT, stripRule, withArea, type StripTab } from './mapModel'
 import { StripTile } from './StripTile'
 
 /** Bottom strip of the map view: photos in view/area, and photos without location (drag onto the map). */
@@ -17,7 +17,9 @@ export function AreaStrip({
   viewport,
   spec,
   rev,
-  onClearArea
+  onClearArea,
+  live,
+  onToggleLive
 }: {
   area: BBox | null
   viewport: BBox
@@ -25,6 +27,9 @@ export function AreaStrip({
   /** The map's latest clusters: the strip refetches whenever the map refreshes (geo / library changes). */
   rev: ClustersDTO | null
   onClearArea: () => void
+  /** A selected area filters the main grid as it changes (GEO-02). */
+  live: boolean
+  onToggleLive: () => void
 }) {
   const [tab, setTab] = useState<StripTab>('area')
   const [res, setRes] = useState<AreaPhotosDTO | null>(null)
@@ -47,12 +52,12 @@ export function AreaStrip({
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- `rev` is the refresh trigger (not read).
   }, [tab, bbox, spec, rev])
 
-  /** Hand the same query to the grid, narrowed by a bbox / no-location rule (filters stay editable there). */
+  /** Hand the same query to the grid, narrowed by the area / a bbox / no-location rule (filters stay editable there). */
   const showInGrid = () => {
     const st = useApp.getState()
-    const rule = stripRule(tab, bbox)
+    const filters = tab === 'area' && area ? withArea(spec.rules ?? null, area) : spec.rules ? and(spec.rules, stripRule(tab, bbox)) : stripRule(tab, bbox)
     st.go({ view: 'browse', source: spec.source, label: tab === 'area' ? (area ? 'Map area' : 'Photos in this area') : 'Without location' })
-    st.setFilters(spec.rules ? and(spec.rules, rule) : rule)
+    st.setFilters(filters)
     st.setSearch(spec.text ?? '')
   }
 
@@ -69,6 +74,12 @@ export function AreaStrip({
         />
         {tab === 'nogps' && <span className="text-[11px] text-faint">Drag photos onto the map to set their location</span>}
         <div className="flex-1" />
+        {tab === 'area' && (
+          <span className="flex items-center gap-1.5 text-[11px] text-muted" title="A selected area filters the main grid as you draw it">
+            <Toggle checked={live} onChange={onToggleLive} label="Filter grid by area" />
+            Filter grid by area
+          </span>
+        )}
         {area && tab === 'area' && (
           <Button size="sm" variant="ghost" onClick={onClearArea}>
             Clear area

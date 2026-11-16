@@ -45,6 +45,9 @@ interface FactRow {
   mtime_ms: number
   tags: number
   albums: number
+  blur_score: number | null
+  exposure: number | null
+  face_focus: number | null
 }
 
 export function keeperFacts(ids: number[]): Map<number, KeeperFacts> {
@@ -54,7 +57,9 @@ export function keeperFacts(ids: number[]): Map<number, KeeperFacts> {
       .prepare<unknown[], FactRow>(
         `SELECT p.id, p.width AS w, p.height AS h, f.size, p.rating, p.color_label, p.flag, p.favorite, p.title, p.caption, p.taken_local, f.mtime_ms,
            (SELECT count(*) FROM photo_tags t WHERE t.photo_id = p.id AND t.status = 'accepted') AS tags,
-           (SELECT count(*) FROM album_photos a WHERE a.photo_id = p.id) AS albums
+           (SELECT count(*) FROM album_photos a WHERE a.photo_id = p.id) AS albums,
+           p.blur_score, max(p.exposure_under, p.exposure_over) AS exposure,
+           (SELECT max(coalesce(fc.eyes_sharpness, fc.sharpness)) FROM faces fc WHERE fc.photo_id = p.id AND fc.assignment <> 'ignored') AS face_focus
          FROM photos p JOIN files f ON f.photo_id = p.id AND f.role = 'primary' WHERE p.id IN (${qs(c.length)})`
       )
       .all(...c)
@@ -70,7 +75,17 @@ export function keeperFacts(ids: number[]): Map<number, KeeperFacts> {
         (r.caption ? 1 : 0) -
         (r.flag === 'reject' ? 2 : 0)
       const times = [r.taken_local, r.mtime_ms].filter((t): t is number => typeof t === 'number' && t > 0)
-      out.set(r.id, { id: r.id, w: r.w, h: r.h, size: r.size, meta, age: times.length ? Math.min(...times) : null })
+      out.set(r.id, {
+        id: r.id,
+        w: r.w,
+        h: r.h,
+        size: r.size,
+        meta,
+        age: times.length ? Math.min(...times) : null,
+        blur: r.blur_score,
+        faceFocus: r.face_focus,
+        exposure: r.exposure
+      })
     }
   }
   return out
@@ -78,9 +93,9 @@ export function keeperFacts(ids: number[]): Map<number, KeeperFacts> {
 
 const totalBytes = (ids: number[], facts: Map<number, KeeperFacts>) => ids.reduce((s, id) => s + (facts.get(id)?.size ?? 0), 0)
 
-function autoKeeper(ids: number[], facts: Map<number, KeeperFacts>): number {
+function autoKeeper(ids: number[], facts: Map<number, KeeperFacts>, kind: DupKind): number {
   const f = ids.map((id) => facts.get(id)).filter((x): x is KeeperFacts => !!x)
-  return f.length ? pickKeeper(f) : ids[0]
+  return f.length ? pickKeeper(f, kind) : ids[0]
 }
 
 /** Recompute `photos.dup_group_id` for the given photos (all photos with any membership when omitted). */
@@ -143,14 +158,15 @@ export function persistGroups(cands: Candidate[]): PersistResult {
       const hit = open.get(`${c.kind}|${c.ids.join(',')}`)
       if (hit) {
         matched.add(hit.id)
-        const keeper = hit.keeper_manual && hit.keeper_photo_id !== null && c.ids.includes(hit.keeper_photo_id) ? hit.keeper_photo_id : autoKeeper(c.ids, facts)
+        const keeper =
+          hit.keeper_manual && hit.keeper_photo_id !== null && c.ids.includes(hit.keeper_photo_id) ? hit.keeper_photo_id : autoKeeper(c.ids, facts, c.kind)
         const r = updGroup.run(keeper, totalBytes(c.ids, facts), c.score, hit.id)
         if (keeper !== hit.keeper_photo_id) res.updated += r.changes
         for (const id of c.ids) updMember.run(c.distance.get(id) ?? null, hit.id, id)
         continue
       }
       if (suppressed(c)) continue
-      const gid = Number(insGroup.run(c.kind, autoKeeper(c.ids, facts), c.ids.length, totalBytes(c.ids, facts), c.score, now).lastInsertRowid)
+      const gid = Number(insGroup.run(c.kind, autoKeeper(c.ids, facts, c.kind), c.ids.length, totalBytes(c.ids, facts), c.score, now).lastInsertRowid)
       for (const id of c.ids) insMember.run(gid, id, c.distance.get(id) ?? null)
       res.added++
     }
@@ -195,7 +211,7 @@ export function removePhotos(ids: number[]): boolean {
       const keepOld = g.keeper_photo_id !== null && left.includes(g.keeper_photo_id)
       core.sql
         .q('UPDATE duplicate_groups SET member_count = ?, total_bytes = ?, keeper_photo_id = ?, keeper_manual = ? WHERE id = ?')
-        .run(left.length, totalBytes(left, facts), keepOld ? g.keeper_photo_id : autoKeeper(left, facts), keepOld ? g.keeper_manual : 0, gid)
+        .run(left.length, totalBytes(left, facts), keepOld ? g.keeper_photo_id : autoKeeper(left, facts, g.kind), keepOld ? g.keeper_manual : 0, gid)
     }
     refreshPrimary(touched)
   })

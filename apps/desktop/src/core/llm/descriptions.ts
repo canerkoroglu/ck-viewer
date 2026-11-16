@@ -17,6 +17,8 @@ interface DescRow {
   provider_id: number | null
   provider_name: string | null
   status: AiDescriptionDTO['status']
+  model_version: string | null
+  confidence: number | null
   created_at: number
 }
 
@@ -37,6 +39,8 @@ export function descriptions(photoId: number): AiDescriptionDTO[] {
     providerId: r.provider_id,
     providerName: r.provider_name,
     status: r.status,
+    modelVersion: r.model_version ?? null,
+    confidence: r.confidence ?? null,
     createdAt: r.created_at
   }))
 }

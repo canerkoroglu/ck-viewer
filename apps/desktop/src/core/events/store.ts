@@ -2,7 +2,6 @@ import { core } from '../ctx'
 import { setting } from '../settings'
 import { countryNameOf } from '../util'
 import { log } from '../../node/log'
-import { setExternalJob } from '../scheduler'
 import { geocoder } from '../geo/service'
 import { computeEvents, detectHome, TRIP_GAP_MS, type ComputedEvent, type EvPhoto, type LatLon } from './segment'
 
@@ -119,7 +118,6 @@ export function recomputeEvents(range?: { from: number; to: number }): Recompute
   running = true
   const t0 = Date.now()
   const full = !range
-  if (full) setExternalJob('events', { label: 'Finding events & trips', done: 0, total: 1, failed: 0, rate: 0, etaSec: null, state: 'running' })
   try {
     if (full) invalidateHome()
     const home = resolveHome()
@@ -157,7 +155,6 @@ export function recomputeEvents(range?: { from: number; to: number }): Recompute
     return res
   } finally {
     running = false
-    if (full) setExternalJob('events', null)
   }
 }
 

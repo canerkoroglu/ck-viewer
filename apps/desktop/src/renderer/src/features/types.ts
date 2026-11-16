@@ -26,6 +26,8 @@ export interface FeatureModule {
   views?: Partial<Record<CenterViewKey, ComponentType>>
   /** Inspector panels, sorted by `order` (Rating = 10, Description = 30, Camera = 70, File = 80). */
   inspector?: { order: number; Component: ComponentType<InspectorProps> }[]
+  /** Rows above the browse grid (e.g. collection summaries), sorted by `order`; each renders nothing when not relevant. */
+  browseHeaders?: { order: number; Component: ComponentType }[]
   /** Settings sections, sorted by `order`. */
   settings?: { order: number; title: string; Component: ComponentType }[]
   /** Handlers for main-menu commands (see MenuCommand in shared/native.ts). */

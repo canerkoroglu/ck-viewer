@@ -50,7 +50,7 @@ describe('catalog restore on next start', () => {
     thumbs.close()
     writeFileSync(join(catalogDir, RESTORE_MARKER), JSON.stringify({ file: 'catalog-20260101-000000.sqlite', requestedAt: 1 }))
 
-    const r = applyPendingRestore(catalogDir, backupDir, latest)
+    const r = applyPendingRestore(catalogDir, backupDir, latest, join(root, 'cache'))
     expect(r?.ok).toBe(true)
     expect(photos(join(catalogDir, 'catalog.sqlite'))).toEqual(['a'])
     expect(r?.savedAs).toMatch(/^catalog-before-restore-\d{8}-\d{6}\.sqlite$/)
@@ -63,7 +63,7 @@ describe('catalog restore on next start', () => {
   })
 
   it('does nothing without a marker', () => {
-    expect(applyPendingRestore(catalogDir, backupDir, latest)).toBeNull()
+    expect(applyPendingRestore(catalogDir, backupDir, latest, join(root, 'cache'))).toBeNull()
   })
 
   it('rejects path traversal and keeps the current catalog', () => {
@@ -71,7 +71,7 @@ describe('catalog restore on next start', () => {
     addPhoto(db, 'a')
     db.close()
     writeFileSync(join(catalogDir, RESTORE_MARKER), JSON.stringify({ file: '../catalog/catalog.sqlite', requestedAt: 1 }))
-    const r = applyPendingRestore(catalogDir, backupDir, latest)
+    const r = applyPendingRestore(catalogDir, backupDir, latest, join(root, 'cache'))
     expect(r?.ok).toBe(false)
     expect(photos(join(catalogDir, 'catalog.sqlite'))).toEqual(['a'])
     expect(existsSync(join(catalogDir, RESTORE_MARKER))).toBe(false)
@@ -86,7 +86,7 @@ describe('catalog restore on next start', () => {
     newer.pragma(`user_version = ${latest + 1}`)
     newer.close()
     writeFileSync(join(catalogDir, RESTORE_MARKER), JSON.stringify({ file: 'catalog-newer.sqlite', requestedAt: 1 }))
-    const r = applyPendingRestore(catalogDir, backupDir, latest)
+    const r = applyPendingRestore(catalogDir, backupDir, latest, join(root, 'cache'))
     expect(r?.ok).toBe(false)
     expect(r?.error).toMatch(/newer/)
     expect(photos(join(catalogDir, 'catalog.sqlite'))).toEqual(['a'])

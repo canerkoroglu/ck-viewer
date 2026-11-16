@@ -115,9 +115,9 @@ export class Sql {
   }
 }
 
-export function openCatalog(dir: string, backupDir: string): Sql {
+export function openCatalog(dir: string, backupDir: string, cacheDir: string): Sql {
   // LIB-11: swap in a backup the user chose to restore (before migrations, which then upgrade it).
-  applyPendingRestore(dir, backupDir, loadMigrations().at(-1)?.version ?? 0)
+  applyPendingRestore(dir, backupDir, loadMigrations().at(-1)?.version ?? 0, cacheDir)
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'catalog.sqlite')
   const fresh = !existsSync(file)

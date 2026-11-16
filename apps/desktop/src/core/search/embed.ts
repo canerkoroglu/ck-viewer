@@ -1,5 +1,5 @@
 import { core } from '../ctx'
-import { registerTask } from '../scheduler'
+import { enqueue, registerTask } from '../scheduler'
 import { getAnalysis } from '../photos'
 import { setting } from '../settings'
 import { log } from '../../node/log'
@@ -41,6 +41,12 @@ registerTask({
     if (!items.length) return errors
     await core.ai.call<number[]>('clip.embedImages', { modelId: SIGLIP, vision: files.vision, items }, { timeoutMs: 120_000 })
     requestScan(30_000)
+    // A new embedding means new zero-shot labels (search/labels.ts; no-op while tag suggestions are off).
+    enqueue(
+      'labels',
+      items.map((i) => i.photoId),
+      true
+    )
     log.debug('embedded', { n: items.length })
     return errors
   }

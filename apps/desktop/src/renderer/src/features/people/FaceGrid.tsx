@@ -22,7 +22,7 @@ export function FaceGrid({
   personId,
   size = 104,
   actions = ['move', 'new', 'reject', 'ignore'],
-  extra,
+  renderExtra,
   onSelection
 }: {
   faces: FaceItemDTO[]
@@ -30,7 +30,8 @@ export function FaceGrid({
   personId?: number
   size?: number
   actions?: ('move' | 'new' | 'reject' | 'ignore' | 'confirm')[]
-  extra?: (selected: number[], clear: () => void) => ReactNode
+  /** Extra toolbar content for the current selection. */
+  renderExtra?: (selected: number[], clear: () => void) => ReactNode
   onSelection?: (ids: number[]) => void
 }) {
   const [sel, setSel] = useState<ReadonlySet<number>>(new Set())
@@ -121,7 +122,7 @@ export function FaceGrid({
                 <EyeOff size={12} /> Ignore
               </Button>
             )}
-            {extra?.(ids, clear)}
+            {renderExtra?.(ids, clear)}
             <Button size="sm" variant="ghost" onClick={clear}>
               <X size={12} /> Clear
             </Button>

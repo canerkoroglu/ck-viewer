@@ -7,7 +7,7 @@ import { detectFaces, iou, type Detection, type RgbImage, type YunetOutputs } fr
 import { alignFace, flipRgb } from '../faces/align'
 import { EMBEDDERS, faceQuality, heuristicLandmarks, l2normalize, toTensor, type FaceQuality } from '../faces/embed'
 import { FaceStore } from '../faces/store'
-import { clusterFaces, computePrototypes, incrementalCluster, matchFace, type Candidate, type ClusterInput } from '../faces/cluster'
+import { clusterFaces, computePrototypes, incrementalCluster, matchFace, personPairs, type Candidate, type ClusterInput } from '../faces/cluster'
 
 /**
  * AI handlers for faces (called by Core over MessagePort): detection, alignment + embedding, prototypes, matching,
@@ -253,6 +253,11 @@ export const handlers: Record<string, Handler> = {
       await yieldNow()
     }
     return out.sort((a, b) => a.faceId - b.faceId)
+  },
+
+  /** People whose prototypes are close (merge suggestions): [a, b, score], a < b, best first. */
+  async 'faces.personPairs'(p: { model: string; minScore: number }): Promise<[number, number, number][]> {
+    return personPairs(await store.prototypes(p.model), p.minScore, yieldNow)
   },
 
   async 'faces.cluster'(p: { model: string; faceIds: number[]; photos: number[]; t: number; minFaces: number }): Promise<number[][]> {

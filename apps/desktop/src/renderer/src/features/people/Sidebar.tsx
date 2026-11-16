@@ -3,10 +3,10 @@ import { ChevronDown, ChevronRight, Focus, ScanFace, UserRoundSearch, Users } fr
 import { SidebarAction, SidebarItem, SidebarSection } from '../../components/Sidebar'
 import { native, rpc } from '../../lib/rpc'
 import { useApp } from '../../stores/app'
-import { act, personPhotos, usePeople, useSummary } from './data'
+import { act, dropOnPerson, personPhotos, usePeople, useSummary } from './data'
 import { FaceThumb } from './parts'
 
-/** Sidebar "People" section: named people with counts, unknown clusters, review queue badge, focus check. */
+/** Sidebar "People" section: named people with counts (photo drop targets), unknown clusters, review queue badge, focus check. */
 
 const SHOWN = 8
 
@@ -44,6 +44,7 @@ export function PeopleSidebar() {
           count={p.photoCount}
           source={{ kind: 'person', id: p.id }}
           onContextMenu={() => void menu(p)}
+          onDropPhotos={(ids) => void dropOnPerson(p, ids)}
         />
       ))}
       {people.length > SHOWN && (

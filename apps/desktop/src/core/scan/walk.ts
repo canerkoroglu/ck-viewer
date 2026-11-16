@@ -1,9 +1,10 @@
 import { opendir, lstat, open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createXXHash128, type IHasher } from 'hash-wasm'
-import { extOf, isExcludedDir, mediaTypeOf } from '@shared/formats'
+import { extOf, mediaTypeOf } from '@shared/formats'
 import { extractExifThumb } from '@shared/exif-thumb'
 import type { Fingerprint, FoundFile } from './plan'
+import type { PathFilter } from './patterns'
 
 /** File-system side of the scanner: directory listing, lstat, xxh3-128 quick fingerprint (+ embedded EXIF thumbnail). */
 
@@ -54,17 +55,21 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Pr
   return out
 }
 
-/** Walkable sub-directories and media/sidecar file names of a directory (hidden and AppleDouble files skipped). Throws when unreadable. */
-export async function listFolder(abs: string): Promise<{ subdirs: string[]; files: string[] }> {
+/**
+ * Walkable sub-directories and media/sidecar file names of the folder at `rel` (include/exclude patterns applied,
+ * AppleDouble files skipped). Throws when unreadable.
+ */
+export async function listFolder(abs: string, rel: string, filter: PathFilter): Promise<{ subdirs: string[]; files: string[] }> {
   const subdirs: string[] = []
   const files: string[] = []
   const dir = await opendir(abs, { bufferSize: 256 })
   for await (const ent of dir) {
+    const childRel = rel ? `${rel}/${ent.name}` : ent.name
     if (ent.isDirectory()) {
-      if (!isExcludedDir(ent.name)) subdirs.push(ent.name)
-    } else if (ent.isFile() && !ent.name.startsWith('._') && !ent.name.startsWith('.')) {
+      if (filter.walkDir(childRel)) subdirs.push(ent.name)
+    } else if (ent.isFile() && !ent.name.startsWith('._')) {
       const ext = extOf(ent.name)
-      if (mediaTypeOf(ext) || ext === 'xmp') files.push(ent.name)
+      if ((mediaTypeOf(ext) || ext === 'xmp') && filter.takeFile(childRel, ext === 'xmp')) files.push(ent.name)
     }
   }
   return { subdirs, files }

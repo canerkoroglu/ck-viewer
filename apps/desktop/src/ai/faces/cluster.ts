@@ -118,6 +118,42 @@ export function matchFace(v: Float32Array, protos: Prototype[], topK = 5): Candi
   return out.sort((a, b) => b.score - a.score || a.personId - b.personId).slice(0, topK)
 }
 
+const CENTROID_SLACK = 0.15
+
+/**
+ * Person pairs whose prototypes are close (merge suggestions): score = 0.7 · best medoid–medoid cosine + 0.3 ·
+ * centroid cosine (same blend as matchFace), ≥ minScore. Centroids average out per-face noise, so two groups of one
+ * person have centroids at least about as close as their faces; pairs with centroids well below minScore are skipped.
+ * Returned as [a, b, score] with a < b, best first.
+ */
+export async function personPairs(protos: Prototype[], minScore: number, yieldFn: () => Promise<void> = async () => {}): Promise<[number, number, number][]> {
+  const people = new Map<number, { centroid: Float32Array | null; medoids: Float32Array[] }>()
+  for (const p of protos) {
+    let e = people.get(p.personId)
+    if (!e) people.set(p.personId, (e = { centroid: null, medoids: [] }))
+    if (p.idx === 0) e.centroid = p.vec
+    else e.medoids.push(p.vec)
+  }
+  const list = [...people.entries()].filter(([, e]) => e.centroid).sort((a, b) => a[0] - b[0])
+  const out: [number, number, number][] = []
+  for (let i = 0; i < list.length; i++) {
+    const [ia, a] = list[i]
+    for (let j = i + 1; j < list.length; j++) {
+      const [ib, b] = list[j]
+      const centroid = cosine(a.centroid!, b.centroid!)
+      if (centroid < minScore - CENTROID_SLACK) continue
+      let medoid = -1
+      const ma = a.medoids.length ? a.medoids : [a.centroid!]
+      const mb = b.medoids.length ? b.medoids : [b.centroid!]
+      for (const x of ma) for (const y of mb) medoid = Math.max(medoid, cosine(x, y))
+      const score = 0.7 * medoid + 0.3 * centroid
+      if (score >= minScore) out.push([ia, ib, score])
+    }
+    if ((i & 63) === 63) await yieldFn()
+  }
+  return out.sort((x, y) => y[2] - x[2] || x[0] - y[0] || x[1] - y[1])
+}
+
 export interface ClusterInput {
   ids: number[]
   /** Photo of each face (same index as ids): faces of one photo are never linked. */
