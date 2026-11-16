@@ -37,7 +37,9 @@ export function StatusBar() {
   return (
     <footer className="relative flex h-6 shrink-0 items-center gap-3 border-t border-line bg-panel px-3 text-[11px] text-muted">
       <span className="tabular">
-        {fmtCount(s.total)} items{count > 0 && ` · ${fmtCount(count)} selected`}
+        {fmtCount(s.total)} items
+        {s.photos > s.total && ` · ${fmtCount(s.photos - s.total)} more in stacks`}
+        {count > 0 && ` · ${fmtCount(count)} selected`}
       </span>
       <div className="flex-1" />
       {drag && (

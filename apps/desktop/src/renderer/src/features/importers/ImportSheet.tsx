@@ -4,7 +4,7 @@ import type { ImportKind, ImportOptions, ImportPreviewDTO, ImportRunDTO } from '
 import { rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
-import { Button, Progress, Sheet, Toggle } from '../../components/ui'
+import { Button, HEADING, Progress, Sheet, Toggle, cx } from '../../components/ui'
 import { KIND_LABEL, applyImport, startImport, useImport } from './store'
 
 const n = (v: number) => v.toLocaleString()
@@ -272,7 +272,7 @@ export function ImportSettings() {
         already be in your library (matched by path, or by file name + date/size if the library moved).
       </div>
       <SourceButtons />
-      <div className="pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">History</div>
+      <div className={cx('pt-1', HEADING)}>History</div>
       <History />
       <ImportSheet />
     </div>

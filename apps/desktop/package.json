@@ -25,7 +25,8 @@
     "build:geonames": "node scripts/build-geonames.mjs",
     "build:imageio": "node scripts/build-imageio.mjs",
     "fixtures:media": "node scripts/make-media-fixtures.mjs",
-    "dist:mac": "node scripts/dist-mac.mjs"
+    "dist:mac": "node scripts/dist-mac.mjs",
+    "dist:win": "node scripts/dist-win.mjs"
   },
   "dependencies": {
     "@huggingface/tokenizers": "0.2.0",

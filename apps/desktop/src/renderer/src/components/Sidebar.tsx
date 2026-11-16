@@ -6,7 +6,7 @@ import { TREE_FOLLOW_EVENT } from './SidebarItem'
 import { FoldersSection, LibrarySection } from './SidebarLibrary'
 
 /** Left sidebar (UI_UX §2–3): every node is a source for the grid. Public facade for feature sidebar sections. */
-export { SidebarItem, SidebarSection, sameSource } from './SidebarItem'
+export { SidebarAction, SidebarItem, SidebarSection, sameSource } from './SidebarItem'
 
 const FOLLOW_DELAY_MS = 180
 const TYPEAHEAD_RESET_MS = 700

@@ -7,7 +7,7 @@ import { logged, toastError } from '../../lib/report'
 import { undoAction } from '../../lib/actions'
 import { fmtCount } from '../../lib/format'
 import { selectionDto, selectionCount, useApp } from '../../stores/app'
-import { Button, Input, Sheet, cx } from '../../components/ui'
+import { Button, HEADING, Input, Sheet, cx } from '../../components/ui'
 import { MiniMap } from './MiniMap'
 import { formatCoords, parseCoords } from './coords'
 import { mountModal } from './state'
@@ -116,7 +116,7 @@ function SetLocationSheet({
     >
       <div className="flex h-[420px] gap-3">
         <div className="flex w-[250px] shrink-0 flex-col gap-2">
-          <div id="ck-setloc-search" className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+          <div id="ck-setloc-search" className={HEADING}>
             Search places (offline)
           </div>
           <div className="relative">
@@ -149,7 +149,7 @@ function SetLocationSheet({
             ))}
             {q.trim() && !results.length && <div className="p-3 text-[12px] text-faint">No places found</div>}
           </div>
-          <div id="ck-setloc-coords" className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+          <div id="ck-setloc-coords" className={cx('mt-1', HEADING)}>
             Coordinates
           </div>
           <Input

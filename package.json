@@ -7,6 +7,7 @@
     "build": "pnpm --filter @ck/desktop build",
     "typecheck": "pnpm --filter @ck/desktop typecheck",
     "test": "pnpm --filter @ck/desktop test",
-    "dist:mac": "pnpm --filter @ck/desktop dist:mac"
+    "dist:mac": "pnpm --filter @ck/desktop dist:mac",
+    "dist:win": "pnpm --filter @ck/desktop dist:win"
   }
 }

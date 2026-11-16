@@ -18,7 +18,7 @@ import {
   User
 } from 'lucide-react'
 import { fmtCount } from '../../lib/format'
-import { cx } from '../../components/ui'
+import { HEADING, cx } from '../../components/ui'
 import type { IconKey, Item } from './results'
 import type { SavedSearch } from './saved'
 import { RenameInput } from './RenameInput'
@@ -59,7 +59,7 @@ function GotoRow({ it, i, active, renaming, onActive, onClick, onManage, onRenam
   const entry = it.entry
   return (
     <div role="presentation">
-      {it.section && <div className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-faint">{it.section}</div>}
+      {it.section && <div className={cx('px-3 pb-1 pt-1.5', HEADING)}>{it.section}</div>}
       {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- combobox pattern: focus stays in the input, the active option is exposed via aria-activedescendant */}
       <div
         id={optionId(i)}

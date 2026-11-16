@@ -1,17 +1,26 @@
 #!/usr/bin/env node
 /**
  * Generates resources/licenses/THIRD_PARTY_NOTICES.txt from the production dependency tree (name, version,
- * license, full license text) plus the bundled models, data and map sources. Run by scripts/dist-mac.mjs.
+ * license, full license text) plus the bundled models, data and map sources. Run by scripts/dist-mac.mjs and dist-win.mjs.
  *   node scripts/gen-notices.mjs
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = new URL('..', import.meta.url).pathname
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const out = join(root, 'resources/licenses/THIRD_PARTY_NOTICES.txt')
 
-const tree = JSON.parse(execFileSync('pnpm', ['list', '--prod', '--json', '--depth', 'Infinity'], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 }))
+// pnpm is a .cmd shim on Windows, which only runs through a shell (the fixed arguments need no quoting).
+const tree = JSON.parse(
+  execFileSync('pnpm', ['list', '--prod', '--json', '--depth', 'Infinity'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 << 20,
+    shell: process.platform === 'win32'
+  })
+)
 const seen = new Map()
 function walk(deps) {
   for (const [name, d] of Object.entries(deps ?? {})) {

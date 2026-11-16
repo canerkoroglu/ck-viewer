@@ -57,7 +57,10 @@ export interface AppState {
   search: string
   sort: { key: SortKey; dir: 'asc' | 'desc' } | null
   queryId: string | null
+  /** Grid tiles (stack collapse applied); selection and navigation index into these. */
   total: number
+  /** Matching photos before stack collapse (QueryOpenResult.photos). */
+  photos: number
   queryLabel: string | null
   /** Bumped to force tile reload. */
   tilesRev: number
@@ -108,7 +111,7 @@ export interface AppState {
   setFilters(f: RuleNode | null): void
   setSearch(s: string): void
   setSort(s: AppState['sort']): void
-  setQuery(id: string | null, total: number, label?: string | null): void
+  setQuery(id: string | null, total: number, photos: number, label?: string | null): void
   select(id: number, index: number, mode: 'single' | 'toggle' | 'range', rangeIds?: number[]): void
   selectAll(): void
   selectNone(): void
@@ -157,6 +160,7 @@ export const useApp = create<AppState>((set, get) => ({
   sort: initialGeneral.sort,
   queryId: null,
   total: 0,
+  photos: 0,
   queryLabel: null,
   tilesRev: 0,
   sel: { all: false, ids: new Set(), exclude: new Set(), anchor: null },
@@ -234,7 +238,7 @@ export const useApp = create<AppState>((set, get) => ({
   setFilters: (filters) => set({ filters }),
   setSearch: (search) => set({ search }),
   setSort: (sort) => set({ sort }),
-  setQuery: (queryId, total, label = null) => set({ queryId, total, queryLabel: label, tilesRev: get().tilesRev + 1 }),
+  setQuery: (queryId, total, photos, label = null) => set({ queryId, total, photos, queryLabel: label, tilesRev: get().tilesRev + 1 }),
   select(id, index, mode, rangeIds) {
     const s = get().sel
     if (mode === 'single') set({ sel: { all: false, ids: new Set([id]), exclude: new Set(), anchor: index } })

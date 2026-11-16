@@ -1,0 +1,58 @@
+name: Microsoft Store package
+
+# Manual: Actions → "Microsoft Store package" → Run workflow. Produces the unsigned x64 MSIX (.appx) to upload in
+# Partner Center (the Store re-signs it). Store identity: repository variables (Settings → Secrets and variables →
+# Actions → Variables) MSSTORE_IDENTITY_NAME, MSSTORE_PUBLISHER, MSSTORE_PUBLISHER_DISPLAY_NAME, copied from
+# Partner Center → Product management → Product identity. Bump `version` in apps/desktop/package.json per upload.
+on:
+  workflow_dispatch:
+
+jobs:
+  appx:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        working-directory: .
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache models and GeoNames
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/desktop/resources/models
+            apps/desktop/resources/geo
+            apps/desktop/.cache/geonames
+          key: ck-data-win-${{ hashFiles('apps/desktop/scripts/fetch-models.mjs', 'apps/desktop/scripts/build-geonames.mjs') }}
+
+      - name: Data (models, GeoNames)
+        run: |
+          pnpm fetch:models
+          pnpm build:geonames
+
+      - name: Package (MSIX)
+        env:
+          MSSTORE_IDENTITY_NAME: ${{ vars.MSSTORE_IDENTITY_NAME }}
+          MSSTORE_PUBLISHER: ${{ vars.MSSTORE_PUBLISHER }}
+          MSSTORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MSSTORE_PUBLISHER_DISPLAY_NAME }}
+        run: pnpm dist:win
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ck-viewer-msix
+          path: apps/desktop/dist/*.appx
+          if-no-files-found: error

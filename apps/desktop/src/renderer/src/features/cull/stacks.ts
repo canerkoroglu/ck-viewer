@@ -22,7 +22,8 @@ async function refreshQuery(queryId: string, total: number, focusId: number | nu
   const st = useApp.getState()
   if (st.queryId !== queryId) return
   tiles.reset(queryId)
-  st.setQuery(queryId, total, st.queryLabel)
+  // Expanding/collapsing changes tiles only; the matching photo count stays.
+  st.setQuery(queryId, total, st.photos, st.queryLabel)
   if (focusId !== null) {
     const pos = await rpc('query.positionOf', { queryId, photoId: focusId })
     if (pos >= 0 && useApp.getState().queryId === queryId) useApp.getState().setFocus(pos, focusId)

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { isMac } from '../../lib/rpc'
 import { useApp } from '../../stores/app'
-import { IconButton } from '../../components/ui'
+import { HEADING, IconButton, cx } from '../../components/ui'
 import { SHORTCUTS, keyLabel } from './shortcuts'
 
 /** Shortcut cheat sheet (`?`, UI_UX §7). */
@@ -48,7 +48,7 @@ export function ShortcutSheet() {
         <div className="min-h-0 flex-1 columns-2 gap-8 overflow-y-auto p-5">
           {SHORTCUTS.map((g) => (
             <section key={g.scope} className="mb-5 break-inside-avoid" aria-label={g.scope}>
-              <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{g.scope}</h3>
+              <h3 className={cx('mb-1.5', HEADING)}>{g.scope}</h3>
               <dl className="text-[12px]">
                 {g.items.map((s) => (
                   <div key={s.action} className="flex items-baseline gap-3 py-[3px]">

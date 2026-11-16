@@ -4,7 +4,7 @@ import type { TagDTO } from '@shared/contract/tags'
 import { rpc } from '../../lib/rpc'
 import { fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
-import { Button, Empty, Input, Toggle, cx } from '../../components/ui'
+import { Button, Empty, HEADING, Input, Toggle, cx } from '../../components/ui'
 import { attempt, childrenOf, prettyPath, toast, useQuickSlots, useTags } from './data'
 import { TAG_DRAG_TYPE } from './sidebar'
 import { applyTagToIds, deleteTags, tagMenu } from './tagActions'
@@ -45,9 +45,7 @@ function TagEditor({ tag, tags, onMerged }: { tag: TagDTO; tags: TagDTO[]; onMer
   return (
     <div className="flex flex-col gap-3 p-4 text-[13px]">
       <div>
-        <div className="mb-1 text-[11px] uppercase tracking-wide text-faint">
-          {tag.kind === 'category' ? 'Category' : tag.kind === 'imported' ? 'Imported tag' : 'Tag'}
-        </div>
+        <div className={cx('mb-1', HEADING)}>{tag.kind === 'category' ? 'Category' : tag.kind === 'imported' ? 'Imported tag' : 'Tag'}</div>
         <Input
           value={name}
           onChange={(e) => setName(e.target.value)}

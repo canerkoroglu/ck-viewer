@@ -5,7 +5,10 @@ import type { TileDTO } from '../types'
 
 export interface QueryOpenResult {
   queryId: string
+  /** Grid tiles: one per collapsed stack, plus inline-expanded members. */
   total: number
+  /** Matching photos before stack collapse (what sidebar counts measure); equals `total` when nothing collapses. */
+  photos: number
   /** Present for ranked sources (semantic/similar). */
   ranked: boolean
   label?: string

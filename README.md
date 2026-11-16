@@ -44,6 +44,16 @@ pnpm dist:mac        # → apps/desktop/dist/CK Viewer-<version>-arm64.dmg (+ .z
 
 Without notarization, open the app the first time with right-click → **Open**, or run `xattr -dr com.apple.quarantine "/Applications/CK Viewer.app"`. The release build also regenerates `resources/licenses/THIRD_PARTY_NOTICES.txt` from the production dependency tree (`scripts/gen-notices.mjs`).
 
+## Build the Windows Microsoft Store package
+
+On Windows (x64), or with the manual **Microsoft Store package** GitHub Actions workflow (`.github/workflows/msstore.yml`):
+
+```sh
+pnpm dist:win        # → apps/desktop/dist/CK Viewer <version>.appx (unsigned MSIX; the Store re-signs it)
+```
+
+`scripts/dist-win.mjs` needs the Store identity from Partner Center → Product management → Product identity in `MSSTORE_IDENTITY_NAME`, `MSSTORE_PUBLISHER` and `MSSTORE_PUBLISHER_DISPLAY_NAME` (repository variables of the same names for the workflow). It generates the Store tiles in `build/appx/` from `build/icon.png`. `pnpm dist:win --dir` builds `dist/win-unpacked` without them. Windows has no `ck-imageio` (macOS frameworks): media uses sharp/ExifTool, so RAW shows the embedded camera preview, HEVC-coded HEIC (iPhone photos) is unsupported (sharp's prebuilt libheif has no HEVC decoder), and videos get a placeholder poster.
+
 ## Test
 
 ```sh

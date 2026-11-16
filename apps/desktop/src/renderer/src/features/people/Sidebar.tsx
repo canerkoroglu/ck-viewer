@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, Focus, ScanFace, UserRoundSearch, Users } from 'lucide-react'
-import { SidebarItem, SidebarSection } from '../../components/Sidebar'
+import { SidebarAction, SidebarItem, SidebarSection } from '../../components/Sidebar'
 import { native, rpc } from '../../lib/rpc'
 import { useApp } from '../../stores/app'
 import { act, personPhotos, usePeople, useSummary } from './data'
@@ -65,12 +65,11 @@ export function PeopleSidebar() {
       />
       <SidebarItem icon={<Focus size={14} />} label="Focus Check" view="culling" />
       {!summary.enabled && (
-        <button
+        <SidebarAction
+          icon={<ScanFace size={14} />}
+          label="Enable face recognition…"
           onClick={() => go({ view: 'settings', label: 'Settings', params: { section: 'Faces' } })}
-          className="mx-3 mt-1 text-left text-[12px] text-accent hover:underline"
-        >
-          Enable face recognition…
-        </button>
+        />
       )}
     </SidebarSection>
   )

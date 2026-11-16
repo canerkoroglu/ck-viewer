@@ -3,7 +3,7 @@ import { BookImage, Folder, FolderPlus, Hash, Plus, Save, Sparkles } from 'lucid
 import type { AlbumDTO, SmartAlbumDTO, TagDTO } from '@shared/contract/tags'
 import { native, rpc } from '../../lib/rpc'
 import { useApp } from '../../stores/app'
-import { SidebarItem, SidebarSection } from '../../components/Sidebar'
+import { SidebarAction, SidebarItem, SidebarSection } from '../../components/Sidebar'
 import { IconButton, cx } from '../../components/ui'
 import { attempt, childrenOf, openSmartEditor, run, saveCurrentSearch, useAlbums, useSmartAlbums, useTags } from './data'
 import { albumMenu, newAlbum, smartMenu } from './albumActions'
@@ -176,11 +176,7 @@ export function AlbumsSection() {
         {(kids.get(null) ?? []).map((a) => (
           <AlbumNode key={a.id} a={a} depth={0} kids={kids} smartIn={smartIn} />
         ))}
-        {!albums.length && (
-          <button onClick={() => void newAlbum('album')} className="mx-3 mt-1 text-[12px] text-accent hover:underline">
-            New album…
-          </button>
-        )}
+        {!albums.length && <SidebarAction icon={<Plus size={14} />} label="New album…" onClick={() => void newAlbum('album')} />}
       </div>
     </SidebarSection>
   )
@@ -209,11 +205,7 @@ export function SmartSection() {
       {top.map((s) => (
         <SmartItem key={s.id} s={s} depth={0} />
       ))}
-      {!smart.length && (
-        <button onClick={() => openSmartEditor()} className="mx-3 mt-1 text-[12px] text-accent hover:underline">
-          New smart album…
-        </button>
-      )}
+      {!smart.length && <SidebarAction icon={<Plus size={14} />} label="New smart album…" onClick={() => openSmartEditor()} />}
     </SidebarSection>
   )
 }

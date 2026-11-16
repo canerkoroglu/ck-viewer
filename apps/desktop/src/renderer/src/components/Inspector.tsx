@@ -216,7 +216,7 @@ export function Inspector() {
   return (
     <aside aria-label="Inspector" className="h-full overflow-y-auto">
       {detail && (
-        <div className="flex h-44 items-center justify-center border-b border-line bg-bg p-2">
+        <div className="flex aspect-[3/2] items-center justify-center border-b border-line bg-bg p-2">
           <img src={thumbUrl(detail.id, detail.off ? 320 : 640, detail.tv)} alt="" className="max-h-full max-w-full object-contain" draggable={false} />
         </div>
       )}

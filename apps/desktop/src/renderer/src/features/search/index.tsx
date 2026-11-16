@@ -40,7 +40,8 @@ function onKey(e: KeyboardEvent): void {
 
 export const feature: FeatureModule = {
   id: 'search',
-  inspector: [{ order: 75, Component: SimilarPanel }],
+  // Right under the preview: an action on the photo itself, not a metadata section.
+  inspector: [{ order: 5, Component: SimilarPanel }],
   settings: [{ order: 35, title: 'Semantic search', Component: SemanticSettings }],
   init() {
     registerSearchSuggest(async (text) => {

@@ -78,6 +78,11 @@ export function MiniMap({
           attributionControl: false
         })
         m.addControl(new AttributionControl({ compact: true, customAttribution: built.attribution }), 'bottom-right')
+        // MapLibre opens a compact attribution and only folds it on the first drag; a small or static map never gets one,
+        // so the credits would cover the map. Fold it to the (i) button once it exists (load) or switches to compact (resize).
+        const fold = () => box.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
+        m.on('load', fold)
+        m.on('resize', fold)
         if (p.interactive) m.addControl(new NavigationControl({ showCompass: false }), 'top-right')
         // Tile errors (offline, uncached) are expected: the map just shows what is cached.
         m.on('error', () => undefined)

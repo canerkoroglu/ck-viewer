@@ -1,6 +1,8 @@
-# electron-builder 26 (ADR-001/020). macOS Apple Silicon build: `pnpm dist:mac`.
-# Signing: ad-hoc ("-") — no paid Apple Developer ID. Gatekeeper requires right-click → Open on first launch
-# (or `xattr -dr com.apple.quarantine "/Applications/CK Viewer.app"`).
+# electron-builder 26 (ADR-001/020).
+# macOS Apple Silicon: `pnpm dist:mac` (scripts/dist-mac.mjs signs with Developer ID, notarizes and staples when the
+# identity and the `ck-notary` profile exist; otherwise Apple Development or ad-hoc).
+# Windows x64 Microsoft Store package (MSIX/.appx): `pnpm dist:win` on Windows (scripts/dist-win.mjs).
+# Platform `files` lists below are appended to this one: each drops the other platforms' native binaries.
 appId: app.ckviewer.desktop
 productName: CK Viewer
 copyright: Copyright © 2026 CK
@@ -13,11 +15,7 @@ files:
   - '!**/*.map'
   - '!**/{test,tests,__tests__,docs,example,examples}/**'
   - '!**/*.{md,markdown,ts,tsx,d.ts,cts,mts}'
-  - '!**/onnxruntime-node/bin/napi-v6/{linux,win32}/**'
-  - '!**/onnxruntime-node/bin/napi-v6/darwin/x64/**'
   - '!**/better-sqlite3/{deps,src}/**'
-  - '!**/better-sqlite3/prebuilds/{linux*,win32*,darwin-x64*}'
-  - '!**/exiftool-vendored.exe/**'
 extraResources:
   - from: resources
     to: resources
@@ -37,6 +35,7 @@ asarUnpack:
   - '**/onnxruntime-node/**'
   - '**/@parcel/watcher*/**'
   - '**/exiftool-vendored.pl/**'
+  - '**/exiftool-vendored.exe/**'
 npmRebuild: false
 mac:
   category: public.app-category.photography
@@ -73,8 +72,33 @@ mac:
         CFBundleTypeRole: Viewer
         LSHandlerRank: Alternate
         LSItemContentTypes: [public.movie]
+  files:
+    - '!**/onnxruntime-node/bin/napi-v6/{linux,win32}/**'
+    - '!**/onnxruntime-node/bin/napi-v6/darwin/x64/**'
+    - '!**/better-sqlite3/prebuilds/{linux*,win32*,darwin-x64*}'
+    - '!**/exiftool-vendored.exe/**'
 dmg:
   title: CK Viewer
+win:
+  target:
+    - target: appx
+      arch: [x64]
+  files:
+    # x64 only: add win32/arm64 back with an arm64 target.
+    - '!**/onnxruntime-node/bin/napi-v6/{darwin,linux}/**'
+    - '!**/onnxruntime-node/bin/napi-v6/win32/arm64/**'
+    - '!**/better-sqlite3/prebuilds/{darwin*,linux*,win32-arm64*}'
+    - '!**/exiftool-vendored.pl/**'
+# Microsoft Store package. Unsigned on purpose: the Store re-signs MSIX after certification. identityName, publisher
+# and publisherDisplayName come from Partner Center (Product management → Product identity) via scripts/dist-win.mjs.
+# Tile images: build/appx/ (generated from build/icon.png by the same script).
+appx:
+  applicationId: CKViewer
+  displayName: CK Viewer
+  backgroundColor: transparent
+  languages: [en-US]
+  minVersion: 10.0.17763.0
+  maxVersionTested: 10.0.26100.0
 electronFuses:
   runAsNode: false
   enableCookieEncryption: true

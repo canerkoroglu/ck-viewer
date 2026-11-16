@@ -5,7 +5,7 @@ import { onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
 import { selectionDto, useApp } from '../../stores/app'
 import type { InspectorProps } from '../types'
-import { Section, cx } from '../../components/ui'
+import { HEADING, Section, cx } from '../../components/ui'
 import { prettyPath, pushRecentTags, recentTags, run, useQuickSlots, useTags } from './data'
 
 /** Inspector "Tags" panel (UI_UX §4.10 #3): chips, autocomplete input (T), AI suggestions review. */
@@ -256,7 +256,7 @@ export function TagsPanel({ detail, count, refresh }: InspectorProps) {
       )}
       {suggestions.length > 0 && (
         <div className="mt-3">
-          <div className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+          <div className={cx('mb-1 flex items-center gap-1', HEADING)}>
             <Sparkles size={11} /> Suggested
             <div className="flex-1" />
             {highConf > 0 && (

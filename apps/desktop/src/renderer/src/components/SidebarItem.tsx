@@ -3,13 +3,21 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { Source } from '@shared/query'
 import { fmtCount } from '../lib/format'
 import { useApp, type View } from '../stores/app'
-import { cx } from './ui'
+import { HEADING, cx } from './ui'
 import { PHOTO_DRAG_TYPE, readPhotoDrag } from '../lib/photoDrag'
 
 /** Sidebar building blocks used by the shell and by feature sidebar sections (via the `components/Sidebar` facade). */
 
 /** Dispatched on a treeitem to navigate without a click (selection follows keyboard focus). */
 export const TREE_FOLLOW_EVENT = 'ck:tree-follow'
+
+/**
+ * Shared row geometry: every sidebar row (item, section heading, action) is `mx-1.5 gap-1.5 pr-2` with this left inset,
+ * then a w-3 expander gutter, so headings and action rows line up with item icons by construction.
+ */
+const ROW = 'mx-1.5 flex h-6 items-center gap-1.5 pr-2'
+const ROW_INSET = 8
+const DEPTH_INDENT = 12
 
 export function SidebarSection({
   title,
@@ -25,21 +33,37 @@ export function SidebarSection({
   const key = `ck.sb.${title}`
   const [open, setOpen] = useState(() => (localStorage.getItem(key) ?? (defaultOpen ? '1' : '0')) === '1')
   return (
-    <div className="mt-2">
-      <div className="group flex h-6 items-center px-3">
+    <div className="mt-3.5">
+      <div className={cx('group/sb', ROW)} style={{ paddingLeft: ROW_INSET }}>
+        <span className="w-3 shrink-0" />
         <button
-          className="flex flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-faint hover:text-muted"
+          className={cx('flex min-w-0 flex-1 items-center gap-1 text-left hover:text-fg', HEADING)}
+          aria-expanded={open}
           onClick={() => {
             localStorage.setItem(key, open ? '0' : '1')
             setOpen(!open)
           }}
         >
-          {title}
+          <span className="truncate">{title}</span>
+          <span className={cx('text-faint', open && 'opacity-0 group-hover/sb:opacity-100')}>
+            {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+          </span>
         </button>
-        <div className="flex opacity-0 group-hover:opacity-100">{actions}</div>
+        <div className="flex opacity-0 group-hover/sb:opacity-100">{actions}</div>
       </div>
       {open && children}
     </div>
+  )
+}
+
+/** Call-to-action row ("New album…") on the item grid: its icon and label share the SidebarItem columns. */
+export function SidebarAction({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className={cx(ROW, 'text-left text-[13px] text-accent hover:underline')} style={{ paddingLeft: ROW_INSET }}>
+      <span className="w-3 shrink-0" />
+      <span className="flex w-4 shrink-0 justify-center">{icon}</span>
+      <span className="min-w-0 truncate">{label}</span>
+    </button>
   )
 }
 
@@ -125,12 +149,13 @@ export function SidebarItem({
       onDragLeave={() => setOver(false)}
       onDrop={onDrop}
       className={cx(
-        'mx-1.5 flex h-6 cursor-default items-center gap-1.5 rounded-md pr-2 text-[13px] outline-none focus-visible:ring-1 focus-visible:ring-accent',
+        ROW,
+        'cursor-default rounded-md text-[13px] outline-none focus-visible:ring-1 focus-visible:ring-accent',
         active ? 'bg-accent/25 text-fg' : 'text-fg/85 hover:bg-elev/60',
         over && 'ring-2 ring-accent',
         dim && 'opacity-50'
       )}
-      style={{ paddingLeft: 8 + depth * 12 }}
+      style={{ paddingLeft: ROW_INSET + depth * DEPTH_INDENT }}
     >
       <span className="flex w-3 shrink-0 justify-center text-faint">
         {expander && (

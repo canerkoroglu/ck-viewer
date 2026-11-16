@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import { cx } from '../../components/ui'
+import { HEADING, cx } from '../../components/ui'
 import { native } from '../../lib/rpc'
 
 /** Layout primitives for settings panels (label + help on the left, control on the right). */
@@ -9,7 +9,7 @@ export function Group({ title, children, right }: { title?: string; children: Re
     <section className="mb-6" aria-label={title}>
       {(title || right) && (
         <div className="mb-2 flex items-center">
-          {title && <h3 className="flex-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{title}</h3>}
+          {title && <h3 className={cx('flex-1', HEADING)}>{title}</h3>}
           {right}
         </div>
       )}

@@ -8,7 +8,7 @@ import { addFolder } from '../lib/actions'
 import { fmtCount } from '../lib/format'
 import { useApp, type SidebarReveal } from '../stores/app'
 import { IconButton } from './ui'
-import { SidebarItem, SidebarSection } from './SidebarItem'
+import { SidebarAction, SidebarItem, SidebarSection } from './SidebarItem'
 
 /** The shell's own sidebar sections: Library (built-in smart sources) and Folders (roots → folder tree). */
 
@@ -156,11 +156,7 @@ export function FoldersSection() {
       {roots.map((r) => (
         <RootNode key={r.id} root={r} reload={load} />
       ))}
-      {!roots.length && (
-        <button onClick={() => void addFolder()} className="mx-3 mt-1 text-[12px] text-accent hover:underline">
-          Add a folder…
-        </button>
-      )}
+      {!roots.length && <SidebarAction icon={<FolderPlus size={14} />} label="Add a folder…" onClick={() => void addFolder()} />}
     </SidebarSection>
   )
 }

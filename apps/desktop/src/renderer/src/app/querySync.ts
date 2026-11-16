@@ -43,7 +43,7 @@ async function openQuery(spec: QuerySpec, keepFocus: boolean): Promise<void> {
     if (n !== openSeq) return
     const prevQuery = st.queryId
     tiles.reset(r.queryId)
-    useApp.getState().setQuery(r.queryId, r.total, r.label ?? null)
+    useApp.getState().setQuery(r.queryId, r.total, r.photos, r.label ?? null)
     // Closing is housekeeping: Core expires abandoned queries anyway.
     if (prevQuery && prevQuery !== r.queryId) void rpc('query.close', { queryId: prevQuery }).catch(() => undefined)
     if (keepFocus && st.focusId !== null) {
@@ -54,7 +54,7 @@ async function openQuery(spec: QuerySpec, keepFocus: boolean): Promise<void> {
     if (!keepFocus) void applyRestore(r.queryId)
   } catch (e) {
     if (n === openSeq) {
-      useApp.getState().setQuery(null, 0)
+      useApp.getState().setQuery(null, 0, 0)
       toastError(e, 'query.open')
     }
   }

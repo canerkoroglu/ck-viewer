@@ -258,7 +258,7 @@ export async function openQuery(spec: QuerySpec, signal: AbortSignal, reuseId?: 
   const view: StackView = base ? applyStacks(base) : { ids, taken, scores, heads: new Map(), open: new Set() }
   open.set(id, { id, spec, ...view, base, usedAt: Date.now() })
   evict()
-  return { queryId: id, total: view.ids.length, ranked: !!ranked, label }
+  return { queryId: id, total: view.ids.length, photos: ids.length, ranked: !!ranked, label }
 }
 
 /** Re-apply stack collapse to an open query in place (after inline expand/collapse); returns the new total. */

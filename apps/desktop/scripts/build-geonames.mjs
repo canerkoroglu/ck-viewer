@@ -9,7 +9,7 @@
  * Usage: node scripts/build-geonames.mjs [--offline] [--refresh] [--out <file>]
  *   --offline  use previously downloaded files in .cache/geonames only
  *   --refresh  re-download even when cached files exist
- * No npm dependencies: plain fetch, /usr/bin/unzip, and Node's built-in node:sqlite.
+ * No npm dependencies: plain fetch, unzip (tar.exe, i.e. bsdtar, on Windows), and Node's built-in node:sqlite.
  */
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -60,7 +60,12 @@ mkdirSync(dirname(out), { recursive: true })
 const paths = {}
 for (const f of FILES) paths[f] = await download(f)
 
-const citiesTxt = execFileSync('/usr/bin/unzip', ['-p', paths['cities1000.zip'], 'cities1000.txt'], { maxBuffer: 512 * 1024 * 1024 }).toString('utf8')
+// Windows: the system bsdtar by full path (a Git-for-Windows GNU tar earlier on PATH can't read zip files).
+const [unzipCmd, unzipArgs] =
+  process.platform === 'win32'
+    ? [join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xOf', paths['cities1000.zip'], 'cities1000.txt']]
+    : ['/usr/bin/unzip', ['-p', paths['cities1000.zip'], 'cities1000.txt']]
+const citiesTxt = execFileSync(unzipCmd, unzipArgs, { maxBuffer: 512 * 1024 * 1024 }).toString('utf8')
 const admin1Txt = readFileSync(paths['admin1CodesASCII.txt'], 'utf8')
 const countryTxt = readFileSync(paths['countryInfo.txt'], 'utf8')
 

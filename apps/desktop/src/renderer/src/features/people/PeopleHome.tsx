@@ -4,7 +4,7 @@ import type { ClusterDTO, PersonDTO } from '@shared/contract/people'
 import { native, rpc } from '../../lib/rpc'
 import { fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
-import { Button, Empty, cx } from '../../components/ui'
+import { Button, Empty, HEADING, cx } from '../../components/ui'
 import { act, openCluster, openPerson, useLive, usePeople, useSummary } from './data'
 import { FaceThumb, NamePicker, PERSON_DRAG_TYPE, personDrop } from './parts'
 import { HqProgress } from './Settings'
@@ -193,7 +193,7 @@ export function PeopleHome() {
       {summary && <HqProgress summary={summary} compact />}
       {!onlyUnknown && (
         <section className="mb-8">
-          <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Named · {named.length}</h2>
+          <h2 className={cx('mb-2', HEADING)}>Named · {named.length}</h2>
           {named.length ? (
             <div className="flex flex-wrap gap-1">
               {named.map((p) => (
@@ -207,7 +207,7 @@ export function PeopleHome() {
         </section>
       )}
       <section className="mb-8">
-        <h2 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+        <h2 className={cx('mb-2 flex items-center gap-1.5', HEADING)}>
           <ScanFace size={12} /> Unknown · {clusters.length}
         </h2>
         {clusters.length ? (
@@ -224,10 +224,7 @@ export function PeopleHome() {
       </section>
       {!onlyUnknown && hidden.length > 0 && (
         <section>
-          <button
-            onClick={() => setShowHidden(!showHidden)}
-            className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted hover:text-fg"
-          >
+          <button onClick={() => setShowHidden(!showHidden)} className={cx('mb-2 flex items-center gap-1.5 hover:text-fg', HEADING)}>
             <EyeOff size={12} /> Hidden · {hidden.length}
           </button>
           {showHidden && (

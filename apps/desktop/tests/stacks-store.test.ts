@@ -64,9 +64,9 @@ function photo(p: {
 }
 
 const signal = new AbortController().signal
-async function ids(spec: Parameters<typeof openQuery>[0]): Promise<{ queryId: string; ids: number[]; total: number }> {
+async function ids(spec: Parameters<typeof openQuery>[0]): Promise<{ queryId: string; ids: number[]; total: number; photos: number }> {
   const r = await openQuery(spec, signal)
-  return { queryId: r.queryId, ids: idsOf(r.queryId), total: r.total }
+  return { queryId: r.queryId, ids: idsOf(r.queryId), total: r.total, photos: r.photos }
 }
 const ALL = { source: { kind: 'builtin' as const, key: 'all' as const }, sort: { key: 'taken' as const, dir: 'asc' as const } }
 
@@ -114,6 +114,8 @@ describe('stacks on a catalog', () => {
     expect(isCollapsed(all.queryId)).toBe(true)
     expect(all.ids).toEqual([jpg, b2, lone, i1, f2, other])
     expect(all.total).toBe(6)
+    // The photo count ignores collapse, so it matches the sidebar's `library.counts` (11 photos in 6 tiles).
+    expect(all.photos).toBe(11)
     const win = windowOf(all.queryId, 0, 10)
     expect(win[0]).toMatchObject({ id: jpg, stackKind: 'raw_jpeg', stackHead: true, stackCount: 2 })
     expect(win[2].stackId).toBeUndefined()

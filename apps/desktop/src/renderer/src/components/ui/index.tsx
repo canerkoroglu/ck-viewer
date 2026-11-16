@@ -7,6 +7,9 @@ import type { ColorLabel } from '@shared/types'
 
 export const cx = clsx
 
+/** Section heading text (inspector, sidebar, sheets): macOS-style title case, secondary colour. */
+export const HEADING = 'text-[11px] font-semibold text-muted'
+
 export function Button({
   variant = 'default',
   size = 'md',
@@ -68,23 +71,27 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
   )
 }
 
+/**
+ * Collapsible inspector section. The title shares the body's left edge (px-3); the disclosure chevron sits at the
+ * right end, after any `right` actions, so it never shifts the title off the content column.
+ */
 export function Section({ title, children, defaultOpen = true, right }: { title: string; children: ReactNode; defaultOpen?: boolean; right?: ReactNode }) {
   const key = `ck.section.${title}`
   const [open, setOpen] = useState(() => (localStorage.getItem(key) ?? (defaultOpen ? '1' : '0')) === '1')
+  const toggle = () => {
+    localStorage.setItem(key, open ? '0' : '1')
+    setOpen(!open)
+  }
   return (
-    <section className="border-b border-line">
-      <div className="flex h-7 items-center px-2">
-        <button
-          className="flex flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted hover:text-fg"
-          onClick={() => {
-            localStorage.setItem(key, open ? '0' : '1')
-            setOpen(!open)
-          }}
-        >
-          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+    <section className="group/section border-b border-line">
+      <div className="flex h-8 items-center gap-2 px-3">
+        <button className={cx('min-w-0 flex-1 truncate text-left hover:text-fg', HEADING)} aria-expanded={open} onClick={toggle}>
           {title}
         </button>
         {right}
+        <button tabIndex={-1} aria-hidden onClick={toggle} className={cx('text-faint hover:text-fg', open && 'opacity-0 group-hover/section:opacity-100')}>
+          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        </button>
       </div>
       {open && <div className="px-3 pb-3">{children}</div>}
     </section>

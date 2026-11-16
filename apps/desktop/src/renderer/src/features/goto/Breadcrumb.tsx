@@ -11,7 +11,8 @@ import { goFolderTarget } from './actions'
 export function Breadcrumb() {
   const nav = useApp((s) => s.nav)
   const queryLabel = useApp((s) => s.queryLabel)
-  const total = useApp((s) => s.total)
+  // Photos, not tiles: matches the sidebar counts even when stacks are collapsed (the status bar shows the tile count).
+  const photos = useApp((s) => s.photos)
   const browse = nav.view === 'browse'
   const folder = browse && (nav.source.kind === 'folder' || nav.source.kind === 'root') ? nav.source : null
   // Primitive deps: the source object is re-created on every navigation, the effect keys on kind + id.
@@ -64,7 +65,7 @@ export function Breadcrumb() {
       ) : (
         <span className="truncate font-semibold">{title}</span>
       )}
-      {browse && <span className="ml-2 shrink-0 font-normal text-faint tabular">{total.toLocaleString()}</span>}
+      {browse && <span className="ml-2 shrink-0 font-normal text-faint tabular">{photos.toLocaleString()}</span>}
     </div>
   )
 }
