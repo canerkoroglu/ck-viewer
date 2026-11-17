@@ -527,6 +527,24 @@ CREATE TABLE ai_labels (
 CREATE INDEX ix_ai_labels_label ON ai_labels(label, score DESC);
 ```
 
+Provenance and quality columns (migration 0014): `photo_tags.model_version`, `ai_labels.model_version` / `created_at`, `ai_descriptions.model_version` / `confidence` (NULL when the provider reports none), `faces.detector_version` / `embedder_version` (stamped from `ai_models` by triggers), and `photos.exposure_under` / `exposure_over` (0–1 shadow/highlight clipping severity, NULL until measured). On-device zero-shot labels (AI-04) are written to `ai_labels` and surfaced as `ai_local` tag suggestions.
+
+```sql
+-- AI summaries of an album / smart album / event (LLM-05); scope 'album:<id>' | 'smart:<id>' | 'event:<id>'.
+-- AFTER DELETE triggers on albums, collections and events remove the summary of a deleted collection.
+CREATE TABLE collection_summaries (
+  id           INTEGER PRIMARY KEY,
+  scope        TEXT NOT NULL UNIQUE,
+  text         TEXT NOT NULL,
+  lang         TEXT,
+  origin       TEXT NOT NULL CHECK (origin IN ('local','cloud')),
+  model_id     TEXT NOT NULL,
+  provider_id  INTEGER,
+  photo_count  INTEGER NOT NULL DEFAULT 0,
+  created_at   INTEGER NOT NULL
+) STRICT;
+```
+
 ### 5.7 Processing pipeline state and jobs
 
 Two levels: a **user-visible job** (e.g. "Index faces in ~/Pictures") and **per-photo task state**. Resumability comes from per-photo state, not from job checkpoints: a restarted job simply re-queries "photos whose state for task T is not `done` at version V".
@@ -556,7 +574,15 @@ CREATE TABLE processing_state (
   PRIMARY KEY (task, photo_id)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX ix_pstate_todo ON processing_state(task, status) WHERE status IN ('pending','failed');
+
+-- Job center pauses that survive Core restarts (SYS-08); kind '*' = everything paused.
+CREATE TABLE job_pauses (
+  kind      TEXT PRIMARY KEY,
+  paused_at INTEGER NOT NULL
+) STRICT;
 ```
+
+Library-wide jobs (export, import, duplicates, events, stacks, map packs, AI runs) run through the scheduler's `startJob` handle and honour pause/cancel at checkpoints. `import_runs.applied_json` (migration 0011) records everything an applied import changed, so a past run can be undone after a restart; NULL once undone.
 
 Retry policy: `failed` rows with `attempts < 3` are retried with exponential backoff at the next job run; `attempts ≥ 3` are surfaced in the job center "failed items" list and only retried on explicit user action.
 
@@ -656,7 +682,23 @@ CREATE INDEX ix_egress_time ON ai_egress_log(created_at);
 CREATE TABLE recent_searches (
   id INTEGER PRIMARY KEY, query TEXT NOT NULL, created_at INTEGER NOT NULL
 ) STRICT;
+
+-- Renderer device preferences (theme, accent, layout: raw localStorage strings), mirrored so backups carry them (LIB-11).
+CREATE TABLE device_prefs (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+
+-- User-chosen backup folder (LIB-11), set only from a folder picked in the native dialog; no row = default folder.
+CREATE TABLE backup_target (
+  id     INTEGER PRIMARY KEY CHECK (id = 1),
+  path   TEXT NOT NULL,
+  set_at INTEGER NOT NULL
+) STRICT;
 ```
+
+Settings that main needs before Core is up (offline mode, crash reports, cache location, UI language) are mirrored per device in `userData/boot-prefs.json`, not in the catalog.
 
 ### 5.10 Full-text search
 
@@ -709,6 +751,16 @@ CREATE TABLE person_prototypes (
   vec         BLOB NOT NULL,
   support     INTEGER NOT NULL,        -- number of faces represented
   PRIMARY KEY (model_id, person_id, idx)
+) STRICT, WITHOUT ROWID;
+
+-- Text embeddings of the zero-shot tag vocabulary (AI-04), cached per model and vocabulary version.
+CREATE TABLE label_embeddings (
+  model_id      TEXT NOT NULL,
+  vocab_version TEXT NOT NULL,
+  idx           INTEGER NOT NULL,
+  label         TEXT NOT NULL,
+  vec           BLOB NOT NULL,
+  PRIMARY KEY (model_id, vocab_version, idx)
 ) STRICT, WITHOUT ROWID;
 ```
 
@@ -791,10 +843,12 @@ The virtualized grid needs random access (scrollbar drag to row 40,000). Strateg
 |---|---|
 | File discovered | `files` row (`present`), `photos` row, `processing_state` rows `pending` for metadata/thumb/phash/faces/embed (faces/embed only if enabled). |
 | File modified (size/mtime/quick_hash changed) | Bump stale `processing_state.input_fingerprint` → re-run metadata/thumb/phash/faces/embed. User state kept. Faces re-detected: new face boxes matched to old by IoU ≥ 0.5 to carry over confirmed assignments. |
-| File renamed/moved within library | Scanner sees delete+create; matcher pairs by `(size, quick_hash)` (then `content_hash` if ambiguous) → `files` row updated in place. No reprocessing. |
+| File renamed/moved | Scanner sees delete+create; matcher pairs by `(size, xxh3 head/tail fingerprint)` against unseen files of this scan, files already `missing`, and files of other online roots → `files` row updated in place. Ambiguous matches (several identical candidates) stay new photos. No reprocessing. |
+| Parent folder of an existing root added | Child root's `folders` are re-pointed into the new parent root (photo ids, ratings, tags, faces, albums kept) and the child `roots` row is deleted. Catalogs that earlier versions left with `status = 'removed'` child roots are merged at startup; `'removed'` is kept in the CHECK constraint only for that repair. |
 | File deleted externally | `files.status = 'missing'`, `missing_since` set. Photo stays (with thumbnail) in "Missing files" collection. Never auto-purged. |
-| User purges missing | Hard delete `photos` → cascades to tags/faces/albums; vectors/thumbs GC'd asynchronously. |
-| Root offline | `roots.status = 'offline'`; no file rows changed; watcher detached; periodic volume probe. |
+| User purges missing | Hard delete `photos` (all missing, or the selected ones) → cascades to tags/faces/albums; thumbnails deleted, vectors GC'd asynchronously. |
+| Root offline | `roots.status = 'offline'`; no file rows changed; watcher detached; reachability checked every 30 s — when it is back the root is rescanned and re-watched. Roots that cannot be watched are rescanned every 5 min. |
+| Recently viewed | `photos.last_viewed_at` kept for the newest 500 viewed photos only; older values are cleared on each view (migration 0012 pruned existing catalogs). |
 | Root relocated | User picks new path or volume UUID auto-matches → `roots.current_path` updated; verification scan samples 1% of files by quick_hash before accepting. |
 | Model changed (face/embedding) | New `processing_state.version`; old embeddings retained until new pass completes (search keeps working), then dropped. Confirmed person assignments survive (assignments are on `faces`, re-embedding keeps face rows). |
 | "Delete all face data" | `DELETE FROM faces; DELETE FROM people; DELETE FROM face_clusters;` + `vec.face_embeddings`, `vec.person_prototypes`, face crop cache; then `VACUUM` both DBs and checkpoint WAL (`wal_checkpoint(TRUNCATE)`) so deleted biometric data does not linger in free pages/WAL. `secure_delete` is enabled for these statements. |
