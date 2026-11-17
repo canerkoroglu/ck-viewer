@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { RpcError } from '@shared/rpc'
 import type { LlmRunResultDTO, PayloadFields } from '@shared/contract/llm'
 import { core } from '../ctx'
@@ -40,7 +41,7 @@ interface PhotoRun {
 }
 
 async function runPhotos(r: PhotoRun): Promise<LlmRunResultDTO> {
-  if (running) throw new RpcError('CONFLICT', 'Another AI request is running')
+  if (running) throw new RpcError('CONFLICT', t('core.llm.errors.busy'))
   running = true
   try {
     return await photoBatch(r)
@@ -51,16 +52,16 @@ async function runPhotos(r: PhotoRun): Promise<LlmRunResultDTO> {
 
 async function photoBatch(r: PhotoRun): Promise<LlmRunResultDTO> {
   const p = provider(r.providerId)
-  if (!p.params.vision) throw new RpcError('VALIDATION', `${p.row.name} has vision turned off`)
+  if (!p.params.vision) throw new RpcError('VALIDATION', t('core.llm.errors.visionOff', { name: p.row.name }))
   await ensureOnline()
   const capped = r.ids.slice(0, MAX_PHOTOS)
   const locs = locateMany(capped)
   const online = locs.filter((l) => l.rootStatus === 'online' && l.fileStatus === 'present')
   const out: LlmRunResultDTO = { done: 0, failed: 0, skipped: r.ids.length - online.length, denied: false, cancelled: false, message: '', errors: [] }
-  if (!online.length) return { ...out, message: 'No selected photo is available (offline or missing)' }
+  if (!online.length) return { ...out, message: t('core.llm.result.noPhotoOnline') }
   const fieldKeys = enabledFields(r.fields)
   const consent = await askConsent(p, r.purpose, r.label, { requests: online.length, photos: online.length, images: 1 }, fieldKeys, r.extra)
-  if (!consent.granted || !consent.token) return { ...out, denied: true, message: 'Nothing was sent' }
+  if (!consent.granted || !consent.token) return { ...out, denied: true, message: t('core.llm.result.nothingSent') }
 
   cancelRequested = false
   // Every known person name is masked in free text unless names are allowed for this request.
@@ -114,8 +115,8 @@ async function photoBatch(r: PhotoRun): Promise<LlmRunResultDTO> {
     core.emit('llm.changed', {})
   }
   notifyChanged(online.map((l) => l.photoId))
-  const capNote = r.ids.length > MAX_PHOTOS ? ` (first ${MAX_PHOTOS} of ${r.ids.length})` : ''
-  out.message = `${out.done} done${out.failed ? `, ${out.failed} failed` : ''}${out.skipped ? `, ${out.skipped} skipped` : ''}${capNote}`
+  const capTotal = r.ids.length > MAX_PHOTOS ? r.ids.length : 0
+  out.message = t('core.llm.result.run', { done: out.done, failed: out.failed, skipped: out.skipped, capTotal, max: MAX_PHOTOS })
   out.errors = out.errors.slice(0, 20)
   return out
 }
@@ -130,7 +131,7 @@ export function describe(ids: number[], providerId: number, kind: 'caption' | 'd
   const dirty = core.sql.q('INSERT OR IGNORE INTO fts_dirty(photo_id) VALUES (?)')
   return runPhotos({
     purpose: 'describe',
-    label: kind === 'caption' ? 'Describe photos (caption)' : 'Describe photos (detailed)',
+    label: t(kind === 'caption' ? 'core.llm.purpose.describeCaption' : 'core.llm.purpose.describeDetailed'),
     ids,
     providerId,
     fields,
@@ -151,7 +152,7 @@ export function describe(ids: number[], providerId: number, kind: 'caption' | 'd
 
 export function suggestTags(ids: number[], providerId: number, fields: PayloadFields, max: number): Promise<LlmRunResultDTO> {
   const vocab = vocabulary(400)
-  if (!vocab.names.length) throw new RpcError('VALIDATION', 'Create some tags first: suggestions only use your existing tags')
+  if (!vocab.names.length) throw new RpcError('VALIDATION', t('core.llm.errors.noTags'))
   // Never overwrites: existing accepted/rejected/user rows win (and the catalog trigger blocks AI overwrites).
   const ins = core.sql.q(
     `INSERT INTO photo_tags(photo_id, tag_id, status, source, confidence, model_id, model_version, created_at) VALUES (?,?, 'suggested', ?,?,?,?,?)
@@ -160,11 +161,11 @@ export function suggestTags(ids: number[], providerId: number, fields: PayloadFi
   let added = 0
   return runPhotos({
     purpose: 'tags',
-    label: 'Suggest tags',
+    label: t('core.llm.purpose.suggestTags'),
     ids,
     providerId,
     fields,
-    extra: [`Tag names from your library (${vocab.names.length})`],
+    extra: [t('core.llm.consent.tagVocabulary', { count: vocab.names.length })],
     build: (image, meta) => tagsPrompt(image, meta, vocab.names, max),
     store: (photoId, text, p, modelVersion) => {
       const picks = parseTagsAnswer(text, vocab.names, max)
@@ -177,6 +178,6 @@ export function suggestTags(ids: number[], providerId: number, fields: PayloadFi
     }
   }).then((r) => {
     if (added) core.emit('tags.changed', {})
-    return { ...r, message: `${r.message}; ${added} tag suggestion${added === 1 ? '' : 's'} added` }
+    return { ...r, message: t('core.llm.result.tagSuggestions', { message: r.message, count: added }) }
   })
 }

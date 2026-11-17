@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RULE_FIELDS, type RuleLeaf, type RuleNode } from '@shared/query'
+import { t } from '@shared/i18n'
 import {
   FIELDS,
   FIELD_GROUPS,
@@ -30,7 +31,7 @@ describe('field catalogue', () => {
     }
     for (const f of FIELDS.filter((x) => x.kind === 'enum')) expect(f.options?.length).toBeGreaterThan(0)
     expect(new Set(FIELDS.map((f) => f.field)).size).toBe(FIELDS.length)
-    expect(FIELD_GROUPS[0]).toBe('Rating & labels')
+    expect(t(FIELD_GROUPS[0])).toBe('Rating & labels')
     expect(fieldDef('rating')?.kind).toBe('stars')
   })
 

@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { isMac } from '../../lib/rpc'
 import { useApp } from '../../stores/app'
 import { HEADING, IconButton, cx } from '../../components/ui'
+import { t } from '@shared/i18n'
 import { SHORTCUTS, keyLabel } from './shortcuts'
 
 /** Shortcut cheat sheet (`?`, UI_UX §7). */
@@ -35,20 +36,20 @@ export function ShortcutSheet() {
         tabIndex={-1}
         role="dialog"
         aria-modal
-        aria-label="Keyboard shortcuts"
+        aria-label={t('viewer.sheet.label')}
         className="flex max-h-[86vh] w-[860px] max-w-[94vw] flex-col rounded-xl border border-line bg-panel text-fg shadow-2xl outline-none"
       >
         <div className="flex h-11 shrink-0 items-center border-b border-line px-4">
-          <h2 className="flex-1 text-[14px] font-semibold">Keyboard Shortcuts</h2>
-          <span className="mr-2 text-[11px] text-faint">Single-letter shortcuts are disabled while typing in a text field.</span>
-          <IconButton label="Close (Esc)" onClick={close}>
+          <h2 className="flex-1 text-[14px] font-semibold">{t('viewer.sheet.title')}</h2>
+          <span className="mr-2 text-[11px] text-faint">{t('viewer.sheet.hint')}</span>
+          <IconButton label={t('viewer.toolbar.closeEsc')} onClick={close}>
             <X size={14} />
           </IconButton>
         </div>
         <div className="min-h-0 flex-1 columns-2 gap-8 overflow-y-auto p-5">
           {SHORTCUTS.map((g) => (
-            <section key={g.scope} className="mb-5 break-inside-avoid" aria-label={g.scope}>
-              <h3 className={cx('mb-1.5', HEADING)}>{g.scope}</h3>
+            <section key={g.scope} className="mb-5 break-inside-avoid" aria-label={t(g.scope)}>
+              <h3 className={cx('mb-1.5', HEADING)}>{t(g.scope)}</h3>
               <dl className="text-[12px]">
                 {g.items.map((s) => (
                   <div key={s.action} className="flex items-baseline gap-3 py-[3px]">
@@ -65,7 +66,7 @@ export function ShortcutSheet() {
                         )
                       )}
                     </dt>
-                    <dd className="min-w-0 flex-1 text-muted">{s.action}</dd>
+                    <dd className="min-w-0 flex-1 text-muted">{t(s.action)}</dd>
                   </div>
                 ))}
               </dl>

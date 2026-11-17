@@ -1,4 +1,5 @@
 import type { MenuItemSpec } from '@shared/native'
+import { t } from '@shared/i18n'
 import { native } from '../lib/rpc'
 import { toastError } from '../lib/report'
 import { revealFocused, setFlag, setHidden, setRating, toggleFavorite, trashSelection } from '../lib/actions'
@@ -23,27 +24,27 @@ export async function photoContextMenu(): Promise<void> {
   const st = useApp.getState()
   const extra = (await Promise.all(extensions.map((e) => e.items()))).flat()
   const items: MenuItemSpec[] = [
-    { id: 'open', label: 'Open in Viewer' },
-    { id: 'reveal', label: 'Reveal in Finder' },
-    { id: 'default', label: 'Open in Default App' },
+    { id: 'open', label: t('shell.photoMenu.open') },
+    { id: 'reveal', label: t('shell.photoMenu.reveal') },
+    { id: 'default', label: t('shell.photoMenu.openDefault') },
     { type: 'separator' },
     {
-      label: 'Rating',
-      submenu: [0, 1, 2, 3, 4, 5].map((n) => ({ id: `rate:${n}`, label: n ? '★'.repeat(n) : 'No rating', accelerator: String(n) }))
+      label: t('shell.photoMenu.rating'),
+      submenu: [0, 1, 2, 3, 4, 5].map((n) => ({ id: `rate:${n}`, label: n ? '★'.repeat(n) : t('shell.photoMenu.noRating'), accelerator: String(n) }))
     },
     {
-      label: 'Flag',
+      label: t('shell.photoMenu.flag'),
       submenu: [
-        { id: 'flag:pick', label: 'Pick', accelerator: 'P' },
-        { id: 'flag:reject', label: 'Reject', accelerator: 'X' },
-        { id: 'flag:none', label: 'Unflag', accelerator: 'U' }
+        { id: 'flag:pick', label: t('shell.photoMenu.pick'), accelerator: 'P' },
+        { id: 'flag:reject', label: t('shell.photoMenu.reject'), accelerator: 'X' },
+        { id: 'flag:none', label: t('shell.photoMenu.unflag'), accelerator: 'U' }
       ]
     },
-    { id: 'fav', label: 'Toggle Favorite' },
+    { id: 'fav', label: t('shell.photoMenu.favorite') },
     ...(extra.length ? [{ type: 'separator' as const }, ...extra] : []),
     { type: 'separator' },
-    { id: 'hide', label: st.nav.source.kind === 'builtin' && st.nav.source.key === 'hidden' ? 'Unhide' : 'Hide' },
-    { id: 'trash', label: 'Move to Trash…' }
+    { id: 'hide', label: st.nav.source.kind === 'builtin' && st.nav.source.key === 'hidden' ? t('shell.photoMenu.unhide') : t('shell.photoMenu.hide') },
+    { id: 'trash', label: t('shell.photoMenu.trash') }
   ]
   const chosen = await native('menu.popup', { items })
   if (!chosen) return

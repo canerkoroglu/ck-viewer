@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import type { FeatureModule } from '../types'
 import { rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
@@ -23,11 +24,11 @@ function init(): void {
     async items() {
       const loc = await focusedLocation()
       return [
-        { id: 'geo:set', label: loc ? 'Change Location…' : 'Set Location…' },
+        { id: 'geo:set', label: t(loc ? 'map.menu.changeLocation' : 'map.menu.setLocation') },
         ...(loc
           ? [
-              { id: 'geo:show', label: 'Show on Map' },
-              { id: 'geo:clear', label: 'Remove Location' }
+              { id: 'geo:show', label: t('map.showOnMap') },
+              { id: 'geo:clear', label: t('map.menu.removeLocation') }
             ]
           : [])
       ]
@@ -37,7 +38,7 @@ function init(): void {
       const loc = await focusedLocation()
       if (id === 'geo:set') openSetLocation(loc)
       else if (id === 'geo:show' && loc)
-        useApp.getState().go({ view: 'map', label: 'Map', params: { focus: { ...loc, zoom: 15 }, photoId: useApp.getState().focusId } })
+        useApp.getState().go({ view: 'map', label: t('map.label.map'), params: { focus: { ...loc, zoom: 15 }, photoId: useApp.getState().focusId } })
       else if (id === 'geo:clear') await removeLocation()
       return true
     }
@@ -45,15 +46,15 @@ function init(): void {
 
   // Places in the library as search suggestions ("place:Rome").
   registerSearchSuggest(async (text) => {
-    const t = text.trim().split(/\s+/).pop()?.toLowerCase() ?? ''
-    if (t.length < 2 || t.includes(':')) return []
+    const q = text.trim().split(/\s+/).pop()?.toLowerCase() ?? ''
+    if (q.length < 2 || q.includes(':')) return []
     const out: { label: string; hint: string; insert: string; n: number }[] = []
     const add = (label: string, hint: string, n: number) => out.push({ label, hint, insert: `place:"${label}"`, n })
     for (const c of cachedPlaces()) {
-      if (c.name.toLowerCase().startsWith(t)) add(c.name, 'Country', c.count)
+      if (c.name.toLowerCase().startsWith(q)) add(c.name, t('map.suggest.country'), c.count)
       for (const r of c.regions) {
-        if (r.admin1?.toLowerCase().startsWith(t)) add(r.admin1, `Region · ${c.name}`, r.count)
-        for (const ci of r.cities) if (ci.city.toLowerCase().startsWith(t)) add(ci.city, `City · ${c.name}`, ci.count)
+        if (r.admin1?.toLowerCase().startsWith(q)) add(r.admin1, t('map.suggest.region', { country: c.name }), r.count)
+        for (const ci of r.cities) if (ci.city.toLowerCase().startsWith(q)) add(ci.city, t('map.suggest.city', { country: c.name }), ci.count)
       }
     }
     return out
@@ -68,6 +69,6 @@ export const feature: FeatureModule = {
   sidebar: [{ order: 120, Component: PlacesSection }],
   views: { map: MapView },
   inspector: [{ order: 50, Component: LocationPanel }],
-  settings: [{ order: 40, title: 'Maps & Places', Component: MapsPanel }],
+  settings: [{ order: 40, title: 'Maps & Places', label: 'map.settingsTitle', Component: MapsPanel }],
   init
 }

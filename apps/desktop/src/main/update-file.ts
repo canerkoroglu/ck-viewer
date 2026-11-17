@@ -12,7 +12,9 @@ export const APP_BUNDLE_NAME = 'CK Viewer.app'
 /** Whether the item is offered at all (null: not on this platform — Windows updates come from the Microsoft Store). */
 export function updateSupport(platform: string, packaged: boolean): UpdateSupport | null {
   if (platform !== 'darwin') return null
-  return { disabled: packaged ? null : 'Available in the installed app only: this is a development build (not packaged), so there is no app bundle to replace.' }
+  return {
+    disabled: packaged ? null : 'Available in the installed app only: this is a development build (not packaged), so there is no app bundle to replace.'
+  }
 }
 
 // ── Versions ──────────────────────────────────────────────────────────────────────────────────────────────────────

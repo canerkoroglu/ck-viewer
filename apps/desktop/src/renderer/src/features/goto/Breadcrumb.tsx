@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { FolderTargetDTO } from '@shared/contract'
+import { getLocale, t } from '@shared/i18n'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -42,7 +43,7 @@ export function Breadcrumb() {
   return (
     <div className="no-drag mx-2 flex min-w-0 flex-1 items-center text-[13px]" title={crumbs?.path ?? title}>
       {crumbs ? (
-        <nav aria-label="Folder path" className="flex min-w-0 items-center">
+        <nav aria-label={t('goto.folderPath')} className="flex min-w-0 items-center">
           {crumbs.crumbs.map((c, i) => {
             const last = i === crumbs.crumbs.length - 1
             return (
@@ -65,7 +66,7 @@ export function Breadcrumb() {
       ) : (
         <span className="truncate font-semibold">{title}</span>
       )}
-      {browse && <span className="ml-2 shrink-0 font-normal text-faint tabular">{photos.toLocaleString()}</span>}
+      {browse && <span className="ml-2 shrink-0 font-normal text-faint tabular">{photos.toLocaleString(getLocale())}</span>}
     </div>
   )
 }

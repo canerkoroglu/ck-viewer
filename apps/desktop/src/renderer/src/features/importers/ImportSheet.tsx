@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Copy, Database, FolderInput, Loader2, Undo2 } from 'lucide-react'
 import type { ImportKind, ImportOptions, ImportPreviewDTO, ImportRunDTO } from '@shared/contract/importers'
+import { t, type MessageKey } from '@shared/i18n'
 import { native, rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -12,7 +13,7 @@ const n = (v: number) => v.toLocaleString()
 async function copyLines(lines: string[]): Promise<void> {
   try {
     await navigator.clipboard.writeText(lines.join('\n'))
-    useApp.getState().toast(`Copied ${n(lines.length)} ${lines.length === 1 ? 'path' : 'paths'}`)
+    useApp.getState().toast(t('importers.copiedPaths', { count: lines.length }))
   } catch (e) {
     toastError(e, 'importers.copy')
   }
@@ -47,11 +48,9 @@ function UnmatchedList({ paths, total, truncated }: { paths: string[]; total: nu
   return (
     <div className="mt-3">
       <div className="mb-1 flex items-center">
-        <div className="flex-1 text-[12px] text-muted">
-          {n(total)} not found in your library{truncated ? ` (first ${n(paths.length)} listed)` : ''} — add their folders, then import again.
-        </div>
+        <div className="flex-1 text-[12px] text-muted">{t('importers.unmatched', { total, truncated, listed: paths.length })}</div>
         <Button size="sm" variant="ghost" onClick={() => void copyLines(paths)}>
-          <Copy size={12} /> Copy
+          <Copy size={12} /> {t('importers.copy')}
         </Button>
       </div>
       <pre className="max-h-32 overflow-auto rounded-md border border-line bg-bg p-2 text-[11px] leading-4 text-muted select-text">
@@ -71,41 +70,59 @@ function PreviewBody({ p }: { p: ImportPreviewDTO }) {
         {p.sourcePath}
       </div>
       <div className="grid grid-cols-3 gap-2">
-        <Stat label="photos matched" value={p.matched} detail={`of ${n(p.images)}${p.matchedByName ? ` · ${n(p.matchedByName)} by name` : ''}`} />
-        <Stat label="keywords" value={p.keywords} detail={`${n(p.keywordAssignments)} assignments`} />
-        <Stat label="named faces" value={p.faces} detail={`${n(p.people)} people`} />
-        <Stat label="ratings" value={p.ratings.fill} detail={p.ratings.conflict ? `${n(p.ratings.conflict)} differ` : 'to fill'} />
         <Stat
-          label="labels & flags"
+          label={t('importers.stat.photosMatched')}
+          value={p.matched}
+          detail={
+            p.matchedByName
+              ? t('importers.stat.matchedOfByName', { images: p.images, byName: p.matchedByName })
+              : t('importers.stat.matchedOf', { images: p.images })
+          }
+        />
+        <Stat label={t('importers.stat.keywords')} value={p.keywords} detail={t('importers.stat.assignments', { count: p.keywordAssignments })} />
+        <Stat label={t('importers.stat.namedFaces')} value={p.faces} detail={t('importers.stat.people', { count: p.people })} />
+        <Stat
+          label={t('importers.stat.ratings')}
+          value={p.ratings.fill}
+          detail={p.ratings.conflict ? t('importers.stat.differ', { count: p.ratings.conflict }) : t('importers.stat.toFill')}
+        />
+        <Stat
+          label={t('importers.stat.labelsFlags')}
           value={p.labels.fill + p.flags.fill}
-          detail={p.labels.conflict + p.flags.conflict ? `${n(p.labels.conflict + p.flags.conflict)} differ` : 'to fill'}
+          detail={
+            p.labels.conflict + p.flags.conflict ? t('importers.stat.differ', { count: p.labels.conflict + p.flags.conflict }) : t('importers.stat.toFill')
+          }
         />
         {isLr ? (
-          <Stat label="collections" value={p.collections} detail={`${n(p.collectionItems)} photos`} />
+          <Stat label={t('importers.stat.collections')} value={p.collections} detail={t('importers.stat.photos', { count: p.collectionItems })} />
         ) : (
-          <Stat label="titles & captions" value={p.text.fill} detail={p.text.conflict ? `${n(p.text.conflict)} differ` : 'to fill'} />
+          <Stat
+            label={t('importers.stat.titlesCaptions')}
+            value={p.text.fill}
+            detail={p.text.conflict ? t('importers.stat.differ', { count: p.text.conflict }) : t('importers.stat.toFill')}
+          />
         )}
       </div>
       <div className="rounded-md border border-line px-3 py-1">
-        <OptionRow k="metadata" label="Ratings, color labels, picks/rejects, titles & captions" />
+        <OptionRow k="metadata" label={t('importers.option.metadata')} />
         <OptionRow
           k="overwrite"
-          label="Overwrite values already set in CK Viewer"
-          hint={conflicts ? `${n(conflicts)} values differ; off keeps yours and only fills empty ones.` : 'Off keeps your values and only fills empty ones.'}
+          label={t('importers.option.overwrite')}
+          hint={conflicts ? t('importers.option.overwriteConflicts', { count: conflicts }) : t('importers.option.overwriteHint')}
         />
-        <OptionRow k="keywords" label="Keywords (with hierarchy)" />
+        <OptionRow k="keywords" label={t('importers.option.keywords')} />
         <OptionRow
           k="collections"
-          label={`Collections as albums under “Imported from ${isLr ? 'Lightroom' : 'digiKam'}”`}
+          label={t('importers.option.collections', { source: p.kind })}
           disabled={!isLr}
-          hint={isLr ? undefined : 'digiKam albums are folders on disk — browse them under Folders.'}
+          hint={isLr ? undefined : t('importers.option.collectionsDigikam')}
         />
-        <OptionRow k="faces" label="Named faces as people (seeds face recognition)" />
+        <OptionRow k="faces" label={t('importers.option.faces')} />
       </div>
       {unmapped.length > 0 && (
         <div className="flex items-start gap-2 text-[12px] text-warn">
           <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-          Labels without an equivalent are skipped: {unmapped.map(([k, v]) => `${k} (${n(v)})`).join(', ')}.
+          {t('importers.unmappedLabels', { list: unmapped.map(([k, v]) => t('importers.unmappedLabel', { label: k, count: v })).join(', ') })}
         </div>
       )}
       {p.notes.map((note) => (
@@ -125,17 +142,19 @@ function DoneBody({ run }: { run: ImportRunDTO }) {
     <div className="space-y-3">
       <div className={`flex items-center gap-2 ${run.status === 'done' ? 'text-ok' : 'text-err'}`}>
         {run.status === 'done' ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
-        {run.status === 'done'
-          ? 'Import finished. Edit ▸ Undo reverts the whole import.'
-          : `Import stopped: ${run.error ?? 'unknown error'}. Changes made so far can be undone.`}
+        {run.status === 'done' ? t('importers.finished') : t('importers.stopped', { error: run.error ?? t('importers.unknownError') })}
       </div>
       {r && (
         <div className="grid grid-cols-3 gap-2">
-          <Stat label="photos updated" value={r.photosUpdated} />
-          <Stat label="ratings / labels / flags" value={r.ratings + r.labels + r.flags} detail={`${n(r.text)} titles & captions`} />
-          <Stat label="keywords assigned" value={r.tagsAssigned} detail={`${n(r.tagsCreated)} new tags`} />
-          <Stat label="albums created" value={r.albumsCreated} detail={`${n(r.albumItems)} photos added`} />
-          <Stat label="faces" value={r.faces} detail={`${n(r.peopleCreated)} new people`} />
+          <Stat label={t('importers.stat.photosUpdated')} value={r.photosUpdated} />
+          <Stat
+            label={t('importers.stat.ratingsLabelsFlags')}
+            value={r.ratings + r.labels + r.flags}
+            detail={t('importers.stat.titlesCaptionsCount', { count: r.text })}
+          />
+          <Stat label={t('importers.stat.keywordsAssigned')} value={r.tagsAssigned} detail={t('importers.stat.newTags', { count: r.tagsCreated })} />
+          <Stat label={t('importers.stat.albumsCreated')} value={r.albumsCreated} detail={t('importers.stat.photosAdded', { count: r.albumItems })} />
+          <Stat label={t('importers.stat.faces')} value={r.faces} detail={t('importers.stat.newPeople', { count: r.peopleCreated })} />
         </div>
       )}
       {p && <UnmatchedList paths={p.unmatchedPaths} total={p.unmatched} truncated={p.unmatchedTruncated} />}
@@ -152,27 +171,27 @@ export function ImportSheet() {
   const footer =
     s.stage === 'preview' ? (
       <>
-        <Button onClick={s.close}>Cancel</Button>
+        <Button onClick={s.close}>{t('importers.cancel')}</Button>
         <Button variant="primary" disabled={!s.preview?.matched} onClick={() => void applyImport()}>
-          Import {s.preview ? n(s.preview.matched) : ''} photos
+          {t('importers.importPhotos', { count: s.preview ? n(s.preview.matched) : '' })}
         </Button>
       </>
     ) : busy ? null : (
       <Button variant="primary" onClick={s.close}>
-        Close
+        {t('importers.close')}
       </Button>
     )
   return (
-    <Sheet title={`Import from ${KIND_LABEL[s.kind]}`} onClose={s.close} footer={footer} width={620}>
+    <Sheet title={t('importers.sheetTitle', { source: t(KIND_LABEL[s.kind]) })} onClose={s.close} footer={footer} width={620}>
       {busy && (
         <div className="space-y-2 py-4">
           <div className="flex items-center gap-2 text-muted">
             <Loader2 size={14} className="animate-spin" />
-            {s.progress.message || (s.stage === 'reading' ? 'Reading catalog…' : 'Applying…')}
+            {s.progress.message || (s.stage === 'reading' ? t('importers.reading') : t('importers.applying'))}
           </div>
           <Progress value={pct} />
           <div className="truncate text-[11px] text-faint">{s.path}</div>
-          {s.stage === 'reading' && <div className="text-[11px] text-faint">The catalog is read from a private snapshot and never modified.</div>}
+          {s.stage === 'reading' && <div className="text-[11px] text-faint">{t('importers.snapshotNote')}</div>}
         </div>
       )}
       {s.stage === 'preview' && s.preview && <PreviewBody p={s.preview} />}
@@ -187,27 +206,26 @@ export function ImportSheet() {
   )
 }
 
-const STATUS_LABEL: Record<ImportRunDTO['status'], string> = {
-  preview: 'Previewed',
-  running: 'Running',
-  done: 'Imported',
-  failed: 'Failed',
-  undone: 'Undone'
+const STATUS_LABEL: Record<ImportRunDTO['status'], MessageKey> = {
+  preview: 'importers.status.preview',
+  running: 'importers.status.running',
+  done: 'importers.status.done',
+  failed: 'importers.status.failed',
+  undone: 'importers.status.undone'
 }
 
 /** Reverts a past run from its saved record (works after a restart, unlike Edit › Undo). */
 async function undoRun(r: ImportRunDTO): Promise<void> {
   const c = await native('dialog.confirm', {
-    message: `Undo the ${r.kind === 'xmp' ? 'XMP' : KIND_LABEL[r.kind]} import from ${new Date(r.createdAt).toLocaleString()}?`,
-    detail:
-      'Ratings, labels, picks, titles and captions return to their values before the import; keywords, albums and named faces it added are removed. Changes you made to the same photos afterwards are overwritten for those fields.',
-    buttons: ['Undo Import', 'Cancel'],
+    message: t('importers.undoMessage', { source: t(KIND_LABEL[r.kind]), date: new Date(r.createdAt).toLocaleString() }),
+    detail: t('importers.undoDetail'),
+    buttons: [t('importers.undoImport'), t('importers.cancel')],
     destructive: true
   })
   if (c !== 0) return
   try {
     await rpc('importers.undo', { runId: r.id })
-    useApp.getState().toast('Import undone', 'success')
+    useApp.getState().toast(t('importers.undone'), 'success')
   } catch (e) {
     toastError(e, 'importers.undo')
   }
@@ -228,32 +246,32 @@ function History() {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- `rev` (bumped by imports / undo) is the refresh trigger, not read
   }, [rev])
   if (!runs) return null
-  if (!runs.length) return <div className="text-[12px] text-faint">No imports yet.</div>
+  if (!runs.length) return <div className="text-[12px] text-faint">{t('importers.noHistory')}</div>
   return (
     <div className="divide-y divide-line rounded-md border border-line">
       {runs.map((r) => (
         <div key={r.id} className="flex items-center gap-3 px-3 py-1.5 text-[12px]">
           <div className="w-28 shrink-0 text-muted tabular">{new Date(r.createdAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}</div>
-          <div className="w-20 shrink-0">{r.kind === 'xmp' ? 'XMP' : KIND_LABEL[r.kind]}</div>
+          <div className="w-20 shrink-0">{t(KIND_LABEL[r.kind])}</div>
           <div className="min-w-0 flex-1 truncate text-muted" title={r.sourcePath}>
             {r.sourcePath}
           </div>
           <div className="shrink-0 tabular text-muted">
-            {r.result ? `${n(r.result.photosUpdated)} updated` : r.preview ? `${n(r.preview.matched)} matched` : ''}
+            {r.result ? t('importers.updated', { count: r.result.photosUpdated }) : r.preview ? t('importers.matched', { count: r.preview.matched }) : ''}
           </div>
           <div
             className={`w-16 shrink-0 text-right ${r.status === 'failed' ? 'text-err' : r.status === 'done' ? 'text-ok' : 'text-faint'}`}
             title={r.error ?? undefined}
           >
-            {STATUS_LABEL[r.status]}
+            {t(STATUS_LABEL[r.status])}
           </div>
           {r.preview && r.preview.unmatched > 0 && (
-            <Button size="sm" variant="ghost" title="Copy unmatched paths" onClick={() => void copyLines(r.preview?.unmatchedPaths ?? [])}>
+            <Button size="sm" variant="ghost" title={t('importers.copyUnmatched')} onClick={() => void copyLines(r.preview?.unmatchedPaths ?? [])}>
               <Copy size={12} />
             </Button>
           )}
           {r.canUndo && (
-            <Button size="sm" variant="ghost" title="Undo this import" onClick={() => void undoRun(r)}>
+            <Button size="sm" variant="ghost" title={t('importers.undoThis')} onClick={() => void undoRun(r)}>
               <Undo2 size={12} />
             </Button>
           )}
@@ -264,9 +282,9 @@ function History() {
 }
 
 function SourceButtons() {
-  const sources: { kind: ImportKind; icon: typeof Database; hint: string }[] = [
-    { kind: 'lightroom', icon: FolderInput, hint: '.lrcat — ratings, labels, picks, keywords, collections, named faces' },
-    { kind: 'digikam', icon: Database, hint: 'digikam4.db — ratings, labels, picks, tags, named faces' }
+  const sources: { kind: ImportKind; icon: typeof Database; hint: MessageKey }[] = [
+    { kind: 'lightroom', icon: FolderInput, hint: 'importers.hintLightroom' },
+    { kind: 'digikam', icon: Database, hint: 'importers.hintDigikam' }
   ]
   return (
     <div className="grid grid-cols-2 gap-2">
@@ -278,8 +296,8 @@ function SourceButtons() {
         >
           <Icon size={18} className="mt-0.5 shrink-0 text-muted" />
           <div>
-            <div className="font-medium">From {KIND_LABEL[kind]}…</div>
-            <div className="text-[11px] text-muted">{hint}</div>
+            <div className="font-medium">{t('importers.fromSource', { source: t(KIND_LABEL[kind]) })}</div>
+            <div className="text-[11px] text-muted">{t(hint)}</div>
           </div>
         </button>
       ))}
@@ -291,12 +309,9 @@ function SourceButtons() {
 export function ImportSettings() {
   return (
     <div className="space-y-3">
-      <div className="text-[12px] text-muted">
-        Bring ratings, labels, keywords, collections and named faces over from another catalog. Source catalogs are only read, never modified; photos must
-        already be in your library (matched by path, or by file name + date/size if the library moved).
-      </div>
+      <div className="text-[12px] text-muted">{t('importers.intro')}</div>
       <SourceButtons />
-      <div className={cx('pt-1', HEADING)}>History</div>
+      <div className={cx('pt-1', HEADING)}>{t('importers.history')}</div>
       <History />
       <ImportSheet />
     </div>
@@ -308,7 +323,7 @@ export function ImportView() {
   return (
     <div className="h-full overflow-auto">
       <div className="mx-auto max-w-3xl space-y-4 p-6">
-        <h1 className="text-[15px] font-semibold">Import from another photo manager</h1>
+        <h1 className="text-[15px] font-semibold">{t('importers.viewTitle')}</h1>
         <ImportSettings />
       </div>
     </div>

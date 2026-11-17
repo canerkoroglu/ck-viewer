@@ -5,6 +5,7 @@ import { native, rpc } from '../../lib/rpc'
 import { useApp } from '../../stores/app'
 import { act, dropOnPerson, personPhotos, usePeople, useSummary } from './data'
 import { FaceThumb } from './parts'
+import { t } from '@shared/i18n'
 
 /** Sidebar "People" section: named people with counts (photo drop targets), unknown clusters, review queue badge, focus check. */
 
@@ -19,22 +20,27 @@ export function PeopleSidebar() {
   const list = more ? people : people.slice(0, SHOWN)
   const menu = async (p: (typeof people)[number]) => {
     const r = await native('menu.popup', {
-      items: [{ id: 'open', label: 'Show Person' }, { id: 'photos', label: 'Show Photos' }, { type: 'separator' }, { id: 'hide', label: 'Hide from People' }]
+      items: [
+        { id: 'open', label: t('people.menu.showPerson') },
+        { id: 'photos', label: t('people.menu.showPhotos') },
+        { type: 'separator' },
+        { id: 'hide', label: t('people.menu.hideFromPeople') }
+      ]
     })
     if (r === 'open') go({ view: 'person', label: p.name, params: { id: p.id } })
     if (r === 'photos') personPhotos(p)
-    if (r === 'hide') await act(() => rpc('people.update', { id: p.id, hidden: true }), `Hid “${p.name}”`)
+    if (r === 'hide') await act(() => rpc('people.update', { id: p.id, hidden: true }), t('people.toast.hid', { name: p.name }))
   }
   return (
     <SidebarSection
-      title="People"
+      title={t('people.nav.people')}
       actions={
-        <button className="text-[11px] text-faint hover:text-fg" onClick={() => go({ view: 'people', label: 'People' })}>
-          All
+        <button className="text-[11px] text-faint hover:text-fg" onClick={() => go({ view: 'people', label: t('people.nav.people') })}>
+          {t('people.sidebar.all')}
         </button>
       }
     >
-      <SidebarItem icon={<Users size={14} />} label="People" view="people" count={summary.people} />
+      <SidebarItem icon={<Users size={14} />} label={t('people.nav.people')} view="people" count={summary.people} />
       {list.map((p) => (
         <SidebarItem
           key={p.id}
@@ -50,13 +56,15 @@ export function PeopleSidebar() {
       {people.length > SHOWN && (
         <button onClick={() => setMore(!more)} className="mx-1.5 flex h-6 items-center gap-1 rounded-md pl-[32px] text-[12px] text-faint hover:text-fg">
           {more ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-          {more ? 'Fewer' : `${people.length - SHOWN} more`}
+          {more ? t('people.sidebar.fewer') : t('people.sidebar.more', { count: people.length - SHOWN })}
         </button>
       )}
-      {summary.unknownClusters > 0 && <SidebarItem icon={<ScanFace size={14} />} label="Unknown People" view="people" count={summary.unknownClusters} />}
+      {summary.unknownClusters > 0 && (
+        <SidebarItem icon={<ScanFace size={14} />} label={t('people.nav.unknownPeople')} view="people" count={summary.unknownClusters} />
+      )}
       <SidebarItem
         icon={<UserRoundSearch size={14} />}
-        label="Review Suggestions"
+        label={t('people.nav.reviewSuggestions')}
         view="review"
         badge={
           summary.suggestions > 0 ? (
@@ -64,12 +72,12 @@ export function PeopleSidebar() {
           ) : undefined
         }
       />
-      <SidebarItem icon={<Focus size={14} />} label="Focus Check" view="culling" />
+      <SidebarItem icon={<Focus size={14} />} label={t('people.menu.focusCheck')} view="culling" />
       {!summary.enabled && (
         <SidebarAction
           icon={<ScanFace size={14} />}
-          label="Enable face recognition…"
-          onClick={() => go({ view: 'settings', label: 'Settings', params: { section: 'Faces' } })}
+          label={t('people.sidebar.enable')}
+          onClick={() => go({ view: 'settings', label: t('people.nav.settings'), params: { section: 'Faces' } })}
         />
       )}
     </SidebarSection>

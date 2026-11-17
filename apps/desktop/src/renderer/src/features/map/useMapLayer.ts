@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Marker } from 'maplibre-gl'
 import type { BBox, ClustersDTO } from '@shared/contract/geo'
@@ -91,7 +92,7 @@ export function useMarkers(mapRef: RefObject<MlMap | null>, { data, zoom }: Clus
         else if (action.kind === 'area') onListArea(action.bbox)
         else
           openInViewer(item.photoId)
-            .then((ok) => !ok && useApp.getState().toast('This photo is not in the current view', 'info'))
+            .then((ok) => !ok && useApp.getState().toast(t('map.notInView'), 'info'))
             .catch(logged('map.openPhoto'))
       }
       const onHover = (on: boolean) => setHoverPhoto(on ? item.photoId : null, 'map')
@@ -124,8 +125,8 @@ export function useMarkers(mapRef: RefObject<MlMap | null>, { data, zoom }: Clus
       const p = map.project([item.lon, item.lat])
       screen.push({ key: m, x: p.x, y: p.y, photoId: item.photoId })
     }
-    const t = map.project([hoverPt.lon, hoverPt.lat])
-    const hit = markerFor(screen, { x: t.x, y: t.y, photoId: hoverPt.photoId })
+    const pt = map.project([hoverPt.lon, hoverPt.lat])
+    const hit = markerFor(screen, { x: pt.x, y: pt.y, photoId: hoverPt.photoId })
     if (!hit) return
     ringed.current = hit.getElement()
     setMarkerRing(ringed.current, true, thumbs)

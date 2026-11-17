@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { t as tr, type MessageKey } from '@shared/i18n'
 import type { SortKey } from '@shared/query'
 import type { TileDTO } from '@shared/types'
 import type { RowDetailDTO } from '@shared/contract'
@@ -11,7 +12,7 @@ export type ColId =
 
 export interface Col {
   id: ColId
-  label: string
+  label: MessageKey
   width: number
   align?: 'right'
   /** Query-engine sort key; columns without one are not sortable (client-side sorting of a virtual list is not cheap). */
@@ -21,22 +22,22 @@ export interface Col {
 }
 
 export const COLS: Col[] = [
-  { id: 'thumb', label: 'Thumbnail', width: 40 },
-  { id: 'name', label: 'Name', width: 240, sort: 'name' },
-  { id: 'taken', label: 'Date Taken', width: 170, sort: 'taken' },
-  { id: 'rating', label: 'Rating', width: 84, sort: 'rating' },
-  { id: 'label', label: 'Label', width: 84, sort: 'label' },
-  { id: 'flag', label: 'Flag', width: 70, sort: 'flag' },
-  { id: 'dims', label: 'Dimensions', width: 104, align: 'right', sort: 'pixels' },
-  { id: 'size', label: 'Size', width: 84, align: 'right', sort: 'size', detail: true },
-  { id: 'type', label: 'Type', width: 64, sort: 'type' },
-  { id: 'camera', label: 'Camera', width: 160, sort: 'camera', detail: true },
-  { id: 'lens', label: 'Lens', width: 180, sort: 'lens', detail: true },
-  { id: 'iso', label: 'ISO', width: 60, align: 'right', sort: 'iso', detail: true },
-  { id: 'aperture', label: 'Aperture', width: 70, align: 'right', sort: 'aperture', detail: true },
-  { id: 'shutter', label: 'Shutter', width: 76, align: 'right', sort: 'shutter', detail: true },
-  { id: 'focal', label: 'Focal', width: 70, align: 'right', sort: 'focal', detail: true },
-  { id: 'folder', label: 'Folder', width: 260, sort: 'folder', detail: true }
+  { id: 'thumb', label: 'viewer.list.cols.thumb', width: 40 },
+  { id: 'name', label: 'viewer.list.cols.name', width: 240, sort: 'name' },
+  { id: 'taken', label: 'viewer.list.cols.taken', width: 170, sort: 'taken' },
+  { id: 'rating', label: 'viewer.list.cols.rating', width: 84, sort: 'rating' },
+  { id: 'label', label: 'viewer.list.cols.label', width: 84, sort: 'label' },
+  { id: 'flag', label: 'viewer.list.cols.flag', width: 70, sort: 'flag' },
+  { id: 'dims', label: 'viewer.list.cols.dims', width: 104, align: 'right', sort: 'pixels' },
+  { id: 'size', label: 'viewer.list.cols.size', width: 84, align: 'right', sort: 'size', detail: true },
+  { id: 'type', label: 'viewer.list.cols.type', width: 64, sort: 'type' },
+  { id: 'camera', label: 'viewer.list.cols.camera', width: 160, sort: 'camera', detail: true },
+  { id: 'lens', label: 'viewer.list.cols.lens', width: 180, sort: 'lens', detail: true },
+  { id: 'iso', label: 'viewer.list.cols.iso', width: 60, align: 'right', sort: 'iso', detail: true },
+  { id: 'aperture', label: 'viewer.list.cols.aperture', width: 70, align: 'right', sort: 'aperture', detail: true },
+  { id: 'shutter', label: 'viewer.list.cols.shutter', width: 76, align: 'right', sort: 'shutter', detail: true },
+  { id: 'focal', label: 'viewer.list.cols.focal', width: 70, align: 'right', sort: 'focal', detail: true },
+  { id: 'folder', label: 'viewer.list.cols.folder', width: 260, sort: 'folder', detail: true }
 ]
 const COL_BY_ID = new Map<string, Col>(COLS.map((c) => [c.id, c]))
 export const DEFAULT_VISIBLE: ColId[] = ['thumb', 'name', 'taken', 'rating', 'label', 'flag', 'dims', 'size', 'type', 'camera', 'folder']
@@ -104,5 +105,5 @@ export function cameraOf(d: Pick<RowDetailDTO, 'make' | 'model'>): string | null
 
 export function typeOf(t: Pick<TileDTO, 'fmt' | 'mt'>): string {
   const f = t.fmt.toUpperCase()
-  return t.mt === 'video' ? `${f} · Video` : t.mt === 'raw' ? `${f} · RAW` : f
+  return t.mt === 'video' ? tr('viewer.list.typeVideo', { fmt: f }) : t.mt === 'raw' ? tr('viewer.list.typeRaw', { fmt: f }) : f
 }

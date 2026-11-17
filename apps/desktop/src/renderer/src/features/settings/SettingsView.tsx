@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useApp } from '../../stores/app'
 import { settingsSections } from '../index'
 import { cx } from '../../components/ui'
+import { t } from '@shared/i18n'
 
 /**
  * Settings view (UI_UX §4.12): section list on the left, the selected panel on the right. Sections come from every
@@ -42,7 +43,7 @@ export function SettingsView() {
 
   return (
     <div className="flex h-full">
-      <nav className="w-[200px] shrink-0 overflow-y-auto border-r border-line bg-panel py-3" aria-label="Settings sections">
+      <nav className="w-[200px] shrink-0 overflow-y-auto border-r border-line bg-panel py-3" aria-label={t('settings.view.sectionsLabel')}>
         <div ref={navRef} role="tablist" aria-orientation="vertical">
           {sections.map((s) => (
             <button
@@ -59,7 +60,7 @@ export function SettingsView() {
                 s === active ? 'bg-accent text-white' : 'text-fg hover:bg-elev'
               )}
             >
-              {s.title}
+              {t(s.label)}
             </button>
           ))}
         </div>
@@ -71,7 +72,7 @@ export function SettingsView() {
         className="min-w-0 flex-1 overflow-y-auto select-none"
       >
         <div className="mx-auto max-w-[760px] px-8 py-6">
-          <h1 className="mb-5 text-[20px] font-semibold">{active?.title}</h1>
+          <h1 className="mb-5 text-[20px] font-semibold">{active && t(active.label)}</h1>
           {Panel && <Panel key={active?.title} />}
         </div>
       </section>

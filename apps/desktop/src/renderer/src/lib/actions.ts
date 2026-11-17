@@ -1,5 +1,6 @@
 import type { ColorLabel, Flag } from '@shared/types'
 import type { MutationResult } from '@shared/contract'
+import { t } from '@shared/i18n'
 import { native, rpc } from './rpc'
 import { toastError } from './report'
 import { selectionDto, useApp } from '../stores/app'
@@ -7,7 +8,7 @@ import { selectionDto, useApp } from '../stores/app'
 /** User actions shared by keyboard shortcuts, inspector, menus, and the viewer. */
 
 const toast = (m: string, kind: 'info' | 'error' | 'success' = 'info', undoable = false) =>
-  useApp.getState().toast(m, kind, undoable ? { label: 'Undo', run: () => void undoAction() } : undefined)
+  useApp.getState().toast(m, kind, undoable ? { label: t('common.undo'), run: () => void undoAction() } : undefined)
 
 async function mutate(fn: () => Promise<MutationResult>, quiet = false): Promise<void> {
   try {
@@ -46,7 +47,7 @@ export const setHidden = (hidden: boolean) => {
 export async function undoAction(): Promise<void> {
   try {
     const r = await rpc('edit.undo', {})
-    toast(r ? `Undid: ${r.label}` : 'Nothing to undo')
+    toast(r ? t('shell.actions.undid', { label: r.label }) : t('shell.actions.nothingToUndo'))
   } catch (e) {
     toastError(e, 'edit.undo')
   }
@@ -54,18 +55,18 @@ export async function undoAction(): Promise<void> {
 export async function redoAction(): Promise<void> {
   try {
     const r = await rpc('edit.redo', {})
-    toast(r ? `Redid: ${r.label}` : 'Nothing to redo')
+    toast(r ? t('shell.actions.redid', { label: r.label }) : t('shell.actions.nothingToRedo'))
   } catch (e) {
     toastError(e, 'edit.redo')
   }
 }
 
 export async function addFolder(): Promise<void> {
-  const t = await native('dialog.addFolder', {})
-  if (!t) return
+  const tok = await native('dialog.addFolder', {})
+  if (!tok) return
   try {
-    const root = await rpc('library.addRoot', { pathToken: t.token })
-    toast(`Added “${root.name}”. Scanning in the background…`, 'success')
+    const root = await rpc('library.addRoot', { pathToken: tok.token })
+    toast(t('shell.actions.addedScanning', { name: root.name }), 'success')
     await rpc('settings.set', { key: 'app.firstRunDone', value: true })
   } catch (e) {
     toastError(e, 'library.addRoot')
@@ -73,11 +74,11 @@ export async function addFolder(): Promise<void> {
 }
 
 export async function addDroppedFolder(path: string): Promise<void> {
-  const t = await native('drop.token', { path })
-  if (!t?.isDir) return toast('Drop a folder to add it to your library')
+  const tok = await native('drop.token', { path })
+  if (!tok?.isDir) return toast(t('shell.actions.dropFolder'))
   try {
-    const root = await rpc('library.addRoot', { pathToken: t.token })
-    toast(`Added “${root.name}”`, 'success')
+    const root = await rpc('library.addRoot', { pathToken: tok.token })
+    toast(t('shell.actions.added', { name: root.name }), 'success')
   } catch (e) {
     toastError(e, 'library.addRoot')
   }
@@ -94,7 +95,11 @@ export async function trashSelection(): Promise<void> {
     const ids = await selectedIds()
     if (!ids.length) return
     const r = await native('shell.trash', { ids })
-    if (r) toast(`Moved ${r.trashed} to Trash${r.failed ? ` (${r.failed} failed)` : ''}`, r.failed ? 'error' : 'success')
+    if (r)
+      toast(
+        r.failed ? t('shell.actions.trashedFailed', { count: r.trashed, failed: r.failed }) : t('shell.actions.trashed', { count: r.trashed }),
+        r.failed ? 'error' : 'success'
+      )
   } catch (e) {
     toastError(e, 'shell.trash')
   }

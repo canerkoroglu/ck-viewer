@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { t as tr } from '@shared/i18n'
 import { CloudOff, Flag, Star, X } from 'lucide-react'
 import type { TileDTO } from '@shared/types'
 import type { RowDetailDTO } from '@shared/contract'
@@ -23,7 +24,7 @@ export function cell(col: ColId, t: TileDTO, d: RowDetailDTO | undefined): React
     case 'name':
       return (
         <span className="flex min-w-0 items-center gap-1">
-          {t.off && <CloudOff size={12} className="shrink-0 text-faint" aria-label="Original unavailable" />}
+          {t.off && <CloudOff size={12} className="shrink-0 text-faint" aria-label={tr('viewer.list.originalUnavailable')} />}
           <span className="truncate">{t.name}</span>
         </span>
       )
@@ -31,7 +32,7 @@ export function cell(col: ColId, t: TileDTO, d: RowDetailDTO | undefined): React
       return fmtTaken(t.taken)
     case 'rating':
       return t.rating ? (
-        <span className="flex gap-px text-[#f5c518]" aria-label={`${t.rating} stars`}>
+        <span className="flex gap-px text-[#f5c518]" aria-label={tr('viewer.list.stars', { count: t.rating })}>
           {Array.from({ length: t.rating }, (_, i) => (
             <Star key={i} size={10} fill="currentColor" stroke="currentColor" />
           ))}
@@ -43,17 +44,17 @@ export function cell(col: ColId, t: TileDTO, d: RowDetailDTO | undefined): React
       return t.label ? (
         <span className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full" style={{ background: LABEL_COLORS[t.label] }} />
-          {t.label[0].toUpperCase() + t.label.slice(1)}
+          {tr(`viewer.labels.${t.label}`)}
         </span>
       ) : null
     case 'flag':
       return t.flag === 'pick' ? (
         <span className="flex items-center gap-1">
-          <Flag size={11} /> Pick
+          <Flag size={11} /> {tr('viewer.list.pick')}
         </span>
       ) : t.flag === 'reject' ? (
         <span className="flex items-center gap-1 text-err">
-          <X size={12} /> Reject
+          <X size={12} /> {tr('viewer.list.reject')}
         </span>
       ) : null
     case 'dims':
@@ -73,7 +74,7 @@ export function cell(col: ColId, t: TileDTO, d: RowDetailDTO | undefined): React
     case 'shutter':
       return d?.exposure ? fmtExposure(d.exposure) : ''
     case 'focal':
-      return d?.focal ? `${Math.round(d.focal)} mm` : ''
+      return d?.focal ? tr('viewer.list.focal', { focal: Math.round(d.focal) }) : ''
     case 'folder':
       return d?.folder ?? ''
   }

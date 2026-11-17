@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { CalendarHeart, Images, Plane, RotateCw, Trophy, User } from 'lucide-react'
 import type { MemoryCardDTO } from '@shared/contract/memories'
+import { getLocale, t } from '@shared/i18n'
 import { faceUrl, thumbUrl } from '../../lib/thumb'
 import { fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
@@ -12,25 +13,43 @@ import { dayDate, localToday } from './day'
 /** "For You" start screen: On this day, recent trips & events, this month in past years, people, best of. */
 
 const DAY = 86_400_000
-const DAY_FMT = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-const TODAY_FMT = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-const MONTH_ONLY = new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' })
-const RANGE_FMT = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
-const photos = (n: number) => `${fmtCount(n)} ${n === 1 ? 'item' : 'items'}`
+interface Formats {
+  locale: string
+  day: Intl.DateTimeFormat
+  today: Intl.DateTimeFormat
+  month: Intl.DateTimeFormat
+  range: Intl.DateTimeFormat
+}
+let formats: Formats | null = null
+/** Date formats of the active locale (built on first use: the locale is set at startup). */
+function fmt(): Formats {
+  const locale = getLocale()
+  if (formats?.locale !== locale)
+    formats = {
+      locale,
+      day: new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+      today: new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+      month: new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }),
+      range: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    }
+  return formats
+}
+
+const photos = (n: number) => t('memories.items', { count: fmtCount(n), n })
 
 function subtitle(c: MemoryCardDTO): string {
   switch (c.kind) {
     case 'on_this_day':
       // Window is the anniversary ± 1 day; the middle day is the anniversary.
-      return c.key === 'otd:all' ? `${photos(c.count)} across the years` : DAY_FMT.format(new Date(c.start + DAY))
+      return c.key === 'otd:all' ? t('memories.acrossYears', { items: photos(c.count) }) : fmt().day.format(new Date(c.start + DAY))
     case 'month':
-      return c.yearsAgo === 1 ? '1 year ago' : `${c.yearsAgo ?? 0} years ago`
+      return t('memories.yearsAgo', { years: c.yearsAgo ?? 0 })
     case 'event':
-      return c.event ? eventDates(c.event) : RANGE_FMT.formatRange(new Date(c.start), new Date(c.end - 1))
+      return c.event ? eventDates(c.event) : fmt().range.formatRange(new Date(c.start), new Date(c.end - 1))
     case 'person':
     case 'best':
-      return RANGE_FMT.formatRange(new Date(c.start), new Date(c.end - 1))
+      return fmt().range.formatRange(new Date(c.start), new Date(c.end - 1))
   }
 }
 
@@ -69,7 +88,7 @@ function Card({ c, big, badge }: { c: MemoryCardDTO; big?: boolean; badge?: Reac
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${c.title}, ${subtitle(c)}, ${photos(c.count)}`}
+      aria-label={t('memories.cardLabel', { title: c.title, subtitle: subtitle(c), items: photos(c.count) })}
       onClick={() => openCard(c)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -131,10 +150,10 @@ export function MemoriesView() {
   const header = (
     <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line px-4">
       <CalendarHeart size={15} className="text-muted" />
-      <h1 className="text-[13px] font-semibold">For You</h1>
-      <span className="text-[12px] text-faint">{TODAY_FMT.format(dayDate(data?.today ?? mountDay))}</span>
+      <h1 className="text-[13px] font-semibold">{t('memories.forYou')}</h1>
+      <span className="text-[12px] text-faint">{fmt().today.format(dayDate(data?.today ?? mountDay))}</span>
       <div className="flex-1" />
-      <IconButton label="Refresh" onClick={reload}>
+      <IconButton label={t('memories.refresh')} onClick={reload}>
         <RotateCw size={13} />
       </IconButton>
     </div>
@@ -143,7 +162,7 @@ export function MemoriesView() {
     return (
       <div className="flex h-full flex-col">
         {header}
-        <Empty title="Memories are not available" action={<Button onClick={reload}>Try again</Button>}>
+        <Empty title={t('memories.unavailable')} action={<Button onClick={reload}>{t('memories.tryAgain')}</Button>}>
           {error}
         </Empty>
       </div>
@@ -157,25 +176,29 @@ export function MemoriesView() {
       {nothing ? (
         data.libraryCount ? (
           <Empty
-            title="Nothing to look back on yet"
-            action={<Button onClick={() => go({ view: 'browse', source: { kind: 'builtin', key: 'all' }, label: 'All Photos' })}>Browse all photos</Button>}
+            title={t('memories.nothingTitle')}
+            action={
+              <Button onClick={() => go({ view: 'browse', source: { kind: 'builtin', key: 'all' }, label: t('memories.allPhotos') })}>
+                {t('memories.browseAll')}
+              </Button>
+            }
           >
-            Memories appear once photos have capture dates from earlier years, events, named people or ratings.
+            {t('memories.nothingBody')}
           </Empty>
         ) : (
-          <Empty title="No photos yet">Add a folder to the library to see On this day, trips and highlights here.</Empty>
+          <Empty title={t('memories.noPhotosTitle')}>{t('memories.noPhotosBody')}</Empty>
         )
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8">
           {data.onThisDay.length > 0 && (
             <Shelf
-              title="On this day"
+              title={t('memories.onThisDay')}
               icon={<CalendarHeart size={15} />}
               right={
                 otdAll &&
                 data.onThisDay.length > 1 && (
                   <Button size="sm" variant="ghost" onClick={() => openCard(otdAll)}>
-                    Show all {fmtCount(otdAll.count)}
+                    {t('memories.showAll', { count: fmtCount(otdAll.count) })}
                   </Button>
                 )
               }
@@ -189,11 +212,11 @@ export function MemoriesView() {
           )}
           {data.trips.length > 0 && (
             <Shelf
-              title="Recent trips & events"
+              title={t('memories.trips')}
               icon={<Plane size={15} />}
               right={
-                <Button size="sm" variant="ghost" onClick={() => go({ view: 'events', label: 'Events & Trips' })}>
-                  All events
+                <Button size="sm" variant="ghost" onClick={() => go({ view: 'events', label: t('memories.eventsTrips') })}>
+                  {t('memories.allEvents')}
                 </Button>
               }
             >
@@ -205,7 +228,7 @@ export function MemoriesView() {
                     badge={
                       c.event?.kind === 'trip' ? (
                         <>
-                          <Plane size={11} /> Trip · {c.event.dayCount} {c.event.dayCount === 1 ? 'day' : 'days'}
+                          <Plane size={11} /> {t('memories.tripBadge', { days: c.event.dayCount })}
                         </>
                       ) : undefined
                     }
@@ -215,7 +238,7 @@ export function MemoriesView() {
             </Shelf>
           )}
           {data.months.length > 0 && (
-            <Shelf title={`${MONTH_ONLY.format(new Date(data.months[0].start))} in past years`} icon={<Images size={15} />}>
+            <Shelf title={t('memories.monthPastYears', { month: fmt().month.format(new Date(data.months[0].start)) })} icon={<Images size={15} />}>
               <div className={GRID}>
                 {data.months.map((c) => (
                   <Card key={c.key} c={c} />
@@ -224,7 +247,7 @@ export function MemoriesView() {
             </Shelf>
           )}
           {data.people.length > 0 && (
-            <Shelf title="People" icon={<User size={15} />}>
+            <Shelf title={t('memories.people')} icon={<User size={15} />}>
               <div className={GRID}>
                 {data.people.map((c) => (
                   <Card key={c.key} c={c} />
@@ -234,7 +257,7 @@ export function MemoriesView() {
           )}
           {data.bestOf && (
             <Shelf title={data.bestOf.title} icon={<Trophy size={15} />}>
-              <Card c={data.bestOf} big badge={<>★ 4+ and picks</>} />
+              <Card c={data.bestOf} big badge={<>{t('memories.bestBadge')}</>} />
             </Shelf>
           )}
         </div>

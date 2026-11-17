@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import {
   FACE_THRESHOLD_MAX,
   FACE_THRESHOLD_MIN,
@@ -16,6 +16,8 @@ import { Button, Input, Progress, Toggle } from '../../components/ui'
 import { Badge, Choice, ExternalLink, Field, Group } from '../settings/parts'
 import { setSetting, useSettings } from '../settings/useSettings'
 import { act, useSummary } from './data'
+import { pct } from './logic'
+import { t, tRich, type MessageKey } from '@shared/i18n'
 
 type ThresholdTable = Settings['faces.thresholds']
 
@@ -36,10 +38,10 @@ async function choosePreset(s: Settings, p: Settings['faces.preset']): Promise<v
   await setSetting('faces.preset', p)
 }
 
-const THRESHOLD_FIELDS: { key: keyof FaceThresholds; label: string; description: string }[] = [
-  { key: 'auto', label: 'Auto-assign', description: 'Match score at which a face is named automatically (with a clear lead and ≥ 3 confirmed faces).' },
-  { key: 'suggest', label: 'Suggest', description: 'Match score at which a face is offered for review. Must not be above auto-assign.' },
-  { key: 'cluster', label: 'Group unknown faces', description: 'Similarity at which unnamed faces join a group.' }
+const THRESHOLD_FIELDS: { key: keyof FaceThresholds; label: MessageKey; description: MessageKey }[] = [
+  { key: 'auto', label: 'people.settings.thresholds.auto', description: 'people.settings.thresholds.autoDesc' },
+  { key: 'suggest', label: 'people.settings.thresholds.suggest', description: 'people.settings.thresholds.suggestDesc' },
+  { key: 'cluster', label: 'people.settings.thresholds.cluster', description: 'people.settings.thresholds.clusterDesc' }
 ]
 
 /** One threshold: typed freely, saved on Enter / blur when valid (else reverts). Editing switches to 'Custom'. */
@@ -64,7 +66,7 @@ function ThresholdInput({ s, model, field }: { s: Settings; model: FaceEmbedderI
       step={0.01}
       value={draft ?? String(value)}
       disabled={!s['faces.enabled']}
-      aria-label={THRESHOLD_FIELDS.find((f) => f.key === field)!.label}
+      aria-label={t(THRESHOLD_FIELDS.find((f) => f.key === field)!.label)}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -82,15 +84,12 @@ async function setHighAccuracy(on: boolean, summary: PeopleSummaryDTO | null): P
   const faces = summary?.hq.total ?? 0
   if (!on || !summary || !faces) return setSetting('faces.highAccuracy', on)
   const r = await native('dialog.confirm', {
-    message: 'Re-index faces with the high-accuracy model?',
-    detail:
-      `AuraFace (${fmtBytes(summary.hq.bytes)} download) re-embeds all ${fmtCount(faces)} faces in the background. On a large library this takes a long time and keeps the AI engine busy. ` +
-      'Until it finishes, recognition keeps using the current model; then groups and suggestions are refined. Confirmed names never change. ' +
-      'It can be paused in the Job Center and resumes after restarts. With “Later”, the model is downloaded and re-indexing waits until you start it here.',
-    buttons: ['Re-index Now', 'Later', 'Cancel']
+    message: t('people.settings.hqMessage'),
+    detail: t('people.settings.hqDetail', { bytes: fmtBytes(summary.hq.bytes), faces: fmtCount(faces) }),
+    buttons: [t('people.settings.reindexNow'), t('people.settings.later'), t('common.cancel')]
   })
   if (r !== 0 && r !== 1) return
-  await act(() => rpc('people.hqReindex', { defer: r === 1 }), r === 0 ? 'Re-indexing faces in the background' : 'Re-indexing postponed', false)
+  await act(() => rpc('people.hqReindex', { defer: r === 1 }), r === 0 ? t('people.toast.reindexing') : t('people.toast.reindexPostponed'), false)
   await setSetting('faces.highAccuracy', true)
 }
 
@@ -101,26 +100,24 @@ export function HqProgress({ summary, compact }: { summary: PeopleSummaryDTO; co
   if (hq.installing)
     return (
       <div className="mb-4 max-w-md text-[12px] text-muted">
-        Downloading the high-accuracy face model… {hq.progress !== null ? `${Math.round(hq.progress * 100)}%` : ''}
+        {t('people.settings.downloading', { pct: hq.progress !== null ? pct(hq.progress) : '' })}
         <Progress value={hq.progress ?? 0} />
       </div>
     )
   if (!hq.installed || !hq.total || hq.done >= hq.total)
-    return compact ? null : <div className="text-[12px] text-muted">{hq.installed ? 'All faces use the high-accuracy model.' : 'Not downloaded yet.'}</div>
+    return compact ? null : <div className="text-[12px] text-muted">{hq.installed ? t('people.settings.allHq') : t('people.settings.notDownloaded')}</div>
   if (hq.deferred)
     return (
       <div className="mb-4 flex max-w-md items-center gap-3 text-[12px] text-muted">
-        <span className="flex-1">
-          Re-indexing {fmtCount(hq.total - hq.done)} faces with the high-accuracy model is postponed; recognition uses the fast model meanwhile.
-        </span>
-        <Button size="sm" onClick={() => void act(() => rpc('people.hqReindex', { defer: false }), 'Re-indexing faces in the background', false)}>
-          Re-index Now
+        <span className="flex-1">{t('people.settings.postponed', { count: fmtCount(hq.total - hq.done) })}</span>
+        <Button size="sm" onClick={() => void act(() => rpc('people.hqReindex', { defer: false }), t('people.toast.reindexing'), false)}>
+          {t('people.settings.reindexNow')}
         </Button>
       </div>
     )
   return (
     <div className="mb-4 max-w-md text-[12px] text-muted">
-      Improving recognition in the background · {fmtCount(hq.done)} / {fmtCount(hq.total)} faces
+      {t('people.settings.improving', { done: fmtCount(hq.done), total: fmtCount(hq.total) })}
       <Progress value={hq.done / hq.total} />
     </div>
   )
@@ -135,101 +132,111 @@ export function FacesSettings() {
   const sidecar = s['metadata.writePolicy'] === 'sidecar'
   const deleteAll = async () => {
     const ok = await native('dialog.confirm', {
-      message: 'Delete all face data?',
-      detail: `All faces, ${fmtCount(summary?.people ?? 0)} named people, groups, and face vectors are removed from this catalog and the databases are compacted. Face recognition is turned off. XMP files are not changed. This cannot be undone.`,
-      buttons: ['Delete All Face Data', 'Cancel'],
+      message: t('people.settings.deleteAllMessage'),
+      detail: t('people.settings.deleteAllDetail', { count: fmtCount(summary?.people ?? 0) }),
+      buttons: [t('people.settings.deleteAllButton'), t('common.cancel')],
       destructive: true
     })
-    if (ok === 0) await act(() => rpc('people.deleteAllData', {}), 'All face data deleted', false)
+    if (ok === 0) await act(() => rpc('people.deleteAllData', {}), t('people.toast.allDeleted'), false)
   }
   return (
     <div>
-      <Group title="Face recognition">
-        <Field
-          label="Recognise faces"
-          description="Finds faces and groups the same person across your library. Everything is computed and stored on this Mac — face data never leaves it. Named faces from XMP (Lightroom, digiKam, Windows Photo Gallery, ACDSee) are imported either way."
-        >
-          <Toggle checked={s['faces.enabled']} onChange={(v) => void setSetting('faces.enabled', v)} label="Recognise faces" />
+      <Group title={t('people.settings.groupRecognition')}>
+        <Field label={t('people.settings.recognise')} description={t('people.settings.recogniseDesc')}>
+          <Toggle checked={s['faces.enabled']} onChange={(v) => void setSetting('faces.enabled', v)} label={t('people.settings.recognise')} />
         </Field>
         <div className="px-4 py-3">
-          <div className="mb-1 text-[13px]">Matching</div>
+          <div className="mb-1 text-[13px]">{t('people.settings.matching')}</div>
           <Choice
-            label="Matching preset"
+            label={t('people.settings.matchingPreset')}
             value={s['faces.preset']}
             onChange={(v) => void choosePreset(s, v)}
             disabled={!s['faces.enabled']}
             options={[
-              { id: 'strict', title: 'Strict', description: 'Fewer automatic matches; more to review.' },
-              { id: 'balanced', title: 'Balanced', description: 'Recommended.' },
-              { id: 'loose', title: 'Loose', description: 'More automatic matches; occasional mix-ups.' },
-              { id: 'custom', title: 'Custom', description: 'Your own thresholds (below).' }
+              { id: 'strict', title: t('people.settings.strict'), description: t('people.settings.strictDesc') },
+              { id: 'balanced', title: t('people.settings.balanced'), description: t('people.settings.balancedDesc') },
+              { id: 'loose', title: t('people.settings.loose'), description: t('people.settings.looseDesc') },
+              { id: 'custom', title: t('people.settings.custom'), description: t('people.settings.customDesc') }
             ]}
           />
           <button className="mt-1 text-[12px] text-accent hover:underline" onClick={() => setAdvanced(!showAdvanced)}>
-            {showAdvanced ? 'Hide thresholds' : 'Thresholds…'}
+            {showAdvanced ? t('people.settings.hideThresholds') : t('people.settings.showThresholds')}
           </button>
         </div>
         {showAdvanced && (
           <div className="px-4 pb-3">
             <div className="mb-1 grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-2">
               <span />
-              <span className="w-20 text-right text-[11px] text-faint">Fast (SFace)</span>
-              <span className="w-20 text-right text-[11px] text-faint">High accuracy</span>
+              <span className="w-20 text-right text-[11px] text-faint">{t('people.settings.fast')}</span>
+              <span className="w-20 text-right text-[11px] text-faint">{t('people.settings.highAccuracy')}</span>
               {THRESHOLD_FIELDS.map((f) => (
                 <div key={f.key} className="contents">
                   <span className="min-w-0">
-                    <span className="block text-[13px]">{f.label}</span>
-                    <span className="block text-[12px] leading-[1.45] text-muted">{f.description}</span>
+                    <span className="block text-[13px]">{t(f.label)}</span>
+                    <span className="block text-[12px] leading-[1.45] text-muted">{t(f.description)}</span>
                   </span>
                   <ThresholdInput s={s} model="sface-2021dec" field={f.key} />
                   <ThresholdInput s={s} model="auraface-v1" field={f.key} />
                 </div>
               ))}
             </div>
-            <div className="text-[11px] text-faint">
-              Cosine-similarity scores ({FACE_THRESHOLD_MIN}–{FACE_THRESHOLD_MAX}); higher is stricter. Changes re-score open faces; confirmed names never
-              change.
-            </div>
+            <div className="text-[11px] text-faint">{t('people.settings.thresholdNote', { min: FACE_THRESHOLD_MIN, max: FACE_THRESHOLD_MAX })}</div>
           </div>
         )}
         {summary && summary.enabled && (
           <Field
-            label="Status"
-            description={`Recognition uses ${summary.activeModel === 'auraface-v1' ? 'AuraFace (high accuracy)' : 'SFace (fast, bundled)'}.`}
+            label={t('people.settings.status')}
+            description={t('people.settings.statusDesc', {
+              model: summary.activeModel === 'auraface-v1' ? t('people.settings.modelHq') : t('people.settings.modelFast')
+            })}
           >
             <span className="text-[12px] text-muted tabular">
-              {fmtCount(summary.faces)} faces · {fmtCount(summary.people)} people · {fmtCount(summary.unknownClusters)} unknown groups
+              {t('people.settings.statusCounts', {
+                faces: fmtCount(summary.faces),
+                people: fmtCount(summary.people),
+                groups: fmtCount(summary.unknownClusters)
+              })}
             </span>
           </Field>
         )}
       </Group>
-      <Group title="Model">
+      <Group title={t('people.settings.groupModel')}>
         <Field
           label={
             <span className="flex items-center gap-2">
-              High accuracy{' '}
-              {summary?.hq.installed ? <Badge tone="ok">Installed</Badge> : summary?.hq.installing ? <Badge tone="accent">Downloading</Badge> : null}
+              {t('people.settings.highAccuracy')}{' '}
+              {summary?.hq.installed ? (
+                <Badge tone="ok">{t('people.settings.installed')}</Badge>
+              ) : summary?.hq.installing ? (
+                <Badge tone="accent">{t('people.settings.downloadingBadge')}</Badge>
+              ) : null}
             </span>
           }
           description={
             <>
-              Faces are grouped instantly with the bundled SFace model; AuraFace v1 ({summary ? fmtBytes(summary.hq.bytes) : '≈ 260 MB'} download,{' '}
-              {summary?.hq.license || 'Apache-2.0'}) then re-indexes them in the background — when faces already exist you are asked first — and refines groups
-              and suggestions. Confirmed names are never changed. {summary?.hq.licenseUrl && <ExternalLink href={summary.hq.licenseUrl}>License</ExternalLink>}
+              {tRich<ReactNode>('people.settings.modelDesc', {
+                bytes: summary ? fmtBytes(summary.hq.bytes) : t('people.settings.bytesUnknown'),
+                license: summary?.hq.license || 'Apache-2.0',
+                link: (chunks) => (summary?.hq.licenseUrl ? <ExternalLink href={summary.hq.licenseUrl}>{chunks}</ExternalLink> : '')
+              }).map((part, i) => (
+                <Fragment key={i}>{part}</Fragment>
+              ))}
             </>
           }
         >
-          <Toggle checked={s['faces.highAccuracy']} onChange={(v) => void setHighAccuracy(v, summary)} label="High accuracy" disabled={!s['faces.enabled']} />
+          <Toggle
+            checked={s['faces.highAccuracy']}
+            onChange={(v) => void setHighAccuracy(v, summary)}
+            label={t('people.settings.highAccuracy')}
+            disabled={!s['faces.enabled']}
+          />
         </Field>
         {summary && (
           <div className="px-4 pb-3">
             <HqProgress summary={summary} />
           </div>
         )}
-        <Field
-          label="Detection sensitivity"
-          description="Lower finds more (smaller, blurrier) faces but also more false detections. Applies to newly indexed photos."
-        >
+        <Field label={t('people.settings.detection')} description={t('people.settings.detectionDesc')}>
           <input
             type="range"
             min={0.3}
@@ -237,47 +244,45 @@ export function FacesSettings() {
             step={0.05}
             value={s['faces.detScore']}
             onChange={(e) => void setSetting('faces.detScore', Number(e.target.value))}
-            aria-label="Detection threshold"
+            aria-label={t('people.settings.detectionThreshold')}
             className="w-32 accent-[var(--ck-accent)]"
           />
           <span className="w-8 text-[12px] text-muted tabular">{s['faces.detScore'].toFixed(2)}</span>
         </Field>
       </Group>
-      <Group title="Privacy">
+      <Group title={t('people.settings.groupPrivacy')}>
         <Field
-          label="Encrypt face data"
+          label={t('people.settings.encrypt')}
           description={
             summary && !summary.encryption.keyAvailable
-              ? 'The macOS Keychain is not available, so face vectors are stored unencrypted.'
-              : `Face vectors are encrypted with AES-256-GCM using a key kept in the macOS Keychain.${summary ? ` ${fmtCount(summary.encryption.encrypted)} encrypted · ${fmtCount(summary.encryption.plain)} not encrypted.` : ''}`
+              ? t('people.settings.encryptNoKey')
+              : summary
+                ? t('people.settings.encryptDescCounts', {
+                    encrypted: fmtCount(summary.encryption.encrypted),
+                    plain: fmtCount(summary.encryption.plain)
+                  })
+                : t('people.settings.encryptDesc')
           }
         >
-          <Toggle checked={s['faces.encryptVectors']} onChange={(v) => void setSetting('faces.encryptVectors', v)} label="Encrypt face data" />
+          <Toggle checked={s['faces.encryptVectors']} onChange={(v) => void setSetting('faces.encryptVectors', v)} label={t('people.settings.encrypt')} />
         </Field>
-        <Field
-          label="Write face names to XMP"
-          description={
-            sidecar
-              ? 'Saves named faces as MWG face regions in XMP sidecars so other apps (Lightroom, digiKam) see them.'
-              : 'Available when metadata is written to XMP sidecars (Settings › Metadata).'
-          }
-        >
+        <Field label={t('people.settings.writeXmp')} description={sidecar ? t('people.settings.writeXmpDesc') : t('people.settings.writeXmpUnavailable')}>
           <Toggle
             checked={s['faces.writeXmpRegions']}
             disabled={!sidecar}
             onChange={(v) => void setSetting('faces.writeXmpRegions', v)}
-            label="Write face names to XMP"
+            label={t('people.settings.writeXmp')}
           />
         </Field>
-        <Field label="Delete all face data" description="Removes faces, people, groups, and face vectors, and compacts the databases.">
+        <Field label={t('people.settings.deleteAll')} description={t('people.settings.deleteAllDesc')}>
           <Button variant="danger" size="sm" onClick={() => void deleteAll()}>
-            Delete…
+            {t('people.settings.deleteButton')}
           </Button>
         </Field>
       </Group>
       {summary?.enabled && (
-        <Button size="sm" variant="ghost" onClick={() => useApp.getState().go({ view: 'people', label: 'People' })}>
-          Open People
+        <Button size="sm" variant="ghost" onClick={() => useApp.getState().go({ view: 'people', label: t('people.nav.people') })}>
+          {t('people.settings.openPeople')}
         </Button>
       )}
     </div>

@@ -1,4 +1,6 @@
 import { Sparkles } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { t, tRich } from '@shared/i18n'
 import { rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { fmtBytes, fmtCount } from '../../lib/format'
@@ -11,7 +13,7 @@ import { setStatus, useSemanticStatus } from './status'
 export function SemanticSettings() {
   const st = useSemanticStatus()
   const s = useSettings()
-  if (!st || !s) return <Field label="Loading…" />
+  if (!st || !s) return <Field label={t('common.loading')} />
   const offline = s['privacy.offline']
   const toggle = async (on: boolean) => {
     try {
@@ -26,38 +28,45 @@ export function SemanticSettings() {
       <div className="mb-4 flex gap-2 text-[12px] leading-[1.5] text-muted">
         <Sparkles size={14} className="mt-0.5 shrink-0 text-accent" />
         <span>
-          Describe what you are looking for (“kids at the beach”, “red car at night”, “Hund im Schnee”) and Find Similar by content. Runs entirely on this Mac
-          with <ExternalLink href={st.licenseUrl}>{st.modelName}</ExternalLink> ({st.license}); nothing is uploaded.
+          {tRich<ReactNode>('search.settings.intro', {
+            model: st.modelName,
+            license: st.license,
+            link: (chunks) => (
+              <ExternalLink key="link" href={st.licenseUrl}>
+                {chunks}
+              </ExternalLink>
+            )
+          })}
         </span>
       </div>
-      <Group title="Semantic search">
+      <Group title={t('search.settings.title')}>
         <Field
-          label="Enable semantic search"
+          label={t('search.settings.enable')}
           description={
             st.installed ? (
-              'Model installed.'
+              t('search.settings.installedDesc')
             ) : (
               <>
-                Downloads the model once ({fmtBytes(st.modelBytes)}, {st.license}) through the network gateway, then indexes your photos in the background.
-                {offline && <span className="text-warn"> Offline mode is on — turn it off in Privacy to download.</span>}
+                {t('search.settings.downloadDesc', { size: fmtBytes(st.modelBytes), license: st.license })}
+                {offline && <span className="text-warn"> {t('search.settings.offline')}</span>}
               </>
             )
           }
         >
           <div className="flex items-center gap-2">
-            {st.installed ? <Badge tone="ok">Installed</Badge> : <Badge tone="muted">{fmtBytes(st.modelBytes)}</Badge>}
-            <Toggle checked={st.enabled} onChange={(v) => void toggle(v)} label="Enable semantic search" />
+            {st.installed ? <Badge tone="ok">{t('search.settings.installed')}</Badge> : <Badge tone="muted">{fmtBytes(st.modelBytes)}</Badge>}
+            <Toggle checked={st.enabled} onChange={(v) => void toggle(v)} label={t('search.settings.enable')} />
           </div>
         </Field>
         {downloading && (
           <div className="px-4 pb-3">
             {st.installing ? (
-              <div className="mb-1 text-[12px] text-muted">Downloading model… {Math.round((st.progress ?? 0) * 100)}%</div>
+              <div className="mb-1 text-[12px] text-muted">{t('search.settings.downloading', { percent: Math.round((st.progress ?? 0) * 100) })}</div>
             ) : (
               <div className="mb-1 flex items-center gap-2 text-[12px] text-muted">
-                The model is not downloaded yet.
+                {t('search.settings.notDownloaded')}
                 <Button size="sm" disabled={offline} onClick={() => void toggle(true)}>
-                  Download now
+                  {t('search.settings.downloadNow')}
                 </Button>
               </div>
             )}
@@ -67,15 +76,14 @@ export function SemanticSettings() {
         {st.enabled && st.installed && (
           <div className="px-4 pb-3">
             <div className="mb-1 text-[12px] text-muted">
-              {st.pending > 0 ? `Indexing: ${fmtCount(st.indexed)} of ${fmtCount(st.total)} photos` : `${fmtCount(st.indexed)} photos indexed`}
+              {st.pending > 0
+                ? t('search.settings.indexing', { indexed: fmtCount(st.indexed), total: fmtCount(st.total) })
+                : t('search.settings.indexed', { indexed: fmtCount(st.indexed) })}
             </div>
             <Progress value={st.total ? st.indexed / st.total : 1} />
           </div>
         )}
-        <Field
-          label="Default relevance"
-          description="Results below this image–text similarity are hidden. Adjust per search with the slider above the results."
-        >
+        <Field label={t('search.settings.defaultRelevance')} description={t('search.settings.defaultRelevanceDesc')}>
           <div className="flex items-center gap-2">
             <input
               type="range"
@@ -84,7 +92,7 @@ export function SemanticSettings() {
               step={0.005}
               value={s['semantic.minScore']}
               onChange={(e) => void setSetting('semantic.minScore', Number(e.target.value))}
-              aria-label="Default relevance"
+              aria-label={t('search.settings.defaultRelevance')}
               className="w-36"
             />
             <span className="w-9 text-right tabular-nums">{Math.round(s['semantic.minScore'] * 100)}%</span>

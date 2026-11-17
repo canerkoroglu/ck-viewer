@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import type { Locality } from '@shared/contract/llm'
+import { t, type MessageKey } from '@shared/i18n'
 import { classifyEndpoint, localityOf } from '../core/llm/locality'
-import { FIELD_LABELS } from '../core/llm/redact'
+import { fieldLabel, type FieldKey } from '../core/llm/redact'
 import type { ConsentRequest, LlmPurpose } from '../core/llm/wire'
 
 /**
@@ -33,9 +34,9 @@ export function issueGrant(g: Omit<Grant, 'expires'>): string {
 /** Throws unless `token` covers this provider, purpose, locality and image count; consumes one request. */
 export function checkGrant(token: string, req: { providerId: number; purpose: LlmPurpose; locality: Locality; images: number }): void {
   const g = grants.get(token)
-  if (!g || g.expires < Date.now()) throw new Error('Consent expired; run the action again')
-  if (g.providerId !== req.providerId || g.purpose !== req.purpose || g.locality !== req.locality) throw new Error('Consent does not cover this request')
-  if (req.images > g.maxImages) throw new Error('Consent does not cover sending images')
+  if (!g || g.expires < Date.now()) throw new Error(t('dialogs.consent.errors.expired'))
+  if (g.providerId !== req.providerId || g.purpose !== req.purpose || g.locality !== req.locality) throw new Error(t('dialogs.consent.errors.scope'))
+  if (req.images > g.maxImages) throw new Error(t('dialogs.consent.errors.images'))
   if (--g.remaining <= 0) grants.delete(token)
 }
 
@@ -47,28 +48,28 @@ export function localityFor(kind: ConsentRequest['kind'], baseUrl: string, store
 }
 
 /** Opt-in fields listed under "Not sent" unless the request enables them, then what is never sent at all. */
-const OPTIONAL = [FIELD_LABELS.gps, FIELD_LABELS.place, FIELD_LABELS.people, FIELD_LABELS.filename]
-const NEVER_SENT = ['File paths and folder names', 'Face crops or face data', 'Your catalog or other providers’ API keys']
+const OPTIONAL: FieldKey[] = ['gps', 'place', 'people', 'filename']
+const NEVER_SENT: MessageKey[] = ['dialogs.consent.neverSent.paths', 'dialogs.consent.neverSent.faces', 'dialogs.consent.neverSent.keys']
 
 /** Body of the native consent dialog: provider, purpose, what will and will not be sent. */
 export function consentDetail(r: ConsentRequest, host: string, locality: Locality): string {
   const sent: string[] = []
-  if (r.image) sent.push(`${r.photoCount} ${r.photoCount === 1 ? 'photo' : 'photos'} as JPEG ≤ ${r.image.maxEdge} px with all embedded metadata removed`)
+  if (r.image) sent.push(t('dialogs.consent.images', { count: r.photoCount, maxEdge: r.image.maxEdge }))
   for (const f of r.fields) sent.push(f)
   for (const e of r.extra) sent.push(e)
-  const notSent = [...OPTIONAL.filter((f) => !r.fields.includes(f) && !r.extra.some((e) => e.startsWith(f))), ...NEVER_SENT]
+  const notSent = [...OPTIONAL.map(fieldLabel).filter((f) => !r.fields.includes(f) && !r.extra.some((e) => e.startsWith(f))), ...NEVER_SENT.map((k) => t(k))]
   return [
-    `Provider: ${r.providerName} (${locality === 'cloud' ? 'cloud' : 'local'} · ${host})`,
-    `Purpose: ${r.purposeLabel}`,
-    `Requests: ${r.requests}`,
+    t('dialogs.consent.provider', { name: r.providerName, locality, host }),
+    t('dialogs.consent.purpose', { purpose: r.purposeLabel }),
+    t('dialogs.consent.requests', { count: r.requests }),
     '',
-    'Will be sent:',
+    t('dialogs.consent.willBeSent'),
     ...sent.map((s) => `• ${s}`),
     '',
-    'Not sent:',
+    t('dialogs.consent.notSent'),
     ...notSent.map((s) => `• ${s}`),
     '',
-    'Every request is recorded in Settings › AI Providers › Egress log.'
+    t('dialogs.consent.egressNote')
   ].join('\n')
 }
 

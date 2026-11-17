@@ -1,3 +1,4 @@
+import { t, type MessageKey } from '@shared/i18n'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
 import { PREVIEW_PANES, TILE_STYLES, useApp, type PreviewPane, type TileStyle } from '../../stores/app'
@@ -20,12 +21,17 @@ function zoom(dir: 1 | -1): void {
   st.set('thumbSize', dir > 0 ? Math.min(420, st.thumbSize + 40) : Math.max(96, st.thumbSize - 40))
 }
 
-const STYLE_LABEL: Record<TileStyle, string> = { square: 'Square tiles', fit: 'Fit tiles', justified: 'Justified rows', masonry: 'Masonry' }
-const PANE_LABEL: Record<PreviewPane, string> = {
-  off: 'Preview pane off',
-  right: 'Preview pane: right',
-  bottom: 'Preview pane: bottom',
-  filmstrip: 'Filmstrip mode'
+const STYLE_LABEL: Record<TileStyle, MessageKey> = {
+  square: 'viewer.tileStyleToast.square',
+  fit: 'viewer.tileStyleToast.fit',
+  justified: 'viewer.tileStyleToast.justified',
+  masonry: 'viewer.tileStyleToast.masonry'
+}
+const PANE_LABEL: Record<PreviewPane, MessageKey> = {
+  off: 'viewer.paneToast.off',
+  right: 'viewer.paneToast.right',
+  bottom: 'viewer.paneToast.bottom',
+  filmstrip: 'viewer.paneToast.filmstrip'
 }
 
 /** Shift+J / View menu: next grid tile style (switches to the grid layout first). */
@@ -34,7 +40,7 @@ export function cycleTileStyle(): void {
   const next = TILE_STYLES[(TILE_STYLES.indexOf(st.tileStyle) + 1) % TILE_STYLES.length]
   st.setTileStyle(next)
   if (st.layout !== 'grid' || st.nav.view !== 'browse') st.setLayout('grid')
-  st.toast(STYLE_LABEL[next])
+  st.toast(t(STYLE_LABEL[next]))
 }
 
 /** Mod+Alt+P / View menu: off → right → bottom → filmstrip. */
@@ -42,7 +48,7 @@ export function cyclePreviewPane(): void {
   const st = useApp.getState()
   const next = PREVIEW_PANES[(PREVIEW_PANES.indexOf(st.previewPane) + 1) % PREVIEW_PANES.length]
   st.set('previewPane', next)
-  st.toast(PANE_LABEL[next])
+  st.toast(t(PANE_LABEL[next]))
 }
 
 export const feature: FeatureModule = {
@@ -68,7 +74,7 @@ export const feature: FeatureModule = {
     'step-all': () => {
       const st = useApp.getState()
       st.set('stepAll', !st.stepAll)
-      st.toast(st.stepAll ? 'Viewer steps through the selection' : 'Viewer steps through all photos')
+      st.toast(t(st.stepAll ? 'viewer.toast.stepsSelection' : 'viewer.toast.stepsAll'))
     }
   },
   init() {
@@ -84,8 +90,12 @@ export const feature: FeatureModule = {
         const s = useApp.getState().sel
         const n = s.all ? 0 : s.ids.size
         return [
-          ...(n >= 2 && n <= 4 ? [{ id: 'ux:compare', label: `Compare ${n} Photos` }] : []),
-          { id: 'ux:slideshow', label: n >= 2 ? `Slideshow of ${n} Photos` : 'Start Slideshow', accelerator: 'CmdOrCtrl+Shift+S' }
+          ...(n >= 2 && n <= 4 ? [{ id: 'ux:compare', label: t('viewer.photoMenu.compare', { count: n }) }] : []),
+          {
+            id: 'ux:slideshow',
+            label: n >= 2 ? t('viewer.photoMenu.slideshowOf', { count: n }) : t('viewer.photoMenu.startSlideshow'),
+            accelerator: 'CmdOrCtrl+Shift+S'
+          }
         ]
       },
       run: (id) => {

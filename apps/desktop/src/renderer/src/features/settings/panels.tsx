@@ -14,6 +14,9 @@ import { ScanPatterns } from './ScanPatterns'
 import { LabelSettings } from '../metadata/LabelSettings'
 import { ACCENT_PRESETS, type ThemeMode } from './appearance'
 import { accentChoice, currentSystemAccent, setAccentChoice, setThemeMode, themeMode } from './theme'
+import { getLocale, resolveLocale, t, type MessageKey } from '@shared/i18n'
+import type { AppInfo } from '@shared/native'
+import { logged } from '../../lib/report'
 
 /** Built-in settings panels: General, Library, Metadata, Performance. */
 
@@ -26,29 +29,29 @@ export function GeneralPanel() {
   const drag = s?.['drag.resized']
   return (
     <>
-      <Group title="Appearance">
+      <Group title={t('settings.general.appearance')}>
         <Choice<ThemeMode>
-          label="Theme"
+          label={t('settings.general.theme')}
           value={theme}
           onChange={(m) => {
             setThemeMode(m)
             setTheme(m)
           }}
           options={[
-            { id: 'dark', title: 'Dark', description: 'Neutral dark grey so photos are not colour-shifted (recommended).' },
-            { id: 'light', title: 'Light', description: 'The viewer, Quick Look and slideshow stay dark.' },
-            { id: 'system', title: 'System', description: 'Follow the macOS appearance setting, including automatic switching.' }
+            { id: 'dark', title: t('settings.general.themeDark'), description: t('settings.general.themeDarkDesc') },
+            { id: 'light', title: t('settings.general.themeLight'), description: t('settings.general.themeLightDesc') },
+            { id: 'system', title: t('settings.general.themeSystem'), description: t('settings.general.themeSystemDesc') }
           ]}
         />
-        <Field label="Accent colour" description="Selection, focus rings and buttons. System follows System Settings › Appearance.">
-          <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Accent colour">
-            {[{ id: 'system', name: 'System' }, ...ACCENT_PRESETS].map((p) => (
+        <Field label={t('settings.general.accent')} description={t('settings.general.accentDesc')}>
+          <div className="flex items-center gap-1.5" role="radiogroup" aria-label={t('settings.general.accent')}>
+            {[{ id: 'system', name: 'settings.general.accentNames.system' as MessageKey }, ...ACCENT_PRESETS].map((p) => (
               <button
                 key={p.id}
                 role="radio"
                 aria-checked={accent === p.id}
-                aria-label={p.name}
-                title={p.name}
+                aria-label={t(p.name)}
+                title={t(p.name)}
                 onClick={() => {
                   setAccentChoice(p.id)
                   setAccent(p.id)
@@ -62,36 +65,35 @@ export function GeneralPanel() {
           </div>
         </Field>
       </Group>
-      <Group title="Startup">
+      <LanguageGroup />
+      <Group title={t('settings.general.startup')}>
         <Choice<'last' | 'browse' | 'memories'>
-          label="Start with"
+          label={t('settings.general.startWith')}
           value={s?.['app.startScreen'] ?? 'last'}
           disabled={!s}
           onChange={(v) => void setSetting('app.startScreen', v)}
           options={[
-            { id: 'last', title: 'Last session', description: 'The folder or view you had open, with its filters, search, selection and scroll position.' },
-            { id: 'browse', title: 'All Photos' },
-            { id: 'memories', title: 'Memories', description: 'The “For You” screen with trips and on-this-day photos.' }
+            { id: 'last', title: t('settings.general.startLast'), description: t('settings.general.startLastDesc') },
+            { id: 'browse', title: t('settings.general.startBrowse') },
+            { id: 'memories', title: t('settings.general.startMemories'), description: t('settings.general.startMemoriesDesc') }
           ]}
         />
       </Group>
-      <Group title="Folder views">
+      <Group title={t('settings.general.folderViews')}>
         <Field
-          label="Remembered per folder"
-          description={
-            <>
-              Layout, sort, tile style and thumbnail size are remembered for each folder you change them in
-              {folderViews > 0 ? ` (${fmtCount(folderViews)} remembered)` : ''}. Folders without their own options use{' '}
-              {folderDefault ? 'the folder default' : 'the same options as All Photos'}.
-            </>
-          }
+          label={t('settings.general.rememberedPerFolder')}
+          description={t('settings.general.rememberedDesc', {
+            count: folderViews,
+            countText: fmtCount(folderViews),
+            hasDefault: folderDefault ? 'yes' : 'no'
+          })}
         >
           <Button size="sm" onClick={() => useApp.getState().makeFolderDefault()}>
-            Use current as default for all folders
+            {t('settings.general.useAsDefault')}
           </Button>
         </Field>
         {(folderViews > 0 || folderDefault) && (
-          <Field label="Reset folder views" description="Forget every folder’s own options and the folder default.">
+          <Field label={t('settings.general.resetFolderViews')} description={t('settings.general.resetFolderViewsDesc')}>
             <Button
               size="sm"
               variant="ghost"
@@ -101,30 +103,24 @@ export function GeneralPanel() {
                 void setSetting('view.folderDefault', null)
               }}
             >
-              Reset
+              {t('common.reset')}
             </Button>
           </Field>
         )}
       </Group>
-      <Group title="Viewer">
-        <Field
-          label="Auto-advance after rating"
-          description="Move to the next photo after setting stars, a label or a flag in the viewer (Lightroom-style). Holding Caps Lock does the same temporarily."
-        >
+      <Group title={t('settings.general.viewer')}>
+        <Field label={t('settings.general.autoAdvance')} description={t('settings.general.autoAdvanceDesc')}>
           <Toggle
-            label="Auto-advance after rating"
+            label={t('settings.general.autoAdvance')}
             checked={s?.['viewer.autoAdvance'] ?? false}
             disabled={!s}
             onChange={(v) => void setSetting('viewer.autoAdvance', v)}
           />
         </Field>
       </Group>
-      <Group title="Drag to other apps">
-        <Field
-          label="⌥-drag / ⌥⇧-drag"
-          description="⌥-drag photos to Finder, Mail or Messages to hand over the originals. ⌥⇧-drag hands over resized JPEG copies (up to 50 photos)."
-        />
-        <Field label="Resized copies: long edge" description="Pixels on the longer side.">
+      <Group title={t('settings.general.drag')}>
+        <Field label={t('settings.general.dragLabel')} description={t('settings.general.dragDesc')} />
+        <Field label={t('settings.general.longEdge')} description={t('settings.general.longEdgeDesc')}>
           <Input
             type="number"
             min={256}
@@ -141,18 +137,56 @@ export function GeneralPanel() {
           />
         </Field>
         <Choice<'strip_gps' | 'all' | 'none'>
-          label="Resized copies: metadata"
+          label={t('settings.general.dragMetadata')}
           value={drag?.metadata ?? 'strip_gps'}
           disabled={!drag}
           onChange={(v) => drag && void setSetting('drag.resized', { ...drag, metadata: v })}
           options={[
-            { id: 'strip_gps', title: 'Keep metadata, remove location (recommended)' },
-            { id: 'all', title: 'Keep all metadata' },
-            { id: 'none', title: 'Remove all metadata' }
+            { id: 'strip_gps', title: t('settings.general.stripGps') },
+            { id: 'all', title: t('settings.general.keepAll') },
+            { id: 'none', title: t('settings.general.removeAll') }
           ]}
         />
       </Group>
     </>
+  )
+}
+
+/** Settings › General › Language: System (resolved) or a catalog locale; takes effect at the next launch. */
+function LanguageGroup() {
+  const [info, setInfo] = useState<AppInfo | null>(null)
+  const [chosen, setChosen] = useState<string | null>(null)
+  useEffect(() => void native('app.info', {}).then(setInfo).catch(logged('app.info')), [])
+  if (!info) return null
+  const value = chosen ?? info.language
+  const names = new Intl.DisplayNames([getLocale()], { type: 'language' })
+  const name = (tag: string) => names.of(tag) ?? tag
+  const system = info.language === 'system' ? info.locale : resolveLocale(navigator.language)
+  // The stored choice may already differ from this launch (changed earlier); compare what each would resolve to.
+  const pending = (value === 'system' ? system : value) !== info.locale
+  const choose = (language: string) => {
+    setChosen(language)
+    void native('app.setLanguage', { language }).catch((e: unknown) => toastError(e, 'app.setLanguage'))
+  }
+  return (
+    <Group title={t('settings.general.language')}>
+      <Choice<string>
+        label={t('settings.general.language')}
+        value={value}
+        onChange={choose}
+        options={[
+          { id: 'system', title: t('settings.general.languageSystem', { name: name(system) }) },
+          ...info.locales.map((l) => ({ id: l, title: name(l) }))
+        ]}
+      />
+      {pending && (
+        <Field label={t('settings.general.languageRestart')}>
+          <Button size="sm" variant="primary" onClick={() => void native('app.relaunch', {}).catch(logged('app.relaunch'))}>
+            {t('common.restartNow')}
+          </Button>
+        </Field>
+      )}
+    </Group>
   )
 }
 
@@ -185,78 +219,89 @@ export function LibraryPanel() {
     }
   }
   const locate = async (r: RootDTO) => {
-    const t = await native('dialog.addFolder', {})
-    if (t) await run(() => rpc('library.relocateRoot', { id: r.id, pathToken: t.token }), `“${r.name}” now points to ${t.path}`)
+    const tok = await native('dialog.addFolder', {})
+    if (tok)
+      await run(() => rpc('library.relocateRoot', { id: r.id, pathToken: tok.token }), t('settings.library.nowPointsTo', { name: r.name, path: tok.path }))
   }
   const remove = async (r: RootDTO) => {
     const choice = await native('dialog.confirm', {
-      message: `Remove “${r.name}” from the library?`,
-      detail: `${fmtCount(r.photoCount)} photos will be removed from the catalog, including ratings, tags and faces stored only in CK Viewer. Files on disk are not touched.`,
-      buttons: ['Remove', 'Cancel'],
+      message: t('settings.library.removeConfirm', { name: r.name }),
+      detail: t('settings.library.removeDetail', { count: r.photoCount, countText: fmtCount(r.photoCount) }),
+      buttons: [t('common.remove'), t('common.cancel')],
       destructive: true
     })
-    if (choice === 0) await run(() => rpc('library.removeRoot', { id: r.id }), `Removed “${r.name}”`)
+    if (choice === 0) await run(() => rpc('library.removeRoot', { id: r.id }), t('settings.library.removed', { name: r.name }))
   }
 
   return (
     <>
       <Group
-        title="Folders"
+        title={t('settings.library.folders')}
         right={
           <div className="flex gap-2">
-            <Button size="sm" variant="ghost" onClick={() => void run(() => rpc('library.rescan', {}), 'Rescanning all folders…')} disabled={!roots?.length}>
-              <RefreshCw size={12} /> Rescan all
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void run(() => rpc('library.rescan', {}), t('settings.library.rescanningAll'))}
+              disabled={!roots?.length}
+            >
+              <RefreshCw size={12} /> {t('settings.library.rescanAll')}
             </Button>
             <Button size="sm" variant="primary" onClick={() => void addFolder()}>
-              <FolderPlus size={12} /> Add Folder…
+              <FolderPlus size={12} /> {t('settings.library.addFolder')}
             </Button>
           </div>
         }
       >
-        {roots && !roots.length && <Field label="No folders yet" description="Photos stay where they are. CK Viewer catalogs them in place." />}
+        {roots && !roots.length && <Field label={t('settings.library.noFolders')} description={t('settings.library.noFoldersDesc')} />}
         {roots?.map((r) => (
           <div key={r.id} className="px-4 py-3">
             <div className="flex items-center gap-2">
               {r.status === 'online' ? <HardDrive size={14} className="text-muted" /> : <CloudOff size={14} className="text-warn" />}
               <span className="font-medium">{r.name}</span>
-              <Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge>
+              <Badge tone={STATUS_TONE[r.status]}>{t('settings.library.status', { status: r.status })}</Badge>
               <span className="flex-1" />
-              <span className="text-[12px] text-muted tabular">{fmtCount(r.photoCount)} photos</span>
+              <span className="text-[12px] text-muted tabular">
+                {t('settings.library.photoCount', { count: r.photoCount, countText: fmtCount(r.photoCount) })}
+              </span>
             </div>
             <div className="mt-0.5 truncate pl-[22px] text-[12px] text-muted" title={r.path}>
               {r.path}
             </div>
-            <div className="mt-0.5 pl-[22px] text-[11px] text-faint">Last scan: {r.lastScanAt ? fmtDate(r.lastScanAt) : 'Never'}</div>
+            <div className="mt-0.5 pl-[22px] text-[11px] text-faint">
+              {t('settings.library.lastScan', { when: r.lastScanAt ? fmtDate(r.lastScanAt) : t('settings.library.never') })}
+            </div>
             <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 pl-[22px]">
               <label className="flex items-center gap-2 text-[12px]">
                 <Toggle
-                  label={`Watch ${r.name} for changes`}
+                  label={t('settings.library.watchLabel', { name: r.name })}
                   checked={r.watch}
                   onChange={(v) => void run(() => rpc('library.setRootOptions', { id: r.id, watch: v }))}
                 />
-                Watch for changes
+                {t('settings.library.watch')}
               </label>
-              <label className="flex items-center gap-2 text-[12px]" title={s && !s['faces.enabled'] ? 'Face recognition is off globally' : undefined}>
+              <label className="flex items-center gap-2 text-[12px]" title={s && !s['faces.enabled'] ? t('settings.library.facesOffGlobally') : undefined}>
                 <Toggle
-                  label={`Face recognition in ${r.name}`}
+                  label={t('settings.library.facesLabel', { name: r.name })}
                   checked={r.facesEnabled}
                   onChange={(v) => void run(() => rpc('library.setRootOptions', { id: r.id, facesEnabled: v }))}
                 />
-                Faces{s && !s['faces.enabled'] && <span className="text-faint">(off globally)</span>}
+                {t('settings.library.faces')}
+                {s && !s['faces.enabled'] && <span className="text-faint">{t('settings.library.offGlobally')}</span>}
               </label>
               <span className="flex-1" />
               <Button
                 size="sm"
-                onClick={() => void run(() => rpc('library.rescan', { rootId: r.id }), `Rescanning “${r.name}”…`)}
+                onClick={() => void run(() => rpc('library.rescan', { rootId: r.id }), t('settings.library.rescanning', { name: r.name }))}
                 disabled={r.status !== 'online'}
               >
-                Rescan
+                {t('settings.library.rescan')}
               </Button>
-              <Button size="sm" onClick={() => void locate(r)} title="Point this folder at its new location (moved or renamed drive)">
-                Locate…
+              <Button size="sm" onClick={() => void locate(r)} title={t('settings.library.locateTitle')}>
+                {t('settings.library.locate')}
               </Button>
               <Button size="sm" variant="ghost" className="text-err hover:text-err" onClick={() => void remove(r)}>
-                Remove
+                {t('common.remove')}
               </Button>
             </div>
           </div>
@@ -273,41 +318,38 @@ export function MetadataPanel() {
   const policy = s['metadata.writePolicy']
   return (
     <>
-      <Group title="Where edits are saved">
+      <Group title={t('settings.metadata.whereSaved')}>
         <Choice<'catalog' | 'sidecar'>
-          label="Write policy"
+          label={t('settings.metadata.writePolicy')}
           value={policy === 'catalog' ? 'catalog' : 'sidecar'}
           onChange={(v) => void setSetting('metadata.writePolicy', v)}
           options={[
             {
               id: 'sidecar',
-              title: 'Catalog + XMP sidecar files (recommended)',
-              description:
-                'Ratings, labels, flags, keywords, titles and people are also written to .xmp files next to your photos, so Lightroom, Capture One, darktable and digiKam see them and nothing is lost if the catalog is deleted. Original files are never modified.'
+              title: t('settings.metadata.sidecar'),
+              description: t('settings.metadata.sidecarDesc')
             },
             {
               id: 'catalog',
-              title: 'Catalog only',
-              description: 'Edits stay in CK Viewer’s database. Nothing is written next to your photos. Use this for read-only drives or shared folders.'
+              title: t('settings.metadata.catalog'),
+              description: t('settings.metadata.catalogDesc')
             }
           ]}
         />
-        {policy === 'embedded' && (
-          <Field label="Embedded writing is not supported" description="CK Viewer never modifies originals. Choose one of the options above." />
-        )}
+        {policy === 'embedded' && <Field label={t('settings.metadata.embedded')} description={t('settings.metadata.embeddedDesc')} />}
       </Group>
-      <Group title="Sidecar file naming">
+      <Group title={t('settings.metadata.naming')}>
         <Choice<'basename' | 'fullname'>
-          label="Sidecar naming"
+          label={t('settings.metadata.namingLabel')}
           value={s['metadata.sidecarNaming']}
           onChange={(v) => void setSetting('metadata.sidecarNaming', v)}
           disabled={policy === 'catalog'}
           options={[
-            { id: 'basename', title: 'IMG_0001.xmp', description: 'Replaces the extension — the Adobe convention used by Lightroom, Bridge and Capture One.' },
+            { id: 'basename', title: 'IMG_0001.xmp', description: t('settings.metadata.basenameDesc') },
             {
               id: 'fullname',
               title: 'IMG_0001.CR3.xmp',
-              description: 'Appends .xmp — used by darktable and digiKam; keeps RAW+JPEG pairs from sharing one sidecar.'
+              description: t('settings.metadata.fullnameDesc')
             }
           ]}
         />
@@ -323,32 +365,20 @@ export function PerformancePanel() {
   const cores = navigator.hardwareConcurrency || 8
   return (
     <>
-      <Group title="Background processing">
-        <Field
-          label="Pause on battery"
-          description="Face recognition, search indexing, duplicate hashing and video analysis wait while the Mac runs on battery power. Thumbnails and metadata keep updating."
-        >
-          <Toggle label="Pause on battery" checked={s['perf.pauseOnBattery']} onChange={(v) => void setSetting('perf.pauseOnBattery', v)} />
+      <Group title={t('settings.performance.background')}>
+        <Field label={t('settings.performance.battery')} description={t('settings.performance.batteryDesc')}>
+          <Toggle label={t('settings.performance.battery')} checked={s['perf.pauseOnBattery']} onChange={(v) => void setSetting('perf.pauseOnBattery', v)} />
         </Field>
-        <Field
-          label="Only when idle"
-          description="Run that heavy work only after a minute without keyboard or mouse input; it waits again as soon as you use the Mac."
-        >
-          <Toggle label="Only when idle" checked={s['perf.onlyWhenIdle']} onChange={(v) => void setSetting('perf.onlyWhenIdle', v)} />
+        <Field label={t('settings.performance.idle')} description={t('settings.performance.idleDesc')}>
+          <Toggle label={t('settings.performance.idle')} checked={s['perf.onlyWhenIdle']} onChange={(v) => void setSetting('perf.onlyWhenIdle', v)} />
         </Field>
-        <Field
-          label="Worker threads"
-          description={`Parallel decode/analysis batches (applies right away). This Mac has ${cores} cores; leaving a few free keeps browsing smooth.`}
-        >
+        <Field label={t('settings.performance.workers')} description={t('settings.performance.workersDesc', { cores })}>
           <WorkerSlider value={s['perf.workers']} max={Math.min(32, Math.max(cores, 4))} />
         </Field>
       </Group>
-      <Group title="AI acceleration">
-        <Field
-          label="Use the GPU and Neural Engine"
-          description="Runs face and search models with Core ML (DirectML on Windows). Turn off to use the CPU only, e.g. if a model misbehaves. Takes effect the next time CK Viewer starts."
-        >
-          <Toggle label="Use the GPU and Neural Engine" checked={s['perf.gpu']} onChange={(v) => void setSetting('perf.gpu', v)} />
+      <Group title={t('settings.performance.ai')}>
+        <Field label={t('settings.performance.gpu')} description={t('settings.performance.gpuDesc')}>
+          <Toggle label={t('settings.performance.gpu')} checked={s['perf.gpu']} onChange={(v) => void setSetting('perf.gpu', v)} />
         </Field>
       </Group>
     </>
@@ -376,7 +406,7 @@ function WorkerSlider({ value, max }: { value: number; max: number }) {
         onPointerUp={commit}
         onKeyUp={commit}
         onBlur={commit}
-        aria-label="Worker threads"
+        aria-label={t('settings.performance.workers')}
         className="w-36 accent-[var(--ck-accent)]"
       />
       <span className="w-6 text-right tabular">{v}</span>

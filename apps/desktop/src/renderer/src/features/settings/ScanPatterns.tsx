@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { SETTINGS_SCHEMA } from '@shared/contract/settings'
 import { Button } from '../../components/ui'
 import { Field, Group } from './parts'
 import { setSetting, useSettings } from './useSettings'
+import { t, tRich } from '@shared/i18n'
 
 /** Settings › Library › Scanning: include/exclude glob patterns for the scanner and watchers (LIB-02). */
 
@@ -41,7 +42,7 @@ function PatternList({
         </div>
         {onReset && (
           <Button size="sm" variant="ghost" onClick={onReset}>
-            Reset to defaults
+            {t('settings.scan.resetDefaults')}
           </Button>
         )}
       </div>
@@ -74,31 +75,24 @@ export function ScanPatterns() {
   const s = useSettings()
   const exclude = s?.['library.exclude']
   return (
-    <Group title="Scanning">
+    <Group title={t('settings.scan.title')}>
       <Field
-        label="Include and exclude patterns"
-        description={
-          <>
-            One glob per line. A pattern without “/” matches a folder or file name anywhere (<code>@eaDir</code>, <code>*.lrdata</code>, <code>.*</code>); one
-            with “/” matches the path inside a library folder (<code>Archive/2009</code>, <code>**/Previews</code>). <code>*</code> stays within a name,{' '}
-            <code>**</code> spans folders, <code>{'{a,b}'}</code> lists alternatives. Changes rescan every folder; photos in newly excluded folders move to
-            Missing Files until you remove them from the catalog.
-          </>
-        }
+        label={t('settings.scan.patterns')}
+        description={<>{tRich<ReactNode>('settings.scan.patternsDesc', { code: (c) => <code key={String(c)}>{c}</code> })}</>}
       />
       <PatternList
-        label="Exclude"
-        description="Folders and files matching any of these are skipped, with everything inside them."
+        label={t('settings.scan.exclude')}
+        description={t('settings.scan.excludeDesc')}
         value={exclude}
-        placeholder="node_modules"
+        placeholder={t('settings.scan.excludePlaceholder')}
         onSave={(list) => void setSetting('library.exclude', list)}
         onReset={exclude && !sameList(exclude, DEFAULT_EXCLUDE) ? () => void setSetting('library.exclude', DEFAULT_EXCLUDE) : undefined}
       />
       <PatternList
-        label="Include only"
-        description="When set, only photos and videos matching one of these are catalogued (folders are still searched; .xmp sidecars follow their photo). Leave empty to include everything."
+        label={t('settings.scan.include')}
+        description={t('settings.scan.includeDesc')}
         value={s?.['library.include']}
-        placeholder="*.{cr3,arw,nef,dng,jpg}"
+        placeholder={t('settings.scan.includePlaceholder')}
         onSave={(list) => void setSetting('library.include', list)}
       />
     </Group>

@@ -1,0 +1,153 @@
+/** File operations: batch rename, export, catalog backups & restore. */
+export const fileops = {
+  selectPhotosFirst: 'Select photos first',
+  settingsTitle: 'Backups & File Operations',
+  menu: {
+    export: 'Export…',
+    rename: 'Rename Files…'
+  },
+  backups: {
+    kind: {
+      manual: 'Backup',
+      preMigration: 'Before upgrade',
+      beforeRestore: 'Before restore',
+      imported: 'Restored file',
+      other: 'Other'
+    },
+    state: {
+      applied: 'Done',
+      partial: 'Partly done',
+      failed: 'Failed',
+      undone: 'Undone',
+      planned: 'Planned',
+      interrupted: 'Interrupted',
+      undoInterrupted: 'Undo interrupted'
+    },
+    backedUp: 'Catalog backed up ({size})',
+    restartMessage: 'Restart CK Viewer to finish restoring',
+    restartDetail: 'The catalog will be replaced with {what} when the app starts again. Quit and reopen CK Viewer now, or cancel the restore in Settings.',
+    chooseBackupTitle: 'Choose a CK Viewer catalog backup',
+    backupFilter: 'Catalog backup',
+    restoreFromFileMessage: 'Restore the catalog from {file}?',
+    restoreFromFileDetail:
+      'The file is checked now and copied into the app’s backups folder. Ratings, tags, people, albums, settings and appearance return to the state in that backup; the current catalog is kept as a “before restore” backup. Original files are not touched. The restore happens the next time CK Viewer starts.',
+    restoreOnNextStart: 'Restore on Next Start',
+    chooseFolderTitle: 'Choose a folder for catalog backups',
+    restoreMessage: 'Restore the catalog from {date}?',
+    restoreDetail:
+      'Ratings, tags, people, albums and settings return to that point. Changes made since then are kept in a separate “before restore” backup, so this can be reversed.\n\nOriginal files are not touched. Thumbnails and AI indexes are rebuilt as needed. The restore happens the next time CK Viewer starts.',
+    deleteMessage: 'Delete backup {name}?',
+    deleteDetail: '{size} · {date}',
+    heading: 'Catalog backups',
+    restoreFromFile: 'Restore from File…',
+    backingUp: 'Backing up…',
+    backUpNow: 'Back Up Now',
+    intro:
+      'Backups contain the whole catalog: ratings, tags, people and face assignments, albums and settings, plus this Mac’s appearance and layout preferences. Thumbnails and AI vectors are rebuilt from your photos and are not included. Keep backups on another drive to survive a disk failure; “Restore from File…” accepts a backup from any disk or Mac.',
+    savedIn: 'Backups are saved in',
+    unreachable: '{path} is not reachable (drive disconnected?): backups go to the app’s folder until it is back.',
+    chooseFolder: 'Choose Folder…',
+    useDefault: 'Use Default',
+    automatic: 'Automatic backups',
+    off: 'Off',
+    daily: 'Daily',
+    weekly: 'Weekly',
+    keepNewest: 'Keep the newest',
+    pending: 'Restore of {file} is pending — restart CK Viewer to apply it.',
+    cancelRestore: 'Cancel Restore',
+    restored: 'Restored {file} on {date}.',
+    restoredSaved: 'Restored {file} on {date}; the previous catalog was saved as {savedAs}.',
+    restoreFailed: 'Restore of {file} failed: {error}. The current catalog was kept.',
+    unknownError: 'unknown error',
+    empty: 'No backups yet.',
+    chosenFolder: ' · chosen folder',
+    restoreThis: 'Restore this backup',
+    deleteThis: 'Delete backup',
+    historyHeading: 'File operation history',
+    historyIntro: 'Every rename is journaled; undo restores the previous names of the files and their XMP sidecars.',
+    historyEmpty: 'No file operations yet.'
+  },
+  export: {
+    metadata: {
+      stripGps: 'Include metadata, remove location',
+      stripGpsHint: 'Camera data, date, rating, keywords, title and caption; GPS removed.',
+      all: 'Include all metadata',
+      allHint: 'Everything, including GPS coordinates.',
+      none: 'Remove all metadata',
+      noneHint: 'No EXIF/XMP/IPTC at all (RAW originals keep camera EXIF).'
+    },
+    destTitle: 'Export to folder',
+    toast:
+      'Exported {done, plural, one {# photo} other {# photos}} ({size}){failed, plural, =0 {} other {, # failed}}{cancelled, select, yes { — cancelled} other {}}',
+    title: 'Export {count, plural, one {# Photo} other {# Photos}}',
+    titleNoCount: 'Export Photos',
+    cancelExport: 'Cancel Export',
+    chooseAndExport: 'Choose Folder & Export…',
+    summary:
+      '{count, number} selected · {size} originals{offline, plural, =0 {} other { · # offline (will be skipped)}}{raw, plural, =0 {} other { · # RAW}}{video, plural, =0 {} other { · # video}}',
+    format: 'Format',
+    jpeg: 'JPEG (resized)',
+    original: 'Original files',
+    longEdge: 'Long edge (px)',
+    quality: 'Quality: {quality, number}',
+    originalsNote: 'Originals are copied byte for byte; metadata options below edit only the copies.',
+    metadataLabel: 'Metadata',
+    sidecars: 'Copy XMP sidecars',
+    sidecarsHint: 'Edits stored next to RAW files travel with the copies.',
+    fileNames: 'File names',
+    fileNamesHint: "Tokens: '{name} {date:YYYY-MM-DD} {time} {camera} {seq:3} {rating} {city}'",
+    existing: 'Existing files in the folder',
+    keepBoth: 'Keep both (add a number)',
+    skip: 'Skip',
+    progress: 'Exporting {done, number} of {total, number}…',
+    result:
+      '{done, number} exported to <dest>{path}</dest> · {size}{skipped, plural, =0 {} other { · # skipped}}{failed, plural, =0 {} other { · # failed}}{cancelled, select, yes { · cancelled} other {}}'
+  },
+  rename: {
+    token: {
+      name: 'Original name',
+      date: 'Date',
+      time: 'Time',
+      camera: 'Camera',
+      seq: 'Sequence',
+      rating: 'Rating',
+      city: 'City',
+      ext: 'Extension'
+    },
+    status: {
+      unchanged: 'unchanged',
+      resolved: 'renumbered',
+      skipped: 'skipped',
+      blocked: 'blocked'
+    },
+    undoToast: '{label}: {done, number} restored{failed, plural, =0 {} other {, # failed}}',
+    noteResolved: '{count, number} name conflict(s) get a numeric suffix',
+    noteSkipped: '{count, number} skipped (name in use)',
+    noteBlocked: "{count, number} can''t be renamed (offline, read-only or missing)",
+    noteUnchanged: '{count, number} already named this way',
+    confirmMessage: 'Rename {count, plural, one {# file} other {# files}} on disk?',
+    andMore: '… and {count, number} more',
+    confirmFooter: 'XMP sidecars are renamed with their photos. You can undo this from Edit › Undo or Settings › Backups & File Operations.',
+    doneToast: '{label}: {done, number} renamed{failed, plural, =0 {} other {, # failed}}',
+    title: 'Rename Files',
+    renaming: 'Renaming…',
+    renameCount: 'Rename {count, number}',
+    template: 'Name template',
+    templateHint: 'The original extension is always kept. Date/time use the capture time.',
+    order: 'Order',
+    captureTime: 'Capture time',
+    fileName: 'File name',
+    selectionOrder: 'Selection order',
+    start: 'Sequence starts at',
+    conflict: 'When a name is taken',
+    addNumber: 'Add a number (-2, -3…)',
+    skipFile: 'Skip the file',
+    keepPairs: 'Keep RAW+JPEG pairs together',
+    keepPairsHint: 'Files sharing a name in a folder get the same sequence number.',
+    preview: 'Preview',
+    summary:
+      '{total, number} selected · {changes, number} to rename{resolved, plural, =0 {} other { · # renumbered}}{skipped, plural, =0 {} other { · # skipped}}{blocked, plural, =0 {} other { · # blocked}}',
+    xmp: '+xmp',
+    more: '… {count, number} more'
+  }
+} as const

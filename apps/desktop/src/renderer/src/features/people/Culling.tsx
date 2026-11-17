@@ -11,6 +11,7 @@ import { fmtTaken } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Empty, Stars, cx } from '../../components/ui'
 import { cullingKey, pct } from './logic'
+import { t } from '@shared/i18n'
 
 /**
  * Face-based focus check while culling (after-tasks #6): every photo of the current query as a row with zoomed face
@@ -24,7 +25,7 @@ function Bar({ value }: { value: number | null }) {
   const v = value ?? 0
   const tone = v >= 0.75 ? 'bg-ok' : v >= 0.45 ? 'bg-warn' : 'bg-err'
   return (
-    <div className="flex items-center gap-1.5" title="Focus (Laplacian sharpness)">
+    <div className="flex items-center gap-1.5" title={t('people.culling.focusTitle')}>
       <div className="h-1.5 w-16 overflow-hidden rounded bg-line">
         <div className={cx('h-full', value === null ? 'bg-faint' : tone)} style={{ width: `${Math.round(v * 100)}%` }} />
       </div>
@@ -34,59 +35,61 @@ function Bar({ value }: { value: number | null }) {
 }
 
 function Row({ index, data, focused }: { index: number; data: FocusPhotoDTO | undefined; focused: boolean }) {
-  const t = tiles.get(index)
-  if (!t) return <div className="h-full animate-pulse bg-panel/40" />
+  const tile = tiles.get(index)
+  if (!tile) return <div className="h-full animate-pulse bg-panel/40" />
   return (
     <div
-      onClick={() => useApp.getState().select(t.id, index, 'single')}
+      onClick={() => useApp.getState().select(tile.id, index, 'single')}
       onDoubleClick={() => {
-        useApp.getState().select(t.id, index, 'single')
+        useApp.getState().select(tile.id, index, 'single')
         useApp.getState().set('viewerOpen', true)
       }}
       className={cx('flex h-full items-center gap-4 border-b border-line px-4', focused ? 'bg-accent/15' : 'hover:bg-elev/40')}
     >
       <div className="relative h-[150px] w-[200px] shrink-0 overflow-hidden rounded bg-panel">
-        <img src={thumbUrl(t.id, 320, t.tv)} alt={t.name} className="h-full w-full object-contain" draggable={false} />
-        {t.flag && (
+        <img src={thumbUrl(tile.id, 320, tile.tv)} alt={tile.name} className="h-full w-full object-contain" draggable={false} />
+        {tile.flag && (
           <span
             className={cx(
               'absolute left-1 top-1 rounded px-1 text-[10px] font-semibold uppercase',
-              t.flag === 'pick' ? 'bg-ok text-white' : 'bg-err text-white'
+              tile.flag === 'pick' ? 'bg-ok text-white' : 'bg-err text-white'
             )}
           >
-            {t.flag}
+            {tile.flag === 'pick' ? t('people.culling.flagPick') : t('people.culling.flagReject')}
           </span>
         )}
       </div>
       <div className="w-40 shrink-0 text-[12px]">
-        <div className="truncate font-medium" title={t.name}>
-          {t.name}
+        <div className="truncate font-medium" title={tile.name}>
+          {tile.name}
         </div>
-        <div className="text-muted">{fmtTaken(t.taken)}</div>
+        <div className="text-muted">{fmtTaken(tile.taken)}</div>
         <div className="mt-1">
-          <Stars value={t.rating} size={12} />
+          <Stars value={tile.rating} size={12} />
         </div>
         {data?.sharpestInGroup && (
           <div className="mt-1.5 inline-flex items-center gap-1 rounded bg-ok/20 px-1.5 py-0.5 text-[11px] text-ok">
-            <Award size={11} /> Sharpest of {data.groupSize}
+            <Award size={11} /> {t('people.culling.sharpestOf', { count: data.groupSize })}
           </div>
         )}
-        {data && data.groupSize > 1 && !data.sharpestInGroup && <div className="mt-1.5 text-[11px] text-faint">Burst of {data.groupSize}</div>}
+        {data && data.groupSize > 1 && !data.sharpestInGroup && (
+          <div className="mt-1.5 text-[11px] text-faint">{t('people.culling.burstOf', { count: data.groupSize })}</div>
+        )}
       </div>
       <div className="flex min-w-0 flex-1 gap-3 overflow-x-auto py-2">
         {!data ? (
-          <span className="self-center text-[12px] text-faint">Checking faces…</span>
+          <span className="self-center text-[12px] text-faint">{t('people.culling.checking')}</span>
         ) : !data.faces.length ? (
-          <span className="self-center text-[12px] text-faint">No faces</span>
+          <span className="self-center text-[12px] text-faint">{t('people.culling.noFaces')}</span>
         ) : (
           data.faces.map((f) => (
             <div key={f.id} className="flex shrink-0 flex-col gap-1">
               <div className="flex gap-1">
-                <img src={regionUrl(t.id, f.box, 220)} alt="" className="h-[110px] w-[110px] rounded object-cover" draggable={false} />
+                <img src={regionUrl(tile.id, f.box, 220)} alt="" className="h-[110px] w-[110px] rounded object-cover" draggable={false} />
                 {f.eyes.length === 2 && (
                   <div className="flex flex-col gap-1">
                     {f.eyes.map((e, i) => (
-                      <img key={i} src={regionUrl(t.id, e, 160)} alt="" className="h-[53px] w-[53px] rounded object-cover" draggable={false} />
+                      <img key={i} src={regionUrl(tile.id, e, 160)} alt="" className="h-[53px] w-[53px] rounded object-cover" draggable={false} />
                     ))}
                   </div>
                 )}
@@ -190,15 +193,15 @@ export function CullingView() {
     return () => window.removeEventListener('keydown', onKey)
   }, [viewerOpen, virt])
 
-  if (!total) return <Empty title="Nothing to check">Open a folder, album or selection, then choose Focus Check.</Empty>
+  if (!total) return <Empty title={t('people.culling.emptyTitle')}>{t('people.culling.emptyBody')}</Empty>
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-4 text-[12px] text-muted">
         <Focus size={13} />
-        <span className="flex-1">Focus check · {label}</span>
-        <span>←/→ move · 0–5 rate · P pick · X reject · Enter view</span>
+        <span className="flex-1">{t('people.culling.header', { label })}</span>
+        <span>{t('people.culling.keys')}</span>
       </div>
-      <div ref={ref} className="min-h-0 flex-1 overflow-y-auto" role="list" aria-label="Focus check">
+      <div ref={ref} className="min-h-0 flex-1 overflow-y-auto" role="list" aria-label={t('people.culling.list')}>
         <div style={{ height: virt.getTotalSize(), position: 'relative' }}>
           {items.map((it) => {
             const t = tiles.get(it.index)

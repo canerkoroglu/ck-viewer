@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronRight, Folder } from 'lucide-react'
 import type { AlbumDTO, TagDTO } from '@shared/contract/tags'
 import type { FolderDTO, RootDTO } from '@shared/types'
+import { t } from '@shared/i18n'
 import { rpc } from '../../lib/rpc'
 import { fmtCount } from '../../lib/format'
 import { logged } from '../../lib/report'
@@ -13,31 +14,36 @@ import { prettyPath } from './data'
 /** Tag ids, or tag names/paths (from search syntax `tag:vacation`), resolved by Core at query time. */
 export function TagPicker({ value, onChange, tags }: { value: (string | number)[]; onChange: (v: (string | number)[]) => void; tags: TagDTO[] }) {
   const [q, setQ] = useState('')
-  const names = new Map(tags.map((t) => [t.id, t.path]))
-  const matches = q.trim() ? tags.filter((t) => t.path.toLowerCase().includes(q.trim().toLowerCase()) && !value.includes(t.id)).slice(0, 8) : []
+  const names = new Map(tags.map((tag) => [tag.id, tag.path]))
+  const matches = q.trim() ? tags.filter((tag) => tag.path.toLowerCase().includes(q.trim().toLowerCase()) && !value.includes(tag.id)).slice(0, 8) : []
   return (
     <div className="relative flex min-w-0 flex-1 flex-wrap items-center gap-1">
       {value.map((v) => (
         <span key={String(v)} className="flex items-center gap-1 rounded bg-elev px-1.5 py-0.5 text-[12px]">
-          {typeof v === 'number' ? prettyPath(names.get(v) ?? `#${v}`) : `“${v}”`}
-          <button aria-label="Remove tag" className="text-faint hover:text-fg" onClick={() => onChange(value.filter((c) => c !== v))}>
+          {typeof v === 'number' ? prettyPath(names.get(v) ?? `#${v}`) : t('organize.rules.quotedTag', { name: v })}
+          <button aria-label={t('organize.rules.removeTag')} className="text-faint hover:text-fg" onClick={() => onChange(value.filter((c) => c !== v))}>
             ×
           </button>
         </span>
       ))}
-      <Input value={q} placeholder={value.length ? 'or…' : 'Tag…'} onChange={(e) => setQ(e.target.value)} className="w-32" />
+      <Input
+        value={q}
+        placeholder={value.length ? t('organize.rules.orPlaceholder') : t('organize.rules.tagPlaceholder')}
+        onChange={(e) => setQ(e.target.value)}
+        className="w-32"
+      />
       {matches.length > 0 && (
         <div className="absolute left-0 top-8 z-10 w-72 overflow-hidden rounded-md border border-line bg-panel shadow-xl">
-          {matches.map((t) => (
+          {matches.map((tag) => (
             <button
-              key={t.id}
+              key={tag.id}
               className="block w-full truncate px-2 py-1 text-left text-[13px] hover:bg-elev"
               onClick={() => {
-                onChange([...value, t.id])
+                onChange([...value, tag.id])
                 setQ('')
               }}
             >
-              {prettyPath(t.path)} <span className="text-faint">{fmtCount(t.count)}</span>
+              {prettyPath(tag.path)} <span className="text-faint">{fmtCount(tag.count)}</span>
             </button>
           ))}
         </div>
@@ -54,7 +60,7 @@ export function AlbumPicker({ value, onChange, albums }: { value: (string | numb
       onChange={(e) => onChange(e.target.value ? [Number(e.target.value)] : [])}
       className="h-7 min-w-0 flex-1 rounded-md border border-line bg-bg px-1 text-[13px]"
     >
-      <option value="">Choose album…</option>
+      <option value="">{t('organize.rules.chooseAlbum')}</option>
       {albums
         .filter((a) => a.kind === 'album')
         .map((a) => (
@@ -92,7 +98,7 @@ export function FolderPicker({ value, onChange }: { value: number; onChange: (id
         }}
         className="h-7 rounded-md border border-line bg-bg px-1 text-[13px]"
       >
-        <option value="">Library folder…</option>
+        <option value="">{t('organize.rules.libraryFolder')}</option>
         {roots.map((r) => (
           <option key={r.id} value={r.id}>
             {r.name}
@@ -117,7 +123,7 @@ export function FolderPicker({ value, onChange }: { value: number; onChange: (id
           }}
           className="h-7 rounded-md border border-line bg-bg px-1 text-[13px]"
         >
-          <option value="">{current ? 'Subfolder…' : 'Folder…'}</option>
+          <option value="">{current ? t('organize.rules.subfolder') : t('organize.rules.folder')}</option>
           {children.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -127,7 +133,7 @@ export function FolderPicker({ value, onChange }: { value: number; onChange: (id
       )}
       <span className="flex items-center gap-1 text-faint">
         <Folder size={11} />
-        {value ? (current?.id === value ? current.relPath || current.name : `#${value}`) : 'none'}
+        {value ? (current?.id === value ? current.relPath || current.name : `#${value}`) : t('organize.rules.noFolder')}
       </span>
     </div>
   )

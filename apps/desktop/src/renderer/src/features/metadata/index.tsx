@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import type { MenuItemSpec } from '@shared/native'
 import { rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
@@ -14,26 +15,26 @@ function initPhotoMenu(): void {
       const labels = await rpc('labels.list', {}).catch(logged('metadata.menuLabels', []))
       return [
         {
-          label: 'Custom Label',
+          label: t('metadata.menu.customLabel'),
           submenu: [
             ...labels.map((l) => ({
               label: l.name,
               submenu: [
-                { id: `meta:label-on:${l.id}`, label: 'Add to Selection' },
-                { id: `meta:label-off:${l.id}`, label: 'Remove from Selection' }
+                { id: `meta:label-on:${l.id}`, label: t('metadata.menu.addToSelection') },
+                { id: `meta:label-off:${l.id}`, label: t('metadata.menu.removeFromSelection') }
               ]
             })),
             ...(labels.length ? [{ type: 'separator' as const }] : []),
-            { id: 'meta:label-new', label: 'New Label with Selection…' }
+            { id: 'meta:label-new', label: t('metadata.menu.newWithSelection') }
           ]
         },
-        { id: 'meta:revert', label: 'Revert Metadata Change' },
+        { id: 'meta:revert', label: t('metadata.revert') },
         {
-          label: 'Resolve Metadata Conflicts',
+          label: t('metadata.menu.resolve'),
           submenu: [
-            { id: 'meta:keep', label: 'Keep CK Values' },
-            { id: 'meta:file', label: 'Use File Values' },
-            { id: 'meta:merge', label: 'Merge Keywords' }
+            { id: 'meta:keep', label: t('metadata.keepCkValues') },
+            { id: 'meta:file', label: t('metadata.useFileValues') },
+            { id: 'meta:merge', label: t('metadata.mergeKeywords') }
           ]
         }
       ]

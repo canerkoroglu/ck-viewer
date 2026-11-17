@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { t } from '@shared/i18n'
 import type { SavedSearch } from './saved'
 
 /** Inline rename of a saved search: Enter commits, Escape / blur-without-change cancels. */
@@ -14,7 +15,7 @@ export function RenameInput({ entry, onDone }: { entry: SavedSearch; onDone: (na
     <input
       autoFocus
       value={v}
-      aria-label="Saved search name"
+      aria-label={t('goto.renameLabel')}
       onChange={(e) => setV(e.target.value)}
       onClick={(e) => e.stopPropagation()}
       onFocus={(e) => e.currentTarget.select()}

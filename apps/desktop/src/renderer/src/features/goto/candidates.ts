@@ -1,4 +1,5 @@
 import type { ResultOf } from '@shared/contract'
+import { getLocale, t } from '@shared/i18n'
 import { builtinSearches, refKey, type SavedRef, type SavedSearch } from './saved'
 import { cand, type Candidate, type Loaded } from './results'
 
@@ -25,9 +26,13 @@ const TEMPLATE_PEOPLE = 3
 const EVENT_DATE: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }
 
 export function describeSaved(s: SavedSearch, smartAlive: boolean): string {
-  if (smartAlive) return 'Saved search · smart album'
-  const parts = [s.text && `“${s.text}”`, s.rules && 'filters', s.source.kind !== 'builtin' && s.source.kind].filter(Boolean)
-  return `Saved search${parts.length ? ` · ${parts.join(' + ')}` : ''}`
+  if (smartAlive) return t('goto.describe.smart')
+  const parts = [
+    s.text && t('goto.saveSub.quoted', { text: s.text }),
+    s.rules && t('goto.saveSub.filters'),
+    s.source.kind !== 'builtin' && s.source.kind
+  ].filter(Boolean)
+  return parts.length ? t('goto.describe.withParts', { parts: parts.join(' + ') }) : t('goto.describe.plain')
 }
 
 /** "Saved searches" section: user searches (smart-album count when backed), then built-in relative ones. */
@@ -100,19 +105,19 @@ function placeCandidates(places: ResultOf<'geo.places'>): Candidate[] {
 }
 
 function tagCandidates(tags: ResultOf<'tags.list'>): Candidate[] {
-  return tags.map((t) => {
-    const segs = t.path.split('|')
+  return tags.map((tag) => {
+    const segs = tag.path.split('|')
     return cand(
       {
-        key: `tag:${t.id}`,
+        key: `tag:${tag.id}`,
         group: 'Tag',
-        label: t.name,
+        label: tag.name,
         sub: segs.length > 1 ? segs.slice(0, -1).join(' › ') : undefined,
-        count: t.count,
+        count: tag.count,
         view: 'browse',
-        source: { kind: 'tag', id: t.id }
+        source: { kind: 'tag', id: tag.id }
       },
-      [...segs.slice(0, -1), ...t.synonyms]
+      [...segs.slice(0, -1), ...tag.synonyms]
     )
   })
 }
@@ -140,7 +145,7 @@ export function buildCandidates(src: CandidateSources): Loaded {
         key: `event:${e.id}`,
         group: 'Event',
         label: e.title,
-        sub: new Date(e.start).toLocaleDateString(undefined, EVENT_DATE),
+        sub: new Date(e.start).toLocaleDateString(getLocale(), EVENT_DATE),
         count: e.photoCount,
         view: 'browse',
         source: { kind: 'event', id: e.id }

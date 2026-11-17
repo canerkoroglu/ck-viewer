@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { t, type MessageKey } from '@shared/i18n'
 import type { ImportKind, ImportOptions, ImportPreviewDTO, ImportRunDTO } from '@shared/contract/importers'
 import { errMessage, native, onEvent, rpc } from '../../lib/rpc'
 import { reportError, toastError } from '../../lib/report'
@@ -40,11 +41,15 @@ export const useImport = create<ImportState>((set, get) => ({
   }
 }))
 
-export const KIND_LABEL: Record<ImportKind, string> = { lightroom: 'Lightroom Classic', digikam: 'digiKam' }
+export const KIND_LABEL: Record<ImportKind | 'xmp', MessageKey> = {
+  lightroom: 'importers.kind.lightroom',
+  digikam: 'importers.kind.digikam',
+  xmp: 'importers.kind.xmp'
+}
 
-const FILTERS: Record<ImportKind, { name: string; extensions: string[] }[]> = {
-  lightroom: [{ name: 'Lightroom Catalog', extensions: ['lrcat'] }],
-  digikam: [{ name: 'digiKam Database', extensions: ['db'] }]
+const FILTERS: Record<ImportKind, { name: MessageKey; extensions: string[] }[]> = {
+  lightroom: [{ name: 'importers.filterLightroom', extensions: ['lrcat'] }],
+  digikam: [{ name: 'importers.filterDigikam', extensions: ['db'] }]
 }
 
 /** Pick a catalog file, then read + match it (dry run). The sheet shows the result. */
@@ -52,8 +57,8 @@ export async function startImport(kind: ImportKind): Promise<void> {
   const st = useImport.getState()
   if (st.stage === 'reading' || st.stage === 'applying') return
   const tok = await native('dialog.openFile', {
-    title: kind === 'lightroom' ? 'Choose a Lightroom Classic catalog (.lrcat)' : 'Choose a digiKam database (digikam4.db)',
-    filters: FILTERS[kind]
+    title: kind === 'lightroom' ? t('importers.chooseLightroom') : t('importers.chooseDigikam'),
+    filters: FILTERS[kind].map((f) => ({ ...f, name: t(f.name) }))
   })
   if (!tok) return
   useImport.setState({
@@ -64,7 +69,7 @@ export async function startImport(kind: ImportKind): Promise<void> {
     run: null,
     error: null,
     options: { ...DEFAULT_OPTIONS, collections: kind === 'lightroom' },
-    progress: { done: 0, total: 0, message: 'Reading catalog…' }
+    progress: { done: 0, total: 0, message: t('importers.reading') }
   })
   try {
     const preview = await rpc('importers.preview', { kind, pathToken: tok.token })
@@ -79,13 +84,13 @@ export async function startImport(kind: ImportKind): Promise<void> {
 export async function applyImport(): Promise<void> {
   const { preview, options, kind } = useImport.getState()
   if (!preview) return
-  useImport.setState({ stage: 'applying', progress: { done: 0, total: preview.matched, message: 'Applying…' } })
+  useImport.setState({ stage: 'applying', progress: { done: 0, total: preview.matched, message: t('importers.applying') } })
   try {
     const run = await rpc('importers.apply', { runId: preview.runId, options })
     useImport.setState({ stage: 'done', run, historyRev: useImport.getState().historyRev + 1 })
     if (run.status === 'done')
-      useApp.getState().toast(`Imported from ${KIND_LABEL[kind]}: ${run.result?.photosUpdated.toLocaleString() ?? 0} photos updated`, 'success', {
-        label: 'Undo',
+      useApp.getState().toast(t('importers.imported', { source: t(KIND_LABEL[kind]), count: run.result?.photosUpdated ?? 0 }), 'success', {
+        label: t('importers.undo'),
         run: () => void undoLastImport().catch((e: unknown) => toastError(e, 'importers.undo'))
       })
   } catch (e) {
@@ -96,7 +101,7 @@ export async function applyImport(): Promise<void> {
 
 async function undoLastImport(): Promise<void> {
   const r = await rpc('edit.undo', {})
-  if (r) useApp.getState().toast(`Undid ${r.label}`)
+  if (r) useApp.getState().toast(t('importers.undid', { label: r.label }))
   useImport.setState({ historyRev: useImport.getState().historyRev + 1 })
 }
 

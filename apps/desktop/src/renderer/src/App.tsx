@@ -1,4 +1,5 @@
 import type { DragEvent } from 'react'
+import { t } from '@shared/i18n'
 import { addDroppedFolder } from './lib/actions'
 import { installGlobalErrorJournal } from './lib/report'
 import { useApp } from './stores/app'
@@ -46,56 +47,56 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onDrop}>
-      <PanelBoundary name="the toolbar">
+      <PanelBoundary name={t('shell.panels.toolbar')}>
         <Toolbar />
       </PanelBoundary>
       <div className="flex min-h-0 flex-1">
         {sidebar && (
           <div className="w-[230px] shrink-0 border-r border-line bg-panel">
-            <PanelBoundary name="the sidebar">
+            <PanelBoundary name={t('shell.panels.sidebar')}>
               <Sidebar />
             </PanelBoundary>
           </div>
         )}
         <main className="min-w-0 flex-1 bg-bg" data-zone="center" tabIndex={-1}>
           {/* Navigating elsewhere clears a crashed view. */}
-          <PanelBoundary name={view === 'browse' ? 'the photo browser' : `the ${view} view`} resetKey={nav}>
+          <PanelBoundary name={view === 'browse' ? t('shell.panels.browser') : t('shell.panels.view', { view })} resetKey={nav}>
             <Center />
           </PanelBoundary>
         </main>
         {inspector && view === 'browse' && (
           <div className="w-[300px] shrink-0 border-l border-line bg-panel" data-zone="inspector" tabIndex={-1}>
-            <PanelBoundary name="the inspector">
+            <PanelBoundary name={t('shell.panels.inspector')}>
               <Inspector />
             </PanelBoundary>
           </div>
         )}
       </div>
-      <PanelBoundary name="the status bar">
+      <PanelBoundary name={t('shell.panels.statusBar')}>
         <StatusBar />
       </PanelBoundary>
       {quickLook && view === 'browse' && !viewerOpen && (
-        <PanelBoundary name="Quick Look" overlay onDismiss={() => set('quickLook', false)}>
+        <PanelBoundary name={t('shell.panels.quickLook')} overlay onDismiss={() => set('quickLook', false)}>
           <QuickLook />
         </PanelBoundary>
       )}
       {viewerOpen && (
-        <PanelBoundary name="the viewer" overlay onDismiss={() => set('viewerOpen', false)}>
+        <PanelBoundary name={t('shell.panels.viewer')} overlay onDismiss={() => set('viewerOpen', false)}>
           <Viewer />
         </PanelBoundary>
       )}
       {goto && (
-        <PanelBoundary name="Go to" overlay onDismiss={() => set('goto', false)}>
+        <PanelBoundary name={t('shell.panels.goto')} overlay onDismiss={() => set('goto', false)}>
           <GotoBar />
         </PanelBoundary>
       )}
-      <PanelBoundary name="notifications" overlay onDismiss={() => useApp.setState({ toasts: [] })}>
+      <PanelBoundary name={t('shell.panels.notifications')} overlay onDismiss={() => useApp.setState({ toasts: [] })}>
         <Toasts />
       </PanelBoundary>
-      <PanelBoundary name="first-run setup" overlay>
+      <PanelBoundary name={t('shell.panels.firstRun')} overlay>
         <FirstRun />
       </PanelBoundary>
-      <PanelBoundary name="the tour" overlay onDismiss={() => set('tour', false)}>
+      <PanelBoundary name={t('shell.panels.tour')} overlay onDismiss={() => set('tour', false)}>
         <TourHost />
       </PanelBoundary>
     </div>

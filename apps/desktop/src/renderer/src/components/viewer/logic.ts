@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { t, type MessageKey } from '@shared/i18n'
 import type { PhotoDetailDTO } from '@shared/types'
 import type { InfoMode } from '../../features/viewer/logic'
 
@@ -6,7 +7,12 @@ import type { InfoMode } from '../../features/viewer/logic'
 
 export type Background = 'black' | 'dark' | 'light' | 'checker'
 export const BACKGROUNDS: Background[] = ['black', 'dark', 'light', 'checker']
-export const BG_LABEL: Record<Background, string> = { black: 'Black', dark: 'Dark grey', light: 'Light grey', checker: 'Checkerboard' }
+export const BG_LABEL: Record<Background, MessageKey> = {
+  black: 'viewer.background.black',
+  dark: 'viewer.background.dark',
+  light: 'viewer.background.light',
+  checker: 'viewer.background.checker'
+}
 /** Checkerboard behind the image itself (shows transparency). */
 export const CHECKER: CSSProperties = {
   backgroundColor: '#bbb',
@@ -102,7 +108,6 @@ export function loupeBackground(mouse: Point, rect: Rect, nw: number, nh: number
 /** Title-bar badge telling which RAW rendition is shown. */
 export function rawBadge(d: Pick<PhotoDetailDTO, 'mt' | 'fullRes' | 'fullCapped'> | null): { label: string; title: string } | null {
   if (d?.mt !== 'raw' || !d.fullRes) return null
-  if (d.fullRes === 'full')
-    return { label: `RAW — full decode${d.fullCapped ? ' (capped)' : ''}`, title: 'Zooming past fit shows the full-resolution RAW decode' }
-  return { label: 'RAW — embedded preview', title: 'This RAW is shown from its embedded preview' }
+  if (d.fullRes === 'full') return { label: t(d.fullCapped ? 'viewer.raw.fullCapped' : 'viewer.raw.full'), title: t('viewer.raw.fullTitle') }
+  return { label: t('viewer.raw.preview'), title: t('viewer.raw.previewTitle') }
 }

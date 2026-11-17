@@ -1,6 +1,8 @@
+import { t } from '@shared/i18n'
+
 /** Pure helpers for the people feature (no DOM, no RPC): formatting, pickers, selection, review and key bindings. */
 
-export const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${Math.round(v * 100)}%`)
+export const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : t('people.pct', { value: v }))
 
 export type PickResult = { personId: number; name: string } | { name: string; personId?: undefined }
 
@@ -132,20 +134,19 @@ export function ageText(birth: string | null | undefined, at: number | null | un
     else if (day < Number(m[3])) years--
   }
   if (years < 0 || (approx && years === 0)) return null
-  return approx ? `about ${years}` : String(years)
+  return approx ? t('people.ageAbout', { years }) : String(years)
 }
 
 /** Now as local wall-clock time stored as UTC (the `taken` convention), for current ages. */
 export const localNow = () => Date.now() - new Date().getTimezoneOffset() * 60_000
 
-const photos = (n: number) => `${n.toLocaleString()} photo${n === 1 ? '' : 's'}`
+const photos = (count: number) => t('people.drop.photos', { count })
 
 /** Toast for photos dropped onto a person. */
 export function dropSummary(name: string, r: { assigned: number; already: number; ambiguous: number[] }): string {
   const parts: string[] = []
-  if (r.assigned) parts.push(`Added ${photos(r.assigned)} to “${name}”`)
-  if (r.already) parts.push(`${photos(r.already)} already showed ${name}`)
-  if (r.ambiguous.length) parts.push(`pick ${name}’s face in ${photos(r.ambiguous.length)}`)
-  const s = parts.join(' · ')
-  return s.charAt(0).toUpperCase() + s.slice(1)
+  if (r.assigned) parts.push(t('people.drop.assigned', { photos: photos(r.assigned), name }))
+  if (r.already) parts.push(t('people.drop.already', { photos: photos(r.already), name }))
+  if (r.ambiguous.length) parts.push(t(parts.length ? 'people.drop.pick' : 'people.drop.pickFirst', { photos: photos(r.ambiguous.length), name }))
+  return parts.join(' · ')
 }

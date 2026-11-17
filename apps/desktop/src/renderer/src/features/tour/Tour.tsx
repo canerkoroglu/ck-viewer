@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { X } from 'lucide-react'
+import { t, type MessageKey } from '@shared/i18n'
 import { isMac, onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
 import { isTypingTarget } from '../../lib/dom'
@@ -14,9 +15,10 @@ import { Button, cx } from '../../components/ui'
 interface Step {
   /** CSS selectors tried in order; the first visible match is spotlighted. */
   targets: string[]
-  title: string
-  body: string
-  keys: string[]
+  titleKey: MessageKey
+  bodyKey: MessageKey
+  /** Shortcut glyphs, or a message for named keys (Space, Enter). */
+  keys: (string | { msg: MessageKey })[]
 }
 
 const mod = isMac ? '⌘' : 'Ctrl+'
@@ -24,38 +26,38 @@ const mod = isMac ? '⌘' : 'Ctrl+'
 export const TOUR_STEPS: Step[] = [
   {
     targets: ['#ck-grid', '[data-zone="center"]'],
-    title: 'Look closer',
-    body: 'Space opens Quick Look over the grid; Enter or a double-click opens the full viewer. Arrow keys move, ⇧ extends the selection.',
-    keys: ['Space', 'Enter', '←↑→↓']
+    titleKey: 'tour.steps.look.title',
+    bodyKey: 'tour.steps.look.body',
+    keys: [{ msg: 'tour.keys.space' }, { msg: 'tour.keys.enter' }, '←↑→↓']
   },
   {
     targets: ['[data-zone="inspector"]', '#ck-grid'],
-    title: 'Rate and cull',
-    body: '0–5 sets stars, P picks, X rejects, U clears the flag, 6–9 add colour labels — in the grid, Quick Look and the viewer.',
+    titleKey: 'tour.steps.rate.title',
+    bodyKey: 'tour.steps.rate.body',
     keys: ['0–5', 'P', 'X', '6–9']
   },
   {
     targets: ['#ck-search'],
-    title: 'Search everything',
-    body: 'Words, people, places and dates — or rules like rating:>=4 year:2025. Search runs on this Mac.',
+    titleKey: 'tour.steps.search.title',
+    bodyKey: 'tour.steps.search.body',
     keys: [`${mod}K`]
   },
   {
     targets: ['header [aria-label^="Go to"]', '#ck-sidebar'],
-    title: 'Go to any folder',
-    body: 'Type part of a folder name or paste a path to jump there. ⌥↑ / ⌥↓ step through folders, ⌥← goes to the enclosing one.',
+    titleKey: 'tour.steps.goto.title',
+    bodyKey: 'tour.steps.goto.body',
     keys: [`${mod}G`, '⌥↑', '⌥↓']
   },
   {
     targets: ['#ck-sidebar [data-label="People"]', '#ck-sidebar [data-label="Places"]', '#ck-sidebar'],
-    title: 'People and places',
-    body: 'Faces are recognised on this Mac and grouped into people; the Map shows where photos were taken.',
+    titleKey: 'tour.steps.people.title',
+    bodyKey: 'tour.steps.people.body',
     keys: [`${mod}4`]
   },
   {
     targets: ['[data-tour="safety"]'],
-    title: 'What’s safe',
-    body: 'Sidecars, catalog backups, offline mode and today’s network requests at a glance. Deleted photos stay in Recently Deleted for 30 days.',
+    titleKey: 'tour.steps.safety.title',
+    bodyKey: 'tour.steps.safety.body',
     keys: []
   }
 ]
@@ -133,7 +135,7 @@ export function Tour() {
 
   const pos = cardPosition(rect)
   return (
-    <div className="fixed inset-0 z-[80]" role="dialog" aria-modal aria-label="Tour">
+    <div className="fixed inset-0 z-[80]" role="dialog" aria-modal aria-label={t('tour.label')}>
       {rect ? (
         <div
           className="pointer-events-none absolute rounded-lg ring-2 ring-accent transition-all duration-200"
@@ -154,30 +156,33 @@ export function Tour() {
         aria-live="polite"
       >
         <div className="mb-1 flex items-start gap-2">
-          <h2 className="flex-1 text-[15px] font-semibold">{step.title}</h2>
-          <button aria-label="Skip tour" title="Skip tour (Esc)" className="text-faint hover:text-fg" onClick={() => void finishTour()}>
+          <h2 className="flex-1 text-[15px] font-semibold">{t(step.titleKey)}</h2>
+          <button aria-label={t('tour.skip')} title={t('tour.skipShortcut')} className="text-faint hover:text-fg" onClick={() => void finishTour()}>
             <X size={14} />
           </button>
         </div>
-        <p className="leading-relaxed text-muted">{step.body}</p>
+        <p className="leading-relaxed text-muted">{t(step.bodyKey)}</p>
         {step.keys.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1">
-            {step.keys.map((k) => (
-              <kbd key={k} className="rounded border border-line bg-elev px-1.5 py-px font-mono text-[11px] text-fg">
-                {k}
-              </kbd>
-            ))}
+            {step.keys.map((k) => {
+              const label = typeof k === 'string' ? k : t(k.msg)
+              return (
+                <kbd key={label} className="rounded border border-line bg-elev px-1.5 py-px font-mono text-[11px] text-fg">
+                  {label}
+                </kbd>
+              )
+            })}
           </div>
         )}
         <div className="mt-4 flex items-center">
-          <div className="flex flex-1 gap-1.5" aria-label={`Step ${i + 1} of ${TOUR_STEPS.length}`}>
+          <div className="flex flex-1 gap-1.5" aria-label={t('tour.stepOf', { n: i + 1, total: TOUR_STEPS.length })}>
             {TOUR_STEPS.map((_, k) => (
               <span key={k} className={cx('h-1.5 w-1.5 rounded-full', k === i ? 'bg-accent' : 'bg-line')} />
             ))}
           </div>
           {i > 0 && (
             <Button variant="ghost" size="sm" onClick={() => setI(i - 1)}>
-              Back
+              {t('common.back')}
             </Button>
           )}
           <Button
@@ -190,7 +195,7 @@ export function Tour() {
               else setI(i + 1)
             }}
           >
-            {last ? 'Done' : 'Next'}
+            {last ? t('common.done') : t('common.next')}
           </Button>
         </div>
       </div>

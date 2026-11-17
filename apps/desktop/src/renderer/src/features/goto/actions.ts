@@ -1,4 +1,5 @@
 import type { FolderRef, FolderTargetDTO } from '@shared/contract'
+import { t, type MessageKey } from '@shared/i18n'
 import { rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -19,7 +20,7 @@ export function currentFolderRef(): FolderRef | null {
   return null
 }
 
-const END_MESSAGE = { next: 'No next folder', prev: 'No previous folder', parent: 'Already at the top of this folder tree' } as const
+const END_MESSAGE: Record<'next' | 'prev' | 'parent', MessageKey> = { next: 'goto.end.next', prev: 'goto.end.prev', parent: 'goto.end.parent' }
 
 // Serialised so held-down Alt+↓ steps from the folder the previous step landed on.
 let chain: Promise<void> = Promise.resolve()
@@ -29,11 +30,11 @@ export function stepFolder(dir: 'next' | 'prev' | 'parent'): Promise<void> {
   chain = chain.then(async () => {
     const st = useApp.getState()
     const from = currentFolderRef()
-    if (dir === 'parent' && !from) return st.toast('Not viewing a folder')
+    if (dir === 'parent' && !from) return st.toast(t('goto.notFolder'))
     try {
-      const t = await rpc('library.folderNav', { from, dir })
-      if (!t) return st.toast(END_MESSAGE[dir])
-      goFolderTarget(t)
+      const target = await rpc('library.folderNav', { from, dir })
+      if (!target) return st.toast(t(END_MESSAGE[dir]))
+      goFolderTarget(target)
     } catch (e) {
       toastError(e, 'goto.stepFolder')
     }

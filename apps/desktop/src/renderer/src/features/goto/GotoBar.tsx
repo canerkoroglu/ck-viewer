@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { Navigation } from 'lucide-react'
 import type { FolderHitDTO, ResolvePathDTO } from '@shared/contract'
 import { looksLikePath } from '@shared/folders'
+import { t } from '@shared/i18n'
 import { native, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
 import { addDroppedFolder } from '../../lib/actions'
@@ -26,7 +27,8 @@ function currentSave(): SaveContext | null {
   if (!canSaveSearch()) return null
   const st = useApp.getState()
   const search = st.search.trim()
-  return { sub: [st.queryLabel || st.nav.label, search && `“${search}”`, st.filters && 'filters'].filter(Boolean).join(' + '), source: st.nav.source }
+  const sub = [st.queryLabel || st.nav.label, search && t('goto.saveSub.quoted', { text: search }), st.filters && t('goto.saveSub.filters')]
+  return { sub: sub.filter(Boolean).join(' + '), source: st.nav.source }
 }
 
 function runAction(a: ItemAction): void {
@@ -117,7 +119,12 @@ export function GotoBar() {
     const entry = it.entry
     if (!entry) return
     const r = await native('menu.popup', {
-      items: [{ id: 'open', label: 'Open' }, { type: 'separator' }, { id: 'rename', label: 'Rename…', accelerator: 'F2' }, { id: 'delete', label: 'Delete…' }]
+      items: [
+        { id: 'open', label: t('goto.menu.open') },
+        { type: 'separator' },
+        { id: 'rename', label: t('goto.menu.rename'), accelerator: 'F2' },
+        { id: 'delete', label: t('goto.menu.delete') }
+      ]
     })
     if (r === 'open') choose(it)
     else if (r === 'rename') setRenaming(entry.id)
@@ -155,14 +162,14 @@ export function GotoBar() {
   const empty = !q.trim()
   return (
     <div className="fixed inset-0 z-[55] flex items-start justify-center bg-black/40 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div role="dialog" aria-label="Go to" className="w-[640px] overflow-hidden rounded-xl border border-line bg-panel text-fg shadow-2xl">
+      <div role="dialog" aria-label={t('goto.dialog')} className="w-[640px] overflow-hidden rounded-xl border border-line bg-panel text-fg shadow-2xl">
         <div className="flex h-11 items-center gap-2 border-b border-line px-3">
           <Navigation size={15} className="text-muted" />
           <input
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Go to folder, album, person, place, event, tag, year, saved search — or paste a path"
+            placeholder={t('goto.placeholder')}
             role="combobox"
             aria-expanded
             aria-controls="ck-goto-list"

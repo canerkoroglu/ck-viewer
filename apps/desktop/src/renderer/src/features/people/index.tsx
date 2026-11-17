@@ -16,6 +16,7 @@ import { CullingView } from './Culling'
 import { PeoplePanel } from './InspectorPanel'
 import { FaceOverlay } from './Overlay'
 import { FacesSettings } from './Settings'
+import { t } from '@shared/i18n'
 
 /** Faces & People: sidebar, people/person/cluster/review/culling views, inspector panel, viewer overlay, settings. */
 
@@ -24,7 +25,8 @@ async function openFocusCheck(): Promise<void> {
   const n = st.sel.all ? st.total - st.sel.exclude.size : st.sel.ids.size
   if (n >= 2) {
     const ids = await selectedIds(2000)
-    st.go({ view: 'culling', source: { kind: 'ids', ids, label: 'Focus check' }, label: 'Focus check' })
+    const label = t('people.nav.focusCheck')
+    st.go({ view: 'culling', source: { kind: 'ids', ids, label }, label })
   } else st.go({ view: 'culling', label: st.nav.label })
 }
 
@@ -33,7 +35,7 @@ export const feature: FeatureModule = {
   sidebar: [{ order: 20, Component: PeopleSidebar }],
   views: { people: PeopleHome, person: PersonPage, cluster: ClusterPage, review: ReviewView, culling: CullingView },
   inspector: [{ order: 40, Component: PeoplePanel }],
-  settings: [{ order: 30, title: 'Faces', Component: FacesSettings }],
+  settings: [{ order: 30, title: 'Faces', label: 'people.settings.sectionLabel', Component: FacesSettings }],
   init() {
     registerViewerOverlay(FaceOverlay)
 
@@ -41,13 +43,13 @@ export const feature: FeatureModule = {
       const tok = personToken(text)
       if (!tok) return []
       const list = await rpc('people.search', { text: tok.query, limit: 5 })
-      return list.map((p) => ({ label: p.name, hint: `person · ${p.photoCount}`, insert: tok.insert(p.name) }))
+      return list.map((p) => ({ label: p.name, hint: t('people.suggestHint', { count: p.photoCount }), insert: tok.insert(p.name) }))
     })
 
     registerPhotoMenu({
       items: () => [
-        { id: 'people:focus', label: 'Focus Check' },
-        { id: 'people:reindex', label: 'Detect Faces Again' }
+        { id: 'people:focus', label: t('people.menu.focusCheck') },
+        { id: 'people:reindex', label: t('people.menu.detectAgain') }
       ],
       async run(id) {
         if (id === 'people:focus') {
@@ -59,7 +61,7 @@ export const feature: FeatureModule = {
           if (sel)
             await act(
               () => rpc('people.reindex', { sel }),
-              (r) => `Re-detecting faces in ${r.queued} photos`,
+              (r) => t('people.toast.redetecting', { count: r.queued }),
               false
             )
           return true

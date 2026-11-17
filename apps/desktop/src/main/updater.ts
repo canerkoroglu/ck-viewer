@@ -211,7 +211,14 @@ export async function installUpdateFromFile(win?: BrowserWindow): Promise<void> 
     tmp = await mkdtemp(join(tmpdir(), 'ck-update-'))
     const candidate = await openCandidate(file, tmp, mounts)
     const v = await verify(candidate, current)
-    const prompt = updatePrompt({ current: current.version, next: v.version, order: v.order, signer: v.signer, gatekeeper: v.gatekeeper, bundle: current.bundle })
+    const prompt = updatePrompt({
+      current: current.version,
+      next: v.version,
+      order: v.order,
+      signer: v.signer,
+      gatekeeper: v.gatekeeper,
+      bundle: current.bundle
+    })
     const choice = await show(win, {
       type: prompt.type,
       message: prompt.message,
@@ -274,7 +281,8 @@ export async function installUpdateFromFile(win?: BrowserWindow): Promise<void> 
     })
   } finally {
     await cleanUp()
-    if (staging) await rm(staging, { recursive: true, force: true }).catch((err: unknown) => log.warn('update: staging cleanup failed', { staging, err: String(err) }))
+    if (staging)
+      await rm(staging, { recursive: true, force: true }).catch((err: unknown) => log.warn('update: staging cleanup failed', { staging, err: String(err) }))
     busy = false
   }
 }

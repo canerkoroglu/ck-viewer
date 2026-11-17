@@ -1,4 +1,5 @@
 import { BrowserWindow, dialog } from 'electron'
+import { t } from '@shared/i18n'
 import type { HandlerCtx } from '@shared/rpc'
 import { allowHost, gatewayFetch, gatewayFetchRaw, isOffline } from './net'
 import { OfflineError } from './gateway'
@@ -33,19 +34,21 @@ async function consent(r: ConsentRequest): Promise<ConsentResult> {
   if (locality === 'cloud' && textOnly && sessionText.has(r.providerId)) return grant('session')
 
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
-  const what = textOnly ? 'text' : `${r.photoCount} ${r.photoCount === 1 ? 'photo' : 'photos'}`
+  const provider = r.providerName
   const opts: Electron.MessageBoxOptions = {
     type: locality === 'cloud' ? 'warning' : 'question',
-    message: locality === 'cloud' ? `Send ${what} to ${r.providerName}?` : `Send photos to the local provider ${r.providerName}?`,
-    detail:
-      locality === 'cloud'
-        ? consentDetail(r, host, locality)
-        : `${consentDetail(r, host, locality)}\n\nThis endpoint is on your computer or local network. You’ll only be asked once for this provider.`,
-    buttons: ['Send', 'Cancel'],
+    message:
+      locality !== 'cloud'
+        ? t('dialogs.consent.sendLocal', { provider })
+        : textOnly
+          ? t('dialogs.consent.sendTextCloud', { provider })
+          : t('dialogs.consent.sendPhotosCloud', { count: r.photoCount, provider }),
+    detail: locality === 'cloud' ? consentDetail(r, host, locality) : `${consentDetail(r, host, locality)}\n\n${t('dialogs.consent.localNote')}`,
+    buttons: [t('dialogs.consent.send'), t('common.cancel')],
     defaultId: locality === 'cloud' ? 1 : 0,
     cancelId: 1,
     noLink: true,
-    ...(locality === 'cloud' && textOnly ? { checkboxLabel: `Allow text-only requests to ${r.providerName} for this session`, checkboxChecked: false } : {})
+    ...(locality === 'cloud' && textOnly ? { checkboxLabel: t('dialogs.consent.allowSession', { provider }), checkboxChecked: false } : {})
   }
   const res = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
   if (res.response !== 0) return { granted: false, token: null, mode: 'denied', confirmedLocalImages: false }
@@ -70,7 +73,7 @@ async function request(c: LlmCall, ctx: HandlerCtx): Promise<LlmCallResult> {
       allowHost(host)
       res = await gatewayFetch(req.url, { ...init, purpose: `llm:${c.purpose}` })
     } else {
-      if (locality !== 'local') throw new Error('Plain HTTP is only allowed for local endpoints')
+      if (locality !== 'local') throw new Error(t('dialogs.llm.plainHttp'))
       res = await gatewayFetchRaw(req.url, init)
     }
     const raw = await res.text()
@@ -90,7 +93,8 @@ async function request(c: LlmCall, ctx: HandlerCtx): Promise<LlmCallResult> {
       latencyMs: Date.now() - started
     }
   } catch (err) {
-    const msg = err instanceof Error ? (err.name === 'TimeoutError' ? `Timed out after ${c.provider.params.timeoutSec} s` : err.message) : String(err)
+    const msg =
+      err instanceof Error ? (err.name === 'TimeoutError' ? t('dialogs.llm.timedOut', { seconds: c.provider.params.timeoutSec }) : err.message) : String(err)
     log.warn('llm request failed', { provider: c.provider.id, purpose: c.purpose, err: scrubSecret(msg, key) })
     // oxlint-disable-next-line preserve-caught-error -- the original error may carry the API key; only the scrubbed text leaves main
     throw new Error(scrubSecret(msg, key))

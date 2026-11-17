@@ -1,4 +1,5 @@
 import type { SmartAlbumDTO } from '@shared/contract/tags'
+import { t } from '@shared/i18n'
 import { native, rpc } from '../../lib/rpc'
 import { logged, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -31,13 +32,13 @@ export async function openSaved(ref: SavedRef): Promise<void> {
       // Without the smart-album list the stored source + filters + text are opened instead.
       const [list, smart] = await Promise.all([loadSaved(), rpc('smart.list', {}).catch(logged<SmartAlbumDTO[]>('goto.openSaved.smartList', []))])
       const s = list.find((x) => x.id === ref.id)
-      if (!s) return st.toast('That saved search no longer exists', 'error')
+      if (!s) return st.toast(t('goto.savedGone'), 'error')
       return openTarget(savedTarget(s, new Set(smart.map((x) => x.id))))
     }
     const lastImport = ref.key === 'unrated_last_import' ? await rpc('find.lastImport', {}) : null
-    const t = builtinTarget(ref, { now: new Date(), lastImport, people: [] })
-    if (!t) return st.toast(ref.key === 'unrated_last_import' ? 'Nothing has been imported yet' : 'This search is not available', 'error')
-    openTarget(t)
+    const target = builtinTarget(ref, { now: new Date(), lastImport, people: [] })
+    if (!target) return st.toast(ref.key === 'unrated_last_import' ? t('goto.nothingImported') : t('goto.unavailable'), 'error')
+    openTarget(target)
   } catch (e) {
     toastError(e, 'goto.openSaved')
   }
@@ -52,12 +53,17 @@ export const canSaveSearch = (): boolean => useApp.getState().nav.view === 'brow
  */
 export async function saveCurrentSearch(): Promise<void> {
   const st = useApp.getState()
-  if (!canSaveSearch()) return st.toast('Open a photo view to save its search')
+  if (!canSaveSearch()) return st.toast(t('goto.openToSave'))
   const source = st.nav.source
   const rules = st.filters
   const text = st.search.trim()
   const name = (
-    await promptText({ title: 'Save Search', label: 'Name', initial: (text || st.queryLabel || st.nav.label).slice(0, 80), okLabel: 'Save' })
+    await promptText({
+      title: t('goto.saveTitle'),
+      label: t('goto.saveName'),
+      initial: (text || st.queryLabel || st.nav.label).slice(0, 80),
+      okLabel: t('common.save')
+    })
   )?.trim()
   if (!name) return
   try {
@@ -65,7 +71,7 @@ export async function saveCurrentSearch(): Promise<void> {
     const smartId = conv.note === null ? (await rpc('smart.save', { name, rule: conv.rule })).id : null
     const entry: SavedSearch = { id: crypto.randomUUID(), name, smartId, source, rules, text, createdAt: Date.now() }
     await storeSaved([...(await loadSaved()), entry])
-    st.toast(smartId === null ? `Saved search “${name}”` : `Saved search “${name}” (also in Smart Albums)`, 'success')
+    st.toast(smartId === null ? t('goto.saved', { name }) : t('goto.savedSmart', { name }), 'success')
   } catch (e) {
     toastError(e, 'goto.saveSearch')
   }
@@ -89,9 +95,9 @@ export async function renameSavedSearch(s: SavedSearch, name: string): Promise<v
 export async function deleteSavedSearch(s: SavedSearch): Promise<boolean> {
   const st = useApp.getState()
   const choice = await native('dialog.confirm', {
-    message: `Delete the saved search “${s.name}”?`,
-    detail: s.smartId !== null ? 'Its smart album is deleted too (Edit ▸ Undo restores the album).' : undefined,
-    buttons: ['Delete', 'Cancel'],
+    message: t('goto.deleteConfirm', { name: s.name }),
+    detail: s.smartId !== null ? t('goto.deleteDetail') : undefined,
+    buttons: [t('common.delete'), t('common.cancel')],
     destructive: true
   })
   if (choice !== 0) return false
@@ -99,7 +105,7 @@ export async function deleteSavedSearch(s: SavedSearch): Promise<boolean> {
     await storeSaved((await loadSaved()).filter((x) => x.id !== s.id))
     // Already deleted (from the sidebar) is fine: the saved search is what the user asked to remove.
     if (s.smartId !== null) await rpc('smart.delete', { id: s.smartId }).catch(() => undefined)
-    st.toast(`Deleted saved search “${s.name}”`)
+    st.toast(t('goto.deleted', { name: s.name }))
     return true
   } catch (e) {
     toastError(e, 'goto.deleteSaved')

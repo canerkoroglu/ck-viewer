@@ -1,6 +1,7 @@
 import { MinusCircle, PlusCircle } from 'lucide-react'
 import type { AlbumDTO, TagDTO } from '@shared/contract/tags'
 import { isLeaf, type RuleGroup, type RuleLeaf, type RuleNode } from '@shared/query'
+import { t, tRich } from '@shared/i18n'
 import { cx } from '../../components/ui'
 import { ValueEditor } from './RuleValueEditor'
 import { FIELDS, FIELD_GROUPS, asGroup, changeCmp, defaultLeaf, fieldDef, fromGroup, isGroupMode, isRuleCmp, isRuleField } from './rules'
@@ -27,14 +28,14 @@ function LeafEditor({
         value={leaf.field}
         onChange={(e) => isRuleField(e.target.value) && onChange(defaultLeaf(e.target.value))}
         className="h-7 w-36 rounded-md border border-line bg-bg px-1 text-[13px]"
-        aria-label="Field"
+        aria-label={t('organize.rules.fieldAria')}
       >
         {!def && <option value={leaf.field}>{leaf.field}</option>}
         {FIELD_GROUPS.map((g) => (
-          <optgroup key={g} label={g}>
+          <optgroup key={g} label={t(g)}>
             {FIELDS.filter((f) => f.group === g).map((f) => (
               <option key={f.field} value={f.field}>
-                {f.label}
+                {t(f.label)}
               </option>
             ))}
           </optgroup>
@@ -44,16 +45,16 @@ function LeafEditor({
         value={leaf.cmp}
         onChange={(e) => isRuleCmp(e.target.value) && onChange(changeCmp(leaf, e.target.value))}
         className="h-7 w-40 rounded-md border border-line bg-bg px-1 text-[13px]"
-        aria-label="Comparison"
+        aria-label={t('organize.rules.cmpAria')}
       >
-        {(def?.cmps ?? [{ cmp: leaf.cmp, label: leaf.cmp }]).map((c) => (
+        {(def?.cmps.map((c) => ({ cmp: c.cmp, label: t(c.label) })) ?? [{ cmp: leaf.cmp, label: leaf.cmp }]).map((c) => (
           <option key={c.cmp} value={c.cmp}>
             {c.label}
           </option>
         ))}
       </select>
       <ValueEditor leaf={leaf} onChange={(value) => onChange({ ...leaf, value })} tags={tags} albums={albums} />
-      <button aria-label="Remove rule" onClick={onRemove} className="text-faint hover:text-err">
+      <button aria-label={t('organize.rules.removeRule')} onClick={onRemove} className="text-faint hover:text-err">
         <MinusCircle size={15} />
       </button>
     </div>
@@ -80,21 +81,24 @@ export function GroupEditor({
   return (
     <div className={cx('flex flex-col gap-1.5', depth > 0 && 'rounded-lg border border-line bg-bg/40 p-2')}>
       <div className="flex items-center gap-1.5 text-[13px]">
-        <span>Match</span>
-        <select
-          value={g.mode}
-          onChange={(e) => isGroupMode(e.target.value) && onChange(fromGroup(e.target.value, g.rules))}
-          className="h-7 rounded-md border border-line bg-bg px-1"
-          aria-label="Match mode"
-        >
-          <option value="and">all</option>
-          <option value="or">any</option>
-          <option value="none">none</option>
-        </select>
-        <span>of the following:</span>
+        {tRich('organize.rules.match', {
+          mode: (
+            <select
+              key="mode"
+              value={g.mode}
+              onChange={(e) => isGroupMode(e.target.value) && onChange(fromGroup(e.target.value, g.rules))}
+              className="h-7 rounded-md border border-line bg-bg px-1"
+              aria-label={t('organize.rules.matchMode')}
+            >
+              <option value="and">{t('organize.rules.modeAll')}</option>
+              <option value="or">{t('organize.rules.modeAny')}</option>
+              <option value="none">{t('organize.rules.modeNone')}</option>
+            </select>
+          )
+        })}
         <div className="flex-1" />
         {onRemove && (
-          <button aria-label="Remove group" onClick={onRemove} className="text-faint hover:text-err">
+          <button aria-label={t('organize.rules.removeGroup')} onClick={onRemove} className="text-faint hover:text-err">
             <MinusCircle size={15} />
           </button>
         )}
@@ -110,14 +114,14 @@ export function GroupEditor({
       })}
       <div className="flex gap-3 text-[12px]">
         <button className="flex items-center gap-1 text-accent hover:underline" onClick={() => set([...g.rules, defaultLeaf('rating')])}>
-          <PlusCircle size={13} /> Add rule
+          <PlusCircle size={13} /> {t('organize.rules.addRule')}
         </button>
         {depth < 4 && (
           <button
             className="flex items-center gap-1 text-accent hover:underline"
             onClick={() => set([...g.rules, { op: 'or', rules: [defaultLeaf('tag')] } satisfies RuleGroup])}
           >
-            <PlusCircle size={13} /> Add group
+            <PlusCircle size={13} /> {t('organize.rules.addGroup')}
           </button>
         )}
       </div>

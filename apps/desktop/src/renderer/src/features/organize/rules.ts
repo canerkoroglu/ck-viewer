@@ -1,207 +1,230 @@
+import type { MessageKey } from '@shared/i18n'
 import { RULE_CMPS, RULE_FIELDS, isLeaf, type RuleCmp, type RuleField, type RuleLeaf, type RuleNode, type RuleValue } from '@shared/query'
 
 /** Smart-album rule editing (pure): the field catalogue the editor offers, default values, group modes, normalisation. */
 
 export type FieldKind = 'stars' | 'number' | 'text' | 'enum' | 'bool' | 'date' | 'tag' | 'album' | 'folder' | 'size' | 'ai_label'
 
+/** Labels, units and groups are message keys, translated at render time. */
 export interface CmpOption {
   cmp: RuleCmp
-  label: string
+  label: MessageKey
 }
 
 export interface FieldDef {
   field: RuleField
-  label: string
+  label: MessageKey
   kind: FieldKind
   cmps: CmpOption[]
-  options?: { value: string; label: string }[]
-  unit?: string
-  group: string
+  options?: { value: string; label: MessageKey }[]
+  unit?: MessageKey
+  group: MessageKey
 }
 
 const NUM: CmpOption[] = [
-  { cmp: '>=', label: '≥' },
-  { cmp: '<=', label: '≤' },
-  { cmp: '=', label: '=' },
-  { cmp: '!=', label: '≠' },
-  { cmp: '>', label: '>' },
-  { cmp: '<', label: '<' },
-  { cmp: 'between', label: 'between' }
+  { cmp: '>=', label: 'organize.rules.cmp.gte' },
+  { cmp: '<=', label: 'organize.rules.cmp.lte' },
+  { cmp: '=', label: 'organize.rules.cmp.eq' },
+  { cmp: '!=', label: 'organize.rules.cmp.ne' },
+  { cmp: '>', label: 'organize.rules.cmp.gt' },
+  { cmp: '<', label: 'organize.rules.cmp.lt' },
+  { cmp: 'between', label: 'organize.rules.cmp.between' }
 ]
 const TEXT: CmpOption[] = [
-  { cmp: 'contains', label: 'contains' },
-  { cmp: '=', label: 'is' },
-  { cmp: '!=', label: 'is not' },
-  { cmp: 'starts', label: 'starts with' },
-  { cmp: 'not_null', label: 'is set' },
-  { cmp: 'is_null', label: 'is empty' }
+  { cmp: 'contains', label: 'organize.rules.cmp.contains' },
+  { cmp: '=', label: 'organize.rules.cmp.is' },
+  { cmp: '!=', label: 'organize.rules.cmp.isNot' },
+  { cmp: 'starts', label: 'organize.rules.cmp.startsWith' },
+  { cmp: 'not_null', label: 'organize.rules.cmp.isSet' },
+  { cmp: 'is_null', label: 'organize.rules.cmp.isEmpty' }
 ]
 const IS: CmpOption[] = [
-  { cmp: '=', label: 'is' },
-  { cmp: '!=', label: 'is not' }
+  { cmp: '=', label: 'organize.rules.cmp.is' },
+  { cmp: '!=', label: 'organize.rules.cmp.isNot' }
 ]
-const BOOL: CmpOption[] = [{ cmp: '=', label: 'is' }]
+const BOOL: CmpOption[] = [{ cmp: '=', label: 'organize.rules.cmp.is' }]
 const DATE: CmpOption[] = [
-  { cmp: 'year', label: 'in year' },
-  { cmp: 'month', label: 'in month' },
-  { cmp: 'day', label: 'on day' },
-  { cmp: 'between', label: 'between' },
-  { cmp: 'within_days', label: 'in the last' }
+  { cmp: 'year', label: 'organize.rules.cmp.inYear' },
+  { cmp: 'month', label: 'organize.rules.cmp.inMonth' },
+  { cmp: 'day', label: 'organize.rules.cmp.onDay' },
+  { cmp: 'between', label: 'organize.rules.cmp.between' },
+  { cmp: 'within_days', label: 'organize.rules.cmp.inTheLast' }
 ]
 
+const G_RATING = 'organize.rules.group.ratingLabels'
+const G_ORGANIZE = 'organize.rules.group.organize'
+const G_DATE = 'organize.rules.group.date'
+const G_CAMERA = 'organize.rules.group.camera'
+const G_FILE = 'organize.rules.group.file'
+const G_PLACES = 'organize.rules.group.placesPeople'
+const G_OTHER = 'organize.rules.group.other'
+
 export const FIELDS: FieldDef[] = [
-  { field: 'rating', label: 'Rating', kind: 'stars', cmps: NUM.filter((c) => c.cmp !== 'between'), group: 'Rating & labels' },
+  { field: 'rating', label: 'organize.rules.field.rating', kind: 'stars', cmps: NUM.filter((c) => c.cmp !== 'between'), group: G_RATING },
   {
     field: 'label',
-    label: 'Color label',
+    label: 'organize.rules.field.label',
     kind: 'enum',
     cmps: IS,
-    options: ['red', 'yellow', 'green', 'blue', 'purple', 'none'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })),
-    group: 'Rating & labels'
+    options: [
+      { value: 'red', label: 'organize.rules.option.red' },
+      { value: 'yellow', label: 'organize.rules.option.yellow' },
+      { value: 'green', label: 'organize.rules.option.green' },
+      { value: 'blue', label: 'organize.rules.option.blue' },
+      { value: 'purple', label: 'organize.rules.option.purple' },
+      { value: 'none', label: 'common.none' }
+    ],
+    group: G_RATING
   },
   {
     field: 'flag',
-    label: 'Flag',
+    label: 'organize.rules.field.flag',
     kind: 'enum',
     cmps: IS,
     options: [
-      { value: 'pick', label: 'Picked' },
-      { value: 'reject', label: 'Rejected' },
-      { value: 'none', label: 'Unflagged' }
+      { value: 'pick', label: 'organize.rules.option.picked' },
+      { value: 'reject', label: 'organize.rules.option.rejected' },
+      { value: 'none', label: 'organize.rules.option.unflagged' }
     ],
-    group: 'Rating & labels'
+    group: G_RATING
   },
-  { field: 'favorite', label: 'Favorite', kind: 'bool', cmps: BOOL, group: 'Rating & labels' },
+  { field: 'favorite', label: 'organize.rules.field.favorite', kind: 'bool', cmps: BOOL, group: G_RATING },
   {
     field: 'custom_label',
-    label: 'Custom label',
+    label: 'organize.rules.field.customLabel',
     kind: 'text',
     cmps: [
-      { cmp: 'has', label: 'is' },
-      { cmp: 'not_has', label: 'is not' },
-      { cmp: 'not_null', label: 'has any' },
-      { cmp: 'is_null', label: 'has none' }
+      { cmp: 'has', label: 'organize.rules.cmp.is' },
+      { cmp: 'not_has', label: 'organize.rules.cmp.isNot' },
+      { cmp: 'not_null', label: 'organize.rules.cmp.hasAny' },
+      { cmp: 'is_null', label: 'organize.rules.cmp.hasNone' }
     ],
-    group: 'Rating & labels'
+    group: G_RATING
   },
   {
     field: 'tag',
-    label: 'Tag',
+    label: 'organize.rules.field.tag',
     kind: 'tag',
     cmps: [
-      { cmp: 'has', label: 'includes (with children)' },
-      { cmp: 'has_exact', label: 'is exactly' },
-      { cmp: 'not_has', label: 'does not include' }
+      { cmp: 'has', label: 'organize.rules.cmp.includesWithChildren' },
+      { cmp: 'has_exact', label: 'organize.rules.cmp.isExactly' },
+      { cmp: 'not_has', label: 'organize.rules.cmp.doesNotInclude' }
     ],
-    group: 'Organize'
+    group: G_ORGANIZE
   },
   {
     field: 'person',
-    label: 'Person',
+    label: 'organize.rules.field.person',
     kind: 'text',
     cmps: [
-      { cmp: 'has', label: 'includes' },
-      { cmp: 'not_has', label: 'does not include' }
+      { cmp: 'has', label: 'organize.rules.cmp.includes' },
+      { cmp: 'not_has', label: 'organize.rules.cmp.doesNotInclude' }
     ],
-    group: 'Organize'
+    group: G_ORGANIZE
   },
   {
     field: 'album',
-    label: 'Album',
+    label: 'organize.rules.field.album',
     kind: 'album',
     cmps: [
-      { cmp: 'in', label: 'is in' },
-      { cmp: 'not_in', label: 'is not in' }
+      { cmp: 'in', label: 'organize.rules.cmp.isIn' },
+      { cmp: 'not_in', label: 'organize.rules.cmp.isNotIn' }
     ],
-    group: 'Organize'
+    group: G_ORGANIZE
   },
   {
     field: 'folder',
-    label: 'Folder',
+    label: 'organize.rules.field.folder',
     kind: 'folder',
     cmps: [
-      { cmp: 'in', label: 'is inside' },
-      { cmp: 'has_exact', label: 'is directly in' }
+      { cmp: 'in', label: 'organize.rules.cmp.isInside' },
+      { cmp: 'has_exact', label: 'organize.rules.cmp.isDirectlyIn' }
     ],
-    group: 'Organize'
+    group: G_ORGANIZE
   },
-  { field: 'event', label: 'Event #', kind: 'number', cmps: [{ cmp: '=', label: 'is' }], group: 'Organize' },
-  { field: 'taken', label: 'Date taken', kind: 'date', cmps: DATE, group: 'Date' },
+  { field: 'event', label: 'organize.rules.field.event', kind: 'number', cmps: [{ cmp: '=', label: 'organize.rules.cmp.is' }], group: G_ORGANIZE },
+  { field: 'taken', label: 'organize.rules.field.taken', kind: 'date', cmps: DATE, group: G_DATE },
   {
     field: 'imported',
-    label: 'Date added',
+    label: 'organize.rules.field.imported',
     kind: 'date',
     cmps: DATE.filter((c) => c.cmp === 'within_days' || c.cmp === 'between' || c.cmp === 'year'),
-    group: 'Date'
+    group: G_DATE
   },
-  { field: 'camera', label: 'Camera', kind: 'text', cmps: TEXT, group: 'Camera' },
-  { field: 'lens', label: 'Lens', kind: 'text', cmps: TEXT, group: 'Camera' },
-  { field: 'iso', label: 'ISO', kind: 'number', cmps: NUM, group: 'Camera' },
-  { field: 'focal', label: 'Focal length', kind: 'number', unit: 'mm', cmps: NUM, group: 'Camera' },
-  { field: 'aperture', label: 'Aperture', kind: 'number', unit: 'ƒ', cmps: NUM, group: 'Camera' },
-  { field: 'exposure', label: 'Shutter (s)', kind: 'number', unit: 's', cmps: NUM, group: 'Camera' },
+  { field: 'camera', label: 'organize.rules.field.camera', kind: 'text', cmps: TEXT, group: G_CAMERA },
+  { field: 'lens', label: 'organize.rules.field.lens', kind: 'text', cmps: TEXT, group: G_CAMERA },
+  { field: 'iso', label: 'organize.rules.field.iso', kind: 'number', cmps: NUM, group: G_CAMERA },
+  { field: 'focal', label: 'organize.rules.field.focal', kind: 'number', unit: 'organize.rules.unit.mm', cmps: NUM, group: G_CAMERA },
+  { field: 'aperture', label: 'organize.rules.field.aperture', kind: 'number', unit: 'organize.rules.unit.aperture', cmps: NUM, group: G_CAMERA },
+  { field: 'exposure', label: 'organize.rules.field.exposure', kind: 'number', unit: 'organize.rules.unit.seconds', cmps: NUM, group: G_CAMERA },
   {
     field: 'media_type',
-    label: 'Media type',
+    label: 'organize.rules.field.mediaType',
     kind: 'enum',
     cmps: IS,
     options: [
-      { value: 'image', label: 'Photo' },
-      { value: 'raw', label: 'RAW' },
-      { value: 'video', label: 'Video' }
+      { value: 'image', label: 'organize.rules.option.photo' },
+      { value: 'raw', label: 'organize.rules.option.raw' },
+      { value: 'video', label: 'organize.rules.option.video' }
     ],
-    group: 'File'
+    group: G_FILE
   },
-  { field: 'format', label: 'Format', kind: 'text', cmps: IS, group: 'File' },
-  { field: 'filename', label: 'File name', kind: 'text', cmps: TEXT.filter((c) => c.cmp !== 'is_null' && c.cmp !== 'not_null'), group: 'File' },
-  { field: 'size', label: 'File size', kind: 'size', unit: 'MB', cmps: NUM, group: 'File' },
-  { field: 'megapixels', label: 'Megapixels', kind: 'number', unit: 'MP', cmps: NUM, group: 'File' },
-  { field: 'blur', label: 'Sharpness score', kind: 'number', cmps: NUM, group: 'File' },
+  { field: 'format', label: 'organize.rules.field.format', kind: 'text', cmps: IS, group: G_FILE },
+  {
+    field: 'filename',
+    label: 'organize.rules.field.filename',
+    kind: 'text',
+    cmps: TEXT.filter((c) => c.cmp !== 'is_null' && c.cmp !== 'not_null'),
+    group: G_FILE
+  },
+  { field: 'size', label: 'organize.rules.field.size', kind: 'size', unit: 'organize.rules.unit.mb', cmps: NUM, group: G_FILE },
+  { field: 'megapixels', label: 'organize.rules.field.megapixels', kind: 'number', unit: 'organize.rules.unit.mp', cmps: NUM, group: G_FILE },
+  { field: 'blur', label: 'organize.rules.field.blur', kind: 'number', cmps: NUM, group: G_FILE },
   {
     field: 'exposure_quality',
-    label: 'Exposure',
+    label: 'organize.rules.field.exposureQuality',
     kind: 'enum',
     cmps: IS,
     options: [
-      { value: 'under', label: 'underexposed' },
-      { value: 'over', label: 'overexposed' },
-      { value: 'ok', label: 'well exposed' }
+      { value: 'under', label: 'organize.rules.option.underexposed' },
+      { value: 'over', label: 'organize.rules.option.overexposed' },
+      { value: 'ok', label: 'organize.rules.option.wellExposed' }
     ],
-    group: 'File'
+    group: G_FILE
   },
   {
     field: 'duplicate',
-    label: 'Duplicate',
+    label: 'organize.rules.field.duplicate',
     kind: 'enum',
-    cmps: [{ cmp: '=', label: 'is' }],
+    cmps: [{ cmp: '=', label: 'organize.rules.cmp.is' }],
     options: [
-      { value: 'any', label: 'in any duplicate group' },
-      { value: 'none', label: 'not a duplicate' },
-      { value: 'exact', label: 'exact duplicate' },
-      { value: 'content', label: 'same content' },
-      { value: 'size', label: 'same size' },
-      { value: 'near', label: 'near duplicate' }
+      { value: 'any', label: 'organize.rules.option.anyDuplicate' },
+      { value: 'none', label: 'organize.rules.option.notDuplicate' },
+      { value: 'exact', label: 'organize.rules.option.exactDuplicate' },
+      { value: 'content', label: 'organize.rules.option.sameContent' },
+      { value: 'size', label: 'organize.rules.option.sameSize' },
+      { value: 'near', label: 'organize.rules.option.nearDuplicate' }
     ],
-    group: 'File'
+    group: G_FILE
   },
-  { field: 'has_gps', label: 'Has location', kind: 'bool', cmps: BOOL, group: 'Places & people' },
-  { field: 'country', label: 'Country', kind: 'text', cmps: TEXT.slice(0, 3), group: 'Places & people' },
-  { field: 'admin1', label: 'Region', kind: 'text', cmps: TEXT.slice(0, 3), group: 'Places & people' },
-  { field: 'city', label: 'City', kind: 'text', cmps: TEXT.slice(0, 3), group: 'Places & people' },
-  { field: 'direction', label: 'Camera direction', kind: 'number', unit: '°', cmps: NUM, group: 'Places & people' },
-  { field: 'has_faces', label: 'Has faces', kind: 'bool', cmps: BOOL, group: 'Places & people' },
-  { field: 'face_count', label: 'Number of faces', kind: 'number', cmps: NUM, group: 'Places & people' },
-  { field: 'unnamed_faces', label: 'Has unnamed faces', kind: 'bool', cmps: BOOL, group: 'Places & people' },
-  { field: 'ai_label', label: 'AI label', kind: 'ai_label', cmps: [{ cmp: '=', label: 'is' }], group: 'Other' },
+  { field: 'has_gps', label: 'organize.rules.field.hasGps', kind: 'bool', cmps: BOOL, group: G_PLACES },
+  { field: 'country', label: 'organize.rules.field.country', kind: 'text', cmps: TEXT.slice(0, 3), group: G_PLACES },
+  { field: 'admin1', label: 'organize.rules.field.region', kind: 'text', cmps: TEXT.slice(0, 3), group: G_PLACES },
+  { field: 'city', label: 'organize.rules.field.city', kind: 'text', cmps: TEXT.slice(0, 3), group: G_PLACES },
+  { field: 'direction', label: 'organize.rules.field.direction', kind: 'number', unit: 'organize.rules.unit.degrees', cmps: NUM, group: G_PLACES },
+  { field: 'has_faces', label: 'organize.rules.field.hasFaces', kind: 'bool', cmps: BOOL, group: G_PLACES },
+  { field: 'face_count', label: 'organize.rules.field.faceCount', kind: 'number', cmps: NUM, group: G_PLACES },
+  { field: 'unnamed_faces', label: 'organize.rules.field.unnamedFaces', kind: 'bool', cmps: BOOL, group: G_PLACES },
+  { field: 'ai_label', label: 'organize.rules.field.aiLabel', kind: 'ai_label', cmps: [{ cmp: '=', label: 'organize.rules.cmp.is' }], group: G_OTHER },
   {
     field: 'text',
-    label: 'Any text',
+    label: 'organize.rules.field.text',
     kind: 'text',
     cmps: [
-      { cmp: 'has', label: 'matches' },
-      { cmp: 'not_has', label: 'does not match' }
+      { cmp: 'has', label: 'organize.rules.cmp.matches' },
+      { cmp: 'not_has', label: 'organize.rules.cmp.doesNotMatch' }
     ],
-    group: 'Other'
+    group: G_OTHER
   }
 ]
 

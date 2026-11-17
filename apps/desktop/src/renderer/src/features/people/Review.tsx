@@ -12,6 +12,7 @@ import { act, useSummary } from './data'
 import { pct, pickPerson, reviewKey, reviewStep } from './logic'
 import { AiChip, FaceThumb } from './parts'
 import { openFacePhoto } from './FaceGrid'
+import { t } from '@shared/i18n'
 
 const NO_FACES: readonly FaceItemDTO[] = []
 
@@ -112,7 +113,7 @@ export function ReviewView() {
     if (personId === null || !summary) return
     const n = await act(
       () => rpc('people.acceptAbove', { personId, minConfidence: summary.acceptThreshold }),
-      (k) => `Accepted ${k} suggestions`
+      (k) => t('people.toast.acceptedSuggestions', { count: k })
     )
     if (n === null) return
     const left = faces.filter((f) => (f.confidence ?? 0) < summary.acceptThreshold)
@@ -138,24 +139,27 @@ export function ReviewView() {
   }, [decide, acceptAll, faces.length])
 
   if (queue === null) return null
-  if (!queue.length || personId === null) return <Empty title="Nothing to review">Suggestions appear when faces look like someone you have named.</Empty>
+  if (!queue.length || personId === null) return <Empty title={t('people.review.emptyTitle')}>{t('people.review.emptyBody')}</Empty>
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-3 border-b border-line px-5 py-3">
         <FaceThumb faceId={person?.coverFaceId ?? null} size={44} />
         <div className="min-w-0 flex-1">
-          <div className="text-[15px] font-semibold">Is this {person?.name}?</div>
+          <div className="text-[15px] font-semibold">{t('people.review.isThis', { name: person?.name })}</div>
           <div className="text-[12px] text-muted tabular">
-            {faces.length ? `${idx + 1} of ${faces.length}` : 'Done'} · {queue.length} {queue.length === 1 ? 'person' : 'people'} with suggestions
+            {t('people.review.queue', {
+              position: faces.length ? t('people.review.position', { index: idx + 1, total: faces.length }) : t('people.review.done'),
+              count: queue.length
+            })}
           </div>
         </div>
         {summary && (
           <Button size="sm" onClick={() => void acceptAll()}>
-            Accept all ≥ {pct(summary.acceptThreshold)} <Kbd>⇧Y</Kbd>
+            {t('people.review.acceptAll', { pct: pct(summary.acceptThreshold) })} <Kbd>⇧Y</Kbd>
           </Button>
         )}
         <Button size="sm" variant="ghost" onClick={nextPerson}>
-          Next person
+          {t('people.review.nextPerson')}
         </Button>
       </header>
       {current ? (
@@ -165,20 +169,24 @@ export function ReviewView() {
               <FaceThumb faceId={current.id} size={240} round={false} className="outline-dashed outline-2 outline-accent/50" />
               <AiChip confidence={current.confidence}>{person?.name}</AiChip>
             </div>
-            <button onClick={() => openFacePhoto(current)} className="overflow-hidden rounded-lg ring-1 ring-line hover:ring-accent" title="Open photo">
+            <button
+              onClick={() => openFacePhoto(current)}
+              className="overflow-hidden rounded-lg ring-1 ring-line hover:ring-accent"
+              title={t('people.review.openPhoto')}
+            >
               <img src={thumbUrl(current.photoId, 320, 0)} alt="" className="max-h-[240px] max-w-[320px] object-contain" />
               <div className="bg-panel px-2 py-1 text-left text-[11px] text-muted">{fmtTaken(current.taken)}</div>
             </button>
           </div>
           <div className="flex justify-center gap-2 pb-4">
             <Button variant="primary" disabled={busy} onClick={() => void decide('accept')}>
-              <Check size={14} /> Yes <Kbd>Y</Kbd>
+              <Check size={14} /> {t('people.review.yes')} <Kbd>Y</Kbd>
             </Button>
             <Button disabled={busy} onClick={() => void decide('reject')}>
-              <X size={14} /> No <Kbd>N</Kbd>
+              <X size={14} /> {t('people.review.no')} <Kbd>N</Kbd>
             </Button>
             <Button variant="ghost" disabled={busy} onClick={() => void decide('skip')}>
-              <SkipForward size={14} /> Skip <Kbd>S</Kbd>
+              <SkipForward size={14} /> {t('people.review.skip')} <Kbd>S</Kbd>
             </Button>
           </div>
           <div className="flex gap-1.5 overflow-x-auto border-t border-line px-4 py-2">
@@ -195,7 +203,10 @@ export function ReviewView() {
           </div>
         </div>
       ) : ready ? (
-        <Empty title={`All suggestions for ${person?.name ?? 'this person'} reviewed`} action={<Button onClick={nextPerson}>Next person</Button>} />
+        <Empty
+          title={t('people.review.allReviewed', { name: person?.name ?? t('people.review.thisPerson') })}
+          action={<Button onClick={nextPerson}>{t('people.review.nextPerson')}</Button>}
+        />
       ) : null}
     </div>
   )

@@ -1,4 +1,5 @@
 import type { SelectionDTO } from '@shared/types'
+import { t } from '@shared/i18n'
 import type { FeatureModule } from '../types'
 import { registerPhotoMenu } from '../../components/contextMenu'
 import { selectionDto, useApp } from '../../stores/app'
@@ -12,7 +13,7 @@ import { initDevicePrefs } from './devicePrefs'
 
 function withSelection(open: (sel: SelectionDTO) => void): void {
   const sel = selectionDto()
-  if (!sel) return useApp.getState().toast('Select photos first')
+  if (!sel) return useApp.getState().toast(t('fileops.selectPhotosFirst'))
   open(sel)
 }
 
@@ -21,15 +22,15 @@ export const openExport = () => withSelection((sel) => openSheet((close) => <Exp
 
 export const feature: FeatureModule = {
   id: 'fileops',
-  settings: [{ order: 85, title: 'Backups & File Operations', Component: BackupsSettings }],
+  settings: [{ order: 85, title: 'Backups & File Operations', label: 'fileops.settingsTitle', Component: BackupsSettings }],
   commands: { 'rename-files': openRename, 'export-photos': openExport },
   init() {
     mountSheetHost()
     void initDevicePrefs()
     registerPhotoMenu({
       items: () => [
-        { id: 'fileops:export', label: 'Export…' },
-        { id: 'fileops:rename', label: 'Rename Files…' }
+        { id: 'fileops:export', label: t('fileops.menu.export') },
+        { id: 'fileops:rename', label: t('fileops.menu.rename') }
       ],
       run: (id) => {
         if (id === 'fileops:export') openExport()

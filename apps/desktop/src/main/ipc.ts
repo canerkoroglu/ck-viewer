@@ -11,7 +11,7 @@ import { cacheLocation, chooseCacheLocation, crashReports, deleteCrashReports, r
 import { installUpdateFromFile } from './updater'
 import { updateSupport } from './update-file'
 import { log } from '../node/log'
-import { getLocale, LOCALES } from '@shared/i18n'
+import { getLocale, LOCALES, t } from '@shared/i18n'
 import { readBootPrefs, writeBootPrefs } from './boot-prefs'
 
 /**
@@ -36,7 +36,7 @@ const pathsOf = (ids: number[]) => peer('core').call<PathInfo[]>('asset.paths', 
 const impl: Impl = {
   async 'dialog.addFolder'(_a, e) {
     const r = await dialog.showOpenDialog(winOf(e)!, {
-      title: 'Add a folder to your library',
+      title: t('dialogs.addFolder.title'),
       defaultPath: app.getPath('pictures'),
       properties: ['openDirectory', 'createDirectory']
     })
@@ -51,7 +51,7 @@ const impl: Impl = {
     return r.canceled || !r.filePaths[0] ? null : issueToken(r.filePaths[0], !!a.directory)
   },
   async 'dialog.confirm'(a, e) {
-    const buttons = a.buttons ?? ['OK', 'Cancel']
+    const buttons = a.buttons ?? [t('common.ok'), t('common.cancel')]
     const r = await dialog.showMessageBox(winOf(e)!, {
       type: a.destructive ? 'warning' : 'question',
       message: a.message,
@@ -81,7 +81,7 @@ const impl: Impl = {
     const r = await dialog.showMessageBox(winOf(e)!, {
       type: 'warning',
       ...trashPrompt(paths),
-      buttons: ['Move to Trash', 'Cancel'],
+      buttons: [t('dialogs.trash.confirm'), t('common.cancel')],
       defaultId: 1,
       cancelId: 1
     })

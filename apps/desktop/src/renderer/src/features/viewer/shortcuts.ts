@@ -1,133 +1,113 @@
-/** Default keyboard shortcuts (UI_UX §7). `Mod` renders as ⌘ on macOS and Ctrl elsewhere. */
+import type { MessageKey } from '@shared/i18n'
+import type { viewer } from '@shared/i18n/en/viewer'
+
+/** Default keyboard shortcuts (UI_UX §7). `Mod` renders as ⌘ on macOS and Ctrl elsewhere. Scopes/actions are message keys. */
 
 export interface ShortcutGroup {
-  scope: string
-  items: { keys: string[]; action: string }[]
+  scope: MessageKey
+  items: { keys: string[]; action: MessageKey }[]
 }
 
+const S = 'viewer.shortcuts.scopes.'
+const A = 'viewer.shortcuts.actions.'
+type Scope = keyof typeof viewer.shortcuts.scopes
+type Action = keyof typeof viewer.shortcuts.actions
+
+const group = (scope: Scope, items: [string[], Action][]): ShortcutGroup => ({
+  scope: `${S}${scope}` as MessageKey,
+  items: items.map(([keys, action]) => ({ keys, action: `${A}${action}` as MessageKey }))
+})
+
 export const SHORTCUTS: ShortcutGroup[] = [
-  {
-    scope: 'Global',
-    items: [
-      { keys: ['Mod+K'], action: 'Focus search' },
-      { keys: ['Mod+F'], action: 'Toggle filter bar' },
-      { keys: ['Mod+,'], action: 'Settings' },
-      { keys: ['Mod+O'], action: 'Add folder' },
-      { keys: ['Mod+1', 'Mod+2', 'Mod+3', 'Mod+4'], action: 'Grid / List / Timeline / Map' },
-      { keys: ['Mod+Alt+1', 'Mod+Alt+2'], action: 'Toggle left / right sidebar' },
-      { keys: ['Mod+[', 'Mod+]'], action: 'Back / Forward' },
-      { keys: ['Mod+Z', 'Mod+Shift+Z'], action: 'Undo / Redo' },
-      { keys: ['Mod+J'], action: 'Job center' },
-      { keys: ['Mod+Shift+P'], action: 'Command palette' },
-      { keys: ['Mod+G', 'Mod+Shift+O'], action: 'Go to folder, album, person, place, year or path' },
-      { keys: ['Tab', 'Mod+Alt+←', 'Mod+Alt+→'], action: 'Move focus: sidebar ↔ grid ↔ inspector' },
-      { keys: ['?'], action: 'Shortcut cheat sheet' }
-    ]
-  },
-  {
-    scope: 'Sidebar',
-    items: [
-      { keys: ['↑', '↓', 'Home', 'End'], action: 'Move between items (the grid follows folders)' },
-      { keys: ['→', '←'], action: 'Expand / collapse, child / parent' },
-      { keys: ['Enter', 'Space'], action: 'Open item' },
-      { keys: ['A–Z'], action: 'Jump by name (type-ahead)' }
-    ]
-  },
-  {
-    scope: 'Grid / List',
-    items: [
-      { keys: ['Arrows', 'Home', 'End', 'PgUp', 'PgDn'], action: 'Move focus' },
-      { keys: ['Shift+Arrows'], action: 'Extend selection' },
-      { keys: ['Mod+A', 'Mod+D'], action: 'Select all / none' },
-      { keys: ['Drag', 'Shift+Drag', 'Mod+Drag'], action: 'Marquee from empty space: select / add to / toggle selection' },
-      { keys: ['Enter'], action: 'Open viewer' },
-      { keys: ['Space'], action: 'Quick Look' },
-      { keys: ['Mod+=', 'Mod+-'], action: 'Thumbnail size' },
-      { keys: ['Shift+J'], action: 'Cycle tile style (square / fit / justified / masonry)' },
-      { keys: ['Mod+Alt+P'], action: 'Cycle preview pane (right / bottom / filmstrip / off)' },
-      { keys: ['Alt+↓', 'Alt+↑'], action: 'Next / previous folder' },
-      { keys: ['Alt+←'], action: 'Enclosing folder' },
-      { keys: ['Mod+Backspace', 'Delete'], action: 'Move to trash' },
-      { keys: ['H'], action: 'Hide / unhide' },
-      { keys: ['Mod+R'], action: 'Reveal in Finder' }
-    ]
-  },
-  {
-    scope: 'Rating (grid + viewer)',
-    items: [
-      { keys: ['0', '–', '5'], action: 'Set stars' },
-      { keys: ['6', '7', '8', '9'], action: 'Red / Yellow / Green / Blue label' },
-      { keys: ['Shift+6'], action: 'Purple label' },
-      { keys: ['P', 'X', 'U'], action: 'Pick / Reject / Unflag' },
-      { keys: ['.'], action: 'Toggle favorite' },
-      { keys: ['Caps Lock'], action: 'Auto-advance after rating (viewer)' }
-    ]
-  },
-  {
-    scope: 'Viewer',
-    items: [
-      { keys: ['←', '→'], action: 'Previous / next (within the selection when 2+ are selected)' },
-      { keys: ['Mod+Shift+A'], action: 'Step through selection / all photos' },
-      { keys: ['Z'], action: 'Toggle fit / 100%' },
-      { keys: ['Mod+0', 'Mod+=', 'Mod+-'], action: 'Fit / zoom in / zoom out' },
-      { keys: ['F'], action: 'Toggle filmstrip' },
-      { keys: ['Tab'], action: 'Cycle info overlay (none → basic → EXIF)' },
-      { keys: ['Shift+F'], action: 'Toggle face boxes' },
-      { keys: ['L', 'Shift+L'], action: 'Loupe while held / toggle (wheel: 100–400 %)' },
-      { keys: ['B', 'Shift+B'], action: 'Cycle background (black / grey / light / checkerboard)' },
-      { keys: ['R', 'Shift+R'], action: 'Rotate view CW / CCW' },
-      { keys: ['M'], action: 'Toggle mini-map (photos with a location; click it to open the map)' },
-      { keys: ['Mod+Shift+S'], action: 'Slideshow' },
-      { keys: ['Mod+Ctrl+F'], action: 'Full screen' },
-      { keys: ['Esc'], action: 'Exit viewer' }
-    ]
-  },
-  {
-    scope: 'Quick Look',
-    items: [
-      { keys: ['←', '→'], action: 'Previous / next (within the selection when 2+ are selected)' },
-      { keys: ['Enter'], action: 'Open in viewer' },
-      { keys: ['Space', 'Esc'], action: 'Close' }
-    ]
-  },
-  {
-    scope: 'Video',
-    items: [
-      { keys: ['J', 'K', 'L'], action: 'Shuttle back / pause / forward (repeat to speed up)' },
-      { keys: [',', '.'], action: 'Previous / next frame' }
-    ]
-  },
-  {
-    scope: 'Slideshow',
-    items: [
-      { keys: ['Space'], action: 'Pause / play' },
-      { keys: ['←', '→'], action: 'Previous / next' },
-      { keys: ['C'], action: 'Toggle captions' },
-      { keys: ['Esc'], action: 'Exit' }
-    ]
-  },
-  {
-    scope: 'Compare',
-    items: [
-      { keys: ['←', '→'], action: 'Focus previous / next pane' },
-      { keys: ['Mod+L'], action: 'Link / unlink zoom and pan' },
-      { keys: ['Z', 'Mod+0'], action: 'Toggle 100% / fit' },
-      { keys: ['0–5', 'P', 'X'], action: 'Rate / flag the focused pane' }
-    ]
-  },
-  {
-    scope: 'Tagging',
-    items: [
-      { keys: ['T'], action: 'Focus tag input in inspector' },
-      { keys: ['Alt+1', '–', 'Alt+9'], action: 'Apply tag from quick slot' },
-      { keys: ['Mod+Shift+T'], action: 'Tag manager' }
-    ]
-  },
-  {
-    scope: 'People review',
-    items: [{ keys: ['Y', 'N', 'S', 'Shift+Y'], action: 'Accept / reject / skip / accept all ≥ threshold' }]
-  },
-  { scope: 'Map', items: [{ keys: ['Shift+M'], action: 'Toggle map / grid split' }] }
+  group('global', [
+    [['Mod+K'], 'focusSearch'],
+    [['Mod+F'], 'toggleFilterBar'],
+    [['Mod+,'], 'settings'],
+    [['Mod+O'], 'addFolder'],
+    [['Mod+1', 'Mod+2', 'Mod+3', 'Mod+4'], 'views'],
+    [['Mod+Alt+1', 'Mod+Alt+2'], 'toggleSidebars'],
+    [['Mod+[', 'Mod+]'], 'backForward'],
+    [['Mod+Z', 'Mod+Shift+Z'], 'undoRedo'],
+    [['Mod+J'], 'jobCenter'],
+    [['Mod+Shift+P'], 'commandPalette'],
+    [['Mod+G', 'Mod+Shift+O'], 'goTo'],
+    [['Tab', 'Mod+Alt+←', 'Mod+Alt+→'], 'moveFocusPanels'],
+    [['?'], 'cheatSheet']
+  ]),
+  group('sidebar', [
+    [['↑', '↓', 'Home', 'End'], 'sidebarMove'],
+    [['→', '←'], 'sidebarExpand'],
+    [['Enter', 'Space'], 'openItem'],
+    [['A–Z'], 'typeAhead']
+  ]),
+  group('gridList', [
+    [['Arrows', 'Home', 'End', 'PgUp', 'PgDn'], 'moveFocus'],
+    [['Shift+Arrows'], 'extendSelection'],
+    [['Mod+A', 'Mod+D'], 'selectAllNone'],
+    [['Drag', 'Shift+Drag', 'Mod+Drag'], 'marquee'],
+    [['Enter'], 'openViewer'],
+    [['Space'], 'quickLook'],
+    [['Mod+=', 'Mod+-'], 'thumbSize'],
+    [['Shift+J'], 'tileStyle'],
+    [['Mod+Alt+P'], 'previewPane'],
+    [['Alt+↓', 'Alt+↑'], 'nextPrevFolder'],
+    [['Alt+←'], 'enclosingFolder'],
+    [['Mod+Backspace', 'Delete'], 'trash'],
+    [['H'], 'hide'],
+    [['Mod+R'], 'reveal']
+  ]),
+  group('rating', [
+    [['0', '–', '5'], 'setStars'],
+    [['6', '7', '8', '9'], 'colorLabels'],
+    [['Shift+6'], 'purpleLabel'],
+    [['P', 'X', 'U'], 'flags'],
+    [['.'], 'favorite'],
+    [['Caps Lock'], 'autoAdvance']
+  ]),
+  group('viewer', [
+    [['←', '→'], 'prevNextSelection'],
+    [['Mod+Shift+A'], 'stepAll'],
+    [['Z'], 'toggleFit'],
+    [['Mod+0', 'Mod+=', 'Mod+-'], 'zoom'],
+    [['F'], 'filmstrip'],
+    [['Tab'], 'infoOverlay'],
+    [['Shift+F'], 'faceBoxes'],
+    [['L', 'Shift+L'], 'loupe'],
+    [['B', 'Shift+B'], 'background'],
+    [['R', 'Shift+R'], 'rotate'],
+    [['M'], 'miniMap'],
+    [['Mod+Shift+S'], 'slideshow'],
+    [['Mod+Ctrl+F'], 'fullScreen'],
+    [['Esc'], 'exitViewer']
+  ]),
+  group('quickLook', [
+    [['←', '→'], 'prevNextSelection'],
+    [['Enter'], 'openInViewer'],
+    [['Space', 'Esc'], 'close']
+  ]),
+  group('video', [
+    [['J', 'K', 'L'], 'shuttle'],
+    [[',', '.'], 'frame']
+  ]),
+  group('slideshow', [
+    [['Space'], 'pausePlay'],
+    [['←', '→'], 'prevNext'],
+    [['C'], 'captions'],
+    [['Esc'], 'exit']
+  ]),
+  group('compare', [
+    [['←', '→'], 'focusPane'],
+    [['Mod+L'], 'linkZoom'],
+    [['Z', 'Mod+0'], 'toggle100'],
+    [['0–5', 'P', 'X'], 'rateFocused']
+  ]),
+  group('tagging', [
+    [['T'], 'focusTag'],
+    [['Alt+1', '–', 'Alt+9'], 'quickTag'],
+    [['Mod+Shift+T'], 'tagManager']
+  ]),
+  group('peopleReview', [[['Y', 'N', 'S', 'Shift+Y'], 'peopleReview']]),
+  group('map', [[['Shift+M'], 'mapSplit']])
 ]
 
 /** Render a key combo for the platform (`Mod+Shift+S` → `⌘⇧S` on macOS, `Ctrl+Shift+S` elsewhere). */

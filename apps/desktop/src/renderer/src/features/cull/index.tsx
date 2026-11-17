@@ -116,7 +116,7 @@ export const feature: FeatureModule = {
   id: 'cull',
   sidebar: [{ order: 85, Component: CullSidebar }],
   views: { cull: CullView },
-  settings: [{ order: 37, title: 'Stacks', Component: StacksSettings }],
+  settings: [{ order: 37, title: 'Stacks', label: 'stacks.settings.title', Component: StacksSettings }],
   commands: {
     cull: () => void startCull(),
     'toggle-stacks': () => void toggleCollapse(),

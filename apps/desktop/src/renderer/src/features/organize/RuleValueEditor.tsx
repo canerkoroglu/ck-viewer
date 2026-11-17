@@ -1,11 +1,20 @@
+import type { ReactNode } from 'react'
 import type { AlbumDTO, TagDTO } from '@shared/contract/tags'
 import type { RuleLeaf, RuleValue } from '@shared/query'
 import { VOCAB } from '@shared/ai-vocab'
+import { t, tRich } from '@shared/i18n'
 import { Input, Stars } from '../../components/ui'
 import { AlbumPicker, FolderPicker, TagPicker } from './RulePickers'
 import { MB, aiLabelValue, dayOf, fieldDef, msOfDay, valueList } from './rules'
 
 /** Value input of one smart-album rule, chosen by the field kind and comparison. */
+
+/** Muted connective text between inputs (`<faint>and</faint>`); `key` keeps rich-text parts distinct. */
+const faint = (key: string) => (chunks: ReactNode[]) => (
+  <span key={key} className="text-faint">
+    {chunks}
+  </span>
+)
 
 function NumberInput({ value, onChange, scale = 1, step }: { value: number; onChange: (n: number) => void; scale?: number; step?: number }) {
   return (
@@ -28,10 +37,12 @@ export function ValueEditor({ leaf, onChange, tags, albums }: { leaf: RuleLeaf; 
     const scale = def.kind === 'size' ? MB : 1
     return (
       <div className="flex flex-1 items-center gap-1">
-        <NumberInput value={pair[0]} scale={scale} onChange={(n) => onChange([n, pair[1]])} />
-        <span className="text-faint">and</span>
-        <NumberInput value={pair[1]} scale={scale} onChange={(n) => onChange([pair[0], n])} />
-        {def.unit && <span className="text-faint">{def.unit}</span>}
+        {tRich<ReactNode>('organize.rules.between', {
+          from: <NumberInput key="from" value={pair[0]} scale={scale} onChange={(n) => onChange([n, pair[1]])} />,
+          to: <NumberInput key="to" value={pair[1]} scale={scale} onChange={(n) => onChange([pair[0], n])} />,
+          faint: faint('and')
+        })}
+        {def.unit && <span className="text-faint">{t(def.unit)}</span>}
       </div>
     )
   }
@@ -49,8 +60,8 @@ export function ValueEditor({ leaf, onChange, tags, albums }: { leaf: RuleLeaf; 
           onChange={(e) => onChange(e.target.value === 'yes')}
           className="h-7 flex-1 rounded-md border border-line bg-bg px-1 text-[13px]"
         >
-          <option value="yes">Yes</option>
-          <option value="no">No</option>
+          <option value="yes">{t('organize.rules.yes')}</option>
+          <option value="no">{t('organize.rules.no')}</option>
         </select>
       )
     case 'enum':
@@ -62,7 +73,7 @@ export function ValueEditor({ leaf, onChange, tags, albums }: { leaf: RuleLeaf; 
         >
           {def.options!.map((o) => (
             <option key={o.value} value={o.value}>
-              {o.label}
+              {t(o.label)}
             </option>
           ))}
         </select>
@@ -76,14 +87,32 @@ export function ValueEditor({ leaf, onChange, tags, albums }: { leaf: RuleLeaf; 
         return (
           <div className="flex flex-1 items-center gap-1">
             <NumberInput value={Number(v)} step={1} onChange={(n) => onChange(Math.max(1, Math.round(n)))} />
-            <span className="text-faint">days</span>
+            <span className="text-faint">{t('organize.rules.days')}</span>
           </div>
         )
       return (
         <div className="flex flex-1 items-center gap-1">
-          <Input type="date" value={dayOf(pair[0])} onChange={(e) => e.target.value && onChange([msOfDay(e.target.value), pair[1]])} className="w-36" />
-          <span className="text-faint">and</span>
-          <Input type="date" value={dayOf(pair[1])} onChange={(e) => e.target.value && onChange([pair[0], msOfDay(e.target.value, true)])} className="w-36" />
+          {tRich<ReactNode>('organize.rules.between', {
+            from: (
+              <Input
+                key="from"
+                type="date"
+                value={dayOf(pair[0])}
+                onChange={(e) => e.target.value && onChange([msOfDay(e.target.value), pair[1]])}
+                className="w-36"
+              />
+            ),
+            to: (
+              <Input
+                key="to"
+                type="date"
+                value={dayOf(pair[1])}
+                onChange={(e) => e.target.value && onChange([pair[0], msOfDay(e.target.value, true)])}
+                className="w-36"
+              />
+            ),
+            faint: faint('and')
+          })}
         </div>
       )
     case 'tag':
@@ -96,14 +125,14 @@ export function ValueEditor({ leaf, onChange, tags, albums }: { leaf: RuleLeaf; 
       return (
         <div className="flex flex-1 items-center gap-1">
           <NumberInput value={Number(v)} scale={MB} onChange={onChange} />
-          <span className="text-faint">MB</span>
+          <span className="text-faint">{t('organize.rules.unit.mb')}</span>
         </div>
       )
     case 'number':
       return (
         <div className="flex flex-1 items-center gap-1">
           <NumberInput value={Number(v)} onChange={onChange} />
-          {def.unit && <span className="text-faint">{def.unit}</span>}
+          {def.unit && <span className="text-faint">{t(def.unit)}</span>}
         </div>
       )
     case 'text':
@@ -119,9 +148,11 @@ export function ValueEditor({ leaf, onChange, tags, albums }: { leaf: RuleLeaf; 
               <option key={x.label} value={x.label} aria-label={x.label} />
             ))}
           </datalist>
-          <span className="text-faint">score ≥</span>
-          <NumberInput value={min} scale={0.01} step={5} onChange={(n) => onChange([label, Math.min(1, Math.max(0, n))])} />
-          <span className="text-faint">%</span>
+          {tRich<ReactNode>('organize.rules.scoreMin', {
+            input: <NumberInput key="min" value={min} scale={0.01} step={5} onChange={(n) => onChange([label, Math.min(1, Math.max(0, n))])} />,
+            label: faint('label'),
+            unit: faint('unit')
+          })}
         </div>
       )
     }

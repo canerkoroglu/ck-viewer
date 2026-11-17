@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import type { PhotoDetailDTO } from '@shared/types'
+import { getLocale, t, type MessageKey } from '@shared/i18n'
 import type { MetadataGroupDTO } from '@shared/contract/photo'
 import { native, onEvent, rpc } from '../lib/rpc'
 import { toastError } from '../lib/report'
@@ -49,7 +50,7 @@ function RatingPanel({ detail, count }: InspectorProps) {
   const names = useSettings()?.['metadata.labelNames']
   if (!detail) return null
   return (
-    <Section title={count > 1 ? `Rating · ${count} selected` : 'Rating & Labels'}>
+    <Section title={count > 1 ? t('inspector.selected', { title: t('inspector.rating.multi'), count }) : t('inspector.rating.title')}>
       <div className="flex items-center gap-3">
         <Stars value={count > 1 ? 0 : detail.rating} onChange={setRating} size={16} />
         <div className="flex-1" />
@@ -68,7 +69,7 @@ function RatingPanel({ detail, count }: InspectorProps) {
                 detail.flag === f && count <= 1 ? (f === 'pick' ? 'bg-ok/30 text-fg' : 'bg-err/30 text-fg') : 'bg-elev text-muted hover:text-fg'
               )}
             >
-              {f === 'pick' ? 'Pick' : 'Reject'}
+              {f === 'pick' ? t('inspector.rating.pick') : t('inspector.rating.reject')}
             </button>
           ))}
         </div>
@@ -106,28 +107,34 @@ function useTextFields(detail: PhotoDetailDTO | null, count: number, fields: Tex
     })
     if (!Object.keys(patch).length) return
     void rpc('photo.setText', { sel, ...patch })
-      .then((r) => multi && useApp.getState().toast(r.label, 'success', { label: 'Undo', run: () => void undoAction() }))
+      .then((r) => multi && useApp.getState().toast(r.label, 'success', { label: t('common.undo'), run: () => void undoAction() }))
       .catch((e: unknown) => toastError(e, 'photo.setText'))
   }
   return { values, set, save, multi }
 }
 
 function DescriptionPanel({ detail, count }: InspectorProps) {
-  const t = useTextFields(detail, count, ['title', 'caption'])
+  const tf = useTextFields(detail, count, ['title', 'caption'])
   if (!detail) return null
-  const hint = t.multi ? ` for all ${count} photos` : ''
+  const ph = (field: string) => (tf.multi ? t('inspector.forAll', { field, count }) : field)
   return (
-    <Section title={t.multi ? `Description · ${count} selected` : 'Description'}>
-      <Input value={t.values[0]} placeholder={`Title${hint}`} onChange={(e) => t.set(0, e.target.value)} onBlur={t.save} className="mb-1.5 w-full" />
+    <Section title={tf.multi ? t('inspector.selected', { title: t('inspector.description.title'), count }) : t('inspector.description.title')}>
+      <Input
+        value={tf.values[0]}
+        placeholder={ph(t('inspector.description.titleField'))}
+        onChange={(e) => tf.set(0, e.target.value)}
+        onBlur={tf.save}
+        className="mb-1.5 w-full"
+      />
       <textarea
-        value={t.values[1]}
-        placeholder={`Caption${hint}`}
-        onChange={(e) => t.set(1, e.target.value)}
-        onBlur={t.save}
+        value={tf.values[1]}
+        placeholder={ph(t('inspector.description.caption'))}
+        onChange={(e) => tf.set(1, e.target.value)}
+        onBlur={tf.save}
         rows={3}
         className="w-full resize-none rounded-md border border-line bg-bg px-2 py-1 text-[13px] outline-none focus:border-accent"
       />
-      {t.multi && <div className="mt-1 text-[11px] text-faint">Typed text replaces the field on every selected photo; empty fields stay unchanged.</div>}
+      {tf.multi && <div className="mt-1 text-[11px] text-faint">{t('inspector.description.multiHint')}</div>}
     </Section>
   )
 }
@@ -136,7 +143,7 @@ function FilePanel({ detail, count }: InspectorProps) {
   if (!detail || count > 1) return null
   const f = detail.file
   return (
-    <Section title="File">
+    <Section title={t('inspector.file.title')}>
       {f && (
         <button
           className="mb-1 flex w-full items-center gap-1 truncate text-left text-accent hover:underline"
@@ -147,12 +154,18 @@ function FilePanel({ detail, count }: InspectorProps) {
           <ExternalLink size={11} className="shrink-0" />
         </button>
       )}
-      <Row k="Format" v={`${detail.fmt.toUpperCase()}${detail.mt === 'raw' ? ' (RAW)' : ''}`} />
-      <Row k="Dimensions" v={detail.w && detail.h ? `${detail.w} × ${detail.h} (${((detail.w * detail.h) / 1e6).toFixed(1)} MP)` : '—'} />
-      <Row k="Size" v={fmtBytes(f?.size)} />
-      <Row k="Modified" v={f ? new Date(f.mtime).toLocaleString() : '—'} />
-      <Row k="Status" v={detail.off ? 'Offline / missing' : (f?.status ?? '—')} />
-      {detail.blur !== null && <Row k="Sharpness" v={detail.blur.toFixed(0)} />}
+      <Row
+        k={t('inspector.file.format')}
+        v={detail.mt === 'raw' ? t('inspector.file.formatRaw', { fmt: detail.fmt.toUpperCase() }) : detail.fmt.toUpperCase()}
+      />
+      <Row
+        k={t('inspector.file.dimensions')}
+        v={detail.w && detail.h ? t('inspector.file.dimensionsValue', { w: String(detail.w), h: String(detail.h), mp: (detail.w * detail.h) / 1e6 }) : '—'}
+      />
+      <Row k={t('inspector.file.size')} v={fmtBytes(f?.size)} />
+      <Row k={t('inspector.file.modified')} v={f ? new Date(f.mtime).toLocaleString(getLocale()) : '—'} />
+      <Row k={t('inspector.file.status')} v={detail.off ? t('inspector.file.offline') : (f?.status ?? '—')} />
+      {detail.blur !== null && <Row k={t('inspector.file.sharpness')} v={detail.blur.toFixed(0)} />}
     </Section>
   )
 }
@@ -161,12 +174,17 @@ function CameraPanel({ detail, count }: InspectorProps) {
   const e = detail?.exif
   if (!detail || count > 1 || !e) return null
   return (
-    <Section title="Camera">
-      <Row k="Camera" v={[e.make, e.model].filter(Boolean).join(' ') || '—'} />
-      <Row k="Lens" v={e.lens ?? '—'} />
-      {e.serial && <Row k="Serial" v={e.serial} />}
-      {e.software && <Row k="Software" v={e.software} />}
-      {e.colorSpace && <Row k="Color" v={`${e.colorSpace}${e.bitDepth ? ` · ${e.bitDepth}-bit` : ''}`} />}
+    <Section title={t('inspector.camera.title')}>
+      <Row k={t('inspector.camera.camera')} v={[e.make, e.model].filter(Boolean).join(' ') || '—'} />
+      <Row k={t('inspector.camera.lens')} v={e.lens ?? '—'} />
+      {e.serial && <Row k={t('inspector.camera.serial')} v={e.serial} />}
+      {e.software && <Row k={t('inspector.camera.software')} v={e.software} />}
+      {e.colorSpace && (
+        <Row
+          k={t('inspector.camera.color')}
+          v={e.bitDepth ? t('inspector.camera.bitDepth', { space: e.colorSpace, bits: String(e.bitDepth) }) : e.colorSpace}
+        />
+      )}
     </Section>
   )
 }
@@ -175,60 +193,91 @@ function ExposurePanel({ detail, count }: InspectorProps) {
   if (!detail || count > 1) return null
   const e = detail.exif
   return (
-    <Section title="Exposure">
-      <Row k="Taken" v={`${fmtTaken(detail.taken)}${detail.takenOffsetMin !== null ? ` (${fmtOffset(detail.takenOffsetMin)})` : ''}`} />
+    <Section title={t('inspector.exposure.title')}>
+      <Row k={t('inspector.exposure.taken')} v={`${fmtTaken(detail.taken)}${detail.takenOffsetMin !== null ? ` (${fmtOffset(detail.takenOffsetMin)})` : ''}`} />
       {e && (
         <>
-          <Row k="Shutter" v={fmtExposure(e.exposure)} />
-          <Row k="Aperture" v={e.fNumber ? `ƒ/${e.fNumber}` : '—'} />
-          <Row k="ISO" v={e.iso ?? '—'} />
-          <Row k="Focal length" v={e.focal ? `${e.focal} mm${e.focal35 && e.focal35 !== e.focal ? ` (${e.focal35} mm eq.)` : ''}` : '—'} />
-          {e.bias !== null && <Row k="Compensation" v={`${e.bias > 0 ? '+' : ''}${e.bias} EV`} />}
-          <Row k="Flash" v={e.flash === null ? '—' : e.flash ? 'Fired' : 'No flash'} />
-          {e.metering && <Row k="Metering" v={e.metering} />}
-          {e.whiteBalance && <Row k="White balance" v={e.whiteBalance} />}
+          <Row k={t('inspector.exposure.shutter')} v={fmtExposure(e.exposure)} />
+          <Row k={t('inspector.exposure.aperture')} v={e.fNumber ? `ƒ/${e.fNumber}` : '—'} />
+          <Row k={t('inspector.exposure.iso')} v={e.iso ?? '—'} />
+          <Row
+            k={t('inspector.exposure.focal')}
+            v={
+              e.focal
+                ? e.focal35 && e.focal35 !== e.focal
+                  ? t('inspector.exposure.focalEq', { focal: String(e.focal), eq: String(e.focal35) })
+                  : t('inspector.exposure.focalValue', { focal: String(e.focal) })
+                : '—'
+            }
+          />
+          {e.bias !== null && (
+            <Row k={t('inspector.exposure.compensation')} v={t('inspector.exposure.compensationValue', { bias: `${e.bias > 0 ? '+' : ''}${e.bias}` })} />
+          )}
+          <Row k={t('inspector.exposure.flash')} v={e.flash === null ? '—' : e.flash ? t('inspector.exposure.fired') : t('inspector.exposure.noFlash')} />
+          {e.metering && <Row k={t('inspector.exposure.metering')} v={e.metering} />}
+          {e.whiteBalance && <Row k={t('inspector.exposure.whiteBalance')} v={e.whiteBalance} />}
         </>
       )}
     </Section>
   )
 }
 
-const SOURCE_NAME: Record<string, string> = { exif: 'Camera', xmp: 'XMP', manual: 'Set by you', gpx: 'GPX track', inferred: 'Estimated' }
+const SOURCE_NAME: Record<string, MessageKey> = {
+  exif: 'inspector.gps.sources.exif',
+  xmp: 'inspector.gps.sources.xmp',
+  manual: 'inspector.gps.sources.manual',
+  gpx: 'inspector.gps.sources.gpx',
+  inferred: 'inspector.gps.sources.inferred'
+}
 
 function GpsPanel({ detail, count }: InspectorProps) {
   const l = detail?.location
   if (!detail || count > 1 || !l) return null
   return (
-    <Section title="GPS">
-      <Row k="Latitude" v={l.lat.toFixed(6)} />
-      <Row k="Longitude" v={l.lon.toFixed(6)} />
-      {l.alt !== null && <Row k="Altitude" v={`${Math.round(l.alt)} m`} />}
-      <Row k="Source" v={SOURCE_NAME[l.source] ?? l.source} />
-      {(l.city || l.country) && <Row k="Place" v={[l.city, l.admin1, l.country].filter(Boolean).join(', ')} />}
+    <Section title={t('inspector.gps.title')}>
+      <Row k={t('inspector.gps.latitude')} v={l.lat.toFixed(6)} />
+      <Row k={t('inspector.gps.longitude')} v={l.lon.toFixed(6)} />
+      {l.alt !== null && <Row k={t('inspector.gps.altitude')} v={t('inspector.gps.altitudeValue', { alt: String(Math.round(l.alt)) })} />}
+      <Row k={t('inspector.gps.source')} v={SOURCE_NAME[l.source] ? t(SOURCE_NAME[l.source]) : l.source} />
+      {(l.city || l.country) && <Row k={t('inspector.gps.place')} v={[l.city, l.admin1, l.country].filter(Boolean).join(', ')} />}
     </Section>
   )
 }
 
 function IptcPanel({ detail, count }: InspectorProps) {
-  const t = useTextFields(detail, count, ['creator', 'copyright'])
+  const tf = useTextFields(detail, count, ['creator', 'copyright'])
   if (!detail) return null
   const e = detail.exif
-  const hint = t.multi ? ` for all ${count} photos` : ''
+  const ph = (field: string) => (tf.multi ? t('inspector.forAll', { field, count }) : field)
   return (
-    <Section title={t.multi ? `IPTC · ${count} selected` : 'IPTC'}>
+    <Section title={tf.multi ? t('inspector.selected', { title: t('inspector.iptc.title'), count }) : t('inspector.iptc.title')}>
       <label className="mb-1.5 flex items-center gap-2">
-        <span className="w-24 shrink-0 text-muted">Creator</span>
-        <Input value={t.values[0]} placeholder={`Name${hint}`} onChange={(ev) => t.set(0, ev.target.value)} onBlur={t.save} className="min-w-0 flex-1" />
+        <span className="w-24 shrink-0 text-muted">{t('inspector.iptc.creator')}</span>
+        <Input
+          value={tf.values[0]}
+          placeholder={ph(t('inspector.iptc.name'))}
+          onChange={(ev) => tf.set(0, ev.target.value)}
+          onBlur={tf.save}
+          className="min-w-0 flex-1"
+        />
       </label>
       <label className="mb-1.5 flex items-center gap-2">
-        <span className="w-24 shrink-0 text-muted">Copyright</span>
-        <Input value={t.values[1]} placeholder={`© Year Name${hint}`} onChange={(ev) => t.set(1, ev.target.value)} onBlur={t.save} className="min-w-0 flex-1" />
+        <span className="w-24 shrink-0 text-muted">{t('inspector.iptc.copyright')}</span>
+        <Input
+          value={tf.values[1]}
+          placeholder={ph(t('inspector.iptc.copyrightPlaceholder'))}
+          onChange={(ev) => tf.set(1, ev.target.value)}
+          onBlur={tf.save}
+          className="min-w-0 flex-1"
+        />
       </label>
-      {!t.multi && e && (
+      {!tf.multi && e && (
         <>
-          {e.headline && <Row k="Headline" v={e.headline} />}
-          {(e.iptcCity || e.iptcState || e.iptcCountry) && <Row k="Location" v={[e.iptcCity, e.iptcState, e.iptcCountry].filter(Boolean).join(', ')} />}
-          {e.creator && e.creator !== detail.creator && <Row k="In file" v={e.creator} />}
+          {e.headline && <Row k={t('inspector.iptc.headline')} v={e.headline} />}
+          {(e.iptcCity || e.iptcState || e.iptcCountry) && (
+            <Row k={t('inspector.iptc.location')} v={[e.iptcCity, e.iptcState, e.iptcCountry].filter(Boolean).join(', ')} />
+          )}
+          {e.creator && e.creator !== detail.creator && <Row k={t('inspector.iptc.inFile')} v={e.creator} />}
         </>
       )}
     </Section>
@@ -256,15 +305,15 @@ function RawTagsPanel({ detail, count }: InspectorProps) {
   const needle = q.toLowerCase()
   const match = (k: string, v: unknown) => !needle || k.toLowerCase().includes(needle) || String(v).toLowerCase().includes(needle)
   return (
-    <Section title="Raw Tags" defaultOpen={false}>
+    <Section title={t('inspector.raw.title')} defaultOpen={false}>
       {!open ? (
         <button className="text-accent hover:underline" onClick={showAll}>
-          Show all fields
+          {t('inspector.raw.showAll')}
         </button>
       ) : (
         <>
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter fields" className="mb-2 w-full" />
-          {data && !data.live && <div className="mb-1 text-[11px] text-faint">File offline: showing the copy from the last read.</div>}
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('inspector.raw.filter')} className="mb-2 w-full" />
+          {data && !data.live && <div className="mb-1 text-[11px] text-faint">{t('inspector.raw.offline')}</div>}
           <div className="max-h-96 overflow-auto font-mono text-[11px]">
             {data?.groups.map((g) => {
               const rows = Object.entries(g.tags).filter(([k, v]) => match(k, v))
@@ -307,9 +356,9 @@ export function Inspector() {
   const count = useApp(selectionCount)
   const { detail, refresh } = usePhotoDetail(focusId)
   const panels = [...CORE_PANELS, ...inspectorSections()].sort((a, b) => a.order - b.order)
-  if (focusId === null) return <Empty title="No photo selected">Select a photo to see its details.</Empty>
+  if (focusId === null) return <Empty title={t('inspector.noPhoto')}>{t('inspector.noPhotoBody')}</Empty>
   return (
-    <aside aria-label="Inspector" className="h-full overflow-y-auto">
+    <aside aria-label={t('inspector.label')} className="h-full overflow-y-auto">
       {detail && (
         <div className="flex aspect-[3/2] items-center justify-center border-b border-line bg-bg p-2">
           <img src={thumbUrl(detail.id, detail.off ? 320 : 640, detail.tv)} alt="" className="max-h-full max-w-full object-contain" draggable={false} />

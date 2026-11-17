@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { RpcError } from '@shared/rpc'
 import type { LocalEndpointDTO, RewriteResultDTO } from '@shared/contract/llm'
 import { core } from '../ctx'
@@ -45,12 +46,12 @@ async function textRequest(
 
 export async function testProvider(id: number): Promise<{ ok: boolean; message: string; latencyMs: number }> {
   const row = rowById(id)
-  if (!row) throw new RpcError('NOT_FOUND', 'AI provider not found')
+  if (!row) throw new RpcError('NOT_FOUND', t('core.llm.errors.providerNotFound'))
   const p = load(row)
   try {
-    const r = await textRequest(p, 'test', 'Test connection', () => TEST_PROMPT, ['A fixed test prompt (“Reply with OK”)'], ['test_prompt'])
-    if (!r) return { ok: false, message: 'Cancelled — nothing was sent', latencyMs: 0 }
-    return { ok: true, message: `Connected to ${row.model}: “${r.text.slice(0, 80)}”`, latencyMs: r.latencyMs }
+    const r = await textRequest(p, 'test', t('core.llm.purpose.test'), () => TEST_PROMPT, [t('core.llm.consent.testPrompt')], ['test_prompt'])
+    if (!r) return { ok: false, message: t('core.llm.result.testCancelled'), latencyMs: 0 }
+    return { ok: true, message: t('core.llm.result.testConnected', { model: row.model, reply: r.text.slice(0, 80) }), latencyMs: r.latencyMs }
   } catch (e) {
     // The failure is the test result shown to the user.
     return { ok: false, message: errText(e), latencyMs: 0 }
@@ -61,13 +62,18 @@ export async function testProvider(id: number): Promise<{ ok: boolean; message: 
 export async function rewriteSearch(providerId: number, text: string, includePeople: boolean, photoIds: number[] = []): Promise<RewriteResultDTO> {
   const p = provider(providerId)
   const attached = locateMany(photoIds.slice(0, MAX_REWRITE_PHOTOS)).filter((l) => l.rootStatus === 'online' && l.fileStatus === 'present' && l.mt !== 'video')
-  if (photoIds.length && !attached.length) throw new RpcError('VALIDATION', 'None of the attached photos is available (offline, missing or a video)')
-  if (attached.length && !p.params.vision) throw new RpcError('VALIDATION', `${p.row.name} has vision turned off; remove the attached photos`)
+  if (photoIds.length && !attached.length) throw new RpcError('VALIDATION', t('core.llm.errors.noAttachedPhoto'))
+  if (attached.length && !p.params.vision) throw new RpcError('VALIDATION', t('core.llm.errors.visionOffRewrite', { name: p.row.name }))
   const tags = vocabulary(300).names
   const places = placeNames(200)
   const people = includePeople ? visiblePersonNames(300) : []
-  const extra = ['Your search text', 'Today’s date', `Tag names (${tags.length})`, `Place names (${places.length})`]
-  if (people.length) extra.push(`${FIELD_LABELS.people} (${people.length})`)
+  const extra = [
+    t('core.llm.consent.searchText'),
+    t('core.llm.consent.today'),
+    t('core.llm.consent.tagNames', { count: tags.length }),
+    t('core.llm.consent.placeNames', { count: places.length })
+  ]
+  if (people.length) extra.push(t('core.llm.consent.withCount', { label: t(FIELD_LABELS.people), count: people.length }))
   const logFields = [
     'query',
     'today',
@@ -83,8 +89,8 @@ export async function rewriteSearch(providerId: number, text: string, includePeo
     )
     return rewritePrompt(text, { tags, places, people }, today, imgs)
   }
-  const r = await textRequest(p, 'rewrite', 'Rewrite a search', build, extra, logFields, attached.length)
-  if (!r) throw new RpcError('CANCELLED', 'Nothing was sent')
+  const r = await textRequest(p, 'rewrite', t('core.llm.purpose.rewrite'), build, extra, logFields, attached.length)
+  if (!r) throw new RpcError('CANCELLED', t('core.llm.result.nothingSent'))
   try {
     return { ...parseRewriteAnswer(r.text), semanticAvailable: semanticAvailable() }
   } catch (e) {

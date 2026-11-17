@@ -1,0 +1,36 @@
+/** Recently Deleted: sidebar row, view and Put Back flow. */
+export const trash = {
+  title: 'Recently Deleted',
+  emptyTitle: 'Nothing recently deleted',
+  emptyBody:
+    'Photos you move to the Trash from CK Viewer appear here for {days, number} days. Put Back returns the file to its folder with its rating, label, keywords and albums.',
+  summary: '{count, plural, one {# photo} other {# photos}} moved to the Trash in the last {days, number} days',
+  selected: ' · {count, number} selected',
+  putBack: 'Put Back',
+  putBackCount: 'Put Back {count, number} Photos',
+  showInTrash: 'Show in Trash',
+  removeFromList: 'Remove from List',
+  listLabel: 'Recently deleted photos',
+  daysLeft: '{count, plural, one {# day left} other {# days left}}',
+  keywords: '{count, plural, one {# keyword} other {# keywords}}',
+  albums: '{count, plural, one {# album} other {# albums}}',
+  notInLibrary: 'not in library',
+  notInLibraryHint: 'Its library folder was removed; Put Back restores the file only',
+  today: 'Today',
+  yesterday: 'Yesterday',
+  daysAgo: '{count, number} days ago',
+  conflictMessage: '“{name}” already exists in its original folder',
+  conflictDetail: '{path}\n\nKeep Both puts the photo back next to it under a new name, such as “{suggested}”.',
+  keepBoth: 'Keep Both',
+  skip: 'Skip',
+  accessMessage: 'CK Viewer can’t look inside the Trash',
+  accessDetail:
+    'macOS lets only apps with Full Disk Access list the Trash. Allow CK Viewer in System Settings › Privacy & Security › Full Disk Access — or put the file back yourself in Finder (select it in the Trash › File › Put Back) and click Put Back here again: CK Viewer then re-links it and restores its rating, label, keywords and albums.',
+  openSystemSettings: 'Open System Settings',
+  showTrash: 'Show Trash',
+  notFound: '“{name}” is no longer in the Trash (it may have been emptied)',
+  itemError: '{name}: {error}',
+  putBackOne: 'Put back “{name}”',
+  putBackMany: 'Put back {count, number} photos',
+  removed: 'Removed {count, number} from Recently Deleted — the files stay in the Trash'
+} as const

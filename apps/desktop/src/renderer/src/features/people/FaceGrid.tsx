@@ -8,12 +8,14 @@ import { Button, cx } from '../../components/ui'
 import { act } from './data'
 import { AiChip, FaceThumb, NamePicker } from './parts'
 import { clickSelect, pruneSelection } from './logic'
+import { t } from '@shared/i18n'
 
 /** Face crop grid with multi-selection and the split / move / reject / ignore actions (UI_UX §4.6). */
 
 export function openFacePhoto(f: Pick<FaceItemDTO, 'photoId'>): void {
   const st = useApp.getState()
-  st.go({ view: 'browse', source: { kind: 'ids', ids: [f.photoId], label: 'Photo' }, label: 'Photo' })
+  const label = t('people.nav.photo')
+  st.go({ view: 'browse', source: { kind: 'ids', ids: [f.photoId], label }, label })
   useApp.getState().set('viewerOpen', true)
 }
 
@@ -67,29 +69,29 @@ export function FaceGrid({
       <div className="sticky top-0 z-10 mb-3 flex min-h-9 flex-wrap items-center gap-2 bg-bg/95 py-1 backdrop-blur">
         {ids.length ? (
           <>
-            <span className="text-[12px] text-muted tabular">{ids.length} selected</span>
+            <span className="text-[12px] text-muted tabular">{t('people.grid.selected', { count: ids.length })}</span>
             {actions.includes('confirm') && (
               <Button
                 size="sm"
                 onClick={() =>
                   void act(
                     () => rpc('people.confirmFaces', { faceIds: ids }),
-                    (n) => `Confirmed ${n} faces`
+                    (n) => t('people.toast.confirmedFaces', { count: n })
                   ).then(clear)
                 }
               >
-                <Check size={12} /> Confirm
+                <Check size={12} /> {t('people.grid.confirm')}
               </Button>
             )}
             {actions.includes('move') && (
               <NamePicker
                 className="w-48"
-                placeholder="Move to…"
+                placeholder={t('people.grid.moveTo')}
                 exclude={personId ? [personId] : undefined}
                 onPick={(r) =>
                   void act(
                     () => rpc('people.assignFaces', r.personId ? { faceIds: ids, personId: r.personId } : { faceIds: ids, name: r.name }),
-                    `Moved ${ids.length} faces to “${r.name}”`
+                    t('people.toast.movedFaces', { count: ids.length, name: r.name })
                   ).then(clear)
                 }
               />
@@ -101,11 +103,11 @@ export function FaceGrid({
                 onClick={() =>
                   void act(
                     () => rpc('people.rejectFaces', { faceIds: ids, personId }),
-                    (n) => `Removed ${n} faces`
+                    (n) => t('people.toast.removedFaces', { count: n })
                   ).then(clear)
                 }
               >
-                <UserMinus size={12} /> Not this person
+                <UserMinus size={12} /> {t('people.grid.notThisPerson')}
               </Button>
             )}
             {actions.includes('ignore') && (
@@ -115,20 +117,20 @@ export function FaceGrid({
                 onClick={() =>
                   void act(
                     () => rpc('people.ignoreFaces', { faceIds: ids, ignored: true }),
-                    (n) => `Ignored ${n} faces`
+                    (n) => t('people.toast.ignoredFaces', { count: n })
                   ).then(clear)
                 }
               >
-                <EyeOff size={12} /> Ignore
+                <EyeOff size={12} /> {t('people.grid.ignore')}
               </Button>
             )}
             {renderExtra?.(ids, clear)}
             <Button size="sm" variant="ghost" onClick={clear}>
-              <X size={12} /> Clear
+              <X size={12} /> {t('people.grid.clear')}
             </Button>
           </>
         ) : (
-          <span className="text-[12px] text-faint">Click faces to select (⇧ for a range). Double-click opens the photo.</span>
+          <span className="text-[12px] text-faint">{t('people.grid.hint')}</span>
         )}
       </div>
       <div className="flex flex-wrap gap-2">
@@ -137,7 +139,7 @@ export function FaceGrid({
             key={f.id}
             onClick={(e) => click(i, e)}
             onDoubleClick={() => openFacePhoto(f)}
-            title={`${fmtTaken(f.taken, false)}${f.importedName ? ` · imported as “${f.importedName}”` : ''}`}
+            title={f.importedName ? t('people.grid.importedAs', { taken: fmtTaken(f.taken, false), name: f.importedName }) : fmtTaken(f.taken, false)}
             className={cx('flex flex-col items-center gap-1 rounded-lg p-1', sel.has(f.id) ? 'bg-accent/25 ring-2 ring-accent' : 'hover:bg-elev/60')}
             style={{ width: size + 8 }}
           >
@@ -150,7 +152,9 @@ export function FaceGrid({
             {f.assignment === 'auto' || f.assignment === 'suggested' ? (
               <AiChip confidence={f.confidence}>{f.assignment === 'auto' ? f.personName : f.suggestedPersonName}</AiChip>
             ) : (
-              <span className="h-[18px] text-[11px] text-faint">{f.source === 'xmp_mwg' ? 'imported' : f.source === 'manual' ? 'manual' : ''}</span>
+              <span className="h-[18px] text-[11px] text-faint">
+                {f.source === 'xmp_mwg' ? t('people.grid.imported') : f.source === 'manual' ? t('people.grid.manual') : ''}
+              </span>
             )}
           </button>
         ))}
@@ -165,14 +169,14 @@ function NewPersonButton({ ids, done }: { ids: number[]; done: () => void }) {
   if (!open)
     return (
       <Button size="sm" onClick={() => setOpen(true)}>
-        <UserPlus size={12} /> New person
+        <UserPlus size={12} /> {t('people.grid.newPerson')}
       </Button>
     )
   return (
     <input
       autoFocus
       value={name}
-      placeholder="Name"
+      placeholder={t('people.grid.name')}
       onChange={(e) => setName(e.target.value)}
       onBlur={() => setOpen(false)}
       onKeyDown={(e) => {
@@ -182,7 +186,7 @@ function NewPersonButton({ ids, done }: { ids: number[]; done: () => void }) {
           const n = name.trim()
           setOpen(false)
           setName('')
-          void act(() => rpc('people.create', { name: n, faceIds: ids }), `Created “${n}”`).then(done)
+          void act(() => rpc('people.create', { name: n, faceIds: ids }), t('people.toast.created', { name: n })).then(done)
         }
       }}
       className="h-6 w-40 rounded-md border border-accent bg-bg px-2 text-[12px] outline-none"

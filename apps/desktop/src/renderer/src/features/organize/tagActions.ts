@@ -1,6 +1,6 @@
 import type { TagDTO } from '@shared/contract/tags'
+import { t } from '@shared/i18n'
 import { native, rpc } from '../../lib/rpc'
-import { fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { attempt, promptText, pushRecentTags, run, toast } from './data'
 
@@ -12,41 +12,41 @@ export async function applyTagToIds(tag: TagDTO, ids: number[]): Promise<void> {
 }
 
 export async function newTag(parentId: number | null = null): Promise<void> {
-  const name = await promptText({ title: 'New Tag', label: 'Name (use “|” or “>” for a hierarchy, e.g. Places > Italy > Rome)', okLabel: 'Create' })
+  const name = await promptText({ title: t('organize.tag.newTitle'), label: t('organize.tag.newLabel'), okLabel: t('organize.create') })
   if (name) await attempt(() => rpc('tags.create', { name, parentId }))
 }
 
-export async function tagMenu(t: TagDTO): Promise<void> {
+export async function tagMenu(tag: TagDTO): Promise<void> {
   const r = await native('menu.popup', {
     items: [
-      { id: 'child', label: 'New Child Tag…' },
-      { id: 'rename', label: 'Rename…' },
-      { id: 'top', label: 'Move to Top Level', enabled: t.parentId !== null },
-      { id: 'manage', label: 'Show in Tag Manager' },
+      { id: 'child', label: t('organize.menu.newChildTag') },
+      { id: 'rename', label: t('organize.menu.rename') },
+      { id: 'top', label: t('organize.menu.moveToTop'), enabled: tag.parentId !== null },
+      { id: 'manage', label: t('organize.menu.showInTagManager') },
       { type: 'separator' },
-      { id: 'delete', label: 'Delete Tag…' }
+      { id: 'delete', label: t('organize.menu.deleteTag') }
     ]
   })
-  if (r === 'child') await newTag(t.id)
-  else if (r === 'top') await attempt(() => rpc('tags.move', { id: t.id, parentId: null }))
-  else if (r === 'manage') useApp.getState().go({ view: 'tags', label: 'Tags', params: { tagId: t.id } })
+  if (r === 'child') await newTag(tag.id)
+  else if (r === 'top') await attempt(() => rpc('tags.move', { id: tag.id, parentId: null }))
+  else if (r === 'manage') useApp.getState().go({ view: 'tags', label: t('organize.tags'), params: { tagId: tag.id } })
   else if (r === 'rename') {
-    const name = await promptText({ title: `Rename “${t.name}”`, initial: t.name, okLabel: 'Rename' })
-    if (name && name !== t.name) await attempt(() => rpc('tags.update', { id: t.id, name }))
-  } else if (r === 'delete') await deleteTags([t])
+    const name = await promptText({ title: t('organize.renameTitle', { name: tag.name }), initial: tag.name, okLabel: t('common.rename') })
+    if (name && name !== tag.name) await attempt(() => rpc('tags.update', { id: tag.id, name }))
+  } else if (r === 'delete') await deleteTags([tag])
 }
 
 export async function deleteTags(tags: TagDTO[]): Promise<void> {
-  const photos = tags.reduce((n, t) => n + t.count, 0)
+  const photos = tags.reduce((n, x) => n + x.count, 0)
   if (photos > 0) {
     const ok = await native('dialog.confirm', {
-      message: tags.length === 1 ? `Delete tag “${tags[0].name}”?` : `Delete ${tags.length} tags?`,
-      detail: `The tag${tags.length === 1 ? '' : 's'} and all child tags are removed from ${fmtCount(photos)} photo assignments. You can undo this.`,
-      buttons: ['Delete', 'Cancel'],
+      message: t('organize.tag.deleteConfirm', { count: tags.length, name: tags[0].name }),
+      detail: t('organize.tag.deleteDetail', { count: tags.length, photos }),
+      buttons: [t('common.delete'), t('common.cancel')],
       destructive: true
     })
     if (ok !== 0) return
   }
-  const r = await attempt(() => rpc('tags.delete', { ids: tags.map((t) => t.id) }))
-  if (r) toast(`Deleted ${r.deleted} tag${r.deleted === 1 ? '' : 's'}`, 'success', true)
+  const r = await attempt(() => rpc('tags.delete', { ids: tags.map((x) => x.id) }))
+  if (r) toast(t('organize.tag.deleted', { count: r.deleted }), 'success', true)
 }

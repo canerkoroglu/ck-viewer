@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { useEffect, useState, type RefObject } from 'react'
 import { Download, MapPin, Search } from 'lucide-react'
 import type { BBox, PlaceDTO } from '@shared/contract/geo'
@@ -21,7 +22,7 @@ export function MapActions({ mapRef, area }: { mapRef: RefObject<MlMap | null>; 
   useEffect(() => {
     if (!q.trim()) return
     let alive = true
-    const t = setTimeout(
+    const timer = setTimeout(
       () =>
         void rpc('geo.search', { text: q, limit: 8 })
           .then((r) => alive && setResults(r))
@@ -30,7 +31,7 @@ export function MapActions({ mapRef, area }: { mapRef: RefObject<MlMap | null>; 
     )
     return () => {
       alive = false
-      clearTimeout(t)
+      clearTimeout(timer)
     }
   }, [q])
 
@@ -51,7 +52,7 @@ export function MapActions({ mapRef, area }: { mapRef: RefObject<MlMap | null>; 
       <div className="relative w-60">
         <Search size={13} className="absolute left-2 top-2 text-faint" />
         <Input
-          aria-label="Find a place on the map"
+          aria-label={t('map.search.aria')}
           value={q}
           onChange={(e) => {
             setQ(e.target.value)
@@ -68,7 +69,7 @@ export function MapActions({ mapRef, area }: { mapRef: RefObject<MlMap | null>; 
               else online.run(q)
             }
           }}
-          placeholder="Find a place"
+          placeholder={t('map.search.placeholder')}
           className="w-full bg-panel/95 pl-7 shadow"
         />
         {open && q.trim() && (
@@ -87,16 +88,12 @@ export function MapActions({ mapRef, area }: { mapRef: RefObject<MlMap | null>; 
                 </span>
               </button>
             ))}
-            {!results.length && <div className="px-2 py-1.5 text-[12px] text-faint">No offline matches</div>}
+            {!results.length && <div className="px-2 py-1.5 text-[12px] text-faint">{t('map.search.noOffline')}</div>}
             <OnlineRows search={online} text={q} onPick={(p) => fly(p.lat, p.lon)} />
           </div>
         )}
       </div>
-      <IconButton
-        label={area ? 'Download Selected Area for Offline Use' : 'Download This Area for Offline Use'}
-        className="bg-panel/95 shadow"
-        onClick={downloadArea}
-      >
+      <IconButton label={t(area ? 'map.downloadSelected' : 'map.downloadView')} className="bg-panel/95 shadow" onClick={downloadArea}>
         <Download size={14} />
       </IconButton>
     </div>

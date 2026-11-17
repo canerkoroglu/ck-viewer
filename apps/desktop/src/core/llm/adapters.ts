@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ProviderKind, ProviderParams } from '@shared/contract/llm'
+import { t } from '@shared/i18n'
 
 /**
  * Provider wire formats (ADR-015: thin adapters, no SDKs): OpenAI Chat Completions (+ OpenAI-compatible servers:
@@ -315,14 +316,14 @@ export function parseReply(kind: ProviderKind, json: unknown): ChatReply {
   const toolCalls: ToolCall[] = []
   if (kind === 'anthropic') {
     const r = AnthropicResponse.safeParse(json)
-    if (!r.success) throw new ProviderError('Unexpected response from Anthropic')
+    if (!r.success) throw new ProviderError(t('core.llm.provider.unexpectedAnthropic'))
     text = joinParts(r.data.content)
     for (const b of r.data.content)
       if (b.type === 'tool_use' && b.name) toolCalls.push({ id: b.id ?? `call_${toolCalls.length}`, name: b.name, args: parseArgs(b.input) })
   } else if (kind === 'google') {
     const r = GeminiResponse.safeParse(json)
-    if (!r.success) throw new ProviderError('Unexpected response from Gemini')
-    if (r.data.promptFeedback?.blockReason) throw new ProviderError(`Request blocked by provider (${r.data.promptFeedback.blockReason})`)
+    if (!r.success) throw new ProviderError(t('core.llm.provider.unexpectedGemini'))
+    if (r.data.promptFeedback?.blockReason) throw new ProviderError(t('core.llm.provider.blocked', { reason: r.data.promptFeedback.blockReason }))
     const parts = r.data.candidates?.[0]?.content?.parts ?? []
     text = parts
       .filter((p) => !p.thought && !p.functionCall)
@@ -338,15 +339,15 @@ export function parseReply(kind: ProviderKind, json: unknown): ChatReply {
         })
   } else {
     const r = OpenAiResponse.safeParse(json)
-    if (!r.success) throw new ProviderError('Unexpected response from provider')
+    if (!r.success) throw new ProviderError(t('core.llm.provider.unexpected'))
     const msg = r.data.choices[0].message
-    if (msg.refusal) throw new ProviderError(`Provider refused: ${msg.refusal}`)
+    if (msg.refusal) throw new ProviderError(t('core.llm.provider.refused', { reason: msg.refusal }))
     text = typeof msg.content === 'string' ? msg.content : joinParts(msg.content ?? [])
     for (const c of msg.tool_calls ?? [])
       toolCalls.push({ id: c.id ?? `call_${toolCalls.length}`, name: c.function.name, args: parseArgs(c.function.arguments) })
   }
   text = text.trim()
-  if (!text && !toolCalls.length) throw new ProviderError('Provider returned an empty answer')
+  if (!text && !toolCalls.length) throw new ProviderError(t('core.llm.provider.empty'))
   return { text, toolCalls }
 }
 
@@ -369,7 +370,13 @@ export function parseError(status: number, json: unknown): string {
   const r = ErrorBody.safeParse(json)
   const detail = r.success ? (typeof r.data.error === 'string' ? r.data.error : (r.data.error?.message ?? r.data.message)) : undefined
   const hint =
-    status === 401 || status === 403 ? 'check the API key' : status === 404 ? 'check the endpoint URL and model name' : status === 429 ? 'rate limited' : null
+    status === 401 || status === 403
+      ? t('core.llm.provider.hintKey')
+      : status === 404
+        ? t('core.llm.provider.hintEndpoint')
+        : status === 429
+          ? t('core.llm.provider.hintRateLimit')
+          : null
   return [`HTTP ${status}`, detail, hint].filter(Boolean).join(' — ').slice(0, 500)
 }
 
@@ -386,11 +393,11 @@ export function extractJson(text: string): unknown {
   const src = fenced ? fenced[1] : text
   const start = src.indexOf('{')
   const end = src.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new ProviderError('Answer did not contain JSON')
+  if (start < 0 || end <= start) throw new ProviderError(t('core.llm.provider.noJson'))
   try {
     return JSON.parse(src.slice(start, end + 1)) as unknown
   } catch {
     // Malformed model answer → typed provider error for the caller.
-    throw new ProviderError('Answer contained malformed JSON')
+    throw new ProviderError(t('core.llm.provider.badJson'))
   }
 }

@@ -1,6 +1,6 @@
+import { t } from '@shared/i18n'
 import type { MapItemDTO } from '@shared/contract/geo'
 import { thumbUrl } from '../../lib/thumb'
-import { fmtCount } from '../../lib/format'
 import { cx } from '../../components/ui'
 import { abbreviate, circleSize } from './mapModel'
 
@@ -8,7 +8,7 @@ import { abbreviate, circleSize } from './mapModel'
 export function markerElement(item: MapItemDTO, thumbs: boolean, onClick: () => void, onHover: (on: boolean) => void): HTMLElement {
   const el = document.createElement('button')
   el.type = 'button'
-  el.title = item.count === 1 ? 'Open photo' : `${fmtCount(item.count)} photos`
+  el.title = item.count === 1 ? t('map.openPhoto') : t('common.photos', { count: item.count })
   el.dataset.photo = String(item.photoId)
   el.addEventListener('mouseenter', () => onHover(true))
   el.addEventListener('mouseleave', () => onHover(false))

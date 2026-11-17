@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import type { LayerSpec, SourceSpec, StyleSpec } from './specs'
 
 /**
@@ -154,7 +155,7 @@ export async function buildStyle(look: MapLook): Promise<BuiltStyle> {
   if (look.terrain) {
     style.sources['ck-dem'] = DEM
     style.terrain = { source: 'ck-dem', exaggeration: TERRAIN_EXAGGERATION }
-    attribution.push('Terrain: Mapzen / AWS Terrain Tiles')
+    attribution.push(t('map.attribution.terrain'))
   }
   style.projection = { type: 'globe' }
   style.sky = SKY

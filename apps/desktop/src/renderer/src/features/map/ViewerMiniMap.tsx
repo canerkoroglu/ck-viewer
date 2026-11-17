@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { MapPin } from 'lucide-react'
 import type { LocationDTO } from '@shared/types'
 import { useApp } from '../../stores/app'
@@ -13,7 +14,7 @@ export function ViewerMiniMap({ location, photoId }: { location: LocationDTO | n
     if (!location) return
     const st = useApp.getState()
     st.set('viewerOpen', false)
-    st.go({ view: 'map', label: 'Map', params: { focus: { lat: location.lat, lon: location.lon, zoom: 15 }, photoId } })
+    st.go({ view: 'map', label: t('map.label.map'), params: { focus: { lat: location.lat, lon: location.lon, zoom: 15 }, photoId } })
   }
   const place = location && [location.city, location.country].filter(Boolean).join(', ')
   return (
@@ -24,8 +25,8 @@ export function ViewerMiniMap({ location, photoId }: { location: LocationDTO | n
       onKeyDown={(e) => e.key === 'Enter' && show()}
       onMouseDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
-      aria-label="Show on map"
-      title="Show on map"
+      aria-label={t('map.showOnMapLower')}
+      title={t('map.showOnMapLower')}
       className={
         location
           ? 'absolute right-3 top-3 z-10 h-40 w-60 cursor-pointer overflow-hidden rounded-lg border border-white/20 bg-black/60 shadow-lg hover:border-white/50'

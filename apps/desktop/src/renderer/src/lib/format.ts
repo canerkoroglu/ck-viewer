@@ -1,19 +1,22 @@
 /** Display formatting helpers (locale-aware, tabular). */
+import { getLocale, t } from '@shared/i18n'
 
-export const fmtCount = (n: number) => n.toLocaleString()
+const num = (n: number, digits: number) => n.toLocaleString(getLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })
+
+export const fmtCount = (n: number) => n.toLocaleString(getLocale())
 
 export function fmtBytes(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'
-  if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`
-  if (n >= 1e3) return `${(n / 1e3).toFixed(0)} KB`
-  return `${n} B`
+  if (n >= 1e9) return t('format.bytes.gb', { n: num(n / 1e9, 2) })
+  if (n >= 1e6) return t('format.bytes.mb', { n: num(n / 1e6, 1) })
+  if (n >= 1e3) return t('format.bytes.kb', { n: num(n / 1e3, 0) })
+  return t('format.bytes.b', { n: String(n) })
 }
 
 /** taken_local is wall-clock time stored as if UTC. */
 export function fmtTaken(ms: number | null | undefined, withTime = true): string {
   if (!ms) return '—'
-  return new Date(ms).toLocaleString(undefined, {
+  return new Date(ms).toLocaleString(getLocale(), {
     timeZone: 'UTC',
     year: 'numeric',
     month: 'short',
@@ -40,18 +43,18 @@ export function fmtDuration(ms: number | null | undefined): string {
 
 export function fmtExposure(s: number | null | undefined): string {
   if (!s) return '—'
-  return s >= 1 ? `${s}s` : `1/${Math.round(1 / s)}s`
+  return s >= 1 ? t('format.exposure.seconds', { n: s.toLocaleString(getLocale()) }) : t('format.exposure.fraction', { n: String(Math.round(1 / s)) })
 }
 
 export function fmtEta(sec: number | null): string {
   if (sec === null) return ''
-  if (sec < 60) return `~${sec}s`
-  if (sec < 3600) return `~${Math.round(sec / 60)} min`
-  return `~${(sec / 3600).toFixed(1)} h`
+  if (sec < 60) return t('format.eta.seconds', { n: String(sec) })
+  if (sec < 3600) return t('format.eta.minutes', { n: String(Math.round(sec / 60)) })
+  return t('format.eta.hours', { n: num(sec / 3600, 1) })
 }
 
 export const monthName = (key: string) => {
   const [y, m] = key.split('-').map(Number)
   if (!m) return String(y)
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString(getLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' })
 }

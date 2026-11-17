@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Database, FileInput, FolderOpen, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import type { Settings } from '@shared/contract'
+import { t, type MessageKey } from '@shared/i18n'
 import type { BackupDTO, BackupLocationDTO, FileOpsBatchDTO, RestoreStatusDTO } from '@shared/contract/fileops'
 import { native, onEvent, rpc } from '../../lib/rpc'
 import { logged, toastError } from '../../lib/report'
@@ -13,24 +14,24 @@ import { pushDevicePrefs } from './devicePrefs'
 
 /** Settings › Backups & File Operations (LIB-11 backups/restore, LIB-08 rename history with undo). */
 
-const KIND_LABEL: Record<BackupDTO['kind'], string> = {
-  manual: 'Backup',
-  'pre-migration': 'Before upgrade',
-  'before-restore': 'Before restore',
-  imported: 'Restored file',
-  other: 'Other'
+const KIND_LABEL: Record<BackupDTO['kind'], MessageKey> = {
+  manual: 'fileops.backups.kind.manual',
+  'pre-migration': 'fileops.backups.kind.preMigration',
+  'before-restore': 'fileops.backups.kind.beforeRestore',
+  imported: 'fileops.backups.kind.imported',
+  other: 'fileops.backups.kind.other'
 }
 
-const STATE_LABEL: Record<string, string> = {
-  applied: 'Done',
-  partial: 'Partly done',
-  failed: 'Failed',
-  undone: 'Undone',
-  planned: 'Planned',
-  applying: 'Interrupted',
-  committing: 'Interrupted',
-  undoing: 'Undo interrupted',
-  undo_committing: 'Undo interrupted'
+const STATE_LABEL: Record<string, MessageKey> = {
+  applied: 'fileops.backups.state.applied',
+  partial: 'fileops.backups.state.partial',
+  failed: 'fileops.backups.state.failed',
+  undone: 'fileops.backups.state.undone',
+  planned: 'fileops.backups.state.planned',
+  applying: 'fileops.backups.state.interrupted',
+  committing: 'fileops.backups.state.interrupted',
+  undoing: 'fileops.backups.state.undoInterrupted',
+  undo_committing: 'fileops.backups.state.undoInterrupted'
 }
 
 export function BackupsSettings() {
@@ -68,7 +69,7 @@ export function BackupsSettings() {
       // The backup carries this window's theme/accent/layout: make sure the catalog copy is current.
       await pushDevicePrefs()
       const b = await rpc('fileops.backupNow', {})
-      toast(`Catalog backed up (${fmtBytes(b.bytes)})`, 'success')
+      toast(t('fileops.backups.backedUp', { size: fmtBytes(b.bytes) }), 'success')
     } catch (e) {
       toastError(e, 'fileops.backupNow')
     } finally {
@@ -79,19 +80,21 @@ export function BackupsSettings() {
 
   const restartNotice = (what: string) =>
     native('dialog.confirm', {
-      message: 'Restart CK Viewer to finish restoring',
-      detail: `The catalog will be replaced with ${what} when the app starts again. Quit and reopen CK Viewer now, or cancel the restore in Settings.`,
-      buttons: ['OK']
+      message: t('fileops.backups.restartMessage'),
+      detail: t('fileops.backups.restartDetail', { what }),
+      buttons: [t('common.ok')]
     })
 
   const restoreFromFile = async () => {
-    const f = await native('dialog.openFile', { title: 'Choose a CK Viewer catalog backup', filters: [{ name: 'Catalog backup', extensions: ['sqlite'] }] })
+    const f = await native('dialog.openFile', {
+      title: t('fileops.backups.chooseBackupTitle'),
+      filters: [{ name: t('fileops.backups.backupFilter'), extensions: ['sqlite'] }]
+    })
     if (!f) return
     const ok = await native('dialog.confirm', {
-      message: `Restore the catalog from ${f.path.split('/').pop()}?`,
-      detail:
-        'The file is checked now and copied into the app’s backups folder. Ratings, tags, people, albums, settings and appearance return to the state in that backup; the current catalog is kept as a “before restore” backup. Original files are not touched. The restore happens the next time CK Viewer starts.',
-      buttons: ['Restore on Next Start', 'Cancel'],
+      message: t('fileops.backups.restoreFromFileMessage', { file: f.path.split('/').pop() }),
+      detail: t('fileops.backups.restoreFromFileDetail'),
+      buttons: [t('fileops.backups.restoreOnNextStart'), t('common.cancel')],
       destructive: true
     })
     if (ok !== 0) return
@@ -105,7 +108,7 @@ export function BackupsSettings() {
   }
 
   const chooseFolder = async () => {
-    const f = await native('dialog.openFile', { title: 'Choose a folder for catalog backups', directory: true })
+    const f = await native('dialog.openFile', { title: t('fileops.backups.chooseFolderTitle'), directory: true })
     if (!f) return
     try {
       setLocation(await rpc('fileops.setBackupLocation', { token: f.token }))
@@ -125,10 +128,9 @@ export function BackupsSettings() {
 
   const restore = async (b: BackupDTO) => {
     const ok = await native('dialog.confirm', {
-      message: `Restore the catalog from ${fmtDate(b.createdAt)}?`,
-      detail:
-        'Ratings, tags, people, albums and settings return to that point. Changes made since then are kept in a separate “before restore” backup, so this can be reversed.\n\nOriginal files are not touched. Thumbnails and AI indexes are rebuilt as needed. The restore happens the next time CK Viewer starts.',
-      buttons: ['Restore on Next Start', 'Cancel'],
+      message: t('fileops.backups.restoreMessage', { date: fmtDate(b.createdAt) }),
+      detail: t('fileops.backups.restoreDetail'),
+      buttons: [t('fileops.backups.restoreOnNextStart'), t('common.cancel')],
       destructive: true
     })
     if (ok !== 0) return
@@ -142,9 +144,9 @@ export function BackupsSettings() {
 
   const remove = async (b: BackupDTO) => {
     const ok = await native('dialog.confirm', {
-      message: `Delete backup ${b.name}?`,
-      detail: `${fmtBytes(b.bytes)} · ${fmtDate(b.createdAt)}`,
-      buttons: ['Delete', 'Cancel'],
+      message: t('fileops.backups.deleteMessage', { name: b.name }),
+      detail: t('fileops.backups.deleteDetail', { size: fmtBytes(b.bytes), date: fmtDate(b.createdAt) }),
+      buttons: [t('common.delete'), t('common.cancel')],
       destructive: true
     })
     if (ok !== 0) return
@@ -160,51 +162,45 @@ export function BackupsSettings() {
       <div>
         <div className="mb-2 flex items-center gap-2">
           <Database size={14} className="text-muted" />
-          <h3 className="flex-1 text-[13px] font-semibold">Catalog backups</h3>
+          <h3 className="flex-1 text-[13px] font-semibold">{t('fileops.backups.heading')}</h3>
           <Button size="sm" variant="ghost" onClick={() => void restoreFromFile()}>
-            <FileInput size={12} /> Restore from File…
+            <FileInput size={12} /> {t('fileops.backups.restoreFromFile')}
           </Button>
           <Button size="sm" disabled={busy} onClick={() => void backupNow()}>
-            {busy ? 'Backing up…' : 'Back Up Now'}
+            {busy ? t('fileops.backups.backingUp') : t('fileops.backups.backUpNow')}
           </Button>
         </div>
-        <p className="mb-3 text-xs text-muted">
-          Backups contain the whole catalog: ratings, tags, people and face assignments, albums and settings, plus this Mac’s appearance and layout preferences.
-          Thumbnails and AI vectors are rebuilt from your photos and are not included. Keep backups on another drive to survive a disk failure; “Restore from
-          File…” accepts a backup from any disk or Mac.
-        </p>
+        <p className="mb-3 text-xs text-muted">{t('fileops.backups.intro')}</p>
         {location && (
           <div className="mb-3 flex items-center gap-2 rounded-md border border-line px-3 py-2 text-xs">
             <FolderOpen size={13} className="shrink-0 text-muted" />
             <div className="min-w-0 flex-1">
-              <div className="text-muted">Backups are saved in</div>
+              <div className="text-muted">{t('fileops.backups.savedIn')}</div>
               <div className="truncate font-mono text-[11px]" title={location.path}>
                 {location.path}
               </div>
-              {!location.available && (
-                <div className="text-warn">{location.custom} is not reachable (drive disconnected?): backups go to the app’s folder until it is back.</div>
-              )}
+              {!location.available && <div className="text-warn">{t('fileops.backups.unreachable', { path: location.custom })}</div>}
             </div>
             <Button size="sm" onClick={() => void chooseFolder()}>
-              Choose Folder…
+              {t('fileops.backups.chooseFolder')}
             </Button>
             {location.custom && (
               <Button size="sm" variant="ghost" onClick={() => void defaultFolder()}>
-                Use Default
+                {t('fileops.backups.useDefault')}
               </Button>
             )}
           </div>
         )}
         {settings && (
           <div className="mb-3 grid grid-cols-2 gap-3">
-            <Field label="Automatic backups">
+            <Field label={t('fileops.backups.automatic')}>
               <Select className="w-full" value={settings['backup.schedule']} onChange={(e) => void setKey('backup.schedule', e.target.value)}>
-                <option value="off">Off</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
+                <option value="off">{t('fileops.backups.off')}</option>
+                <option value="daily">{t('fileops.backups.daily')}</option>
+                <option value="weekly">{t('fileops.backups.weekly')}</option>
               </Select>
             </Field>
-            <Field label="Keep the newest">
+            <Field label={t('fileops.backups.keepNewest')}>
               <Input
                 type="number"
                 min={1}
@@ -218,7 +214,7 @@ export function BackupsSettings() {
         )}
         {status?.pending && (
           <div className="mb-2 flex items-center gap-2 rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-xs">
-            <span className="flex-1">Restore of {status.pending} is pending — restart CK Viewer to apply it.</span>
+            <span className="flex-1">{t('fileops.backups.pending', { file: status.pending })}</span>
             <Button
               size="sm"
               onClick={() =>
@@ -227,34 +223,36 @@ export function BackupsSettings() {
                   .catch((e: unknown) => toastError(e, 'fileops.cancelRestore'))
               }
             >
-              Cancel Restore
+              {t('fileops.backups.cancelRestore')}
             </Button>
           </div>
         )}
         {status?.last && !status.pending && (
           <div className={cx('mb-2 rounded-md border px-3 py-2 text-xs', status.last.ok ? 'border-line text-muted' : 'border-err/50 text-err')}>
             {status.last.ok
-              ? `Restored ${status.last.file} on ${fmtDate(status.last.at)}${status.last.savedAs ? `; the previous catalog was saved as ${status.last.savedAs}` : ''}.`
-              : `Restore of ${status.last.file} failed: ${status.last.error ?? 'unknown error'}. The current catalog was kept.`}
+              ? status.last.savedAs
+                ? t('fileops.backups.restoredSaved', { file: status.last.file, date: fmtDate(status.last.at), savedAs: status.last.savedAs })
+                : t('fileops.backups.restored', { file: status.last.file, date: fmtDate(status.last.at) })
+              : t('fileops.backups.restoreFailed', { file: status.last.file, error: status.last.error ?? t('fileops.backups.unknownError') })}
           </div>
         )}
         <div className="rounded-md border border-line">
-          {backups.length === 0 && <div className="px-3 py-2 text-xs text-faint">No backups yet.</div>}
+          {backups.length === 0 && <div className="px-3 py-2 text-xs text-faint">{t('fileops.backups.empty')}</div>}
           {backups.map((b) => (
             <div key={b.name} className="flex items-center gap-2 border-b border-line/50 px-3 py-1 last:border-b-0">
               <span className="w-36 text-[12px]">{fmtDate(b.createdAt)}</span>
               <span className="w-24 text-[11px] text-muted">
-                {KIND_LABEL[b.kind]}
-                {b.inCustomFolder && ' · chosen folder'}
+                {t(KIND_LABEL[b.kind])}
+                {b.inCustomFolder && t('fileops.backups.chosenFolder')}
               </span>
               <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-faint" title={b.name}>
                 {b.name}
               </span>
               <span className="w-16 text-right text-[11px] text-muted">{fmtBytes(b.bytes)}</span>
-              <IconButton label="Restore this backup" onClick={() => void restore(b)}>
+              <IconButton label={t('fileops.backups.restoreThis')} onClick={() => void restore(b)}>
                 <RotateCcw size={13} />
               </IconButton>
-              <IconButton label="Delete backup" onClick={() => void remove(b)}>
+              <IconButton label={t('fileops.backups.deleteThis')} onClick={() => void remove(b)}>
                 <Trash2 size={13} />
               </IconButton>
             </div>
@@ -263,15 +261,15 @@ export function BackupsSettings() {
       </div>
 
       <div>
-        <h3 className="mb-2 text-[13px] font-semibold">File operation history</h3>
-        <p className="mb-2 text-xs text-muted">Every rename is journaled; undo restores the previous names of the files and their XMP sidecars.</p>
+        <h3 className="mb-2 text-[13px] font-semibold">{t('fileops.backups.historyHeading')}</h3>
+        <p className="mb-2 text-xs text-muted">{t('fileops.backups.historyIntro')}</p>
         <div className="rounded-md border border-line">
-          {batches.length === 0 && <div className="px-3 py-2 text-xs text-faint">No file operations yet.</div>}
+          {batches.length === 0 && <div className="px-3 py-2 text-xs text-faint">{t('fileops.backups.historyEmpty')}</div>}
           {batches.map((b) => (
             <div key={b.id} className="flex items-center gap-2 border-b border-line/50 px-3 py-1.5 last:border-b-0">
               <div className="min-w-0 flex-1">
                 <div className="text-[12px]">
-                  {b.label} <span className="text-muted">· {STATE_LABEL[b.state] ?? b.state}</span>
+                  {b.label} <span className="text-muted">· {Object.hasOwn(STATE_LABEL, b.state) ? t(STATE_LABEL[b.state]) : b.state}</span>
                 </div>
                 <div className="truncate font-mono text-[11px] text-faint" title={b.error ?? undefined}>
                   {fmtDate(b.createdAt)} · {b.samples.map((s) => `${s.from} → ${s.to}`).join(', ')}
@@ -279,7 +277,7 @@ export function BackupsSettings() {
               </div>
               {b.canUndo && (
                 <Button size="sm" onClick={() => void undoRenameBatch(b.id)}>
-                  <Undo2 size={12} /> Undo
+                  <Undo2 size={12} /> {t('common.undo')}
                 </Button>
               )}
             </div>

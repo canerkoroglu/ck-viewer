@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { addFolder, redoAction, undoAction } from '../lib/actions'
 import { useApp } from '../stores/app'
 import { runCommand } from '../features'
@@ -10,7 +11,7 @@ export function command(cmd: string) {
     case 'add-folder':
       return void addFolder()
     case 'settings':
-      return st.go({ view: 'settings', label: 'Settings' })
+      return st.go({ view: 'settings', label: t('shell.nav.settings') })
     case 'find':
       return window.dispatchEvent(new Event('ck:focus-search'))
     case 'select-all':
@@ -28,7 +29,7 @@ export function command(cmd: string) {
     case 'view-timeline':
       return st.setLayout('timeline')
     case 'view-map':
-      return st.go({ view: 'map', label: 'Map' })
+      return st.go({ view: 'map', label: t('shell.nav.map') })
     case 'toggle-sidebar':
       return st.set('sidebar', !st.sidebar)
     case 'toggle-inspector':

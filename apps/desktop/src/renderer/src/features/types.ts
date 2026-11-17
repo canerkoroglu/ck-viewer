@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import type { PhotoDetailDTO } from '@shared/types'
+import type { MessageKey } from '@shared/i18n'
 import type { Layout, View } from '../stores/app'
 
 /** Keys of the center-panel view registry: views, plus the non-grid browse layouts. */
@@ -28,8 +29,8 @@ export interface FeatureModule {
   inspector?: { order: number; Component: ComponentType<InspectorProps> }[]
   /** Rows above the browse grid (e.g. collection summaries), sorted by `order`; each renders nothing when not relevant. */
   browseHeaders?: { order: number; Component: ComponentType }[]
-  /** Settings sections, sorted by `order`. */
-  settings?: { order: number; title: string; Component: ComponentType }[]
+  /** Settings sections, sorted by `order`. `title` is the stable English id (deep links `params.section`); `label` is shown. */
+  settings?: { order: number; title: string; label: MessageKey; Component: ComponentType }[]
   /** Handlers for main-menu commands (see MenuCommand in shared/native.ts). */
   commands?: Record<string, () => void>
   /** One-time setup: context-menu items, event listeners. */

@@ -1,4 +1,5 @@
 import type { TrashItemDTO } from '@shared/contract'
+import { t } from '@shared/i18n'
 
 /** Pure helpers of Recently Deleted (ages, selection). */
 
@@ -9,9 +10,9 @@ export const KEEP_DAYS = 30
 /** "Today" / "Yesterday" / "N days ago" for a deletion time. */
 export function fmtAgo(ms: number, now: number): string {
   const d = Math.floor((now - ms) / DAY)
-  if (d <= 0) return 'Today'
-  if (d === 1) return 'Yesterday'
-  return `${d} days ago`
+  if (d <= 0) return t('trash.today')
+  if (d === 1) return t('trash.yesterday')
+  return t('trash.daysAgo', { count: d })
 }
 
 /** Whole days until the item drops off the list (never negative). */

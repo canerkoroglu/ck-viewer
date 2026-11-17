@@ -1,4 +1,5 @@
 import type { PhotoDetailDTO } from '@shared/types'
+import { t } from '@shared/i18n'
 import { fmtBytes, fmtExposure, fmtTaken } from '../../lib/format'
 import { LABEL_COLORS, cx } from '../ui'
 import type { InfoMode } from '../../features/viewer/logic'
@@ -9,7 +10,12 @@ export function InfoOverlay({ detail, mode, raised }: { detail: PhotoDetailDTO; 
   const place = detail.location && [detail.location.city, detail.location.admin1, detail.location.country].filter(Boolean).join(', ')
   const exposure =
     ex &&
-    [ex.fNumber && `ƒ/${ex.fNumber}`, ex.exposure && fmtExposure(ex.exposure), ex.iso && `ISO ${ex.iso}`, ex.focal && `${ex.focal}mm`]
+    [
+      ex.fNumber && `ƒ/${ex.fNumber}`,
+      ex.exposure && fmtExposure(ex.exposure),
+      ex.iso && t('viewer.info.iso', { iso: ex.iso }),
+      ex.focal && t('viewer.info.focal', { focal: ex.focal })
+    ]
       .filter(Boolean)
       .join('  ')
   return (
@@ -45,9 +51,9 @@ export function InfoOverlay({ detail, mode, raised }: { detail: PhotoDetailDTO; 
               {(ex.focal35 || ex.bias !== null || ex.flash !== null) && (
                 <div>
                   {[
-                    ex.focal35 && `${ex.focal35}mm (35mm eq.)`,
-                    ex.bias !== null && ex.bias !== 0 && `${ex.bias > 0 ? '+' : ''}${ex.bias} EV`,
-                    ex.flash !== null && (ex.flash & 1 ? 'Flash fired' : 'No flash')
+                    ex.focal35 && t('viewer.info.focal35', { focal: ex.focal35 }),
+                    ex.bias !== null && ex.bias !== 0 && t('viewer.info.bias', { bias: `${ex.bias > 0 ? '+' : ''}${ex.bias}` }),
+                    ex.flash !== null && t(ex.flash & 1 ? 'viewer.info.flashFired' : 'viewer.info.noFlash')
                   ]
                     .filter(Boolean)
                     .join(' · ')}

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, Columns3 } from 'lucide-react'
+import { t as tr } from '@shared/i18n'
 import { tiles, useTilesVersion } from '../../lib/tiles'
 import { native } from '../../lib/rpc'
 import { useApp } from '../../stores/app'
@@ -99,9 +100,9 @@ export function ListView() {
   const chooser = async () => {
     const r = await native('menu.popup', {
       items: [
-        ...COLS.map((c) => ({ id: c.id, label: c.label, type: 'checkbox' as const, checked: prefs.visible.includes(c.id), enabled: c.id !== 'name' })),
+        ...COLS.map((c) => ({ id: c.id, label: tr(c.label), type: 'checkbox' as const, checked: prefs.visible.includes(c.id), enabled: c.id !== 'name' })),
         { type: 'separator' },
-        { id: '__reset', label: 'Reset Columns' }
+        { id: '__reset', label: tr('viewer.list.resetColumns') }
       ]
     })
     if (r === '__reset') return update(DEFAULT_PREFS)
@@ -132,7 +133,7 @@ export function ListView() {
       ref={scrollRef}
       className="h-full overflow-auto"
       role="grid"
-      aria-label="Photos list"
+      aria-label={tr('viewer.list.label')}
       aria-rowcount={total + 1}
       aria-colcount={cols.length}
       aria-multiselectable
@@ -163,18 +164,18 @@ export function ListView() {
                   <button
                     className={cx('flex h-full min-w-0 flex-1 items-center gap-1 px-2 hover:text-fg', c.align === 'right' && 'justify-end', dir && 'text-fg')}
                     onClick={() => onSort(c)}
-                    title={`Sort by ${c.label}`}
+                    title={tr('viewer.list.sortBy', { column: tr(c.label) })}
                   >
-                    <span className="truncate">{c.id === 'thumb' ? '' : c.label}</span>
+                    <span className="truncate">{c.id === 'thumb' ? '' : tr(c.label)}</span>
                     {dir && (dir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
                   </button>
                 ) : (
-                  <span className={cx('flex min-w-0 flex-1 truncate px-2', c.align === 'right' && 'justify-end')}>{c.id === 'thumb' ? '' : c.label}</span>
+                  <span className={cx('flex min-w-0 flex-1 truncate px-2', c.align === 'right' && 'justify-end')}>{c.id === 'thumb' ? '' : tr(c.label)}</span>
                 )}
                 <div
                   role="separator"
                   aria-orientation="vertical"
-                  aria-label={`Resize ${c.label}`}
+                  aria-label={tr('viewer.list.resize', { column: tr(c.label) })}
                   className="absolute right-0 top-1 h-[calc(100%-8px)] w-[5px] cursor-col-resize border-r border-line hover:border-accent"
                   onPointerDown={(e) => startResize(c, e)}
                 />
@@ -182,7 +183,12 @@ export function ListView() {
             )
           })}
           <div className="sticky right-0 flex w-10 shrink-0 items-center justify-center bg-panel">
-            <button aria-label="Choose columns" title="Choose columns" className="rounded p-1 hover:bg-elev hover:text-fg" onClick={() => void chooser()}>
+            <button
+              aria-label={tr('viewer.list.chooseColumns')}
+              title={tr('viewer.list.chooseColumns')}
+              className="rounded p-1 hover:bg-elev hover:text-fg"
+              onClick={() => void chooser()}
+            >
               <Columns3 size={13} />
             </button>
           </div>

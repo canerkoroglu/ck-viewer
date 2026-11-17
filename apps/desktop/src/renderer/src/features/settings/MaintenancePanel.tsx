@@ -9,6 +9,7 @@ import { Button, IconButton, Progress } from '../../components/ui'
 import { JobControls, allPaused, jobStateText } from '../../components/JobCenter'
 import { Badge, Field, Group } from './parts'
 import { CachesSettings } from './CachesSettings'
+import { t } from '@shared/i18n'
 
 /** Settings › Maintenance: background jobs, failed items, caches, purge of missing files. */
 
@@ -49,7 +50,9 @@ export function MaintenancePanel() {
   const retry = async (item?: FailedItemDTO) => {
     try {
       const n = await rpc('jobs.retryFailed', item ? { task: item.task, photoId: item.photoId } : {})
-      useApp.getState().toast(n ? `Retrying ${fmtCount(n)} ${n === 1 ? 'item' : 'items'}` : 'Nothing to retry', 'success')
+      useApp
+        .getState()
+        .toast(n ? t('settings.maintenance.retrying', { count: n, countText: fmtCount(n) }) : t('settings.maintenance.nothingToRetry'), 'success')
       loadFailed()
     } catch (e) {
       toastError(e, 'jobs.retryFailed')
@@ -58,16 +61,15 @@ export function MaintenancePanel() {
   const purge = async () => {
     if (!missing) return
     const c = await native('dialog.confirm', {
-      message: `Remove ${fmtCount(missing)} missing photos from the catalog?`,
-      detail:
-        'These files no longer exist at their recorded location. Their ratings, tags, faces and album memberships are removed. Photos on disconnected drives are not affected.',
-      buttons: ['Remove from Catalog', 'Cancel'],
+      message: t('settings.maintenance.purgeConfirm', { countText: fmtCount(missing) }),
+      detail: t('settings.maintenance.purgeDetail'),
+      buttons: [t('settings.maintenance.removeFromCatalog'), t('common.cancel')],
       destructive: true
     })
     if (c !== 0) return
     try {
       const r = await rpc('library.purgeMissing', {})
-      useApp.getState().toast(`Removed ${fmtCount(r.removed)} missing photos`, 'success')
+      useApp.getState().toast(t('settings.maintenance.purged', { countText: fmtCount(r.removed) }), 'success')
       loadCounts()
     } catch (e) {
       toastError(e, 'library.purgeMissing')
@@ -78,42 +80,44 @@ export function MaintenancePanel() {
   return (
     <>
       <Group
-        title="Background jobs"
+        title={t('settings.maintenance.jobs')}
         right={
           jobs.length > 0 && (
             <Button size="sm" variant="ghost" onClick={() => pauseResume(pausedAll)}>
-              {pausedAll ? <Play size={12} /> : <Pause size={12} />} {pausedAll ? 'Resume all' : 'Pause all'}
+              {pausedAll ? <Play size={12} /> : <Pause size={12} />} {t(pausedAll ? 'settings.maintenance.resumeAll' : 'settings.maintenance.pauseAll')}
             </Button>
           )
         }
       >
-        {!jobs.length && <Field label="All caught up" description="New and changed photos are processed automatically." />}
+        {!jobs.length && <Field label={t('settings.maintenance.caughtUp')} description={t('settings.maintenance.caughtUpDesc')} />}
         {jobs.map((j) => (
           <div key={j.kind} className="px-4 py-2.5">
             <div className="mb-1 flex items-center gap-2 text-[12px]">
               <span className="flex-1">{j.label}</span>
-              <Badge tone={j.state === 'running' ? 'accent' : j.state === 'waiting' ? 'warn' : 'muted'}>{j.state}</Badge>
+              <Badge tone={j.state === 'running' ? 'accent' : j.state === 'waiting' ? 'warn' : 'muted'}>
+                {t('settings.maintenance.state', { state: j.state })}
+              </Badge>
               <span className="w-40 text-right text-muted tabular">
-                {fmtCount(j.done)} / {fmtCount(j.total)}
+                {t('settings.maintenance.progress', { done: fmtCount(j.done), total: fmtCount(j.total) })}
                 {j.rate > 0 && ` · ${fmtEta(j.etaSec)}`}
               </span>
               <JobControls job={j} />
             </div>
             <Progress value={j.total ? j.done / j.total : 0} />
             {j.state !== 'running' && <div className="mt-0.5 text-[11px] text-muted">{jobStateText(j)}</div>}
-            {j.failed > 0 && <div className="mt-0.5 text-[11px] text-err">{fmtCount(j.failed)} failed</div>}
+            {j.failed > 0 && <div className="mt-0.5 text-[11px] text-err">{t('settings.maintenance.failedCount', { countText: fmtCount(j.failed) })}</div>}
           </div>
         ))}
       </Group>
       <Group
-        title="Failed items"
+        title={t('settings.maintenance.failed')}
         right={
           <Button size="sm" variant="ghost" onClick={() => void retry()} disabled={!failed.length}>
-            <RotateCw size={12} /> Retry all
+            <RotateCw size={12} /> {t('settings.maintenance.retryAll')}
           </Button>
         }
       >
-        {!failed.length && <Field label="No failures" />}
+        {!failed.length && <Field label={t('settings.maintenance.noFailures')} />}
         {failed.length > 0 && (
           <div className="max-h-64 overflow-auto py-1 text-[12px]">
             {failed.map((f) => (
@@ -126,7 +130,11 @@ export function MaintenancePanel() {
                   {f.error}
                 </span>
                 <span className="shrink-0 text-faint tabular">×{f.attempts}</span>
-                <IconButton label={`Retry ${f.name || 'this item'}`} className="h-5 w-5" onClick={() => void retry(f)}>
+                <IconButton
+                  label={t('settings.maintenance.retryItem', { name: f.name || t('settings.maintenance.thisItem') })}
+                  className="h-5 w-5"
+                  onClick={() => void retry(f)}
+                >
                   <RotateCw size={11} />
                 </IconButton>
               </div>
@@ -135,13 +143,19 @@ export function MaintenancePanel() {
         )}
       </Group>
       <CachesSettings />
-      <Group title="Catalog">
+      <Group title={t('settings.maintenance.catalog')}>
         <Field
-          label="Purge missing files"
-          description={missing === null ? 'Counting…' : missing ? `${fmtCount(missing)} photos point to files that no longer exist.` : 'No missing files.'}
+          label={t('settings.maintenance.purge')}
+          description={
+            missing === null
+              ? t('settings.maintenance.counting')
+              : missing
+                ? t('settings.maintenance.missing', { countText: fmtCount(missing) })
+                : t('settings.maintenance.noMissing')
+          }
         >
           <Button size="sm" variant="danger" onClick={() => void purge()} disabled={!missing}>
-            Purge…
+            {t('settings.maintenance.purgeButton')}
           </Button>
         </Field>
       </Group>

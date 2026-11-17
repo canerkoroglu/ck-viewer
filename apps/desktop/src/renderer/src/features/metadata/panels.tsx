@@ -1,3 +1,4 @@
+import { getLocale, t } from '@shared/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, Tag, Undo2 } from 'lucide-react'
 import type { PhotoMetaStateDTO } from '@shared/contract/metadata'
@@ -27,9 +28,9 @@ export function CustomLabelsPanel({ detail, count }: InspectorProps) {
   if (!detail) return null
   return (
     <Section
-      title={count > 1 ? `Labels · ${count} selected` : 'Labels'}
+      title={count > 1 ? t('metadata.panel.labelsSelected', { count }) : t('metadata.panel.labels')}
       right={
-        <IconButton label="New label" onClick={() => void newCustomLabel(true)} className="h-5 w-5">
+        <IconButton label={t('metadata.panel.newLabel')} onClick={() => void newCustomLabel(true)} className="h-5 w-5">
           <Plus size={12} />
         </IconButton>
       }
@@ -42,7 +43,7 @@ export function CustomLabelsPanel({ detail, count }: InspectorProps) {
               <button
                 key={l.id}
                 aria-pressed={active}
-                title={count > 1 ? `Click to add to the selection, ⌥-click to remove` : undefined}
+                title={count > 1 ? t('metadata.panel.labelClickHint') : undefined}
                 onClick={(e) => void setCustomLabel(l.id, count > 1 ? !e.altKey : !active)}
                 className={cx(
                   'h-6 rounded-full border px-2 text-[12px]',
@@ -56,7 +57,7 @@ export function CustomLabelsPanel({ detail, count }: InspectorProps) {
         </div>
       ) : (
         <button className="text-[12px] text-accent hover:underline" onClick={() => void newCustomLabel(true)}>
-          Create a label…
+          {t('metadata.panel.createLabel')}
         </button>
       )}
     </Section>
@@ -84,38 +85,52 @@ export function XmpPanel({ detail, count }: InspectorProps) {
     void run(() => rpc('xmp.resolve', { sel: { include: [detail.id] }, action, field }))
   return (
     <Section title="XMP">
-      <Row k="Sidecar" v={detail.file?.sidecar ? detail.file.sidecar.split('/').pop() : xmp === 'pending' ? 'Will be created' : 'None'} />
-      <Row k="Sync" v={xmp === 'conflict' ? 'Needs your decision' : xmp === 'pending' ? 'Pending' : xmp === 'synced' ? 'In sync' : '—'} />
+      <Row
+        k={t('metadata.panel.sidecar')}
+        v={detail.file?.sidecar ? detail.file.sidecar.split('/').pop() : xmp === 'pending' ? t('metadata.panel.willBeCreated') : t('common.none')}
+      />
+      <Row
+        k={t('metadata.panel.sync')}
+        v={
+          xmp === 'conflict'
+            ? t('metadata.panel.needsDecision')
+            : xmp === 'pending'
+              ? t('metadata.panel.pending')
+              : xmp === 'synced'
+                ? t('metadata.panel.inSync')
+                : '—'
+        }
+      />
       {count > 1 && (
         <div className="mt-2 flex flex-wrap gap-1">
-          <span className="w-full text-[12px] text-muted">Conflicts in the {count} selected photos:</span>
+          <span className="w-full text-[12px] text-muted">{t('metadata.panel.conflictsInSelected', { count })}</span>
           <Button size="sm" onClick={() => void resolveConflicts('keep')}>
-            Keep CK Values
+            {t('metadata.keepCkValues')}
           </Button>
           <Button size="sm" onClick={() => void resolveConflicts('file')}>
-            Use File Values
+            {t('metadata.useFileValues')}
           </Button>
           <Button size="sm" onClick={() => void resolveConflicts('merge', 'keywords')}>
-            Merge Keywords
+            {t('metadata.mergeKeywords')}
           </Button>
         </div>
       )}
       {count <= 1 &&
         state?.conflicts.map((c) => (
           <div key={c.field} className="mt-2 rounded-md border border-warn/50 bg-warn/10 p-2 text-[12px]">
-            <div className="mb-1 font-medium text-fg">{FIELD_LABEL[c.field]} changed in another app</div>
-            <Row k="CK Viewer" v={fmtOwned(c.field, c.ck, names)} />
-            <Row k="Sidecar file" v={fmtOwned(c.field, c.file, names)} />
+            <div className="mb-1 font-medium text-fg">{t('metadata.panel.changedElsewhere', { field: t(FIELD_LABEL[c.field]) })}</div>
+            <Row k={t('metadata.panel.ckViewer')} v={fmtOwned(c.field, c.ck, names)} />
+            <Row k={t('metadata.panel.sidecarFile')} v={fmtOwned(c.field, c.file, names)} />
             <div className="mt-1.5 flex flex-wrap gap-1">
               <Button size="sm" onClick={() => resolveOne('keep', c.field)}>
-                Keep CK Value
+                {t('metadata.panel.keepCkValue')}
               </Button>
               <Button size="sm" onClick={() => resolveOne('file', c.field)}>
-                Use File Value
+                {t('metadata.panel.useFileValue')}
               </Button>
               {c.field === 'keywords' && (
                 <Button size="sm" onClick={() => resolveOne('merge', c.field)}>
-                  Merge
+                  {t('metadata.panel.merge')}
                 </Button>
               )}
             </div>
@@ -124,11 +139,11 @@ export function XmpPanel({ detail, count }: InspectorProps) {
       {count <= 1 &&
         state?.differences.map((d) => (
           <div key={d.field} className="mt-2 rounded-md border border-line p-2 text-[12px]">
-            <div className="mb-1 text-muted">{FIELD_LABEL[d.field]}: embedded and sidecar differ (sidecar in use)</div>
-            <Row k="Embedded" v={fmtOwned(d.field, d.embedded, names)} />
-            <Row k="Sidecar" v={fmtOwned(d.field, d.sidecar, names)} />
+            <div className="mb-1 text-muted">{t('metadata.panel.differ', { field: t(FIELD_LABEL[d.field]) })}</div>
+            <Row k={t('metadata.panel.embedded')} v={fmtOwned(d.field, d.embedded, names)} />
+            <Row k={t('metadata.panel.sidecar')} v={fmtOwned(d.field, d.sidecar, names)} />
             <Button size="sm" className="mt-1.5" onClick={() => void run(() => rpc('xmp.useEmbedded', { id: detail.id, field: d.field }))}>
-              Use Embedded Value
+              {t('metadata.panel.useEmbedded')}
             </Button>
           </div>
         ))}
@@ -136,12 +151,14 @@ export function XmpPanel({ detail, count }: InspectorProps) {
         <div className="mt-2">
           <Button size="sm" onClick={() => void revertSelection()}>
             <Undo2 size={12} />
-            {count > 1 ? 'Revert Metadata Change of Selection' : 'Revert Metadata Change'}
+            {count > 1 ? t('metadata.revertSelection') : t('metadata.revert')}
           </Button>
           {count <= 1 && state?.revert && (
             <div className="mt-1 text-[11px] text-faint">
-              Last write {new Date(state.revert.at).toLocaleString()} ·{' '}
-              {state.revert.fields.map((f) => (f in FIELD_LABEL ? FIELD_LABEL[f as OwnedField] : f.replace(/^XMP-[^:]+:/, ''))).join(', ')}
+              {t('metadata.panel.lastWrite', {
+                at: new Date(state.revert.at).toLocaleString(getLocale()),
+                fields: state.revert.fields.map((f) => (f in FIELD_LABEL ? t(FIELD_LABEL[f as OwnedField]) : f.replace(/^XMP-[^:]+:/, ''))).join(', ')
+              })}
             </div>
           )}
         </div>
@@ -155,9 +172,9 @@ export function LabelsSection() {
   const labels = useCustomLabels()
   return (
     <SidebarSection
-      title="Labels"
+      title={t('metadata.panel.labels')}
       actions={
-        <IconButton label="New label" onClick={() => void newCustomLabel(false)} className="h-5 w-5">
+        <IconButton label={t('metadata.panel.newLabel')} onClick={() => void newCustomLabel(false)} className="h-5 w-5">
           <Plus size={13} />
         </IconButton>
       }
@@ -173,7 +190,7 @@ export function LabelsSection() {
           onContextMenu={() => void labelMenu(l)}
         />
       ))}
-      {!labels.length && <SidebarAction icon={<Plus size={14} />} label="New label…" onClick={() => void newCustomLabel(false)} />}
+      {!labels.length && <SidebarAction icon={<Plus size={14} />} label={t('metadata.panel.newLabelEllipsis')} onClick={() => void newCustomLabel(false)} />}
     </SidebarSection>
   )
 }

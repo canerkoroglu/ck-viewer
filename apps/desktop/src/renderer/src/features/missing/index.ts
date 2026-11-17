@@ -1,8 +1,8 @@
 import type { MissingSelectionDTO } from '@shared/contract'
+import { t } from '@shared/i18n'
 import type { FeatureModule } from '../types'
 import { registerPhotoMenu } from '../../components/contextMenu'
 import { native, rpc } from '../../lib/rpc'
-import { fmtCount } from '../../lib/format'
 import { toastError } from '../../lib/report'
 import { selectionDto, useApp } from '../../stores/app'
 
@@ -15,16 +15,14 @@ import { selectionDto, useApp } from '../../stores/app'
 /** Missing photos of the selection the menu was opened for (set by `items`, used by `run`). */
 let current: MissingSelectionDTO = { ids: [], focus: null }
 
-const photos = (n: number) => `${fmtCount(n)} missing ${n === 1 ? 'photo' : 'photos'}`
-
 async function locate(target: NonNullable<MissingSelectionDTO['focus']>): Promise<void> {
   const ext = target.name.includes('.') ? target.name.slice(target.name.lastIndexOf('.') + 1).toLowerCase() : ''
   const picked = await native('dialog.openFile', {
-    title: `Locate “${target.name}” (last seen at ${target.path})`,
+    title: t('missing.locateTitle', { name: target.name, path: target.path }),
     filters: ext
       ? [
           { name: ext.toUpperCase(), extensions: [ext] },
-          { name: 'All Files', extensions: ['*'] }
+          { name: t('missing.allFiles'), extensions: ['*'] }
         ]
       : undefined
   })
@@ -32,32 +30,29 @@ async function locate(target: NonNullable<MissingSelectionDTO['focus']>): Promis
   let r = await rpc('library.locateFile', { photoId: target.id, pathToken: picked.token })
   if (r.status === 'confirm') {
     const detail: string[] = []
-    if (r.mismatch)
-      detail.push(
-        `The chosen file differs from the missing original (size or content). Ratings, tags and albums stay; thumbnail and metadata are refreshed from the chosen file.`
-      )
-    if (r.replaces) detail.push(`“${r.replaces.name}” is already catalogued as a separate photo. That entry is removed and its file attached to this photo.`)
+    if (r.mismatch) detail.push(t('missing.mismatch'))
+    if (r.replaces) detail.push(t('missing.replaces', { name: r.replaces.name }))
     const choice = await native('dialog.confirm', {
-      message: `Re-link “${target.name}” to ${picked.path}?`,
+      message: t('missing.relinkConfirm', { name: target.name, path: picked.path }),
       detail: detail.join('\n\n'),
-      buttons: ['Re-link', 'Cancel']
+      buttons: [t('missing.relink'), t('common.cancel')]
     })
     if (choice !== 0) return
     r = await rpc('library.confirmLocate', { confirm: r.confirm })
   }
-  useApp.getState().toast(`Re-linked “${target.name}”`, 'success')
+  useApp.getState().toast(t('missing.relinked', { name: target.name }), 'success')
 }
 
 async function remove(ids: number[]): Promise<void> {
   const choice = await native('dialog.confirm', {
-    message: `Remove ${photos(ids.length)} from the catalog?`,
-    detail: 'Ratings, labels, tags, faces and album memberships stored only in CK Viewer are deleted. Files on disk are not touched.',
-    buttons: ['Remove', 'Cancel'],
+    message: t('missing.removeConfirm', { count: ids.length }),
+    detail: t('missing.removeDetail'),
+    buttons: [t('common.remove'), t('common.cancel')],
     destructive: true
   })
   if (choice !== 0) return
   const r = await rpc('library.purgeMissing', { ids })
-  useApp.getState().toast(`Removed ${fmtCount(r.removed)} from the catalog`, 'success')
+  useApp.getState().toast(t('missing.removed', { count: r.removed }), 'success')
 }
 
 export const feature: FeatureModule = {
@@ -74,8 +69,8 @@ export const feature: FeatureModule = {
           : { ids: [], focus: null }
         if (!current.ids.length) return []
         return [
-          ...(current.focus ? [{ id: 'missing:locate', label: 'Locate File…' }] : []),
-          { id: 'missing:remove', label: current.ids.length > 1 ? `Remove ${photos(current.ids.length)} from Catalog…` : 'Remove from Catalog…' }
+          ...(current.focus ? [{ id: 'missing:locate', label: t('missing.locateFile') }] : []),
+          { id: 'missing:remove', label: current.ids.length > 1 ? t('missing.removeMany', { count: current.ids.length }) : t('missing.removeOne') }
         ]
       },
       async run(id) {

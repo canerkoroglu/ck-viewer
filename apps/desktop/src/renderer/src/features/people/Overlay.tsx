@@ -9,6 +9,7 @@ import { act, useLive } from './data'
 import { ageText, pct } from './logic'
 import { NamePicker } from './parts'
 import { useFaceUi } from './store'
+import { t } from '@shared/i18n'
 
 /**
  * Viewer overlay: face boxes + names (toggle ⇧F) and draw-a-box to add a missing face (source 'manual'). After photos
@@ -68,7 +69,7 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
           ...box,
           ...(target?.personId ? { personId: target.personId } : target?.name ? { name: target.name } : {})
         }),
-      target?.name ? `Added “${target.name}”` : 'Face added'
+      target?.name ? t('people.toast.added', { name: target.name }) : t('people.toast.faceAdded')
     )
   }
   const live = drag && { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) }
@@ -85,8 +86,8 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
           const label = (
             <div className="absolute left-0 top-full mt-0.5 flex items-center gap-1 whitespace-nowrap rounded bg-black/70 px-1.5 py-px text-[11px] text-white">
               {ai && <Sparkles size={10} className="text-accent" />}
-              {name ?? 'Unknown'}
-              {age && <span className="text-white/60 tabular">· {age}</span>}
+              {name ?? t('people.overlay.unknown')}
+              {age && <span className="text-white/60 tabular">{t('people.overlay.age', { age })}</span>}
               {ai && <span className="text-white/60 tabular">{pct(f.confidence)}</span>}
             </div>
           )
@@ -94,14 +95,14 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
           return pickable ? (
             <button
               key={f.id}
-              title={`This is ${assignTo.name}`}
-              aria-label={`Assign this face to ${assignTo.name}`}
+              title={t('people.overlay.thisIs', { name: assignTo.name })}
+              aria-label={t('people.overlay.assignTo', { name: assignTo.name })}
               className="pointer-events-auto absolute cursor-pointer rounded-sm border-2 border-white/90 hover:border-accent hover:bg-accent/20"
               style={style}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation()
-                void act(() => rpc('people.assignFaces', { faceIds: [f.id], personId: assignTo.personId }), `Assigned to “${assignTo.name}”`)
+                void act(() => rpc('people.assignFaces', { faceIds: [f.id], personId: assignTo.personId }), t('people.toast.assigned', { name: assignTo.name }))
               }}
             >
               {label}
@@ -118,9 +119,9 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
         })}
       {assignTo && (
         <div className="pointer-events-auto absolute left-2 top-2 flex items-center gap-2 rounded bg-black/70 px-2 py-1 text-[11px] text-white">
-          Click {assignTo.name}’s face{faces.length ? '' : ' — none found, use Add face'}
+          {faces.length ? t('people.overlay.clickFace', { name: assignTo.name }) : t('people.overlay.clickFaceNone', { name: assignTo.name })}
           <button className="text-accent hover:underline" onClick={() => setUi({ assignTo: null })}>
-            Done
+            {t('people.overlay.done')}
           </button>
         </div>
       )}
@@ -132,7 +133,7 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
           )}
           onClick={() => setUi({ drawing: !drawing })}
         >
-          <Plus size={11} /> {drawing ? 'Drag over a face…' : 'Add face'}
+          <Plus size={11} /> {drawing ? t('people.overlay.dragOver') : t('people.overlay.addFace')}
         </button>
       )}
       {drawing && (
@@ -171,10 +172,10 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
           <NamePicker autoFocus onPick={(r) => save(pending, r)} />
           <div className="mt-1.5 flex justify-end gap-2 text-[11px]">
             <button className="text-muted hover:text-fg" onClick={() => setPending(null)}>
-              Cancel
+              {t('people.overlay.cancel')}
             </button>
             <button className="text-accent hover:underline" onClick={() => save(pending)}>
-              Add without name
+              {t('people.overlay.addWithoutName')}
             </button>
           </div>
         </div>

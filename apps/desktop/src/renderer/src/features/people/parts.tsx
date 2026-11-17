@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Merge, Sparkles, User } from 'lucide-react'
 import type { MergeSuggestionDTO, PersonDTO } from '@shared/contract/people'
 import { faceUrl } from '../../lib/thumb'
@@ -9,6 +9,7 @@ import { fmtCount } from '../../lib/format'
 import { Button, HEADING, cx } from '../../components/ui'
 import { act, openPerson } from './data'
 import { pct, pickOptions, type PickResult } from './logic'
+import { t, tRich } from '@shared/i18n'
 
 /** Shared people UI parts: face crops, name autocomplete, confidence chip, drop target, merge suggestions. */
 
@@ -72,7 +73,7 @@ export function AiChip({ children, confidence }: { children: ReactNode; confiden
 /** "Who is this?" autocomplete: Enter picks the highlighted person or creates a new one from the text. */
 export function NamePicker({
   onPick,
-  placeholder = 'Who is this?',
+  placeholder,
   autoFocus,
   exclude,
   className
@@ -83,6 +84,7 @@ export function NamePicker({
   exclude?: number[]
   className?: string
 }) {
+  const hint = placeholder ?? t('people.parts.whoIsThis')
   const [text, setText] = useState('')
   const [found, setFound] = useState<PersonDTO[]>([])
   const [hi, setHi] = useState(0)
@@ -90,7 +92,7 @@ export function NamePicker({
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
     let alive = true
-    const t = window.setTimeout(
+    const timer = window.setTimeout(
       () =>
         void rpc('people.search', { text, limit: 8 })
           .then((r) => {
@@ -103,7 +105,7 @@ export function NamePicker({
     )
     return () => {
       alive = false
-      clearTimeout(t)
+      clearTimeout(timer)
     }
   }, [text])
   const list = exclude ? found.filter((p) => !exclude.includes(p.id)) : found
@@ -120,8 +122,8 @@ export function NamePicker({
         ref={ref}
         value={text}
         autoFocus={autoFocus}
-        placeholder={placeholder}
-        aria-label={placeholder}
+        placeholder={hint}
+        aria-label={hint}
         onFocus={() => setOpen(true)}
         onBlur={() => window.setTimeout(() => setOpen(false), 150)}
         onChange={(e) => {
@@ -164,7 +166,7 @@ export function NamePicker({
               ) : (
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-elev text-[11px] text-accent">+</span>
               )}
-              <span className="flex-1 truncate">{o.personId ? o.name : `Create “${o.name}”`}</span>
+              <span className="flex-1 truncate">{o.personId ? o.name : t('people.parts.create', { name: o.name })}</span>
             </button>
           ))}
         </div>
@@ -198,13 +200,13 @@ export function personDrop(onDrop: (personId: number) => void, onPhotos?: (photo
 
 async function mergePair(s: MergeSuggestionDTO): Promise<void> {
   const ok = await native('dialog.confirm', {
-    message: `Merge “${s.a.name}” and “${s.b.name}”?`,
-    detail: `All faces of both become one person. You can undo this.`,
-    buttons: [`Keep “${s.a.name}”`, `Keep “${s.b.name}”`, 'Cancel']
+    message: t('people.confirm.pairMessage', { a: s.a.name, b: s.b.name }),
+    detail: t('people.confirm.pairDetail'),
+    buttons: [t('people.confirm.keep', { name: s.a.name }), t('people.confirm.keep', { name: s.b.name }), t('common.cancel')]
   })
   if (ok !== 0 && ok !== 1) return
   const [into, from] = ok === 0 ? [s.a, s.b] : [s.b, s.a]
-  await act(() => rpc('people.merge', { ids: [from.id], into: into.id }), `Merged into “${into.name}”`)
+  await act(() => rpc('people.merge', { ids: [from.id], into: into.id }), t('people.toast.mergedInto', { name: into.name }))
 }
 
 /** "Possibly the same person" (FACE-09): merge, or dismiss for good. */
@@ -213,36 +215,44 @@ export function MergeSuggestions({ items, className }: { items: MergeSuggestionD
   return (
     <section className={className}>
       <h2 className={cx('mb-2 flex items-center gap-1.5', HEADING)}>
-        <Merge size={12} /> Possibly the same person · {items.length}
+        <Merge size={12} /> {t('people.parts.possiblySame', { count: items.length })}
       </h2>
       <div className="flex max-w-2xl flex-col gap-0.5">
         {items.map((s) => (
           <div key={`${s.a.id}:${s.b.id}`} className="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-elev/60">
-            <button className="flex shrink-0 -space-x-2" onClick={() => openPerson(s.a)} aria-label={`Open ${s.a.name}`}>
+            <button className="flex shrink-0 -space-x-2" onClick={() => openPerson(s.a)} aria-label={t('people.parts.open', { name: s.a.name })}>
               <FaceThumb faceId={s.a.coverFaceId} size={36} className="ring-2 ring-bg" />
               <FaceThumb faceId={s.b.coverFaceId} size={36} className="ring-2 ring-bg" />
             </button>
             <div className="min-w-0 flex-1 truncate text-[13px]">
-              <button className="hover:underline" onClick={() => openPerson(s.a)}>
-                {s.a.name}
-              </button>
-              <span className="text-muted"> and </span>
-              <button className="hover:underline" onClick={() => openPerson(s.b)}>
-                {s.b.name}
-              </button>
+              {tRich<ReactNode>('people.parts.pair', {
+                a: (
+                  <button className="hover:underline" onClick={() => openPerson(s.a)}>
+                    {s.a.name}
+                  </button>
+                ),
+                b: (
+                  <button className="hover:underline" onClick={() => openPerson(s.b)}>
+                    {s.b.name}
+                  </button>
+                ),
+                muted: (chunks) => <span className="text-muted">{chunks}</span>
+              }).map((part, i) => (
+                <Fragment key={i}>{part}</Fragment>
+              ))}
               <span className="ml-2 text-[11px] text-faint tabular">
-                {pct(s.confidence)} · {fmtCount(s.a.photoCount)} + {fmtCount(s.b.photoCount)} photos
+                {t('people.parts.pairPhotos', { pct: pct(s.confidence), a: fmtCount(s.a.photoCount), b: fmtCount(s.b.photoCount) })}
               </span>
             </div>
             <Button size="sm" onClick={() => void mergePair(s)}>
-              Merge…
+              {t('people.parts.merge')}
             </Button>
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => void act(() => rpc('people.dismissMerge', { a: s.a.id, b: s.b.id }), `“${s.a.name}” and “${s.b.name}” stay separate`)}
+              onClick={() => void act(() => rpc('people.dismissMerge', { a: s.a.id, b: s.b.id }), t('people.toast.staySeparate', { a: s.a.name, b: s.b.name }))}
             >
-              Not the same person
+              {t('people.parts.notSame')}
             </Button>
           </div>
         ))}

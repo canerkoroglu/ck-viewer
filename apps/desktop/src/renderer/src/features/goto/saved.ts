@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { and, type RuleNode, type Source } from '@shared/query'
 import type { Settings } from '@shared/contract/settings'
+import { getLocale, t } from '@shared/i18n'
 
 /**
  * Saved searches (Go to bar): user searches stored in the `search.saved` setting (smart-album backed when the
@@ -45,12 +46,29 @@ export interface BuiltinEntry {
 }
 
 const DAY = 86_400_000
-const MONTH_FMT = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
-const WEEK_FMT = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-const IMPORT_FMT = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+interface Formats {
+  locale: string
+  month: Intl.DateTimeFormat
+  week: Intl.DateTimeFormat
+  import: Intl.DateTimeFormat
+}
+let formats: Formats | null = null
+/** Date formats of the active locale (built on first use: the locale is set at startup). */
+function fmt(): Formats {
+  const locale = getLocale()
+  if (formats?.locale !== locale)
+    formats = {
+      locale,
+      month: new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+      week: new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }),
+      import: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    }
+  return formats
+}
 
 /** "May 2025" for a calendar month (`m` 1-based). */
-export const monthLabel = (y: number, m: number): string => MONTH_FMT.format(new Date(Date.UTC(y, m - 1, 1)))
+export const monthLabel = (y: number, m: number): string => fmt().month.format(new Date(Date.UTC(y, m - 1, 1)))
 
 /** `now`'s wall-clock date as "local as UTC" midnight (the taken_local convention) + ISO weekday (Mon = 0). */
 export function wallDay(now: Date): { y: number; m: number; d: number; midnight: number; weekday: number } {
@@ -85,7 +103,7 @@ export function builtinTarget(ref: Extract<SavedRef, { kind: 'builtin' }>, ctx: 
         source: ALL,
         rules: and({ field: 'rating', cmp: '>=', value: 4 }, { field: 'taken', cmp: 'month', value: `${lm.y}-${lm.m}` }),
         text: '',
-        label: `Rated 4★+ · ${monthLabel(lm.y, lm.m)}`
+        label: t('goto.builtin.ratedLabel', { month: monthLabel(lm.y, lm.m) })
       }
     }
     case 'picks_week': {
@@ -94,7 +112,7 @@ export function builtinTarget(ref: Extract<SavedRef, { kind: 'builtin' }>, ctx: 
         source: { kind: 'builtin', key: 'picks' },
         rules: and({ field: 'taken', cmp: '>=', value: a }, { field: 'taken', cmp: '<', value: b }),
         text: '',
-        label: 'Picks this week'
+        label: t('goto.builtin.picksWeek')
       }
     }
     case 'unrated_last_import': {
@@ -104,15 +122,25 @@ export function builtinTarget(ref: Extract<SavedRef, { kind: 'builtin' }>, ctx: 
         source: { kind: 'builtin', key: 'unrated' },
         rules: and({ field: 'imported', cmp: '>=', value: imp.start }, { field: 'imported', cmp: '<=', value: imp.end }),
         text: '',
-        label: 'Unrated from last import'
+        label: t('goto.builtin.unratedImport')
       }
     }
     case 'videos_year':
-      return { source: { kind: 'builtin', key: 'videos' }, rules: { field: 'taken', cmp: 'year', value: y }, text: '', label: `Videos · ${y}` }
+      return {
+        source: { kind: 'builtin', key: 'videos' },
+        rules: { field: 'taken', cmp: 'year', value: y },
+        text: '',
+        label: t('goto.builtin.videosLabel', { year: String(y) })
+      }
     case 'person_year': {
       const p = ref.person
       if (!p) return null
-      return { source: { kind: 'person', id: p.id }, rules: { field: 'taken', cmp: 'year', value: y }, text: '', label: `${p.name} · ${y}` }
+      return {
+        source: { kind: 'person', id: p.id },
+        rules: { field: 'taken', cmp: 'year', value: y },
+        text: '',
+        label: t('goto.builtin.personLabel', { name: p.name, year: String(y) })
+      }
     }
   }
 }
@@ -122,18 +150,26 @@ export function builtinSearches(ctx: RelativeContext): BuiltinEntry[] {
   const { y } = wallDay(ctx.now)
   const lm = lastMonth(ctx.now)
   const out: BuiltinEntry[] = [
-    { ref: { kind: 'builtin', key: 'rated_last_month' }, name: 'Rated 4★+ from last month', sub: monthLabel(lm.y, lm.m) },
-    { ref: { kind: 'builtin', key: 'picks_week' }, name: 'Picks this week', sub: `Since ${WEEK_FMT.format(new Date(weekBounds(ctx.now)[0]))}` }
+    { ref: { kind: 'builtin', key: 'rated_last_month' }, name: t('goto.builtin.ratedName'), sub: monthLabel(lm.y, lm.m) },
+    {
+      ref: { kind: 'builtin', key: 'picks_week' },
+      name: t('goto.builtin.picksWeek'),
+      sub: t('goto.builtin.since', { date: fmt().week.format(new Date(weekBounds(ctx.now)[0])) })
+    }
   ]
   if (ctx.lastImport)
     out.push({
       ref: { kind: 'builtin', key: 'unrated_last_import' },
-      name: 'Unrated from last import',
-      sub: `${ctx.lastImport.count} added ${IMPORT_FMT.format(new Date(ctx.lastImport.end))}`
+      name: t('goto.builtin.unratedImport'),
+      sub: t('goto.builtin.importSub', { count: ctx.lastImport.count, date: fmt().import.format(new Date(ctx.lastImport.end)) })
     })
-  out.push({ ref: { kind: 'builtin', key: 'videos_year' }, name: 'Videos this year', sub: String(y) })
+  out.push({ ref: { kind: 'builtin', key: 'videos_year' }, name: t('goto.builtin.videosYear'), sub: String(y) })
   for (const p of ctx.people)
-    out.push({ ref: { kind: 'builtin', key: 'person_year', person: { id: p.id, name: p.name } }, name: `Photos of ${p.name} this year`, sub: String(y) })
+    out.push({
+      ref: { kind: 'builtin', key: 'person_year', person: { id: p.id, name: p.name } },
+      name: t('goto.builtin.personYear', { name: p.name }),
+      sub: String(y)
+    })
   return out
 }
 

@@ -1,4 +1,5 @@
 import type { ColorLabel, Flag } from '@shared/types'
+import { t } from '@shared/i18n'
 import type { MutationResult } from '@shared/contract'
 import { native, rpc } from '../../lib/rpc'
 import { logged, toastError } from '../../lib/report'
@@ -32,7 +33,7 @@ export async function startSlideshow(): Promise<void> {
       ids = await rpc('query.ids', { queryId: st.queryId })
       if (st.focusId !== null) start = Math.max(0, st.focusIndex < ids.length && ids[st.focusIndex] === st.focusId ? st.focusIndex : ids.indexOf(st.focusId))
     } else ids = []
-    if (!ids.length) return st.toast('Nothing to show in a slideshow')
+    if (!ids.length) return st.toast(t('viewer.toast.nothingToShow'))
     useUx.getState().set('slideshow', { ids, start })
   } catch (e) {
     toastError(e, 'slideshow.start')
@@ -44,7 +45,7 @@ export async function openCompare(): Promise<void> {
   let ids = explicitSelection()
   if (st.sel.all && st.queryId)
     ids = await rpc('photo.resolve', { sel: { queryId: st.queryId, all: true, include: [], exclude: [...st.sel.exclude] }, limit: 5 })
-  if (ids.length < 2 || ids.length > 4) return st.toast('Select 2–4 photos to compare')
+  if (ids.length < 2 || ids.length > 4) return st.toast(t('viewer.toast.selectToCompare'))
   // Order panes as they appear in the current view.
   const pos = (id: number) => tiles.indexOf(id) ?? Number.MAX_SAFE_INTEGER
   useUx.getState().set(
@@ -67,7 +68,7 @@ export async function focusPhoto(id: number): Promise<void> {
 async function mutateOne(fn: () => Promise<MutationResult>): Promise<void> {
   try {
     const r = await fn()
-    if (r.undoable && r.count > 1) useApp.getState().toast(r.label, 'success', { label: 'Undo', run: () => void undoAction() })
+    if (r.undoable && r.count > 1) useApp.getState().toast(r.label, 'success', { label: t('common.undo'), run: () => void undoAction() })
   } catch (e) {
     toastError(e, 'photo.cull')
   }

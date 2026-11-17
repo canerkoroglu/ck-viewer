@@ -6,6 +6,7 @@ import { Button } from '../../components/ui'
 import { selectionCount, useApp } from '../../stores/app'
 import type { FeatureModule, InspectorProps } from '../types'
 import { parseSearch } from '@shared/search-syntax'
+import { t } from '@shared/i18n'
 import { findSimilar, searchSemantic } from './actions'
 import { semanticStatus, useSemanticStatus } from './status'
 import { SemanticSettings } from './SemanticSettings'
@@ -19,11 +20,11 @@ function SimilarPanel({ detail, count }: InspectorProps) {
   if (!detail) return null
   return (
     <div className="flex flex-wrap gap-1.5 border-b border-line px-3 py-2">
-      <Button size="sm" onClick={() => void findSimilar(count >= 2 ? undefined : [detail.id])} title="Find Similar (S)">
+      <Button size="sm" onClick={() => void findSimilar(count >= 2 ? undefined : [detail.id])} title={t('search.findSimilarShortcut')}>
         <ScanSearch size={12} />
-        {count >= 2 ? `Find Similar to ${count} Photos` : 'Find Similar'}
+        {count >= 2 ? t('search.findSimilarTo', { count }) : t('search.findSimilar')}
       </Button>
-      {st?.enabled && st.installed && <Sparkles size={12} className="self-center text-accent" aria-label="AI similarity available" />}
+      {st?.enabled && st.installed && <Sparkles size={12} className="self-center text-accent" aria-label={t('search.aiAvailable')} />}
     </div>
   )
 }
@@ -42,7 +43,7 @@ export const feature: FeatureModule = {
   id: 'search',
   // Right under the preview: an action on the photo itself, not a metadata section.
   inspector: [{ order: 5, Component: SimilarPanel }],
-  settings: [{ order: 35, title: 'Semantic search', Component: SemanticSettings }],
+  settings: [{ order: 35, title: 'Semantic search', label: 'search.settings.title', Component: SemanticSettings }],
   init() {
     registerSearchSuggest(async (text) => {
       const free = parseSearch(text).text.trim()
@@ -52,23 +53,29 @@ export const feature: FeatureModule = {
       if (st.enabled && st.installed)
         return [
           {
-            label: `Search semantically for “${free}”`,
-            hint: st.pending > 0 ? `${Math.round((st.indexed / Math.max(1, st.total)) * 100)}% indexed` : 'AI',
+            label: t('search.suggest.semantic', { text: free }),
+            hint: st.pending > 0 ? t('search.suggest.indexed', { percent: Math.round((st.indexed / Math.max(1, st.total)) * 100) }) : t('search.suggest.ai'),
             run: () => searchSemantic(text)
           }
         ]
       return [
         {
-          label: `Search by meaning for “${free}”`,
-          hint: st.enabled ? 'Model downloading…' : 'Turn on in Settings',
-          run: () => useApp.getState().go({ view: 'settings', params: { section: 'Semantic search' } })
+          label: t('search.suggest.meaning', { text: free }),
+          hint: st.enabled ? t('search.suggest.downloading') : t('search.suggest.turnOn'),
+          run: () => useApp.getState().go({ view: 'settings', params: { section: t('search.settings.title') } })
         }
       ]
     })
     registerPhotoMenu({
       items: () => {
         const n = selectionCount(useApp.getState())
-        return [{ id: 'search:similar', label: n >= 2 ? `Find Similar to ${n > 1000 ? 'Selection' : `${n} Photos`}` : 'Find Similar', accelerator: 'S' }]
+        return [
+          {
+            id: 'search:similar',
+            label: n >= 2 ? (n > 1000 ? t('search.findSimilarSelection') : t('search.findSimilarTo', { count: n })) : t('search.findSimilar'),
+            accelerator: 'S'
+          }
+        ]
       },
       run: (id) => {
         if (id !== 'search:similar') return false

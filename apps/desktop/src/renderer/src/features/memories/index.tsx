@@ -1,4 +1,5 @@
 import { CalendarHeart } from 'lucide-react'
+import { t } from '@shared/i18n'
 import { SidebarItem } from '../../components/Sidebar'
 import type { FeatureModule } from '../types'
 import { MemoriesView } from './MemoriesView'
@@ -8,7 +9,7 @@ import { MemoriesView } from './MemoriesView'
 function ForYouSidebar() {
   return (
     <div className="mt-2">
-      <SidebarItem icon={<CalendarHeart size={14} />} label="For You" view="memories" />
+      <SidebarItem icon={<CalendarHeart size={14} />} label={t('memories.forYou')} view="memories" />
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { t } from '@shared/i18n'
 import { RpcError } from '@shared/rpc'
 import type { AnalysisResultDTO, PayloadFields } from '@shared/contract/llm'
 import { core } from '../ctx'
@@ -34,18 +35,23 @@ const KEEP = 20
 
 export async function analyze(ids: number[], providerId: number, question: string, fields: PayloadFields, lang?: string): Promise<AnalysisResultDTO> {
   const p = provider(providerId)
-  if (!p.params.vision) throw new RpcError('VALIDATION', `${p.row.name} has vision turned off`)
+  if (!p.params.vision) throw new RpcError('VALIDATION', t('core.llm.errors.visionOff', { name: p.row.name }))
   const locs = locateMany(ids.slice(0, MAX_ANALYZE)).filter((l) => l.rootStatus === 'online' && l.fileStatus === 'present' && l.mt !== 'video')
   const base: AnalysisResultDTO = { analysisId: null, text: null, denied: false, photoIds: [], message: '' }
-  if (!locs.length) return { ...base, message: 'No selected photo is available (offline, missing or a video)' }
+  if (!locs.length) return { ...base, message: t('core.llm.result.noPhotoAvailable') }
   await ensureOnline()
   const names = fields.people ? [] : allPersonNames()
   const ctxs = locs.map((l) => buildContext(factsOf(l.photoId, l.name), fields, names))
   const used = [...new Set(ctxs.flatMap((c) => c.sent))]
-  const consent = await askConsent(p, 'analyze', 'Analyze selected photos', { requests: 1, photos: locs.length, images: locs.length }, enabledFields(fields), [
-    'Your question'
-  ])
-  if (!consent.granted || !consent.token) return { ...base, denied: true, message: 'Nothing was sent' }
+  const consent = await askConsent(
+    p,
+    'analyze',
+    t('core.llm.purpose.analyze'),
+    { requests: 1, photos: locs.length, images: locs.length },
+    enabledFields(fields),
+    [t('core.llm.consent.question')]
+  )
+  if (!consent.granted || !consent.token) return { ...base, denied: true, message: t('core.llm.result.nothingSent') }
   const sent = ['question', 'image', ...used]
   let bytes = 0
   try {
@@ -75,13 +81,13 @@ export async function analyze(ids: number[], providerId: number, question: strin
       lang: lang ?? null
     })
     for (const k of [...recent.keys()].slice(0, Math.max(0, recent.size - KEEP))) recent.delete(k)
-    const capNote = ids.length > MAX_ANALYZE ? ` (first ${MAX_ANALYZE} of ${ids.length})` : ''
+    const capTotal = ids.length > MAX_ANALYZE ? ids.length : 0
     return {
       analysisId,
       text,
       denied: false,
       photoIds: locs.map((l) => l.photoId),
-      message: `Analyzed ${locs.length} photo${locs.length === 1 ? '' : 's'}${capNote}`
+      message: t('core.llm.result.analyzed', { count: locs.length, capTotal, max: MAX_ANALYZE })
     }
   } catch (e) {
     // Logged in the egress log, then surfaced to the sheet.
@@ -95,7 +101,7 @@ export async function analyze(ids: number[], providerId: number, question: strin
 /** Stores an answer as a suggested "detailed" description of each analysed photo (searchable, can become the caption). */
 export function saveAnalysis(analysisId: string): { count: number } {
   const a = recent.get(analysisId)
-  if (!a) throw new RpcError('NOT_FOUND', 'This answer is no longer available; analyze the photos again')
+  if (!a) throw new RpcError('NOT_FOUND', t('core.llm.errors.answerExpired'))
   const ins = core.sql.q(
     `INSERT INTO ai_descriptions(photo_id, kind, text, lang, origin, model_id, model_version, provider_id, status, created_at)
      SELECT p.id, 'detailed', ?, ?, ?, ?, ?, ?, 'suggested', ? FROM photos p WHERE p.id = ?`

@@ -1,5 +1,6 @@
 import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { t } from '@shared/i18n'
 import { errMessage } from '../lib/rpc'
 import { errorDetails, reportError } from '../lib/report'
 import { Button, cx } from './ui'
@@ -71,20 +72,20 @@ export class PanelBoundary extends Component<BoundaryProps, BoundaryState> {
         )}
       >
         <AlertTriangle size={20} className="text-warn" />
-        <div className="text-[13px] font-medium text-fg">Something went wrong in {name}</div>
+        <div className="text-[13px] font-medium text-fg">{t('shell.boundary.panelError', { name })}</div>
         <div className="max-w-sm truncate text-xs text-muted" title={errMessage(error)}>
           {errMessage(error)}
         </div>
         <div className="mt-1 flex gap-2">
           <Button size="sm" variant="primary" onClick={this.reload}>
-            Reload panel
+            {t('shell.boundary.reloadPanel')}
           </Button>
           <Button size="sm" onClick={this.copy}>
-            Copy details
+            {t('shell.boundary.copyDetails')}
           </Button>
           {onDismiss && (
             <Button size="sm" variant="ghost" onClick={this.dismiss}>
-              Close
+              {t('common.close')}
             </Button>
           )}
         </div>
@@ -126,23 +127,23 @@ export class WindowBoundary extends Component<{ children: ReactNode }, WindowSta
     this.setState({ componentStack: info.componentStack ?? null })
   }
 
-  private copy = () => void navigator.clipboard.writeText(errorDetails('the window', this.state.error, this.state.componentStack))
+  private copy = () => void navigator.clipboard.writeText(errorDetails(t('shell.panels.window'), this.state.error, this.state.componentStack))
 
   override render(): ReactNode {
     if (this.state.error === CAUGHT) return this.props.children
     return (
       <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 bg-bg p-8 text-center">
         <AlertTriangle size={28} className="text-warn" />
-        <div className="text-[15px] font-medium text-fg">CK Viewer ran into a problem</div>
-        <div className="max-w-md text-muted">Your library is safe. Reload the window to continue where you left off, or start fresh from All Photos.</div>
+        <div className="text-[15px] font-medium text-fg">{t('shell.boundary.windowError')}</div>
+        <div className="max-w-md text-muted">{t('shell.boundary.windowBody')}</div>
         <div className="max-w-md truncate text-xs text-faint">{errMessage(this.state.error)}</div>
         <div className="mt-2 flex gap-2">
           <Button variant="primary" onClick={() => reloadWindow(true)}>
-            Reload window
+            {t('shell.boundary.reloadWindow')}
           </Button>
-          <Button onClick={() => reloadWindow(false)}>Start from All Photos</Button>
+          <Button onClick={() => reloadWindow(false)}>{t('shell.boundary.startFresh')}</Button>
           <Button variant="ghost" onClick={this.copy}>
-            Copy details
+            {t('shell.boundary.copyDetails')}
           </Button>
         </div>
       </div>

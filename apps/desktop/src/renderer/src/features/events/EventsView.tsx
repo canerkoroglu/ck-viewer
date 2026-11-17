@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Calendar, CalendarDays, Globe, MapPin, Pencil, Plane, RefreshCw, Sparkles } from 'lucide-react'
 import type { EventDTO } from '@shared/contract/events'
+import { t } from '@shared/i18n'
 import { native, rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { thumbUrl } from '../../lib/thumb'
@@ -17,12 +18,14 @@ export function EventsSection() {
   const { data } = useEvents('all', 8)
   if (!data?.total) return null
   const menu = async (e: EventDTO) => {
-    const r = await native('menu.popup', { items: [{ id: 'rename', label: 'Rename…' }, ...(e.center ? [{ id: 'map', label: 'Show on Map' }] : [])] })
-    if (r === 'rename') useApp.getState().go({ view: 'events', label: 'Events', params: { rename: e.id } })
+    const r = await native('menu.popup', {
+      items: [{ id: 'rename', label: t('events.menuRename') }, ...(e.center ? [{ id: 'map', label: t('events.menuShowOnMap') }] : [])]
+    })
+    if (r === 'rename') useApp.getState().go({ view: 'events', label: t('events.section'), params: { rename: e.id } })
     if (r === 'map') useApp.getState().go({ view: 'map', source: { kind: 'event', id: e.id }, label: e.title })
   }
   return (
-    <SidebarSection title="Events">
+    <SidebarSection title={t('events.section')}>
       {data.items.map((e) => (
         <SidebarItem
           key={e.id}
@@ -35,7 +38,7 @@ export function EventsSection() {
       ))}
       <SidebarItem
         icon={<CalendarDays size={14} />}
-        label={data.total > data.items.length ? `All Events (${fmtCount(data.total)})` : 'All Events'}
+        label={data.total > data.items.length ? t('events.allEventsCount', { count: data.total }) : t('events.allEvents')}
         view="events"
       />
     </SidebarSection>
@@ -72,17 +75,17 @@ function Title({ e, editing, setEditing }: { e: EventDTO; editing: boolean; setE
           setEditing(false)
           if (draft.trim() !== e.title) void renameEvent(e.id, draft)
         }}
-        placeholder={e.autoTitle ?? 'Title'}
+        placeholder={e.autoTitle ?? t('events.titlePlaceholder')}
         className="h-6 w-full text-[13px] font-medium"
       />
     )
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <span className="truncate text-[13px] font-medium" title={e.userTitle && e.autoTitle ? `Renamed from “${e.autoTitle}”` : e.title}>
+      <span className="truncate text-[13px] font-medium" title={e.userTitle && e.autoTitle ? t('events.renamedFrom', { title: e.autoTitle }) : e.title}>
         {e.title}
       </span>
       <IconButton
-        label="Rename"
+        label={t('events.rename')}
         className="h-5 w-5 shrink-0 opacity-0 group-hover:opacity-100"
         onClick={(ev) => {
           ev.stopPropagation()
@@ -118,14 +121,14 @@ function Card({ e, renaming, setRenaming }: { e: EventDTO; renaming: boolean; se
         )}
         {trip && (
           <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white shadow">
-            <Plane size={11} /> Trip · {e.dayCount} {e.dayCount === 1 ? 'day' : 'days'}
+            <Plane size={11} /> {t('events.tripBadge', { days: e.dayCount })}
           </span>
         )}
         <span className="absolute bottom-2 right-2 rounded bg-black/60 px-1.5 text-[11px] text-white tabular">{fmtCount(e.photoCount)}</span>
         {!e.userTitle && (
           <span
             className="absolute right-2 top-2 rounded-full border border-dashed border-white/60 bg-black/40 p-1 text-white/90"
-            title="Title generated automatically"
+            title={t('events.autoTitle')}
           >
             <Sparkles size={10} />
           </span>
@@ -138,7 +141,7 @@ function Card({ e, renaming, setRenaming }: { e: EventDTO; renaming: boolean; se
           <div className="flex min-w-0 items-center gap-1 text-[12px] text-faint">
             <MapPin size={11} className="shrink-0" />
             <span className="truncate">{[e.placeName, e.placeName === e.country ? null : e.country].filter(Boolean).join(' · ')}</span>
-            {trip && e.distanceKm !== null && <span className="shrink-0">· {fmtCount(e.distanceKm)} km from home</span>}
+            {trip && e.distanceKm !== null && <span className="shrink-0">{t('events.kmFromHome', { km: e.distanceKm })}</span>}
           </div>
         )}
       </div>
@@ -163,7 +166,7 @@ export function EventsView() {
     setBusy(true)
     try {
       const r = await rpc('events.recompute', {})
-      useApp.getState().toast(`${fmtCount(r.trips)} trips and ${fmtCount(r.events)} events`, 'success')
+      useApp.getState().toast(t('events.recomputed', { trips: r.trips, events: r.events }), 'success')
       reload()
     } catch (e) {
       toastError(e, 'events.recompute')
@@ -175,36 +178,35 @@ export function EventsView() {
     <div className="flex h-full flex-col">
       <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line px-4">
         <CalendarDays size={15} className="text-muted" />
-        <h1 className="text-[13px] font-semibold">Events & Trips</h1>
+        <h1 className="text-[13px] font-semibold">{t('events.heading')}</h1>
         <Tabs
           value={kind}
           onChange={setKind}
           tabs={[
-            { id: 'all', label: 'All' },
-            { id: 'trip', label: 'Trips' },
-            { id: 'event', label: 'Events' }
+            { id: 'all', label: t('events.tabAll') },
+            { id: 'trip', label: t('events.tabTrips') },
+            { id: 'event', label: t('events.tabEvents') }
           ]}
         />
         <span className="text-[12px] text-faint tabular">{data ? fmtCount(data.total) : ''}</span>
         <div className="flex-1" />
-        <Button size="sm" variant="ghost" onClick={() => useApp.getState().go({ view: 'settings', label: 'Settings' })}>
-          Settings…
+        <Button size="sm" variant="ghost" onClick={() => useApp.getState().go({ view: 'settings', label: t('events.navSettings') })}>
+          {t('events.settings')}
         </Button>
         <Button size="sm" onClick={() => void recompute()} disabled={busy}>
-          <RefreshCw size={12} className={cx(busy && 'animate-spin')} /> Recompute
+          <RefreshCw size={12} className={cx(busy && 'animate-spin')} /> {t('events.recompute')}
         </Button>
       </div>
       {data && !data.items.length ? (
         <Empty
-          title={kind === 'trip' ? 'No trips yet' : 'No events yet'}
+          title={kind === 'trip' ? t('events.noTrips') : t('events.noEvents')}
           action={
             <Button onClick={() => void recompute()} disabled={busy}>
-              Find events now
+              {t('events.findNow')}
             </Button>
           }
         >
-          Photos are grouped into events by time gaps and into trips when taken far from home. Titles come from the places in your photos — rename any of them,
-          your names stay.
+          {t('events.emptyBody')}
         </Empty>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
@@ -213,12 +215,12 @@ export function EventsView() {
               <h2 className="sticky top-0 z-10 flex items-center gap-2 bg-bg/95 py-2 text-[15px] font-semibold backdrop-blur">
                 {y}
                 <span className="text-[12px] font-normal text-faint">
-                  {items.filter((e) => e.kind === 'trip').length ? `${items.filter((e) => e.kind === 'trip').length} trips · ` : ''}
-                  {fmtCount(items.reduce((s, e) => s + e.photoCount, 0))} photos
+                  {items.filter((e) => e.kind === 'trip').length ? t('events.yearTrips', { count: items.filter((e) => e.kind === 'trip').length }) : ''}
+                  {t('events.yearPhotos', { count: items.reduce((s, e) => s + e.photoCount, 0) })}
                 </span>
                 {items.some((e) => e.center) && (
                   <IconButton
-                    label={`Show ${y} on the map`}
+                    label={t('events.showYearOnMap', { year: String(y) })}
                     className="h-6 w-6"
                     onClick={() => useApp.getState().go({ view: 'map', source: { kind: 'year', year: y }, label: String(y) })}
                   >

@@ -1,17 +1,19 @@
+import type { MessageKey } from '@shared/i18n'
+
 /** Appearance values (pure): theme mode and accent colour parsing, readable text colour on an accent. */
 
 export type ThemeMode = 'dark' | 'light' | 'system'
 
 /** Override swatches (macOS accent palette); `system` follows System Settings › Appearance › Accent colour. */
-export const ACCENT_PRESETS: { id: string; name: string }[] = [
-  { id: '#0a84ff', name: 'Blue' },
-  { id: '#bf5af2', name: 'Purple' },
-  { id: '#ff375f', name: 'Pink' },
-  { id: '#ff453a', name: 'Red' },
-  { id: '#ff9f0a', name: 'Orange' },
-  { id: '#ffd60a', name: 'Yellow' },
-  { id: '#30d158', name: 'Green' },
-  { id: '#8e8e93', name: 'Graphite' }
+export const ACCENT_PRESETS: { id: string; name: MessageKey }[] = [
+  { id: '#0a84ff', name: 'settings.general.accentNames.blue' },
+  { id: '#bf5af2', name: 'settings.general.accentNames.purple' },
+  { id: '#ff375f', name: 'settings.general.accentNames.pink' },
+  { id: '#ff453a', name: 'settings.general.accentNames.red' },
+  { id: '#ff9f0a', name: 'settings.general.accentNames.orange' },
+  { id: '#ffd60a', name: 'settings.general.accentNames.yellow' },
+  { id: '#30d158', name: 'settings.general.accentNames.green' },
+  { id: '#8e8e93', name: 'settings.general.accentNames.graphite' }
 ]
 export const DEFAULT_ACCENT = '#0a84ff'
 

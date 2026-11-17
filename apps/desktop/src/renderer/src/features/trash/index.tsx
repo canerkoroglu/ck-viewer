@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
+import { t } from '@shared/i18n'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
 import { SidebarItem } from '../../components/Sidebar'
@@ -19,7 +20,7 @@ function TrashSidebarItem() {
     return () => offs.forEach((o) => o())
   }, [])
   if (!count && !active) return null
-  return <SidebarItem icon={<Trash2 size={14} />} label="Recently Deleted" count={count || null} view="trash" />
+  return <SidebarItem icon={<Trash2 size={14} />} label={t('trash.title')} count={count || null} view="trash" />
 }
 
 export const feature: FeatureModule = {

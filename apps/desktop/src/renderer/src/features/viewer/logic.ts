@@ -1,3 +1,4 @@
+import { getLocale, t } from '@shared/i18n'
 /**
  * Pure helpers for the browsing UX (timeline layout, scrubber ticks, fuzzy matching, slideshow order,
  * video shuttle). No DOM or React here so they are unit-tested in Node (tests/ui-*.test.ts).
@@ -150,8 +151,8 @@ export function scrubberTicks(
 }
 
 /** Human label for a bucket key. Dates are wall-clock (stored as UTC). */
-export function bucketLabel(key: string, kind: 'major' | 'minor', density: Density, locale?: string): string {
-  if (key === 'unknown') return 'No date'
+export function bucketLabel(key: string, kind: 'major' | 'minor', density: Density, locale: string = getLocale()): string {
+  if (key === 'unknown') return t('viewer.timeline.noDate')
   const [y, m, d] = key.split('-').map(Number)
   if (key.length === 4) return String(y)
   const date = new Date(Date.UTC(y, (m || 1) - 1, d || 1))

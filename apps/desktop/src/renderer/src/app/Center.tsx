@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { addFolder } from '../lib/actions'
 import { useApp } from '../stores/app'
 import { browseHeaders, viewFor } from '../features'
@@ -18,7 +19,7 @@ export function Center() {
     const V = viewFor(view)
     // Registered feature components are module-level and stable; this is a lookup, not a component definition.
     // oxlint-disable-next-line react/static-components
-    return V ? <V /> : <Empty title="Not available">This view is not available.</Empty>
+    return V ? <V /> : <Empty title={t('shell.center.notAvailable')}>{t('shell.center.notAvailableBody')}</Empty>
   }
   const Layout = layout === 'grid' ? null : viewFor(layout)
   return (
@@ -40,19 +41,19 @@ function EmptyLibrary() {
   const search = useApp((s) => s.search)
   const filters = useApp((s) => s.filters)
   const nav = useApp((s) => s.nav)
-  if (search || filters) return <Empty title="No matches">Try a different search or clear the filters.</Empty>
+  if (search || filters) return <Empty title={t('shell.center.noMatches')}>{t('shell.center.noMatchesBody')}</Empty>
   if (nav.source.kind === 'builtin' && nav.source.key === 'all')
     return (
       <Empty
-        title="Your library is empty"
+        title={t('shell.center.emptyLibrary')}
         action={
           <Button variant="primary" onClick={() => void addFolder()}>
-            Add a folder…
+            {t('shell.center.addFolder')}
           </Button>
         }
       >
-        Photos stay where they are. CK Viewer catalogs them in place, entirely on this Mac.
+        {t('shell.center.emptyLibraryBody')}
       </Empty>
     )
-  return <Empty title="Nothing here yet" />
+  return <Empty title={t('shell.center.nothingHere')} />
 }

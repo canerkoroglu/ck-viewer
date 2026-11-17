@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { AttributionControl, Marker, NavigationControl, ScaleControl } from 'maplibre-gl'
 import { logged } from '../../lib/report'
@@ -14,7 +15,7 @@ import type { ClustersDTO } from '@shared/contract/geo'
 let lastCamera: Camera | null = null
 
 const attributionFor = (built: BuiltStyle): AttributionControl =>
-  new AttributionControl({ compact: true, customAttribution: [...built.attribution, 'Places: GeoNames (CC BY 4.0)'] })
+  new AttributionControl({ compact: true, customAttribution: [...built.attribution, t('map.attribution.places')] })
 
 /** Basemap look from settings (the same object while unchanged), its setter and the offline switch. */
 export function useLook(): [MapLook, (patch: Partial<MapLook>) => void, boolean] {

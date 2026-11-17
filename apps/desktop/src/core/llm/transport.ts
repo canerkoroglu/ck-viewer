@@ -3,7 +3,7 @@ import { core } from '../ctx'
 import type { ChatRequest } from './adapters'
 import { egress } from './egress'
 import { confirmLocalImages, requireRow, type Provider } from './providers'
-import { FIELD_LABELS, type FieldKey } from './redact'
+import { fieldLabel, type FieldKey } from './redact'
 import type { ConsentRequest, ConsentResult, LlmCallResult, LlmPurpose } from './wire'
 
 /** Offline gate, consent dialog (via Main) and the request transport (Main holds keys and network). */
@@ -38,7 +38,7 @@ export async function askConsent(
     requests: n.requests,
     photoCount: n.photos,
     image: n.images > 0 ? { maxEdge: n.maxEdge ?? IMAGE_EDGE, perRequest: n.images } : null,
-    fields: fields.map((f) => FIELD_LABELS[f]),
+    fields: fields.map(fieldLabel),
     extra,
     localImagesConfirmed: p.params.localImagesConfirmed
   }

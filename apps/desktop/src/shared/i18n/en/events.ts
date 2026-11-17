@@ -1,0 +1,30 @@
+/** Events & trips: sidebar section and the Events view. */
+export const events = {
+  section: 'Events',
+  allEvents: 'All Events',
+  allEventsCount: 'All Events ({count, number})',
+  menuRename: 'Rename…',
+  menuShowOnMap: 'Show on Map',
+  navSettings: 'Settings',
+  titlePlaceholder: 'Title',
+  renamedFrom: 'Renamed from “{title}”',
+  rename: 'Rename',
+  tripBadge: 'Trip · {days, plural, one {# day} other {# days}}',
+  autoTitle: 'Title generated automatically',
+  kmFromHome: '· {km, number} km from home',
+  recomputed: '{trips, number} trips and {events, number} events',
+  heading: 'Events & Trips',
+  tabAll: 'All',
+  tabTrips: 'Trips',
+  tabEvents: 'Events',
+  settings: 'Settings…',
+  recompute: 'Recompute',
+  noTrips: 'No trips yet',
+  noEvents: 'No events yet',
+  findNow: 'Find events now',
+  emptyBody:
+    'Photos are grouped into events by time gaps and into trips when taken far from home. Titles come from the places in your photos — rename any of them, your names stay.',
+  yearTrips: '{count, number} trips · ',
+  yearPhotos: '{count, number} photos',
+  showYearOnMap: 'Show {year} on the map'
+} as const

@@ -1,4 +1,5 @@
 import { Expand, Info, Map as MapIcon, Presentation, Search, SquareDashed, X } from 'lucide-react'
+import { t } from '@shared/i18n'
 import { isMac } from '../../lib/rpc'
 import { useApp } from '../../stores/app'
 import { IconButton, Stars } from '../ui'
@@ -48,43 +49,43 @@ export function ViewerToolbar(p: {
         <>
           <button
             onClick={p.onZoomPresets}
-            aria-label="Zoom presets"
-            title="Zoom presets (Fit, Fill, 50–400 %)"
+            aria-label={t('viewer.toolbar.zoomPresets')}
+            title={t('viewer.toolbar.zoomPresetsTitle')}
             className="no-drag h-7 min-w-[52px] rounded-md px-2 text-[12px] text-white/75 tabular hover:bg-white/10"
           >
             {p.zoomLabel}
           </button>
           <IconButton
-            label={`Loupe ${Math.round(p.loupeZoom * 100)}% (hold L, ⇧L toggles, wheel to zoom)`}
+            label={t('viewer.toolbar.loupe', { percent: Math.round(p.loupeZoom * 100) })}
             active={p.loupeOn}
             onClick={p.onToggleLoupe}
             className="text-white/70"
           >
             <Search size={15} />
           </IconButton>
-          <IconButton label={`Background: ${BG_LABEL[p.bg]} (B)`} onClick={p.onNextBg} className="text-white/70">
+          <IconButton label={t('viewer.toolbar.background', { name: t(BG_LABEL[p.bg]) })} onClick={p.onNextBg} className="text-white/70">
             <SquareDashed size={15} />
           </IconButton>
         </>
       )}
-      <IconButton label="Slideshow (⌘⇧S)" onClick={() => void startSlideshow()} className="text-white/70">
+      <IconButton label={t('viewer.toolbar.slideshow')} onClick={() => void startSlideshow()} className="text-white/70">
         <Presentation size={15} />
       </IconButton>
       <IconButton
-        label={p.located ? 'Mini-map (M)' : 'Mini-map (M) · this photo has no location'}
+        label={t(p.located ? 'viewer.toolbar.miniMap' : 'viewer.toolbar.miniMapNoLocation')}
         active={p.miniMap}
         onClick={p.onToggleMiniMap}
         className={p.located ? 'text-white/70' : 'text-white/35'}
       >
         <MapIcon size={15} />
       </IconButton>
-      <IconButton label={`Info: ${p.info} (Tab)`} active={p.info !== 'none'} onClick={p.onNextInfo} className="text-white/70">
+      <IconButton label={t('viewer.toolbar.info', { mode: p.info })} active={p.info !== 'none'} onClick={p.onNextInfo} className="text-white/70">
         <Info size={15} />
       </IconButton>
-      <IconButton label={isMac ? 'Full screen (⌃⌘F)' : 'Full screen (F11)'} onClick={toggleFullscreen} className="text-white/70">
+      <IconButton label={t(isMac ? 'viewer.toolbar.fullScreenMac' : 'viewer.toolbar.fullScreenOther')} onClick={toggleFullscreen} className="text-white/70">
         <Expand size={15} />
       </IconButton>
-      <IconButton label="Close (Esc)" onClick={() => useApp.getState().set('viewerOpen', false)} className="text-white/70">
+      <IconButton label={t('viewer.toolbar.closeEsc')} onClick={() => useApp.getState().set('viewerOpen', false)} className="text-white/70">
         <X size={16} />
       </IconButton>
     </div>

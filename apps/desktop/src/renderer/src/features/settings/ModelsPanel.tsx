@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Download, FileUp, Trash2 } from 'lucide-react'
 import type { ModelStatusDTO } from '@shared/contract/ai'
 import { VOCAB } from '@shared/ai-vocab'
@@ -9,16 +9,22 @@ import { useApp } from '../../stores/app'
 import { Button, Progress, Toggle } from '../../components/ui'
 import { Badge, ExternalLink, Field, Group } from './parts'
 import { setSetting, useSettings } from './useSettings'
+import { t, tRich, type MessageKey } from '@shared/i18n'
 
 /**
  * Settings › AI Models: on-device models (version, license, size), install by download or from a local file
  * (offline, SHA-256 verified), remove, and the active model per task where alternatives are installed.
  */
 
-const TASK_LABEL: Record<ModelStatusDTO['task'], string> = {
-  face_detect: 'Face detection',
-  face_embed: 'Face recognition',
-  image_text_embed: 'Semantic search'
+const TASK_LABEL: Record<ModelStatusDTO['task'], MessageKey> = {
+  face_detect: 'settings.models.tasks.face_detect',
+  face_embed: 'settings.models.tasks.face_embed',
+  image_text_embed: 'settings.models.tasks.image_text_embed'
+}
+const TASK_LOWER: Record<ModelStatusDTO['task'], MessageKey> = {
+  face_detect: 'settings.models.tasksLower.face_detect',
+  face_embed: 'settings.models.tasksLower.face_embed',
+  image_text_embed: 'settings.models.tasksLower.image_text_embed'
 }
 
 export function ModelsPanel() {
@@ -61,9 +67,9 @@ export function ModelsPanel() {
     // One file → pick the file itself; several → pick the folder holding them (any name / Hugging Face layout).
     const single = m.files.length === 1
     const tok = await native('dialog.openFile', {
-      title: single ? `Choose ${m.files[0]} for ${m.name}` : `Choose the folder with ${m.files.join(', ')}`,
+      title: single ? t('settings.models.chooseFile', { file: m.files[0], name: m.name }) : t('settings.models.chooseFolder', { files: m.files.join(', ') }),
       directory: !single,
-      filters: single ? [{ name: 'Model file', extensions: [m.files[0].split('.').pop() ?? 'onnx'] }] : undefined
+      filters: single ? [{ name: t('settings.models.modelFile'), extensions: [m.files[0].split('.').pop() ?? 'onnx'] }] : undefined
     })
     if (!tok) return
     setCopying(m.id)
@@ -72,7 +78,9 @@ export function ModelsPanel() {
       useApp
         .getState()
         .toast(
-          r.missing.length ? `${m.name}: verified ${r.installed.join(', ')}; still missing ${r.missing.join(', ')}` : `${m.name} installed and verified`,
+          r.missing.length
+            ? t('settings.models.partial', { name: m.name, installed: r.installed.join(', '), missing: r.missing.join(', ') })
+            : t('settings.models.installed', { name: m.name }),
           r.missing.length ? 'info' : 'success'
         )
     } catch (e) {
@@ -84,9 +92,9 @@ export function ModelsPanel() {
   }
   const remove = async (m: ModelStatusDTO) => {
     const c = await native('dialog.confirm', {
-      message: `Remove ${m.name}?`,
-      detail: `Frees ${fmtBytes(m.bytes)}. Features that use it fall back to the bundled models or turn off until it is installed again.`,
-      buttons: ['Remove', 'Cancel'],
+      message: t('settings.models.removeConfirm', { name: m.name }),
+      detail: t('settings.models.removeDetail', { size: fmtBytes(m.bytes) }),
+      buttons: [t('common.remove'), t('common.cancel')],
       destructive: true
     })
     if (c !== 0) return
@@ -110,13 +118,9 @@ export function ModelsPanel() {
   const acceptMin = s?.['tags.acceptAllMin'] ?? 0.8
   return (
     <>
-      <div className="mb-4 text-[12px] leading-[1.5] text-muted">
-        All models run on this Mac (Core ML / CPU via ONNX Runtime). Only open-source models licensed for commercial use are offered. Downloads go through the
-        network gateway and are listed in Privacy → Network activity. Without a connection, install a model from a copy of its files: every file is checked
-        against the SHA-256 in the model catalog.
-      </div>
-      <Group title="Models">
-        {!models && <Field label="Loading…" />}
+      <div className="mb-4 text-[12px] leading-[1.5] text-muted">{t('settings.models.intro')}</div>
+      <Group title={t('settings.models.title')}>
+        {!models && <Field label={t('common.loading')} />}
         {models?.map((m) => {
           const p = progress[m.id] ?? m.progress
           const busy = m.installing || copying === m.id || (p !== null && p !== undefined && !m.installed)
@@ -124,44 +128,67 @@ export function ModelsPanel() {
             <div key={m.id} className="px-4 py-3">
               <div className="flex items-center gap-2">
                 <span className="font-medium">{m.name}</span>
-                <Badge tone="muted">{TASK_LABEL[m.task]}</Badge>
-                <Badge tone={m.distribution === 'bundled' ? 'accent' : 'muted'}>{m.distribution === 'bundled' ? 'Bundled' : 'Download'}</Badge>
-                {m.installed && <Badge tone="ok">Installed</Badge>}
-                {m.active && <Badge tone="accent">Active</Badge>}
+                <Badge tone="muted">{t(TASK_LABEL[m.task])}</Badge>
+                <Badge tone={m.distribution === 'bundled' ? 'accent' : 'muted'}>
+                  {t(m.distribution === 'bundled' ? 'settings.models.bundled' : 'settings.models.download')}
+                </Badge>
+                {m.installed && <Badge tone="ok">{t('settings.models.installedBadge')}</Badge>}
+                {m.active && <Badge tone="accent">{t('settings.models.active')}</Badge>}
                 <span className="flex-1" />
                 <span className="text-[12px] text-muted tabular">{fmtBytes(m.bytes)}</span>
                 {m.selectable && !m.active && (
-                  <Button size="sm" variant="ghost" onClick={() => void activate(m)} title={`Use ${m.name} for ${TASK_LABEL[m.task].toLowerCase()}`}>
-                    Use
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void activate(m)}
+                    title={t('settings.models.useTitle', { name: m.name, task: t(TASK_LOWER[m.task]) })}
+                  >
+                    {t('settings.models.use')}
                   </Button>
                 )}
                 {!m.installed && !busy && (
                   <>
-                    <Button size="sm" variant="ghost" onClick={() => void installFromFile(m)} title="Install from a file on this Mac (works offline)">
-                      <FileUp size={12} /> From file…
+                    <Button size="sm" variant="ghost" onClick={() => void installFromFile(m)} title={t('settings.models.fromFileTitle')}>
+                      <FileUp size={12} /> {t('settings.models.fromFile')}
                     </Button>
-                    <Button size="sm" variant="primary" onClick={() => void install(m)} disabled={offline} title={offline ? 'Offline mode is on' : undefined}>
-                      <Download size={12} /> Install
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => void install(m)}
+                      disabled={offline}
+                      title={offline ? t('settings.models.offlineOn') : undefined}
+                    >
+                      <Download size={12} /> {t('settings.models.install')}
                     </Button>
                   </>
                 )}
                 {m.installed && m.distribution !== 'bundled' && (
                   <Button size="sm" variant="ghost" onClick={() => void remove(m)}>
-                    <Trash2 size={12} /> Remove
+                    <Trash2 size={12} /> {t('common.remove')}
                   </Button>
                 )}
               </div>
               <div className="mt-1 text-[12px] leading-[1.45] text-muted">{m.description}</div>
               <div className="mt-1 text-[11px] text-faint">
-                Version {m.version} · License: <ExternalLink href={m.licenseUrl}>{m.license}</ExternalLink>
-                {!m.installed && m.distribution !== 'bundled' && <> · Files: {m.files.join(', ')}</>}
+                {tRich<ReactNode>('settings.models.version', {
+                  version: m.version,
+                  license: m.license,
+                  link: (c) => (
+                    <ExternalLink key="license" href={m.licenseUrl}>
+                      {c}
+                    </ExternalLink>
+                  )
+                })}
+                {!m.installed && m.distribution !== 'bundled' && t('settings.models.files', { files: m.files.join(', ') })}
               </div>
               {busy && (
                 <div className="mt-2 flex items-center gap-2">
                   <div className="flex-1">
                     <Progress value={copying === m.id ? 0 : (p ?? 0)} />
                   </div>
-                  <span className="w-16 text-right text-[11px] text-muted tabular">{copying === m.id ? 'Verifying…' : `${Math.round((p ?? 0) * 100)}%`}</span>
+                  <span className="w-16 text-right text-[11px] text-muted tabular">
+                    {copying === m.id ? t('settings.models.verifying') : t('settings.models.percent', { value: p ?? 0 })}
+                  </span>
                 </div>
               )}
             </div>
@@ -169,14 +196,11 @@ export function ModelsPanel() {
         })}
       </Group>
       {s && (
-        <Group title="Tag suggestions">
-          <Field
-            label="Suggest tags on this Mac"
-            description={`While semantic search is on, each photo is matched against a curated list of ${VOCAB.length} scenes, objects, animals, foods, events and documents. Matches appear as dashed suggestions in the Tags panel, filed under the default categories; rejected ones are never suggested again.`}
-          >
-            <Toggle checked={s['ai.tagSuggestions']} onChange={(v) => void setSetting('ai.tagSuggestions', v)} label="Suggest tags on this Mac" />
+        <Group title={t('settings.models.tags')}>
+          <Field label={t('settings.models.suggest')} description={t('settings.models.suggestDesc', { count: VOCAB.length })}>
+            <Toggle checked={s['ai.tagSuggestions']} onChange={(v) => void setSetting('ai.tagSuggestions', v)} label={t('settings.models.suggest')} />
           </Field>
-          <Field label="“Accept all” threshold" description="Suggestions at or above this confidence are accepted by “Accept all” in the Tags panel.">
+          <Field label={t('settings.models.threshold')} description={t('settings.models.thresholdDesc')}>
             <div className="flex items-center gap-2">
               <input
                 type="range"
@@ -185,10 +209,10 @@ export function ModelsPanel() {
                 step={0.05}
                 value={acceptMin}
                 onChange={(e) => void setSetting('tags.acceptAllMin', Number(e.target.value))}
-                aria-label="Accept all threshold"
+                aria-label={t('settings.models.thresholdLabel')}
                 className="w-32"
               />
-              <span className="w-10 tabular-nums">{Math.round(acceptMin * 100)}%</span>
+              <span className="w-10 tabular-nums">{t('settings.models.percent', { value: acceptMin })}</span>
             </div>
           </Field>
         </Group>

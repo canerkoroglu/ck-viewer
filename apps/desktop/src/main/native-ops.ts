@@ -2,6 +2,7 @@ import type { MenuItemConstructorOptions } from 'electron'
 import { basename } from 'node:path'
 import { z } from 'zod'
 import type { MenuItemSpec, NativeOp, NativeOps } from '@shared/native'
+import { getLocale, t } from '@shared/i18n'
 
 /**
  * Pure half of the privileged renderer → main bridge (SYSTEM_ARCHITECTURE §3.4; unit-tested in tests/main-ipc.test.ts):
@@ -111,7 +112,12 @@ export function buildMenu(items: MenuItemSpec[], pick: (id: string) => void): Me
   })
 }
 
-const humanSize = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`)
+function humanSize(n: number): string {
+  const one = new Intl.NumberFormat(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  if (n > 1e9) return t('format.bytes.gb', { n: one.format(n / 1e9) })
+  if (n > 1e6) return t('format.bytes.mb', { n: one.format(n / 1e6) })
+  return t('format.bytes.kb', { n: new Intl.NumberFormat(getLocale()).format(Math.max(1, Math.round(n / 1e3))) })
+}
 
 /** Native confirm text for moving files to the Trash: count + total size, up to six names, what Put Back restores. */
 export function trashPrompt(paths: readonly { path: string; size: number }[]): { message: string; detail: string } {
@@ -120,10 +126,10 @@ export function trashPrompt(paths: readonly { path: string; size: number }[]): {
     .slice(0, 6)
     .map((p) => `• ${basename(p.path)}`)
     .join('\n')
-  const more = paths.length > 6 ? `\n… and ${paths.length - 6} more` : ''
+  const more = paths.length > 6 ? `\n${t('dialogs.trash.more', { count: paths.length - 6 })}` : ''
   return {
-    message: `Move ${paths.length} ${paths.length === 1 ? 'file' : 'files'} (${humanSize(total)}) to the Trash?`,
-    detail: `${sample}${more}\n\nOriginal files and their XMP sidecars are moved to the system Trash and removed from the catalog. Recently Deleted keeps them for 30 days: Put Back restores the files with their ratings, labels, keywords and albums.`
+    message: t('dialogs.trash.message', { count: paths.length, size: humanSize(total) }),
+    detail: `${sample}${more}\n\n${t('dialogs.trash.detail')}`
   }
 }
 

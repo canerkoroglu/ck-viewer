@@ -239,7 +239,12 @@ describe('bundles', () => {
 })
 
 describe('updatePrompt', () => {
-  const base = { current: '0.1.0', signer: 'Developer ID Application: CK (88V446ZU9A)', gatekeeper: 'Notarized Developer ID', bundle: '/Applications/CK Viewer.app' }
+  const base = {
+    current: '0.1.0',
+    signer: 'Developer ID Application: CK (88V446ZU9A)',
+    gatekeeper: 'Notarized Developer ID',
+    bundle: '/Applications/CK Viewer.app'
+  }
 
   it('offers Install for newer, Reinstall for equal and an explicit Downgrade for older', () => {
     const up = updatePrompt({ ...base, next: '0.2.0', order: 1 })
@@ -271,11 +276,11 @@ describe('helper script', () => {
     const script = helperScript({
       pid: 4242,
       app: '/Users/me/My Apps/CK Viewer.app',
-      staged: "/Users/me/My Apps/.ck-viewer-update-1/CK Viewer.app",
+      staged: '/Users/me/My Apps/.ck-viewer-update-1/CK Viewer.app',
       stagingDir: '/Users/me/My Apps/.ck-viewer-update-1',
-      trashPath: "/Users/me/.Trash/CK Viewer 0.1.0 (replaced 2026-11-17 093012).app",
-      statusFile: "/Users/me/Library/Application Support/CK Viewer/update-status.txt",
-      logFile: "/Users/me/Library/Application Support/CK Viewer/logs/update-helper.log",
+      trashPath: '/Users/me/.Trash/CK Viewer 0.1.0 (replaced 2026-11-17 093012).app',
+      statusFile: '/Users/me/Library/Application Support/CK Viewer/update-status.txt',
+      logFile: '/Users/me/Library/Application Support/CK Viewer/logs/update-helper.log',
       version: '0.2.0'
     })
     expect(script.startsWith('#!/bin/sh\n')).toBe(true)
@@ -283,7 +288,7 @@ describe('helper script', () => {
     expect(script).toContain("app='/Users/me/My Apps/CK Viewer.app'\n")
     expect(script).toContain("trash='/Users/me/.Trash/CK Viewer 0.1.0 (replaced 2026-11-17 093012).app'\n")
     expect(script).toContain("/bin/mkdir -p '/Users/me/.Trash'\n")
-    expect(script).toContain("'/usr/bin/open' \"$app\"")
+    expect(script).toContain('\'/usr/bin/open\' "$app"')
     expect(script).not.toMatch(/xattr|quarantine/) // notarized builds keep their quarantine flag
     expect(spawnSync('/bin/sh', ['-n'], { input: script }).status).toBe(0)
   })

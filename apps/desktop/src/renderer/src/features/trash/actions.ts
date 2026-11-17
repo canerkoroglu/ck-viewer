@@ -1,4 +1,5 @@
 import type { TrashItemDTO } from '@shared/contract'
+import { t } from '@shared/i18n'
 import { errMessage, native, rpc } from '../../lib/rpc'
 import { reportError, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -17,27 +18,25 @@ export async function putBack(items: TrashItemDTO[]): Promise<void> {
       let r = await rpc('trash.putBack', { id: it.id })
       if (r.status === 'conflict') {
         const c = await native('dialog.confirm', {
-          message: `“${it.name}” already exists in its original folder`,
-          detail: `${r.path}\n\nKeep Both puts the photo back next to it under a new name, such as “${it.name.replace(/(\.[^.]+)?$/, ' 2$1')}”.`,
-          buttons: ['Keep Both', 'Skip']
+          message: t('trash.conflictMessage', { name: it.name }),
+          detail: t('trash.conflictDetail', { path: r.path, suggested: it.name.replace(/(\.[^.]+)?$/, ' 2$1') }),
+          buttons: [t('trash.keepBoth'), t('trash.skip')]
         })
         if (c !== 0) continue
         r = await rpc('trash.putBack', { id: it.id, onConflict: 'keepBoth' })
       }
       if (r.status === 'needs-access') {
         const c = await native('dialog.confirm', {
-          message: 'CK Viewer can’t look inside the Trash',
-          detail:
-            'macOS lets only apps with Full Disk Access list the Trash. Allow CK Viewer in System Settings › Privacy & Security › Full Disk Access — ' +
-            'or put the file back yourself in Finder (select it in the Trash › File › Put Back) and click Put Back here again: CK Viewer then re-links it and restores its rating, label, keywords and albums.',
-          buttons: ['Open System Settings', 'Show Trash', 'Cancel']
+          message: t('trash.accessMessage'),
+          detail: t('trash.accessDetail'),
+          buttons: [t('trash.openSystemSettings'), t('trash.showTrash'), t('common.cancel')]
         })
         if (c === 0) await native('shell.openFullDiskAccess', {})
         if (c === 1) await native('shell.showTrashed', { id: it.id })
         break
       }
       if (r.status === 'not-found') {
-        toast(`“${it.name}” is no longer in the Trash (it may have been emptied)`, 'error', { label: 'Remove from List', run: () => void forget([it]) })
+        toast(t('trash.notFound', { name: it.name }), 'error', { label: t('trash.removeFromList'), run: () => void forget([it]) })
         continue
       }
       if (r.status === 'restored') {
@@ -46,13 +45,13 @@ export async function putBack(items: TrashItemDTO[]): Promise<void> {
       }
     } catch (e) {
       reportError('trash.putBack', e)
-      toast(`${it.name}: ${errMessage(e)}`, 'error')
+      toast(t('trash.itemError', { name: it.name, error: errMessage(e) }), 'error')
     }
   }
   if (!restored || !last) return
   const at = last
-  toast(restored === 1 ? `Put back “${at.path.split('/').pop()}”` : `Put back ${restored} photos`, 'success', {
-    label: 'Show',
+  toast(restored === 1 ? t('trash.putBackOne', { name: at.path.split('/').pop() }) : t('trash.putBackMany', { count: restored }), 'success', {
+    label: t('common.show'),
     run: () =>
       void rpc('library.locatePath', { path: at.path })
         .then((l) => {
@@ -66,7 +65,7 @@ export async function forget(items: TrashItemDTO[]): Promise<void> {
   if (!items.length) return
   try {
     const n = await rpc('trash.forget', { ids: items.map((i) => i.id) })
-    toast(`Removed ${n} from Recently Deleted — the files stay in the Trash`)
+    toast(t('trash.removed', { count: n }))
   } catch (e) {
     toastError(e, 'trash.forget')
   }

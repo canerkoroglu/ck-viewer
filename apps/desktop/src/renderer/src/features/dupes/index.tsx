@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Copy } from 'lucide-react'
+import { t } from '@shared/i18n'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
 import { registerPhotoMenu } from '../../components/contextMenu'
@@ -25,8 +26,8 @@ function DupesSidebar() {
     return () => offs.forEach((o) => o())
   }, [])
   return (
-    <SidebarSection title="Cleanup">
-      <SidebarItem icon={<Copy size={14} />} label="Duplicates" count={count || null} view="duplicates" />
+    <SidebarSection title={t('dupes.sidebarSection')}>
+      <SidebarItem icon={<Copy size={14} />} label={t('dupes.title')} count={count || null} view="duplicates" />
     </SidebarSection>
   )
 }
@@ -36,14 +37,14 @@ function DupInspector({ detail }: InspectorProps) {
   return (
     <div className="flex items-center gap-2 border-b border-line px-3 py-2 text-[12px]">
       <Copy size={12} className="text-warn" />
-      <span className="text-muted">Has possible duplicates</span>
+      <span className="text-muted">{t('dupes.inspector.hasDuplicates')}</span>
       <Button
         size="sm"
         variant="ghost"
         className="ml-auto"
-        onClick={() => useApp.getState().go({ view: 'duplicates', label: 'Duplicates', params: { photoIds: [detail.id] } })}
+        onClick={() => useApp.getState().go({ view: 'duplicates', label: t('dupes.title'), params: { photoIds: [detail.id] } })}
       >
-        Review
+        {t('dupes.inspector.review')}
       </Button>
     </div>
   )
@@ -54,13 +55,14 @@ export const feature: FeatureModule = {
   sidebar: [{ order: 90, Component: DupesSidebar }],
   views: { duplicates: DuplicatesView },
   inspector: [{ order: 76, Component: DupInspector }],
-  settings: [{ order: 36, title: 'Duplicates', Component: DupesSettings }],
+  // `title` is the stable section id (deep links, remembered section); `label` is what Settings shows.
+  settings: [{ order: 36, title: 'Duplicates', label: 'dupes.title', Component: DupesSettings }],
   commands: { 'find-duplicates': () => void findDuplicates(false) },
   init() {
     registerPhotoMenu({
       items: () => {
         const n = selectionCount(useApp.getState())
-        return [{ id: 'dupes:of-selection', label: n >= 2 ? 'Find Duplicates of Selection' : 'Find Duplicates of This Photo' }]
+        return [{ id: 'dupes:of-selection', label: n >= 2 ? t('dupes.menu.ofSelection') : t('dupes.menu.ofPhoto') }]
       },
       run: (id) => {
         if (id !== 'dupes:of-selection') return false

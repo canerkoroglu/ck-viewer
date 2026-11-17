@@ -5,6 +5,7 @@ import { onEvent, rpc } from '../lib/rpc'
 import { logged, toastError } from '../lib/report'
 import { addFolder } from '../lib/actions'
 import { Button, Toggle, cx } from './ui'
+import { t } from '@shared/i18n'
 
 /** First-run flow (UI_UX §4.13): privacy statement, folders, write policy, face recognition opt-in. */
 export function FirstRun() {
@@ -35,61 +36,49 @@ export function FirstRun() {
   const steps = [
     <div key="0">
       <ShieldCheck size={28} className="mb-3 text-accent" />
-      <h1 className="mb-2 text-xl font-semibold">Welcome to CK Viewer</h1>
-      <p className="leading-relaxed text-muted">
-        A fast, private photo manager. Your photos stay where they are and are never uploaded. Thumbnails, metadata, faces and search indexes are stored only on
-        this Mac. Nothing leaves your computer unless you explicitly send it somewhere.
-      </p>
+      <h1 className="mb-2 text-xl font-semibold">{t('shell.firstRun.welcome')}</h1>
+      <p className="leading-relaxed text-muted">{t('shell.firstRun.welcomeBody')}</p>
     </div>,
     <div key="1">
       <FolderPlus size={28} className="mb-3 text-accent" />
-      <h1 className="mb-2 text-xl font-semibold">Add your photo folders</h1>
-      <p className="mb-4 text-muted">Folders are cataloged in place. You can start browsing while scanning continues in the background.</p>
+      <h1 className="mb-2 text-xl font-semibold">{t('shell.firstRun.folders')}</h1>
+      <p className="mb-4 text-muted">{t('shell.firstRun.foldersBody')}</p>
       <Button variant="primary" onClick={() => void addFolder()}>
-        Choose a folder…
+        {t('shell.firstRun.chooseFolder')}
       </Button>
       <div className="mt-3 space-y-1">
         {roots.map((r) => (
           <div key={r.id} className="truncate text-[12px] text-muted">
-            ✓ {r.path}
+            {t('shell.firstRun.added', { path: r.path })}
           </div>
         ))}
       </div>
     </div>,
     <div key="2">
-      <h1 className="mb-2 text-xl font-semibold">Where should edits be saved?</h1>
+      <h1 className="mb-2 text-xl font-semibold">{t('shell.firstRun.policy')}</h1>
       {(
         [
-          [
-            'sidecar',
-            'Catalog + XMP sidecars (recommended)',
-            'Ratings, labels and keywords are also written to .xmp files next to your photos, readable by Lightroom, darktable, digiKam and Bridge. Originals are never modified.'
-          ],
-          ['catalog', 'Catalog only', 'Edits stay inside CK Viewer. No files are written next to your photos.']
+          ['sidecar', 'shell.firstRun.sidecar', 'shell.firstRun.sidecarBody'],
+          ['catalog', 'shell.firstRun.catalog', 'shell.firstRun.catalogBody']
         ] as const
-      ).map(([v, t, d]) => (
+      ).map(([v, title, d]) => (
         <button
           key={v}
           onClick={() => setPolicy(v)}
           className={cx('mb-2 block w-full rounded-lg border p-3 text-left', policy === v ? 'border-accent bg-accent/10' : 'border-line')}
         >
-          <div className="font-medium">{t}</div>
-          <div className="mt-1 text-[12px] text-muted">{d}</div>
+          <div className="font-medium">{t(title)}</div>
+          <div className="mt-1 text-[12px] text-muted">{t(d)}</div>
         </button>
       ))}
     </div>,
     <div key="3">
       <ScanFace size={28} className="mb-3 text-accent" />
-      <h1 className="mb-2 text-xl font-semibold">Face recognition</h1>
-      <p className="mb-4 leading-relaxed text-muted">
-        Find people across your library. Faces are detected and recognized entirely on this Mac with open-source models; face data is encrypted with a key kept
-        in your Keychain and is never transmitted. Results appear within minutes with the bundled fast model; a high-accuracy model (AuraFace, ≈ 260 MB,
-        Apache-2.0) is then downloaded once and refines them in the background — you can turn that off in Settings › Faces. You can delete all face data at any
-        time.
-      </p>
+      <h1 className="mb-2 text-xl font-semibold">{t('shell.firstRun.faces')}</h1>
+      <p className="mb-4 leading-relaxed text-muted">{t('shell.firstRun.facesBody')}</p>
       <label className="flex items-center gap-3">
-        <Toggle checked={faces} onChange={setFaces} label="Enable face recognition" />
-        <span>Enable face recognition</span>
+        <Toggle checked={faces} onChange={setFaces} label={t('shell.firstRun.enableFaces')} />
+        <span>{t('shell.firstRun.enableFaces')}</span>
       </label>
     </div>
   ]
@@ -99,7 +88,7 @@ export function FirstRun() {
       data-first-run
       role="dialog"
       aria-modal
-      aria-label="Welcome to CK Viewer"
+      aria-label={t('shell.firstRun.welcome')}
     >
       <div className="w-[520px] rounded-2xl border border-line bg-panel p-8 shadow-2xl">
         <div className="min-h-[220px]">{steps[step]}</div>
@@ -111,16 +100,16 @@ export function FirstRun() {
           </div>
           {step > 0 && (
             <Button variant="ghost" onClick={() => setStep(step - 1)}>
-              Back
+              {t('common.back')}
             </Button>
           )}
           {step < steps.length - 1 ? (
             <Button variant="primary" className="ml-2" onClick={() => setStep(step + 1)}>
-              Continue
+              {t('common.continue')}
             </Button>
           ) : (
             <Button variant="primary" className="ml-2" onClick={() => void finish()}>
-              Start
+              {t('shell.firstRun.start')}
             </Button>
           )}
         </div>

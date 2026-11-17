@@ -6,6 +6,7 @@ import { fmtCount } from '../../lib/format'
 import { logged, toastError } from '../../lib/report'
 import { Button, Toggle } from '../../components/ui'
 import { Field, Group } from './parts'
+import { t } from '@shared/i18n'
 
 /** Settings › Privacy › Crash reports (SYS-01): local minidumps only, off by default, never sent anywhere. */
 export function CrashReportsGroup() {
@@ -16,8 +17,8 @@ export function CrashReportsGroup() {
   const remove = async () => {
     if (!info?.count) return
     const c = await native('dialog.confirm', {
-      message: `Delete ${fmtCount(info.count)} crash ${info.count === 1 ? 'report' : 'reports'}?`,
-      buttons: ['Delete', 'Cancel'],
+      message: t('settings.crash.deleteConfirm', { count: info.count, countText: fmtCount(info.count) }),
+      buttons: [t('common.delete'), t('common.cancel')],
       destructive: true
     })
     if (c === 0) run(native('crash.delete', {}), 'crash.delete')
@@ -25,30 +26,32 @@ export function CrashReportsGroup() {
 
   const changed = info && info.enabled !== info.active
   return (
-    <Group title="Crash reports">
+    <Group title={t('settings.crash.title')}>
       <Field
-        label="Keep crash reports on this Mac"
+        label={t('settings.crash.keep')}
         description={
           <>
-            When CK Viewer or one of its background processes crashes, a technical report (a minidump of the crashed process) is saved locally. Nothing is ever
-            uploaded; you decide whether to share a report, e.g. by attaching it to a bug report yourself. Takes effect the next time CK Viewer starts.
-            {changed && <span className="mt-1 block text-warn">{info.enabled ? 'Turns on' : 'Turns off'} when CK Viewer restarts.</span>}
+            {t('settings.crash.keepDesc')}
+            {changed && <span className="mt-1 block text-warn">{t('settings.crash.pending', { on: info.enabled ? 'yes' : 'no' })}</span>}
           </>
         }
       >
         <Toggle
-          label="Keep crash reports on this Mac"
+          label={t('settings.crash.keep')}
           checked={info?.enabled ?? false}
           disabled={!info}
           onChange={(on) => run(native('crash.setEnabled', { on }), 'crash.setEnabled')}
         />
       </Field>
-      <Field label="Saved reports" description={info ? (info.count ? `${fmtCount(info.count)} on this Mac.` : 'None.') : '…'}>
+      <Field
+        label={t('settings.crash.saved')}
+        description={info ? (info.count ? t('settings.crash.savedCount', { countText: fmtCount(info.count) }) : t('settings.crash.none')) : '…'}
+      >
         <Button size="sm" onClick={() => run(native('crash.reveal', {}), 'crash.reveal')}>
-          <FolderOpen size={12} /> Show Reports in Finder
+          <FolderOpen size={12} /> {t('settings.crash.show')}
         </Button>
         <Button size="sm" variant="ghost" disabled={!info?.count} onClick={() => void remove()}>
-          <Trash2 size={12} /> Delete
+          <Trash2 size={12} /> {t('common.delete')}
         </Button>
       </Field>
     </Group>

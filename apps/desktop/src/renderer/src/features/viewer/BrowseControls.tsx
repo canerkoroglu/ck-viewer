@@ -1,26 +1,31 @@
 import { Columns2, Grid2x2, LayoutDashboard, LayoutPanelLeft, PanelBottom, PanelRight, PanelTop, Square, StretchHorizontal } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { t, type MessageKey } from '@shared/i18n'
 import { native } from '../../lib/rpc'
 import { PREVIEW_PANES, TILE_STYLES, useApp, type OverlayMode, type PreviewPane, type TileStyle } from '../../stores/app'
 import { IconButton, cx } from '../../components/ui'
 
 /** Toolbar / status-bar controls for grid tile styles, tile overlays and the browse preview pane. */
 
-const STYLES: Record<TileStyle, { label: string; icon: ReactNode }> = {
-  square: { label: 'Square', icon: <Grid2x2 size={13} /> },
-  fit: { label: 'Fit', icon: <Square size={13} /> },
-  justified: { label: 'Justified rows', icon: <StretchHorizontal size={13} /> },
-  masonry: { label: 'Masonry', icon: <Columns2 size={13} /> }
+const STYLES: Record<TileStyle, { label: MessageKey; icon: ReactNode }> = {
+  square: { label: 'viewer.browse.styles.square', icon: <Grid2x2 size={13} /> },
+  fit: { label: 'viewer.browse.styles.fit', icon: <Square size={13} /> },
+  justified: { label: 'viewer.browse.styles.justified', icon: <StretchHorizontal size={13} /> },
+  masonry: { label: 'viewer.browse.styles.masonry', icon: <Columns2 size={13} /> }
 }
 
-const PANES: Record<PreviewPane, { label: string; icon: ReactNode }> = {
-  off: { label: 'No preview pane', icon: <LayoutDashboard size={15} /> },
-  right: { label: 'Preview on the right', icon: <PanelRight size={15} /> },
-  bottom: { label: 'Preview at the bottom', icon: <PanelBottom size={15} /> },
-  filmstrip: { label: 'Filmstrip', icon: <PanelTop size={15} /> }
+const PANES: Record<PreviewPane, { label: MessageKey; icon: ReactNode }> = {
+  off: { label: 'viewer.browse.panes.off', icon: <LayoutDashboard size={15} /> },
+  right: { label: 'viewer.browse.panes.right', icon: <PanelRight size={15} /> },
+  bottom: { label: 'viewer.browse.panes.bottom', icon: <PanelBottom size={15} /> },
+  filmstrip: { label: 'viewer.browse.panes.filmstrip', icon: <PanelTop size={15} /> }
 }
 
-const OVERLAYS: Record<OverlayMode, string> = { always: 'Always', hover: 'On Hover', never: 'Never' }
+const OVERLAYS: Record<OverlayMode, MessageKey> = {
+  always: 'viewer.browse.overlays.always',
+  hover: 'viewer.browse.overlays.hover',
+  never: 'viewer.browse.overlays.never'
+}
 const OVERLAY_MODES: OverlayMode[] = ['always', 'hover', 'never']
 
 /** Tile style + overlay options menu (toolbar). */
@@ -31,19 +36,19 @@ export function TileStyleButton() {
     const st = useApp.getState()
     const r = await native('menu.popup', {
       items: [
-        ...TILE_STYLES.map((k) => ({ id: `style:${k}`, label: STYLES[k].label, type: 'checkbox' as const, checked: st.tileStyle === k })),
+        ...TILE_STYLES.map((k) => ({ id: `style:${k}`, label: t(STYLES[k].label), type: 'checkbox' as const, checked: st.tileStyle === k })),
         { type: 'separator' },
         {
-          label: 'Show Overlays',
+          label: t('viewer.browse.showOverlays'),
           submenu: OVERLAY_MODES.map((k) => ({
             id: `ov:${k}`,
-            label: OVERLAYS[k],
+            label: t(OVERLAYS[k]),
             type: 'checkbox' as const,
             checked: st.tileOverlays === k
           }))
         },
-        { id: 'names', label: 'Show File Names', type: 'checkbox', checked: st.showNames },
-        { id: 'scrub', label: 'Play Videos and Live Photos on Hover', type: 'checkbox', checked: st.hoverScrub }
+        { id: 'names', label: t('viewer.browse.showNames'), type: 'checkbox', checked: st.showNames },
+        { id: 'scrub', label: t('viewer.browse.hoverScrub'), type: 'checkbox', checked: st.hoverScrub }
       ]
     })
     if (!r) return
@@ -57,7 +62,11 @@ export function TileStyleButton() {
     else if (r === 'scrub') st.set('hoverScrub', !st.hoverScrub)
   }
   return (
-    <IconButton label={`Tile style: ${STYLES[style].label} (⇧J)`} onClick={() => void open()} active={browseGrid && style !== 'square'}>
+    <IconButton
+      label={t('viewer.browse.tileStyleButton', { style: t(STYLES[style].label) })}
+      onClick={() => void open()}
+      active={browseGrid && style !== 'square'}
+    >
       {STYLES[style].icon}
     </IconButton>
   )
@@ -69,13 +78,13 @@ export function PreviewPaneButton() {
   const open = async () => {
     const st = useApp.getState()
     const r = await native('menu.popup', {
-      items: PREVIEW_PANES.map((k) => ({ id: k, label: PANES[k].label, type: 'checkbox' as const, checked: st.previewPane === k }))
+      items: PREVIEW_PANES.map((k) => ({ id: k, label: t(PANES[k].label), type: 'checkbox' as const, checked: st.previewPane === k }))
     })
     const next = PREVIEW_PANES.find((k) => k === r)
     if (next) st.set('previewPane', next)
   }
   return (
-    <IconButton label={`Preview: ${PANES[pane].label} (⌘⌥P)`} onClick={() => void open()} active={pane !== 'off'}>
+    <IconButton label={t('viewer.browse.preview', { pane: t(PANES[pane].label) })} onClick={() => void open()} active={pane !== 'off'}>
       {pane === 'off' ? <LayoutPanelLeft size={15} /> : PANES[pane].icon}
     </IconButton>
   )
@@ -85,14 +94,14 @@ export function PreviewPaneButton() {
 export function TileStyleSegment() {
   const style = useApp((s) => s.tileStyle)
   return (
-    <div role="radiogroup" aria-label="Tile style" className="flex items-center rounded border border-line">
+    <div role="radiogroup" aria-label={t('viewer.browse.tileStyle')} className="flex items-center rounded border border-line">
       {TILE_STYLES.map((k) => (
         <button
           key={k}
           role="radio"
           aria-checked={style === k}
-          aria-label={STYLES[k].label}
-          title={`${STYLES[k].label} (⇧J cycles)`}
+          aria-label={t(STYLES[k].label)}
+          title={t('viewer.browse.tileStyleCycles', { style: t(STYLES[k].label) })}
           onClick={() => {
             const st = useApp.getState()
             st.setTileStyle(k)

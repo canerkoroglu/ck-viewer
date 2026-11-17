@@ -1,4 +1,5 @@
 import { ListChecks, Rows3 } from 'lucide-react'
+import { t } from '@shared/i18n'
 import { selectionCount, useApp } from '../../stores/app'
 import { IconButton } from '../../components/ui'
 
@@ -9,7 +10,7 @@ export function StepToggle({ className = 'text-white/70' }: { className?: string
   if (count < 2) return null
   return (
     <IconButton
-      label={stepAll ? 'Stepping through all photos — step through selection only (⌘⇧A)' : 'Stepping through selection — step through all photos (⌘⇧A)'}
+      label={t(stepAll ? 'viewer.toolbar.stepAll' : 'viewer.toolbar.stepSelection')}
       active={!stepAll}
       onClick={() => useApp.getState().set('stepAll', !stepAll)}
       className={className}

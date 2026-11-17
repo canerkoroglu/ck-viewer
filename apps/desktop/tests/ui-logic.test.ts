@@ -18,6 +18,7 @@ import {
   zoomStep
 } from '../src/renderer/src/features/viewer/logic'
 import { SHORTCUTS, keyLabel } from '../src/renderer/src/features/viewer/shortcuts'
+import { t } from '../src/shared/i18n'
 
 const days = [
   { key: '2025-05-12', start: 0, count: 5 },
@@ -199,7 +200,7 @@ describe('shortcut sheet', () => {
   })
 
   it('covers every UI_UX §7 scope', () => {
-    const scopes = SHORTCUTS.map((g) => g.scope)
+    const scopes = SHORTCUTS.map((g) => t(g.scope))
     for (const s of ['Global', 'Grid / List', 'Viewer', 'Video', 'Tagging', 'People review', 'Map']) expect(scopes).toContain(s)
   })
 })

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Film, FolderOpen, RotateCcw, Trash2, X } from 'lucide-react'
 import type { TrashItemDTO } from '@shared/contract'
+import { t } from '@shared/i18n'
 import { native, onEvent, rpc } from '../../lib/rpc'
 import { logged, reportError } from '../../lib/report'
-import { fmtBytes, fmtCount } from '../../lib/format'
+import { fmtBytes } from '../../lib/format'
 import { isTypingTarget } from '../../lib/dom'
 import { Button, Empty, LABEL_COLORS, Stars, cx } from '../../components/ui'
 import { forget, putBack, showInTrash } from './actions'
@@ -114,10 +115,10 @@ export function TrashView() {
     }
     const r = await native('menu.popup', {
       items: [
-        { id: 'back', label: target.length > 1 ? `Put Back ${target.length} Photos` : 'Put Back' },
-        { id: 'show', label: 'Show in Trash', enabled: target.length === 1 },
+        { id: 'back', label: target.length > 1 ? t('trash.putBackCount', { count: target.length }) : t('trash.putBack') },
+        { id: 'show', label: t('trash.showInTrash'), enabled: target.length === 1 },
         { type: 'separator' },
-        { id: 'forget', label: 'Remove from List' }
+        { id: 'forget', label: t('trash.removeFromList') }
       ]
     })
     if (r === 'back') void run(() => putBack(target))
@@ -133,33 +134,27 @@ export function TrashView() {
     } else if (e.key === 'Escape') setSel(new Set())
   }
 
-  if (data && !items.length)
-    return (
-      <Empty title="Nothing recently deleted">
-        Photos you move to the Trash from CK Viewer appear here for {KEEP_DAYS} days. Put Back returns the file to its folder with its rating, label, keywords
-        and albums.
-      </Empty>
-    )
+  if (data && !items.length) return <Empty title={t('trash.emptyTitle')}>{t('trash.emptyBody', { days: KEEP_DAYS })}</Empty>
 
   return (
     <div className="flex h-full flex-col outline-none" tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
         <Trash2 size={16} className="text-muted" />
         <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-semibold">Recently Deleted</div>
+          <div className="text-[14px] font-semibold">{t('trash.title')}</div>
           <div className="text-[12px] text-muted">
-            {data ? `${fmtCount(data.total)} ${data.total === 1 ? 'photo' : 'photos'} moved to the Trash in the last ${KEEP_DAYS} days` : 'Loading…'}
-            {sel.size > 0 && ` · ${fmtCount(sel.size)} selected`}
+            {data ? t('trash.summary', { count: data.total, days: KEEP_DAYS }) : t('common.loading')}
+            {sel.size > 0 && t('trash.selected', { count: sel.size })}
           </div>
         </div>
         <Button size="sm" variant="primary" disabled={!chosen.length || busy} onClick={() => void run(() => putBack(chosen))}>
-          <RotateCcw size={12} /> Put Back
+          <RotateCcw size={12} /> {t('trash.putBack')}
         </Button>
         <Button size="sm" disabled={chosen.length !== 1} onClick={() => showInTrash(chosen[0])}>
-          <FolderOpen size={12} /> Show in Trash
+          <FolderOpen size={12} /> {t('trash.showInTrash')}
         </Button>
         <Button size="sm" variant="ghost" disabled={!chosen.length} onClick={() => void forget(chosen)}>
-          <X size={12} /> Remove from List
+          <X size={12} /> {t('trash.removeFromList')}
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4" onClick={(e) => e.target === e.currentTarget && setSel(new Set())}>
@@ -168,7 +163,7 @@ export function TrashView() {
           style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))' }}
           role="listbox"
           aria-multiselectable
-          aria-label="Recently deleted photos"
+          aria-label={t('trash.listLabel')}
         >
           {items.map((it, index) => {
             const left = daysLeft(it.deletedAt, listedAt)
@@ -197,26 +192,18 @@ export function TrashView() {
                 <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-faint tabular">
                   <span title={new Date(it.deletedAt).toLocaleString()}>{fmtAgo(it.deletedAt, listedAt)}</span>
                   <span>·</span>
-                  <span>{left === 1 ? '1 day left' : `${left} days left`}</span>
+                  <span>{t('trash.daysLeft', { count: left })}</span>
                   <span className="flex-1" />
                   <span>{fmtBytes(it.size)}</span>
                 </div>
                 {(it.rating > 0 || it.tagCount > 0 || it.albumCount > 0 || !it.inLibrary) && (
                   <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
                     {it.rating > 0 && <Stars value={it.rating} size={10} />}
-                    {it.tagCount > 0 && (
-                      <span>
-                        {it.tagCount} {it.tagCount === 1 ? 'keyword' : 'keywords'}
-                      </span>
-                    )}
-                    {it.albumCount > 0 && (
-                      <span>
-                        {it.albumCount} {it.albumCount === 1 ? 'album' : 'albums'}
-                      </span>
-                    )}
+                    {it.tagCount > 0 && <span>{t('trash.keywords', { count: it.tagCount })}</span>}
+                    {it.albumCount > 0 && <span>{t('trash.albums', { count: it.albumCount })}</span>}
                     {!it.inLibrary && (
-                      <span className="text-warn" title="Its library folder was removed; Put Back restores the file only">
-                        not in library
+                      <span className="text-warn" title={t('trash.notInLibraryHint')}>
+                        {t('trash.notInLibrary')}
                       </span>
                     )}
                   </div>

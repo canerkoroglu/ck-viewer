@@ -47,7 +47,7 @@ export const feature: FeatureModule = {
   id: 'llm',
   inspector: [{ order: 35, Component: AiDescriptionPanel }],
   browseHeaders: [{ order: 20, Component: CollectionSummaryHeader }],
-  settings: [{ order: 60, title: 'AI Providers', Component: ProvidersSettings }],
+  settings: [{ order: 60, title: 'AI Providers', label: 'llm.settingsTitle', Component: ProvidersSettings }],
   commands: {
     'ai-describe': () => runOnSelection('describe'),
     'ai-suggest-tags': () => runOnSelection('tags'),

@@ -1,6 +1,7 @@
 import { useState, type DragEvent, type ReactNode } from 'react'
 import { BookImage, Folder, FolderPlus, Hash, Plus, Save, Sparkles } from 'lucide-react'
 import type { AlbumDTO, SmartAlbumDTO, TagDTO } from '@shared/contract/tags'
+import { t } from '@shared/i18n'
 import { native, rpc } from '../../lib/rpc'
 import { useApp } from '../../stores/app'
 import { SidebarAction, SidebarItem, SidebarSection } from '../../components/Sidebar'
@@ -149,9 +150,9 @@ export function AlbumsSection() {
   const add = async () => {
     const r = await native('menu.popup', {
       items: [
-        { id: 'album', label: 'New Album…' },
-        { id: 'album-sel', label: 'New Album with Selection…' },
-        { id: 'folder', label: 'New Album Folder…' }
+        { id: 'album', label: t('organize.menu.newAlbum') },
+        { id: 'album-sel', label: t('organize.menu.newAlbumWithSelection') },
+        { id: 'folder', label: t('organize.menu.newAlbumFolder') }
       ]
     })
     if (r === 'album' || r === 'album-sel') await newAlbum('album', null, r === 'album-sel')
@@ -159,9 +160,9 @@ export function AlbumsSection() {
   }
   return (
     <SidebarSection
-      title="Albums"
+      title={t('organize.sidebar.albums')}
       actions={
-        <IconButton label="New album" onClick={() => void add()} className="h-5 w-5">
+        <IconButton label={t('organize.sidebar.newAlbum')} onClick={() => void add()} className="h-5 w-5">
           <FolderPlus size={13} />
         </IconButton>
       }
@@ -176,7 +177,7 @@ export function AlbumsSection() {
         {(kids.get(null) ?? []).map((a) => (
           <AlbumNode key={a.id} a={a} depth={0} kids={kids} smartIn={smartIn} />
         ))}
-        {!albums.length && <SidebarAction icon={<Plus size={14} />} label="New album…" onClick={() => void newAlbum('album')} />}
+        {!albums.length && <SidebarAction icon={<Plus size={14} />} label={t('organize.sidebar.newAlbumAction')} onClick={() => void newAlbum('album')} />}
       </div>
     </SidebarSection>
   )
@@ -188,15 +189,15 @@ export function SmartSection() {
   const top = smart.filter((s) => s.parentAlbumId === null)
   return (
     <SidebarSection
-      title="Smart Albums"
+      title={t('organize.sidebar.smartAlbums')}
       actions={
         <>
           {canSave && (
-            <IconButton label="Save current search as smart album" onClick={() => void saveCurrentSearch()} className="h-5 w-5">
+            <IconButton label={t('organize.sidebar.saveSearch')} onClick={() => void saveCurrentSearch()} className="h-5 w-5">
               <Save size={13} />
             </IconButton>
           )}
-          <IconButton label="New smart album" onClick={() => openSmartEditor()} className="h-5 w-5">
+          <IconButton label={t('organize.sidebar.newSmart')} onClick={() => openSmartEditor()} className="h-5 w-5">
             <Plus size={13} />
           </IconButton>
         </>
@@ -205,32 +206,32 @@ export function SmartSection() {
       {top.map((s) => (
         <SmartItem key={s.id} s={s} depth={0} />
       ))}
-      {!smart.length && <SidebarAction icon={<Plus size={14} />} label="New smart album…" onClick={() => openSmartEditor()} />}
+      {!smart.length && <SidebarAction icon={<Plus size={14} />} label={t('organize.sidebar.newSmartAction')} onClick={() => openSmartEditor()} />}
     </SidebarSection>
   )
 }
 
 // Tags ---------------------------------------------------------------------------------------------
 
-function TagNode({ t, depth, kids }: { t: TagDTO; depth: number; kids: Map<number | null, TagDTO[]> }) {
-  const [open, toggle] = useOpen(`tag.${t.id}`)
-  const children = kids.get(t.id) ?? []
+function TagNode({ tag, depth, kids }: { tag: TagDTO; depth: number; kids: Map<number | null, TagDTO[]> }) {
+  const [open, toggle] = useOpen(`tag.${tag.id}`)
+  const children = kids.get(tag.id) ?? []
   return (
     <>
-      <DragRow type={TAG_DRAG_TYPE} id={t.id} accept onDropId={(child) => void attempt(() => rpc('tags.move', { id: child, parentId: t.id }))}>
+      <DragRow type={TAG_DRAG_TYPE} id={tag.id} accept onDropId={(child) => void attempt(() => rpc('tags.move', { id: child, parentId: tag.id }))}>
         <SidebarItem
-          icon={t.color ? <span className="h-2.5 w-2.5 rounded-full" style={{ background: t.color }} /> : <Hash size={13} />}
-          label={t.name}
-          count={t.count || null}
+          icon={tag.color ? <span className="h-2.5 w-2.5 rounded-full" style={{ background: tag.color }} /> : <Hash size={13} />}
+          label={tag.name}
+          count={tag.count || null}
           depth={depth}
-          source={{ kind: 'tag', id: t.id }}
+          source={{ kind: 'tag', id: tag.id }}
           expander={children.length ? { open, toggle } : null}
-          onDropPhotos={(ids) => void applyTagToIds(t, ids)}
-          onContextMenu={() => void tagMenu(t)}
-          dim={!t.exportable}
+          onDropPhotos={(ids) => void applyTagToIds(tag, ids)}
+          onContextMenu={() => void tagMenu(tag)}
+          dim={!tag.exportable}
         />
       </DragRow>
-      {open && children.map((c) => <TagNode key={c.id} t={c} depth={depth + 1} kids={kids} />)}
+      {open && children.map((c) => <TagNode key={c.id} tag={c} depth={depth + 1} kids={kids} />)}
     </>
   )
 }
@@ -240,9 +241,9 @@ export function TagsSection() {
   const kids = childrenOf(tags)
   return (
     <SidebarSection
-      title="Tags"
+      title={t('organize.tags')}
       actions={
-        <IconButton label="New tag" onClick={() => void newTag()} className="h-5 w-5">
+        <IconButton label={t('organize.sidebar.newTag')} onClick={() => void newTag()} className="h-5 w-5">
           <Plus size={13} />
         </IconButton>
       }
@@ -254,11 +255,11 @@ export function TagsSection() {
           if (raw) void attempt(() => rpc('tags.move', { id: Number(raw), parentId: null }))
         }}
       >
-        {(kids.get(null) ?? []).map((t) => (
-          <TagNode key={t.id} t={t} depth={0} kids={kids} />
+        {(kids.get(null) ?? []).map((tag) => (
+          <TagNode key={tag.id} tag={tag} depth={0} kids={kids} />
         ))}
       </div>
-      <SidebarItem icon={<Hash size={13} />} label="Manage Tags…" view="tags" />
+      <SidebarItem icon={<Hash size={13} />} label={t('organize.sidebar.manageTags')} view="tags" />
     </SidebarSection>
   )
 }

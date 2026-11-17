@@ -10,45 +10,17 @@ import { useApp } from '../../stores/app'
 import { Button, Input } from '../../components/ui'
 import { Badge, Field, Group } from './parts'
 import { setSetting } from './useSettings'
+import { t } from '@shared/i18n'
 
 /** Settings › Maintenance › Caches (SYS-04): disk use per kind, size caps, clear per kind, cache folder. */
 
-const INFO: Record<CacheKind, { label: string; description: string; cap?: SettingsKey; clearDetail: string }> = {
-  thumbnails: {
-    label: 'Thumbnails',
-    description: 'Grid tiles (thumbs.sqlite). Oldest are removed above the cap and re-rendered when you scroll to them.',
-    cap: 'cache.thumbsGB',
-    clearDetail: 'Thumbnails are rendered again from your originals as you browse; scrolling large folders is slower until then.'
-  },
-  previews: {
-    label: 'Previews',
-    description: 'Screen-sized images for the viewer and Quick Look.',
-    cap: 'cache.previewsGB',
-    clearDetail: 'Previews are rendered again when you open photos.'
-  },
-  full: {
-    label: 'Full-resolution renders',
-    description: 'RAW, HEIC and other formats decoded at full size for 100 % zoom.',
-    cap: 'media.fullCacheGB',
-    clearDetail: 'Full-size renders are made again when you zoom in.'
-  },
-  proxies: {
-    label: 'Video proxies',
-    description: 'Playable copies of videos the viewer cannot play directly.',
-    cap: 'media.proxyCacheGB',
-    clearDetail: 'Videos are converted again the next time you play them.'
-  },
-  faceCrops: {
-    label: 'Face thumbnails',
-    description: 'Small face crops shown in People.',
-    clearDetail: 'Face thumbnails are cut again from the photos when People is shown.'
-  },
-  embeddings: {
-    label: 'AI embeddings',
-    description: 'Semantic-search and face-recognition vectors (vectors.sqlite). Needed for search by description and to recognise people.',
-    clearDetail:
-      'Semantic search and face recognition stop working until every photo has been analysed again, which runs in the background and can take hours for a large library. Names you gave people and confirmed faces are kept.'
-  }
+const INFO: Record<CacheKind, { cap?: SettingsKey }> = {
+  thumbnails: { cap: 'cache.thumbsGB' },
+  previews: { cap: 'cache.previewsGB' },
+  full: { cap: 'media.fullCacheGB' },
+  proxies: { cap: 'media.proxyCacheGB' },
+  faceCrops: {},
+  embeddings: {}
 }
 
 /** GB cap field, committed on blur / Enter. */
@@ -67,7 +39,7 @@ function CapInput({ k, value, onSaved }: { k: SettingsKey; value: number; onSave
   }
   return (
     <label className="flex items-center gap-1 text-[12px] text-muted">
-      Cap
+      {t('settings.caches.cap')}
       <Input
         type="number"
         min={0.5}
@@ -75,12 +47,12 @@ function CapInput({ k, value, onSaved }: { k: SettingsKey; value: number; onSave
         step={0.5}
         className="w-16 text-right"
         value={v}
-        aria-label={`${k} cap in GB`}
+        aria-label={t('settings.caches.capLabel', { key: k })}
         onChange={(e) => setV(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => e.key === 'Enter' && commit()}
       />
-      GB
+      {t('settings.caches.gb')}
     </label>
   )
 }
@@ -96,18 +68,17 @@ export function CachesSettings() {
   }, [load])
 
   const clear = async (kind: CacheKind) => {
-    const info = INFO[kind]
     const c = await native('dialog.confirm', {
-      message: `Clear ${info.label.toLowerCase()}?`,
-      detail: info.clearDetail,
-      buttons: [`Clear ${info.label}`, 'Cancel'],
+      message: t(`settings.caches.clearConfirms.${kind}`),
+      detail: t(`settings.caches.clearDetails.${kind}`),
+      buttons: [t(`settings.caches.clearButtons.${kind}`), t('common.cancel')],
       destructive: true
     })
     if (c !== 0) return
     setBusy(kind)
     try {
       setStats(await rpc('cache.clear', { kind }))
-      useApp.getState().toast(`${info.label} cleared`, 'success')
+      useApp.getState().toast(t(`settings.caches.cleared.${kind}`), 'success')
     } catch (e) {
       toastError(e, 'cache.clear')
     } finally {
@@ -134,14 +105,14 @@ export function CachesSettings() {
   return (
     <>
       <Group
-        title="Caches"
+        title={t('settings.caches.title')}
         right={
           <Button size="sm" variant="ghost" onClick={load}>
-            Refresh
+            {t('settings.caches.refresh')}
           </Button>
         }
       >
-        {!stats && <Field label="Measuring…" />}
+        {!stats && <Field label={t('settings.caches.measuring')} />}
         {stats?.map((s) => {
           const info = INFO[s.kind]
           return (
@@ -149,14 +120,14 @@ export function CachesSettings() {
               key={s.kind}
               label={
                 <span className="flex items-center gap-2">
-                  {info.label}
+                  {t(`settings.caches.kinds.${s.kind}`)}
                   <span className="text-[12px] text-muted tabular">
                     {fmtBytes(s.bytes)}
                     {s.items !== null && ` · ${fmtCount(s.items)}`}
                   </span>
                 </span>
               }
-              description={info.description}
+              description={t(`settings.caches.descriptions.${s.kind}`)}
             >
               {info.cap && s.capGB !== null && <CapInput k={info.cap} value={s.capGB} onSaved={load} />}
               <Button
@@ -165,39 +136,36 @@ export function CachesSettings() {
                 disabled={busy !== null || !s.bytes}
                 onClick={() => void clear(s.kind)}
               >
-                {busy === s.kind ? 'Clearing…' : 'Clear…'}
+                {t(busy === s.kind ? 'settings.caches.clearing' : 'settings.caches.clear')}
               </Button>
             </Field>
           )
         })}
       </Group>
-      <Group title="Cache location">
+      <Group title={t('settings.caches.location')}>
         <Field
           label={
             <span className="flex items-center gap-2">
               <span className="min-w-0 truncate font-mono text-[12px]" title={loc?.active}>
                 {loc?.active ?? '…'}
               </span>
-              {loc?.fallback && <Badge tone="warn">Chosen folder unavailable</Badge>}
+              {loc?.fallback && <Badge tone="warn">{t('settings.caches.unavailable')}</Badge>}
             </span>
           }
           description={
             <>
-              Changing the folder takes effect the next time CK Viewer starts. The new folder starts empty: thumbnails and previews are rebuilt as you browse,
-              and the old cache is deleted at that start (nothing is copied). Map tiles and AI embeddings stay in the app’s own folder.
-              {pending && <span className="mt-1 block text-warn">From the next start: {loc.next}</span>}
-              {loc?.fallback && (
-                <span className="mt-1 block text-warn">The chosen folder ({loc.next}) could not be used at launch, so the default is in use.</span>
-              )}
+              {t('settings.caches.locationDesc')}
+              {pending && <span className="mt-1 block text-warn">{t('settings.caches.nextStart', { path: loc.next })}</span>}
+              {loc?.fallback && <span className="mt-1 block text-warn">{t('settings.caches.fallback', { path: loc.next })}</span>}
             </>
           }
         >
           <Button size="sm" onClick={() => void choose()}>
-            <FolderOpen size={12} /> Choose…
+            <FolderOpen size={12} /> {t('settings.caches.choose')}
           </Button>
           {loc && !loc.isDefault && (
             <Button size="sm" variant="ghost" onClick={() => void reset()}>
-              <RotateCcw size={12} /> Use Default
+              <RotateCcw size={12} /> {t('settings.caches.useDefault')}
             </Button>
           )}
         </Field>

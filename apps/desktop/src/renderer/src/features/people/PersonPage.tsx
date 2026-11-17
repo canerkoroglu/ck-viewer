@@ -9,7 +9,8 @@ import { act, personPhotos, useLive, useMergeSuggestions, useSummary } from './d
 import { FaceThumb, MergeSuggestions } from './parts'
 import { FaceGrid } from './FaceGrid'
 import { personMenu } from './PeopleHome'
-import { ageText, localNow } from './logic'
+import { ageText, localNow, pct } from './logic'
+import { t } from '@shared/i18n'
 
 /** Person page (UI_UX §4.6): header (key face, name, birthday + age) + merge suggestions + Photos | Faces | Suggestions. */
 
@@ -46,28 +47,29 @@ export function PersonPage() {
     setName(p?.name ?? '')
     setBirth(p?.birthDate ?? '')
   }
-  if (!id) return <Empty title="No person selected" />
+  if (!id) return <Empty title={t('people.person.noneSelected')} />
   if (!p) return null
   const age = ageText(p.birthDate, localNow())
   const saveName = () => {
     const n = name.trim()
-    if (n && n !== p.name) void act(() => rpc('people.update', { id: p.id, name: n }), `Renamed to “${n}”`)
+    if (n && n !== p.name) void act(() => rpc('people.update', { id: p.id, name: n }), t('people.toast.renamed', { name: n }))
     else setName(p.name)
   }
   const saveBirth = () => {
     const v = birth.trim()
     if (v === (p.birthDate ?? '')) return
     if (v && !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(v)) return setBirth(p.birthDate ?? '')
-    void act(() => rpc('people.update', { id: p.id, birthDate: v || null }), 'Birthday saved')
+    void act(() => rpc('people.update', { id: p.id, birthDate: v || null }), t('people.toast.birthdaySaved'))
   }
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-4 border-b border-line px-5 py-4">
-        <FaceThumb faceId={p.coverFaceId} size={72} title="Key face — select one of the faces below and choose “Use as Key Face”" />
+        <FaceThumb faceId={p.coverFaceId} size={72} title={t('people.person.keyFaceTitle')} />
         <div className="min-w-0 flex-1">
           <input
             value={name}
-            aria-label="Name"
+            id="person-name"
+            aria-label={t('people.person.name')}
             onChange={(e) => setName(e.target.value)}
             onBlur={saveName}
             onKeyDown={(e) => {
@@ -78,14 +80,12 @@ export function PersonPage() {
             className="w-full bg-transparent text-[18px] font-semibold outline-none focus:underline"
           />
           <div className="mt-1 flex items-center gap-3 text-[12px] text-muted">
-            <span className="tabular">
-              {fmtCount(p.photoCount)} photos · {fmtCount(p.faceCount)} faces
-            </span>
+            <span className="tabular">{t('people.person.counts', { photos: fmtCount(p.photoCount), faces: fmtCount(p.faceCount) })}</span>
             <label className="flex items-center gap-1.5">
-              Born
+              {t('people.person.born')}
               <Input
                 value={birth}
-                placeholder="YYYY-MM-DD"
+                placeholder={t('people.person.birthPlaceholder')}
                 onChange={(e) => setBirth(e.target.value)}
                 onBlur={saveBirth}
                 onKeyDown={(e) => {
@@ -95,19 +95,19 @@ export function PersonPage() {
                 className="h-6 w-28 text-[12px]"
               />
             </label>
-            {age && <span className="tabular">age {age}</span>}
-            {p.hidden && <span className="text-warn">Hidden</span>}
+            {age && <span className="tabular">{t('people.person.age', { age })}</span>}
+            {p.hidden && <span className="text-warn">{t('people.person.hidden')}</span>}
           </div>
         </div>
         <Button onClick={() => personPhotos(p)}>
-          <Images size={13} /> Photos
+          <Images size={13} /> {t('people.person.photos')}
         </Button>
         {p.suggestions > 0 && (
-          <Button variant="primary" onClick={() => go({ view: 'review', label: 'Review Suggestions', params: { personId: p.id } })}>
-            <UserRoundSearch size={13} /> Review {p.suggestions}
+          <Button variant="primary" onClick={() => go({ view: 'review', label: t('people.nav.reviewSuggestions'), params: { personId: p.id } })}>
+            <UserRoundSearch size={13} /> {t('people.person.review', { count: p.suggestions })}
           </Button>
         )}
-        <Button variant="ghost" onClick={() => void personMenu(p, () => document.querySelector<HTMLInputElement>('input[aria-label="Name"]')?.focus())}>
+        <Button variant="ghost" onClick={() => void personMenu(p, () => document.querySelector<HTMLInputElement>('#person-name')?.focus())}>
           •••
         </Button>
       </header>
@@ -115,11 +115,11 @@ export function PersonPage() {
       <div className="flex items-center gap-3 px-5 py-2">
         <Tabs
           value={tab}
-          onChange={(t) => (t === 'photos' ? personPhotos(p) : setTab(t))}
+          onChange={(id) => (id === 'photos' ? personPhotos(p) : setTab(id))}
           tabs={[
-            { id: 'photos', label: `Photos (${fmtCount(p.photoCount)})` },
-            { id: 'faces', label: `Faces (${fmtCount(faces.total)})` },
-            { id: 'suggestions', label: `Suggestions (${fmtCount(sugg.total)})` }
+            { id: 'photos', label: t('people.person.tabPhotos', { count: fmtCount(p.photoCount) }) },
+            { id: 'faces', label: t('people.person.tabFaces', { count: fmtCount(faces.total) }) },
+            { id: 'suggestions', label: t('people.person.tabSuggestions', { count: fmtCount(sugg.total) }) }
           ]}
         />
         <div className="flex-1" />
@@ -129,11 +129,11 @@ export function PersonPage() {
             onClick={() =>
               void act(
                 () => rpc('people.acceptAbove', { personId: p.id, minConfidence: summary.acceptThreshold }),
-                (n) => `Accepted ${n} suggestions`
+                (n) => t('people.toast.acceptedSuggestions', { count: n })
               )
             }
           >
-            Accept all ≥ {Math.round(summary.acceptThreshold * 100)}%
+            {t('people.person.acceptAll', { pct: pct(summary.acceptThreshold) })}
           </Button>
         )}
       </div>
@@ -150,24 +150,26 @@ export function PersonPage() {
                     size="sm"
                     onClick={() => {
                       clear()
-                      void act(() => rpc('people.update', { id: p.id, coverFaceId: selected[0] }), 'Key face changed')
+                      void act(() => rpc('people.update', { id: p.id, coverFaceId: selected[0] }), t('people.toast.keyFaceChanged'))
                     }}
                   >
-                    Use as Key Face
+                    {t('people.person.useAsKeyFace')}
                   </Button>
                 )
               }
             />
             {faces.total > faces.items.length && (
               <div className="mt-4 flex justify-center">
-                <Button onClick={() => setMore({ id, limit: limit + PAGE })}>Show more ({fmtCount(faces.total - faces.items.length)})</Button>
+                <Button onClick={() => setMore({ id, limit: limit + PAGE })}>
+                  {t('people.person.showMore', { count: fmtCount(faces.total - faces.items.length) })}
+                </Button>
               </div>
             )}
           </>
         ) : sugg.items.length ? (
           <FaceGrid faces={sugg.items} personId={p.id} actions={['confirm', 'reject', 'move', 'ignore']} />
         ) : (
-          <Empty title="No suggestions">Faces that look like {p.name} appear here for review.</Empty>
+          <Empty title={t('people.person.noSuggestions')}>{t('people.person.noSuggestionsBody', { name: p.name })}</Empty>
         )}
       </div>
     </div>

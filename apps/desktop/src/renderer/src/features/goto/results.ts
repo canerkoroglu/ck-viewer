@@ -2,6 +2,7 @@ import type { FolderHitDTO, ResolvePathDTO } from '@shared/contract'
 import type { Source } from '@shared/query'
 import type { RootDTO } from '@shared/types'
 import { foldKey, looksLikePath, prepareQuery, scoreFolder } from '@shared/folders'
+import { t } from '@shared/i18n'
 import type { ViewKey } from '../../stores/session'
 import { parseYearQuery } from './logic'
 import { monthLabel, type SavedRef, type SavedSearch } from './saved'
@@ -84,9 +85,8 @@ export interface ItemsInput {
 }
 
 const GROUP_ORDER: readonly Group[] = ['Path', 'Date', 'Search', 'Folder', 'Album', 'Smart Album', 'Person', 'Event', 'Place', 'Tag']
-const SAVE_LABEL = 'Save current search…'
+// Typed "save current search" / "bookmark" find the save row; English aliases work in every locale.
 const SAVE_KEYS = [foldKey('save current search'), foldKey('bookmark')]
-const SAVED_HEAD = 'Saved searches'
 /** Ranking bonus for destinations picked recently. */
 const RECENT_BOOST = 120
 const MAX_RESULTS = 60
@@ -111,7 +111,7 @@ function saveItem(ctx: SaveContext, score: number, section?: string): Item {
   return {
     key: 'save-search',
     group: 'Search',
-    label: SAVE_LABEL,
+    label: t('goto.saveCurrent'),
     sub: ctx.sub,
     view: 'browse',
     source: ctx.source,
@@ -134,7 +134,7 @@ export function liveRecent(recent: Dest[], data: Loaded, loaded: boolean): Dest[
 /** Empty query: Recent, Library folders (roots not already recent), Saved searches. */
 function emptyItems(recent: Dest[], data: Loaded, save: SaveContext | null): Item[] {
   // Saved searches have their own section, so they are not repeated under Recent.
-  const rec: Item[] = recent.filter((d) => !d.saved).map((d, i) => ({ ...d, score: 0, section: i === 0 ? 'Recent' : undefined }))
+  const rec: Item[] = recent.filter((d) => !d.saved).map((d, i) => ({ ...d, score: 0, section: i === 0 ? t('goto.section.recent') : undefined }))
   const seen = new Set(rec.map((r) => r.key))
   let firstRoot = true
   for (const r of data.roots) {
@@ -150,12 +150,13 @@ function emptyItems(recent: Dest[], data: Loaded, save: SaveContext | null): Ite
       source: { kind: 'root', id: r.id },
       score: 0,
       icon: 'root',
-      section: firstRoot && rec.length ? 'Library folders' : undefined
+      section: firstRoot && rec.length ? t('goto.section.libraryFolders') : undefined
     })
     firstRoot = false
   }
-  if (save) rec.push(saveItem(save, 0, SAVED_HEAD))
-  data.searches.forEach((c, i) => rec.push(candItem(c, 0, i === 0 && !save ? SAVED_HEAD : undefined)))
+  const savedHead = t('goto.section.saved')
+  if (save) rec.push(saveItem(save, 0, savedHead))
+  data.searches.forEach((c, i) => rec.push(candItem(c, 0, i === 0 && !save ? savedHead : undefined)))
   return rec
 }
 
@@ -168,8 +169,8 @@ function pathItems(text: string, path: ItemsInput['path']): Item[] {
       {
         ...folderDest(r.target),
         key: `path:${r.target.folderId}`,
-        label: r.exact ? r.target.label : `${r.target.label} (closest catalogued folder)`,
-        sub: r.exact ? r.target.path : `${r.target.path} — “${r.rest}” is not in the library`,
+        label: r.exact ? r.target.label : t('goto.path.closest', { label: r.target.label }),
+        sub: r.exact ? r.target.path : t('goto.path.notInLibrary', { path: r.target.path, rest: r.rest }),
         score: 3000
       }
     ]
@@ -178,7 +179,7 @@ function pathItems(text: string, path: ItemsInput['path']): Item[] {
       {
         key: `add:${r.path}`,
         group: 'Path',
-        label: `Add “${r.path.split('/').pop() || r.path}” to the library`,
+        label: t('goto.path.add', { name: r.path.split('/').pop() || r.path }),
         sub: r.path,
         view: 'browse',
         source: ALL,
@@ -191,7 +192,7 @@ function pathItems(text: string, path: ItemsInput['path']): Item[] {
     {
       key: 'missing',
       group: 'Path',
-      label: r.exists ? 'Not a folder' : 'No such folder',
+      label: r.exists ? t('goto.path.notFolder') : t('goto.path.noSuchFolder'),
       sub: r.path,
       view: 'browse',
       source: ALL,

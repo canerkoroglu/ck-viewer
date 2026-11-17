@@ -1,4 +1,5 @@
 import type { PayloadFields } from '@shared/contract/llm'
+import { t, type MessageKey } from '@shared/i18n'
 import { formatDate } from '../fileops/template'
 
 /**
@@ -26,16 +27,19 @@ export interface PhotoFacts {
 
 export type FieldKey = 'date' | 'camera' | 'tags' | 'text' | 'place' | 'gps' | 'people' | 'filename'
 
-export const FIELD_LABELS: Record<FieldKey, string> = {
-  date: 'Capture date (month only)',
-  camera: 'Camera model',
-  tags: 'Your tags',
-  text: 'Title and caption',
-  place: 'Place names',
-  gps: 'GPS coordinates',
-  people: 'Person names',
-  filename: 'File names (no folders)'
+export const FIELD_LABELS: Record<FieldKey, MessageKey> = {
+  date: 'core.llm.fields.date',
+  camera: 'core.llm.fields.camera',
+  tags: 'core.llm.fields.tags',
+  text: 'core.llm.fields.text',
+  place: 'core.llm.fields.place',
+  gps: 'core.llm.fields.gps',
+  people: 'core.llm.fields.people',
+  filename: 'core.llm.fields.filename'
 }
+
+/** Display name of a payload field in the active locale (consent dialog, egress log). */
+export const fieldLabel = (k: FieldKey): string => t(FIELD_LABELS[k])
 
 /** Fields enabled for a request, in display order. */
 export function enabledFields(f: PayloadFields): FieldKey[] {

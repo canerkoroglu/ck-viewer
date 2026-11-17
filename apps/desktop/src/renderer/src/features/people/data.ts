@@ -7,6 +7,7 @@ import { undoAction } from '../../lib/actions'
 import { useApp } from '../../stores/app'
 import { dropSummary } from './logic'
 import { useFaceUi } from './store'
+import { t } from '@shared/i18n'
 
 /** Data hooks and shared actions for the people feature. */
 
@@ -63,7 +64,7 @@ export async function act<T>(fn: () => Promise<T>, message: string | ((r: T) => 
     const r = await fn()
     useApp
       .getState()
-      .toast(typeof message === 'string' ? message : message(r), 'success', undoable ? { label: 'Undo', run: () => void undoAction() } : undefined)
+      .toast(typeof message === 'string' ? message : message(r), 'success', undoable ? { label: t('common.undo'), run: () => void undoAction() } : undefined)
     return r
   } catch (e) {
     toastError(e, 'people.action')
@@ -76,7 +77,7 @@ export function openPerson(p: { id: number; name: string }): void {
 }
 
 export function openCluster(id: number): void {
-  useApp.getState().go({ view: 'cluster', label: 'Unknown person', params: { id } })
+  useApp.getState().go({ view: 'cluster', label: t('people.nav.unknownPerson'), params: { id } })
 }
 
 export function personPhotos(p: { id: number; name: string }): void {
@@ -91,10 +92,10 @@ export async function dropOnPerson(p: { id: number; name: string }, photoIds: nu
   try {
     const r = await rpc('people.dropPhotos', { personId: p.id, photoIds })
     const st = useApp.getState()
-    st.toast(dropSummary(p.name, r), 'success', r.assigned ? { label: 'Undo', run: () => void undoAction() } : undefined)
+    st.toast(dropSummary(p.name, r), 'success', r.assigned ? { label: t('common.undo'), run: () => void undoAction() } : undefined)
     if (!r.ambiguous.length) return
     useFaceUi.getState().set({ boxes: true, assignTo: { personId: p.id, name: p.name } })
-    const label = `Pick ${p.name}’s face`
+    const label = t('people.nav.pickFace', { name: p.name })
     st.go({ view: 'browse', source: { kind: 'ids', ids: r.ambiguous, label }, label })
     useApp.getState().set('viewerOpen', true)
     // Picking ends with the viewer (or Escape in the overlay).

@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { useEffect, useState } from 'react'
 import { ImageOff, LayoutGrid } from 'lucide-react'
 import type { AreaPhotosDTO, BBox, ClustersDTO } from '@shared/contract/geo'
@@ -56,7 +57,11 @@ export function AreaStrip({
   const showInGrid = () => {
     const st = useApp.getState()
     const filters = tab === 'area' && area ? withArea(spec.rules ?? null, area) : spec.rules ? and(spec.rules, stripRule(tab, bbox)) : stripRule(tab, bbox)
-    st.go({ view: 'browse', source: spec.source, label: tab === 'area' ? (area ? 'Map area' : 'Photos in this area') : 'Without location' })
+    st.go({
+      view: 'browse',
+      source: spec.source,
+      label: t(tab === 'area' ? (area ? 'map.label.mapArea' : 'map.label.inThisArea') : 'map.label.withoutLocation')
+    })
     st.setFilters(filters)
     st.setSearch(spec.text ?? '')
   }
@@ -68,25 +73,31 @@ export function AreaStrip({
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: 'area', label: `${area ? 'In area' : 'In view'}${tab === 'area' && res ? ` (${fmtCount(res.total)})` : ''}` },
-            { id: 'nogps', label: `No location${tab === 'nogps' && res ? ` (${fmtCount(res.total)})` : ''}` }
+            {
+              id: 'area',
+              label:
+                tab === 'area' && res
+                  ? t(area ? 'map.strip.inAreaCount' : 'map.strip.inViewCount', { count: fmtCount(res.total) })
+                  : t(area ? 'map.strip.inArea' : 'map.strip.inView')
+            },
+            { id: 'nogps', label: tab === 'nogps' && res ? t('map.strip.noLocationCount', { count: fmtCount(res.total) }) : t('map.strip.noLocation') }
           ]}
         />
-        {tab === 'nogps' && <span className="text-[11px] text-faint">Drag photos onto the map to set their location</span>}
+        {tab === 'nogps' && <span className="text-[11px] text-faint">{t('map.strip.dragHint')}</span>}
         <div className="flex-1" />
         {tab === 'area' && (
-          <span className="flex items-center gap-1.5 text-[11px] text-muted" title="A selected area filters the main grid as you draw it">
-            <Toggle checked={live} onChange={onToggleLive} label="Filter grid by area" />
-            Filter grid by area
+          <span className="flex items-center gap-1.5 text-[11px] text-muted" title={t('map.strip.liveHint')}>
+            <Toggle checked={live} onChange={onToggleLive} label={t('map.strip.live')} />
+            {t('map.strip.live')}
           </span>
         )}
         {area && tab === 'area' && (
           <Button size="sm" variant="ghost" onClick={onClearArea}>
-            Clear area
+            {t('map.strip.clearArea')}
           </Button>
         )}
         <Button size="sm" onClick={showInGrid} disabled={!res?.total}>
-          <LayoutGrid size={12} /> Show in Grid
+          <LayoutGrid size={12} /> {t('map.strip.showInGrid')}
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 gap-1.5 overflow-x-auto overflow-y-hidden px-3 pb-2">
@@ -95,12 +106,12 @@ export function AreaStrip({
         ))}
         {res && !res.tiles.length && (
           <div className="flex w-full items-center justify-center gap-2 text-[12px] text-faint">
-            <ImageOff size={14} /> {tab === 'area' ? 'No geotagged photos here' : 'Every photo has a location'}
+            <ImageOff size={14} /> {t(tab === 'area' ? 'map.strip.emptyArea' : 'map.strip.emptyNoLocation')}
           </div>
         )}
         {res && res.total > res.tiles.length && (
           <button onClick={showInGrid} className="flex w-28 shrink-0 items-center justify-center rounded bg-elev text-[12px] text-muted hover:text-fg">
-            +{fmtCount(res.total - res.tiles.length)} more
+            {t('map.strip.more', { count: fmtCount(res.total - res.tiles.length) })}
           </button>
         )}
       </div>

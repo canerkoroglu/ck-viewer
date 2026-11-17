@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type DragEvent } from 'react'
+import { Fragment, useCallback, useEffect, useState, type DragEvent, type ReactNode } from 'react'
 import type { AlbumDTO } from '@shared/contract/tags'
 import type { TileDTO } from '@shared/types'
+import { t, tRich } from '@shared/i18n'
 import { rpc } from '../../lib/rpc'
-import { fmtCount, fmtOffset, fmtTaken } from '../../lib/format'
+import { fmtOffset, fmtTaken } from '../../lib/format'
 import { thumbUrl } from '../../lib/thumb'
 import { selectionCount, selectionDto, useApp } from '../../stores/app'
 import { Button, Input, Sheet, Tabs, cx } from '../../components/ui'
@@ -25,9 +26,9 @@ function PromptSheet({ spec }: { spec: PromptSpec }) {
       width={420}
       footer={
         <>
-          <Button onClick={() => done(null)}>Cancel</Button>
+          <Button onClick={() => done(null)}>{t('common.cancel')}</Button>
           <Button variant="primary" disabled={!v.trim()} onClick={() => done(v.trim())}>
-            {spec.okLabel ?? 'OK'}
+            {spec.okLabel ?? t('common.ok')}
           </Button>
         </>
       }
@@ -108,14 +109,14 @@ function DateShiftSheet() {
   )
   return (
     <Sheet
-      title={`Adjust Date & Time · ${fmtCount(count)} photo${count === 1 ? '' : 's'}`}
+      title={t('organize.dateShift.title', { count })}
       onClose={close}
       width={520}
       footer={
         <>
-          <Button onClick={close}>Cancel</Button>
+          <Button onClick={close}>{t('common.cancel')}</Button>
           <Button variant="primary" disabled={!count || (mode === 'shift' ? delta === 0 : mode === 'set' ? !exact : false)} onClick={() => void apply()}>
-            Adjust
+            {t('organize.dateShift.adjust')}
           </Button>
         </>
       }
@@ -125,9 +126,9 @@ function DateShiftSheet() {
           value={mode}
           onChange={setMode}
           tabs={[
-            { id: 'shift', label: 'Shift by' },
-            { id: 'set', label: 'Set to' },
-            { id: 'zone', label: 'Time zone' }
+            { id: 'shift', label: t('organize.dateShift.shiftBy') },
+            { id: 'set', label: t('organize.dateShift.setTo') },
+            { id: 'zone', label: t('organize.dateShift.timeZone') }
           ]}
         />
       </div>
@@ -137,14 +138,14 @@ function DateShiftSheet() {
             value={sign}
             onChange={(e) => setSign(e.target.value === '-1' ? -1 : 1)}
             className="h-7 rounded-md border border-line bg-bg px-1 text-[13px]"
-            aria-label="Direction"
+            aria-label={t('organize.dateShift.direction')}
           >
-            <option value="1">Later (+)</option>
-            <option value="-1">Earlier (−)</option>
+            <option value="1">{t('organize.dateShift.later')}</option>
+            <option value="-1">{t('organize.dateShift.earlier')}</option>
           </select>
-          {num(d, setD, 'days')}
-          {num(h, setH, 'hours')}
-          {num(m, setM, 'minutes')}
+          {num(d, setD, t('organize.dateShift.days'))}
+          {num(h, setH, t('organize.dateShift.hours'))}
+          {num(m, setM, t('organize.dateShift.minutes'))}
         </div>
       ) : mode === 'zone' ? (
         <div>
@@ -152,9 +153,9 @@ function DateShiftSheet() {
             value={zone}
             onChange={(e) => setZone(e.target.value === 'none' ? 'none' : Number(e.target.value))}
             className="h-7 rounded-md border border-line bg-bg px-1 text-[13px]"
-            aria-label="Time zone offset"
+            aria-label={t('organize.dateShift.zoneAria')}
           >
-            <option value="none">Unknown (remove offset)</option>
+            <option value="none">{t('organize.dateShift.zoneUnknown')}</option>
             {OFFSETS.map((o) => (
               <option key={o} value={o}>
                 {fmtOffset(o)}
@@ -163,29 +164,41 @@ function DateShiftSheet() {
           </select>
           <label className="mt-2 flex items-center gap-2 text-[13px]">
             <input type="checkbox" checked={keepInstant} disabled={zone === 'none'} onChange={(e) => setKeepInstant(e.target.checked)} />
-            Keep the same moment (move the clock time by the zone difference)
+            {t('organize.dateShift.keepInstant')}
           </label>
-          <div className="mt-1 text-[12px] text-faint">
-            Off: the clock time stays and only the zone changes — use this when the camera showed the right local time. Photos without a known zone keep their
-            clock time.
-          </div>
+          <div className="mt-1 text-[12px] text-faint">{t('organize.dateShift.keepInstantHint')}</div>
         </div>
       ) : (
         <div>
-          <Input type="datetime-local" value={exact} onChange={(e) => setExact(e.target.value)} className="w-60" aria-label="Date and time" />
-          {count > 1 && <div className="mt-1 text-[12px] text-warn">All {fmtCount(count)} selected photos will get this exact date and time.</div>}
+          <Input
+            type="datetime-local"
+            value={exact}
+            onChange={(e) => setExact(e.target.value)}
+            className="w-60"
+            aria-label={t('organize.dateShift.dateTimeAria')}
+          />
+          {count > 1 && <div className="mt-1 text-[12px] text-warn">{t('organize.dateShift.setAllWarning', { count })}</div>}
         </div>
       )}
       {taken !== null && (
         <div className="mt-4 text-[13px] text-muted">
-          Focused photo: <span className="text-fg">{fmtTaken(taken)}</span>
-          {takenOffset !== null && ` ${fmtOffset(takenOffset)}`} → <span className="text-fg">{preview === null ? '—' : fmtTaken(preview)}</span>
-          {mode === 'zone' && <span className="text-fg"> {zone === 'none' ? '(no zone)' : fmtOffset(zone)}</span>}
+          {tRich<ReactNode>('organize.dateShift.focused', {
+            before: (
+              <Fragment key="before">
+                <span className="text-fg">{fmtTaken(taken)}</span>
+                {takenOffset !== null && ` ${fmtOffset(takenOffset)}`}
+              </Fragment>
+            ),
+            after: (
+              <Fragment key="after">
+                <span className="text-fg">{preview === null ? '—' : fmtTaken(preview)}</span>
+                {mode === 'zone' && <span className="text-fg"> {zone === 'none' ? t('organize.dateShift.noZone') : fmtOffset(zone)}</span>}
+              </Fragment>
+            )
+          })}
         </div>
       )}
-      <div className="mt-2 text-[12px] text-faint">
-        Only the catalog changes; with sidecar sync the new date is written to the XMP sidecar, never into the original.
-      </div>
+      <div className="mt-2 text-[12px] text-faint">{t('organize.dateShift.catalogOnly')}</div>
     </Sheet>
   )
 }
@@ -225,10 +238,10 @@ function ArrangeSheet({ album }: { album: AlbumDTO }) {
     setOver(null)
     if (moved === null || moved === beforeId) return
     // Optimistic local reorder.
-    const t = tiles.find((x) => x.id === moved)!
+    const tile = tiles.find((x) => x.id === moved)!
     const rest = tiles.filter((x) => x.id !== moved)
     const at = beforeId === null ? rest.length : rest.findIndex((x) => x.id === beforeId)
-    setTiles([...rest.slice(0, at), t, ...rest.slice(at)])
+    setTiles([...rest.slice(0, at), tile, ...rest.slice(at)])
     try {
       await rpc('albums.reorder', { albumId: album.id, photoIds: [moved], beforeId })
     } catch (e) {
@@ -243,36 +256,38 @@ function ArrangeSheet({ album }: { album: AlbumDTO }) {
   }
   return (
     <Sheet
-      title={`Arrange “${album.name}”`}
+      title={t('organize.arrange.title', { name: album.name })}
       onClose={close}
       width={860}
       footer={
         <Button variant="primary" onClick={close}>
-          Done
+          {t('common.done')}
         </Button>
       }
     >
       <div className="mb-2 text-[12px] text-muted">
-        Drag photos to change the album order.{total > ARRANGE_LIMIT && ` Showing the first ${fmtCount(ARRANGE_LIMIT)} of ${fmtCount(total)}.`}
+        {total > ARRANGE_LIMIT ? t('organize.arrange.hintTruncated', { limit: ARRANGE_LIMIT, total }) : t('organize.arrange.hint')}
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-2">
-        {tiles.map((t) => (
+        {tiles.map((tile) => (
           <div
-            key={t.id}
+            key={tile.id}
             draggable
-            onDragStart={() => setDrag(t.id)}
+            onDragStart={() => setDrag(tile.id)}
             onDragEnd={() => (setDrag(null), setOver(null))}
-            onDragOver={(e) => onOver(e, t.id)}
-            onDrop={() => void drop(t.id)}
+            onDragOver={(e) => onOver(e, tile.id)}
+            onDrop={() => void drop(tile.id)}
             className={cx(
               'relative aspect-square overflow-hidden rounded bg-elev',
-              drag === t.id && 'opacity-40',
-              over === t.id && 'ring-2 ring-accent ring-offset-2 ring-offset-panel'
+              drag === tile.id && 'opacity-40',
+              over === tile.id && 'ring-2 ring-accent ring-offset-2 ring-offset-panel'
             )}
-            title={t.name}
+            title={tile.name}
           >
-            <img src={thumbUrl(t.id, 160, t.tv)} alt={t.name} className="h-full w-full object-cover" draggable={false} />
-            {album.coverPhotoId === t.id && <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px]">Cover</span>}
+            <img src={thumbUrl(tile.id, 160, tile.tv)} alt={tile.name} className="h-full w-full object-cover" draggable={false} />
+            {album.coverPhotoId === tile.id && (
+              <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px]">{t('organize.arrange.cover')}</span>
+            )}
           </div>
         ))}
         <div
@@ -283,7 +298,7 @@ function ArrangeSheet({ album }: { album: AlbumDTO }) {
             over === 'end' && 'border-accent text-accent'
           )}
         >
-          Move to end
+          {t('organize.arrange.moveToEnd')}
         </div>
       </div>
     </Sheet>

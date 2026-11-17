@@ -9,6 +9,7 @@ import { act, openPerson, useLive } from './data'
 import { AiChip, FaceThumb, NamePicker } from './parts'
 import { useFaceUi } from './store'
 import { ageText } from './logic'
+import { t } from '@shared/i18n'
 
 /** Inspector "People" panel (order 40): faces in the photo with name / suggestion + confidence and actions. */
 
@@ -25,8 +26,8 @@ function FaceRow({ f }: { f: FaceItemDTO }) {
       onMouseLeave={() => !useApp.getState().viewerOpen && setUi({ hover: null })}
     >
       <button
-        title="Show in viewer"
-        aria-label="Show face in viewer"
+        title={t('people.panel.showInViewer')}
+        aria-label={t('people.panel.showFaceInViewer')}
         onClick={() => {
           setUi({ hover: f.id })
           useApp.getState().set('viewerOpen', true)
@@ -42,7 +43,7 @@ function FaceRow({ f }: { f: FaceItemDTO }) {
               setNaming(false)
               void act(
                 () => rpc('people.assignFaces', r.personId ? { faceIds: [f.id], personId: r.personId } : { faceIds: [f.id], name: r.name }),
-                `Named “${r.name}”`
+                t('people.toast.named', { name: r.name })
               )
             }}
           />
@@ -53,11 +54,11 @@ function FaceRow({ f }: { f: FaceItemDTO }) {
             <button className="truncate text-left text-[13px] hover:underline" onClick={() => openPerson({ id: f.personId!, name: f.personName! })}>
               {f.personName}
             </button>
-            {age && <span className="shrink-0 text-[11px] text-faint">age {age} in this photo</span>}
+            {age && <span className="shrink-0 text-[11px] text-faint">{t('people.panel.ageInPhoto', { age })}</span>}
           </div>
         ) : (
           <button className="text-[13px] text-muted hover:text-fg" onClick={() => setNaming(true)}>
-            Unknown — name…
+            {t('people.panel.unknownName')}
           </button>
         )}
       </div>
@@ -65,34 +66,39 @@ function FaceRow({ f }: { f: FaceItemDTO }) {
         <div className={cx('flex items-center gap-0.5', !open && 'opacity-0 group-hover:opacity-100')}>
           {open && (
             <button
-              title="Confirm"
-              aria-label="Confirm"
+              title={t('people.panel.confirm')}
+              aria-label={t('people.panel.confirm')}
               className="rounded p-0.5 text-ok hover:bg-elev"
-              onClick={() => void act(() => rpc('people.confirmFaces', { faceIds: [f.id] }), `Confirmed “${name}”`)}
+              onClick={() => void act(() => rpc('people.confirmFaces', { faceIds: [f.id] }), t('people.toast.confirmed', { name }))}
             >
               <Check size={13} />
             </button>
           )}
           {(open || f.personId) && (
             <button
-              title={`Not ${name ?? 'this person'}`}
-              aria-label="Reject"
+              title={name ? t('people.panel.notName', { name }) : t('people.panel.notThisPerson')}
+              aria-label={t('people.panel.reject')}
               className="rounded p-0.5 text-err hover:bg-elev"
-              onClick={() => void act(() => rpc('people.rejectFaces', { faceIds: [f.id] }), `Not ${name}`)}
+              onClick={() => void act(() => rpc('people.rejectFaces', { faceIds: [f.id] }), t('people.toast.not', { name }))}
             >
               <X size={13} />
             </button>
           )}
           {f.personId && !open && (
-            <button title="Rename / move" aria-label="Move" className="rounded p-0.5 text-muted hover:bg-elev" onClick={() => setNaming(true)}>
+            <button
+              title={t('people.panel.renameMove')}
+              aria-label={t('people.panel.move')}
+              className="rounded p-0.5 text-muted hover:bg-elev"
+              onClick={() => setNaming(true)}
+            >
               <ScanFace size={13} />
             </button>
           )}
           <button
-            title="Ignore face"
-            aria-label="Ignore"
+            title={t('people.panel.ignoreFace')}
+            aria-label={t('people.panel.ignore')}
             className="rounded p-0.5 text-muted hover:bg-elev"
-            onClick={() => void act(() => rpc('people.ignoreFaces', { faceIds: [f.id], ignored: true }), 'Face ignored')}
+            onClick={() => void act(() => rpc('people.ignoreFaces', { faceIds: [f.id], ignored: true }), t('people.toast.faceIgnored'))}
           >
             <EyeOff size={13} />
           </button>
@@ -110,23 +116,21 @@ export function PeoplePanel({ detail, count }: InspectorProps) {
   if (!detail || count > 1) return null
   return (
     <Section
-      title={`People${faces.length ? ` · ${faces.length}` : ''}`}
+      title={faces.length ? t('people.panel.titleCount', { count: faces.length }) : t('people.panel.title')}
       right={
         <button
           className={cx('text-[11px]', boxes ? 'text-accent' : 'text-faint hover:text-fg')}
-          title="Show face boxes in the viewer (⇧F)"
+          title={t('people.panel.boxesTitle')}
           onClick={() => setUi({ boxes: !boxes })}
         >
-          Boxes
+          {t('people.panel.boxes')}
         </button>
       }
     >
       {faces.length ? (
         faces.map((f) => <FaceRow key={f.id} f={f} />)
       ) : (
-        <div className="text-[12px] text-faint">
-          {detail.faceCount === null ? 'Not indexed yet.' : 'No faces found.'} Draw one in the viewer (⇧F, then Add face).
-        </div>
+        <div className="text-[12px] text-faint">{detail.faceCount === null ? t('people.panel.notIndexed') : t('people.panel.noFaces')}</div>
       )}
     </Section>
   )

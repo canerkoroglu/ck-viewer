@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ScanSearch, Sparkles, X } from 'lucide-react'
 import { SIMILAR_MIN_SCORE } from '@shared/contract/search'
 import type { Source } from '@shared/query'
+import { t } from '@shared/i18n'
 import { fmtCount } from '../../lib/format'
 import { rpc } from '../../lib/rpc'
 import { logged, reportError } from '../../lib/report'
@@ -87,9 +88,9 @@ function Clear() {
       size="sm"
       variant="ghost"
       className="ml-auto"
-      onClick={() => useApp.getState().go({ view: 'browse', source: { kind: 'builtin', key: 'all' }, label: 'All Photos' })}
+      onClick={() => useApp.getState().go({ view: 'browse', source: { kind: 'builtin', key: 'all' }, label: t('search.allPhotos') })}
     >
-      <X size={12} /> Clear
+      <X size={12} /> {t('common.clear')}
     </Button>
   )
 }
@@ -103,23 +104,13 @@ function SemanticHeader({ src }: { src: Extract<Source, { kind: 'semantic' }> })
     <Frame>
       <span className="flex items-center gap-1.5">
         <Sparkles size={14} className="text-accent" />
-        <span className="text-muted">Semantic search</span>
-        <span className="font-medium text-fg">“{src.text}”</span>
-        <span className="text-muted">· {fmtCount(total)} matches</span>
+        <span className="text-muted">{t('search.header.semantic')}</span>
+        <span className="font-medium text-fg">{t('search.quoted', { text: src.text })}</span>
+        <span className="text-muted">{t('search.header.matches', { count: fmtCount(total) })}</span>
       </span>
-      <Slider
-        label="Relevance"
-        value={value}
-        min={0}
-        max={0.25}
-        step={0.005}
-        onChange={change}
-        hint="Hide results below this image–text similarity. Lower shows more, looser matches."
-      />
+      <Slider label={t('search.header.relevance')} value={value} min={0} max={0.25} step={0.005} onChange={change} hint={t('search.header.relevanceHint')} />
       {partial && (
-        <span className="text-[12px] text-warn">
-          Indexed {fmtCount(status.indexed)} of {fmtCount(status.total)} photos — results grow as indexing continues
-        </span>
+        <span className="text-[12px] text-warn">{t('search.header.partial', { indexed: fmtCount(status.indexed), total: fmtCount(status.total) })}</span>
       )}
       <Clear />
     </Frame>
@@ -154,33 +145,31 @@ function SimilarHeader({ src }: { src: Extract<Source, { kind: 'similar' }> }) {
       <span className="flex items-center gap-2">
         <img src={thumbUrl(refs[0], 160, tv)} alt="" className="h-7 w-7 rounded object-cover" />
         <ScanSearch size={14} className="text-accent" />
-        <span className="font-medium text-fg">{label ?? (refs.length > 1 ? `Similar to ${refs.length} photos` : 'Similar photos')}</span>
-        <span className="text-muted">· {fmtCount(total)} photos</span>
+        <span className="font-medium text-fg">
+          {label ?? (refs.length > 1 ? t('search.header.similarTo', { count: refs.length }) : t('search.header.similarPhotos'))}
+        </span>
+        <span className="text-muted">{t('search.header.photos', { count: fmtCount(total) })}</span>
         {mode && (
           <span
             className={cx(
               'flex items-center gap-1 rounded border border-dashed px-1.5 text-[11px]',
               mode === 'embedding' ? 'border-accent/60 text-accent' : 'border-line text-muted'
             )}
-            title={
-              mode === 'embedding'
-                ? 'Ranked by SigLIP 2 image embeddings (content and composition)'
-                : 'Ranked by perceptual hash and colour (turn on semantic search for content-aware results)'
-            }
+            title={mode === 'embedding' ? t('search.header.rankedEmbedding') : t('search.header.rankedVisual')}
           >
             {mode === 'embedding' && <Sparkles size={10} />}
-            {mode === 'embedding' ? 'AI similarity' : 'Visual similarity'}
+            {mode === 'embedding' ? t('search.header.aiSimilarity') : t('search.header.visualSimilarity')}
           </span>
         )}
       </span>
       <Slider
-        label="Similarity"
+        label={t('search.header.similarity')}
         value={value}
         min={mode === 'visual' ? 0.6 : 0.3}
         max={mode === 'visual' ? 1 : 0.99}
         step={0.01}
         onChange={change}
-        hint="Hide photos less similar than this."
+        hint={t('search.header.similarityHint')}
       />
       <Clear />
     </Frame>

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { Settings } from '@shared/contract'
+import { t } from '@shared/i18n'
 import { rpc } from '../lib/rpc'
 import { reportError } from '../lib/report'
 import { tiles } from '../lib/tiles'
@@ -93,7 +94,7 @@ export function useBoot() {
       const start = takeReloadStart() ?? s?.['app.startScreen'] ?? 'last'
       const plan = startupPlan(start, parseSession(localStorage.getItem(SESSION_KEY)))
       if (plan?.kind === 'session') st.restoreSession(plan.snap)
-      else if (plan?.kind === 'memories') st.go({ view: 'memories', label: 'For You' }, false)
+      else if (plan?.kind === 'memories') st.go({ view: 'memories', label: t('shell.nav.forYou') }, false)
       st.set('booted', true)
       void openPending()
     })()

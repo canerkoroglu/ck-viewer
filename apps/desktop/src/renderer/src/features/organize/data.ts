@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import type { AlbumDTO, SmartAlbumDTO, TagDTO } from '@shared/contract/tags'
 import type { RuleNode } from '@shared/query'
 import type { MutationResult } from '@shared/contract'
+import { t } from '@shared/i18n'
 import { onEvent, rpc } from '../../lib/rpc'
 import { undoAction } from '../../lib/actions'
 import { logged, toastError } from '../../lib/report'
@@ -49,7 +50,7 @@ export function childrenOf<T extends { parentId: number | null }>(items: T[]): M
 }
 
 export function toast(message: string, kind: 'info' | 'error' | 'success' = 'info', undoable = false): void {
-  useApp.getState().toast(message, kind, undoable ? { label: 'Undo', run: () => void undoAction() } : undefined)
+  useApp.getState().toast(message, kind, undoable ? { label: t('common.undo'), run: () => void undoAction() } : undefined)
 }
 
 /** Run a mutation and toast its result (with Undo) or error. */
@@ -132,7 +133,7 @@ export function promptText(spec: Omit<PromptSpec, 'resolve'>): Promise<string | 
 export const EMPTY_RULE: RuleNode = { op: 'and', rules: [{ field: 'rating', cmp: '>=', value: 4 }] }
 
 export function openSmartEditor(draft?: Partial<SmartDraft>): void {
-  useOverlay.getState().set('smart', { name: 'New Smart Album', rule: EMPTY_RULE, parentAlbumId: null, ...draft })
+  useOverlay.getState().set('smart', { name: t('organize.smart.defaultName'), rule: EMPTY_RULE, parentAlbumId: null, ...draft })
 }
 
 /** "Save current search as smart album": converts source + filters + search text in Core. */
@@ -142,7 +143,7 @@ export async function saveCurrentSearch(): Promise<void> {
     rpc('smart.fromQuery', { spec: { source: st.nav.source, rules: st.filters ?? undefined, text: st.search.trim() || undefined } })
   )
   if (!r) return
-  const name = st.search.trim() ? st.search.trim().slice(0, 60) : st.queryLabel || st.nav.label || 'New Smart Album'
+  const name = st.search.trim() ? st.search.trim().slice(0, 60) : st.queryLabel || st.nav.label || t('organize.smart.defaultName')
   openSmartEditor({ name, rule: r.rule, note: r.note })
 }
 

@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { isTypingTarget } from '../../lib/dom'
 import type { MenuItemSpec } from '@shared/native'
+import { t } from '@shared/i18n'
 import type { AlbumDTO, TagDTO } from '@shared/contract/tags'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
@@ -25,7 +26,7 @@ async function applyQuickSlot(n: number): Promise<void> {
   if (!sel) return
   const slots = (await rpc('settings.getAll', {}))['tags.quickSlots']
   const tagId = slots[n - 1]
-  if (!tagId) return toast(`Quick slot ⌥${n} is empty — assign one in the Tag Manager (⌘⇧T)`)
+  if (!tagId) return toast(t('organize.quickSlotEmpty', { slot: n }))
   pushRecentTags([tagId])
   await run(() => rpc('tags.apply', { sel, tagIds: [tagId] }))
 }
@@ -38,7 +39,7 @@ function onKey(e: KeyboardEvent): void {
   const mod = e.metaKey || e.ctrlKey
   if (mod && e.shiftKey && !e.altKey && e.code === 'KeyT') {
     e.preventDefault()
-    st.go({ view: 'tags', label: 'Tags' })
+    st.go({ view: 'tags', label: t('organize.tags') })
     return
   }
   // Alt+1…9: on macOS Option changes e.key ('¡', '™', …), so match the physical key.
@@ -76,17 +77,17 @@ function initPhotoMenu(): void {
       const sub = albumSubmenu(menuAlbums, null)
       return [
         {
-          label: 'Add to Album',
-          submenu: [{ id: 'org:new-album', label: 'New Album with Selection…' }, ...(sub.length ? [{ type: 'separator' as const }, ...sub] : [])]
+          label: t('organize.menu.addToAlbum'),
+          submenu: [{ id: 'org:new-album', label: t('organize.menu.newAlbumWithSelection') }, ...(sub.length ? [{ type: 'separator' as const }, ...sub] : [])]
         },
         ...(inAlbum
           ? [
-              { id: 'org:remove-album', label: `Remove from “${inAlbum.name}”` },
-              { id: 'org:cover', label: 'Make Album Cover' }
+              { id: 'org:remove-album', label: t('organize.menu.removeFrom', { name: inAlbum.name }) },
+              { id: 'org:cover', label: t('organize.menu.makeCover') }
             ]
           : []),
-        { id: 'org:tag', label: 'Add Tag…', accelerator: 'T' },
-        { id: 'org:date', label: 'Adjust Date & Time…' }
+        { id: 'org:tag', label: t('organize.menu.addTag'), accelerator: 'T' },
+        { id: 'org:date', label: t('organize.menu.adjustDate') }
       ]
     },
     async run(id) {
@@ -98,7 +99,8 @@ function initPhotoMenu(): void {
       else if (id === 'org:remove-album' && sel && src.kind === 'album') await run(() => rpc('albums.removePhotos', { albumId: src.id, sel }))
       else if (id === 'org:cover' && src.kind === 'album') {
         const focus = useApp.getState().focusId
-        if (focus !== null && (await attempt(() => rpc('albums.setCover', { id: src.id, photoId: focus }))) !== null) toast('Album cover updated', 'success')
+        if (focus !== null && (await attempt(() => rpc('albums.setCover', { id: src.id, photoId: focus }))) !== null)
+          toast(t('organize.coverUpdated'), 'success')
       } else if (id === 'org:tag') window.dispatchEvent(new Event(FOCUS_TAGS_EVENT))
       else if (id === 'org:date') useOverlay.getState().set('dateShift', true)
       return true
@@ -118,10 +120,10 @@ function initSearch(): void {
     if (key !== 'album') {
       const tags: TagDTO[] = await rpc('tags.search', { text: q, limit: 5 })
       out.push(
-        ...tags.map((t) => ({
-          label: `# ${t.path.split('|').join(' › ')}`,
-          hint: `Tag · ${t.count}`,
-          insert: `${neg}tag:${quote(t.path.split('|').join('/'))}`
+        ...tags.map((tag) => ({
+          label: `# ${tag.path.split('|').join(' › ')}`,
+          hint: t('organize.tagSuggestHint', { count: tag.count }),
+          insert: `${neg}tag:${quote(tag.path.split('|').join('/'))}`
         }))
       )
     }
@@ -129,7 +131,7 @@ function initSearch(): void {
       const albums = (menuAlbums.length ? menuAlbums : (menuAlbums = await rpc('albums.list', {}))).filter(
         (a) => a.kind === 'album' && a.name.toLowerCase().includes(q.toLowerCase())
       )
-      out.push(...albums.slice(0, 3).map((a) => ({ label: `▣ ${a.name}`, hint: 'Album', insert: `album:${quote(a.name)}` })))
+      out.push(...albums.slice(0, 3).map((a) => ({ label: `▣ ${a.name}`, hint: t('organize.albumSuggestHint'), insert: `album:${quote(a.name)}` })))
     }
     return out
   })
@@ -141,7 +143,7 @@ function mountOverlays(): void {
   document.body.appendChild(el)
   // Close dismisses every organize sheet (a pending prompt resolves to null).
   createRoot(el).render(
-    <PanelBoundary name="organize overlays" overlay onDismiss={closeOverlays}>
+    <PanelBoundary name={t('organize.overlaysPanel')} overlay onDismiss={closeOverlays}>
       <Overlays />
     </PanelBoundary>
   )

@@ -17,9 +17,10 @@ import {
   Sparkles,
   User
 } from 'lucide-react'
+import { t, type MessageKey } from '@shared/i18n'
 import { fmtCount } from '../../lib/format'
 import { HEADING, cx } from '../../components/ui'
-import type { IconKey, Item } from './results'
+import type { Group, IconKey, Item } from './results'
 import type { SavedSearch } from './saved'
 import { RenameInput } from './RenameInput'
 
@@ -39,6 +40,19 @@ const ICONS: Record<IconKey, ReactNode> = {
   relative: <CalendarClock size={14} />,
   save: <BookmarkPlus size={14} />,
   add: <FolderPlus size={14} />
+}
+
+const GROUP_LABELS: Record<Group, MessageKey> = {
+  Folder: 'goto.group.Folder',
+  Album: 'goto.group.Album',
+  'Smart Album': 'goto.group.SmartAlbum',
+  Person: 'goto.group.Person',
+  Place: 'goto.group.Place',
+  Event: 'goto.group.Event',
+  Tag: 'goto.group.Tag',
+  Date: 'goto.group.Date',
+  Path: 'goto.group.Path',
+  Search: 'goto.group.Search'
 }
 
 export const optionId = (i: number): string => `ck-goto-${i}`
@@ -84,7 +98,7 @@ function GotoRow({ it, i, active, renaming, onActive, onClick, onManage, onRenam
         {it.count !== undefined && it.count !== null && (
           <span className={cx('tabular text-[11px]', active ? 'text-white/80' : 'text-faint')}>{fmtCount(it.count)}</span>
         )}
-        <span className={cx('w-20 shrink-0 text-right text-[11px]', active ? 'text-white/80' : 'text-faint')}>{it.group}</span>
+        <span className={cx('w-20 shrink-0 text-right text-[11px]', active ? 'text-white/80' : 'text-faint')}>{t(GROUP_LABELS[it.group])}</span>
         {active && <CornerDownLeft size={12} className="shrink-0 text-white/80" />}
       </div>
     </div>
@@ -111,10 +125,10 @@ export function GotoList({ items, active, renaming, empty, ...row }: ListProps) 
       ref={listRef}
       id="ck-goto-list"
       role="listbox"
-      aria-label={empty ? 'Recent destinations and saved searches' : 'Destinations'}
+      aria-label={empty ? t('goto.listRecent') : t('goto.listResults')}
       className="max-h-[55vh] overflow-y-auto py-1"
     >
-      {!items.length && <div className="px-4 py-6 text-center text-muted">{empty ? 'Type to search the library' : 'No matches'}</div>}
+      {!items.length && <div className="px-4 py-6 text-center text-muted">{empty ? t('goto.typeToSearch') : t('goto.noMatches')}</div>}
       {items.map((it, i) => (
         <GotoRow key={it.key} it={it} i={i} active={i === active} renaming={renaming !== null && renaming === it.entry?.id} {...row} />
       ))}
