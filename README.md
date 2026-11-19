@@ -17,7 +17,7 @@ All bundled and downloadable components are open source and free for commercial 
 
 ## Run from source
 
-Requirements: macOS 14+ on Apple Silicon, Node ≥ 22, pnpm 12, Xcode command-line tools (for `sips`/`qlmanage`, already part of macOS).
+Requirements: macOS 14+ on Apple Silicon, Node ≥ 22.18 (26 LTS recommended), pnpm 12, Xcode command-line tools (for `sips`/`qlmanage`, already part of macOS).
 
 ```sh
 pnpm install

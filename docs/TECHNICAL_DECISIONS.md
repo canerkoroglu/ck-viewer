@@ -9,9 +9,9 @@ Format: each ADR states **Context → Decision → Alternatives → Consequences
 
 ## 0. Baseline versions (pin at project start; review per Electron major)
 
-| Component | Version (2026-11-13) | License | Notes |
+| Component | Version (2026-11-20) | License | Notes |
 |---|---|---|---|
-| Electron | 45.3.2 (Chromium 156, Node 24.22) | MIT | New major every 8 weeks; latest 3 majors supported. 46 stable ≈ 2027-01-05. |
+| Electron | 45.3.4 (Chromium 156, Node 24.22) | MIT | New major every 8 weeks; latest 3 majors supported. 46 stable ≈ 2027-01-05. |
 | electron-builder / electron-updater | 26.18.0 / 6.8.11 | MIT | |
 | electron-vite | 6.0.0 (Vite 6–8) | MIT | |
 | Vite | 8.3.8 (Rolldown) | MIT | |
@@ -19,18 +19,19 @@ Format: each ADR states **Context → Decision → Alternatives → Consequences
 | Tailwind CSS | 4.3.5 | MIT | |
 | shadcn CLI | 4.23.0 (Base UI default primitives since 2026-07) | MIT | Components vendored |
 | Zustand | 5.1.0 | MIT | |
-| TanStack Virtual / Query | 3.14.26 / 5.107.1 | MIT | |
-| better-sqlite3 | 13.1.1 (SQLite 3.54.1, FTS5, R*Tree, JSON1) | MIT | N-API prebuilds since 13.0 |
+| TanStack Virtual / Query | 3.14.26 / 5.108.0 | MIT | |
+| better-sqlite3 | 13.2.0 (FTS5, R*Tree, JSON1) | MIT | N-API prebuilds since 13.0 |
 | usearch | 2.26.5 | Apache-2.0 | Vector index |
 | sharp | 0.35.5 (libvips 8.18.7) | Apache-2.0 + LGPL-3.0+ (libvips) | |
-| exiftool-vendored | 39.3.0 (ExifTool 13.63) | MIT; ExifTool Artistic/GPL (Perl terms) | |
+| exiftool-vendored | 39.4.0 | MIT; ExifTool Artistic/GPL (Perl terms) | |
 | onnxruntime-node | 1.31.1 (macOS x64: 1.23.2) | MIT | |
-| maplibre-gl | 6.18.0 | BSD-3-Clause | ESM-only, WebGL2 |
+| maplibre-gl | 6.19.0 | BSD-3-Clause | ESM-only, WebGL2 |
 | pmtiles | 4.5.0 | BSD-3-Clause | |
 | supercluster / kdbush | 9.1.0 / 4.1.0 | ISC | |
 | ai (Vercel AI SDK) + @ai-sdk/* | 7.0.x / 4.0.x | Apache-2.0 | |
-| zod | 4.x `UNVERIFIED exact version` | MIT | |
-| Vitest / Playwright | current `UNVERIFIED exact versions` | MIT / Apache-2.0 | |
+| zod | 4.6.7 | MIT | |
+| Vitest / Playwright | 5.1.1 / 1.65.1 | MIT / Apache-2.0 | |
+| intl-messageformat | 12.2.0 | BSD-3-Clause | ICU MessageFormat for the message catalogs (SYS-06) |
 | @parcel/watcher | 2.6.0 | MIT | N-API prebuilds |
 | hash-wasm | 4.13.0 | MIT | xxh3-128, BLAKE3 (WASM) |
 | ffmpeg / ffprobe (V1) | 8.x–9.x LGPL builds | LGPL-2.1+ | BtbN `lgpl` (Win/Linux), self-built (macOS) |
