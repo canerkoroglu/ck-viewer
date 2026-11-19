@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw, Sparkles, X } from 'lucide-react'
 import type { CollectionScope, CollectionSummaryDTO } from '@shared/contract/llm'
+import { t } from '@shared/i18n'
 import { onEvent, rpc } from '../../lib/rpc'
 import { reportError, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -42,16 +43,27 @@ export function CollectionSummaryHeader() {
       <Sparkles size={12} className="mt-0.5 shrink-0 text-accent" aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="text-[12px] leading-snug text-fg">{s.text}</p>
-        <div className="mt-0.5 text-[11px] text-faint" title={`${s.modelId} via ${s.providerName ?? 'removed provider'} (${s.origin})`}>
-          AI summary · {s.modelId} · {s.origin === 'cloud' ? 'cloud' : 'local'} · {s.photoCount} photos · {new Date(s.createdAt).toLocaleDateString()}
+        <div
+          className="mt-0.5 text-[11px] text-faint"
+          title={t('llm.summary.headerTitle', { model: s.modelId, provider: s.providerName ?? t('llm.removedProvider'), origin: s.origin })}
+        >
+          {t('llm.summary.header', {
+            model: s.modelId,
+            origin: t(s.origin === 'cloud' ? 'llm.origin.cloud' : 'llm.origin.local'),
+            count: s.photoCount,
+            date: new Date(s.createdAt).toLocaleDateString()
+          })}
         </div>
       </div>
       {canRun && (
-        <IconButton label="Summarize again" onClick={() => openSummarySheet(scope, label)}>
+        <IconButton label={t('llm.summary.again')} onClick={() => openSummarySheet(scope, label)}>
           <RefreshCw size={12} />
         </IconButton>
       )}
-      <IconButton label="Remove summary" onClick={() => void rpc('llm.deleteSummary', { scope }).catch((e: unknown) => toastError(e, 'llm.deleteSummary'))}>
+      <IconButton
+        label={t('llm.summary.remove')}
+        onClick={() => void rpc('llm.deleteSummary', { scope }).catch((e: unknown) => toastError(e, 'llm.deleteSummary'))}
+      >
         <X size={12} />
       </IconButton>
     </div>

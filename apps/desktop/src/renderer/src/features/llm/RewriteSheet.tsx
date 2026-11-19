@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ImagePlus, Sparkles } from 'lucide-react'
 import type { RewriteResultDTO } from '@shared/contract/llm'
+import { t } from '@shared/i18n'
 import { routeSearch } from '@shared/search-route'
 import { rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
@@ -57,21 +58,21 @@ function RewriteSheet({ text, onClose }: { text: string; onClose: () => void }) 
 
   return (
     <Sheet
-      title="Rewrite Search with AI"
-      onClose={onClose}
+      title={t('llm.rewrite.title')}
+      onClose={() => !busy && onClose()}
       width={560}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            {t('common.cancel')}
           </Button>
           {result ? (
             <Button variant="primary" disabled={!route?.search && !route?.semantic} onClick={apply}>
-              Search
+              {t('llm.rewrite.search')}
             </Button>
           ) : (
             <Button variant="primary" disabled={busy || providerId === null} onClick={() => void rewrite()}>
-              <Sparkles size={13} /> {busy ? 'Rewriting…' : 'Rewrite'}
+              <Sparkles size={13} /> {t(busy ? 'llm.rewrite.rewriting' : 'llm.rewrite.rewrite')}
             </Button>
           )}
         </>
@@ -83,26 +84,18 @@ function RewriteSheet({ text, onClose }: { text: string; onClose: () => void }) 
         <>
           <p className="mb-3 text-[13px]">“{text}”</p>
           <ProviderPicker list={list} value={providerId} onChange={setPicked} />
-          <p className="mb-2 text-xs text-muted">
-            Sent: your search text, today’s date, and the names of your tags and places
-            {attaching
-              ? `, plus ${Math.min(selCount, MAX_ATTACH)} attached photo${Math.min(selCount, MAX_ATTACH) === 1 ? '' : 's'} (≤ 1024 px JPEG, metadata removed)`
-              : '. No photos'}
-            . No other metadata.
-          </p>
+          <p className="mb-2 text-xs text-muted">{t('llm.rewrite.sent', { attached: attaching ? 'yes' : 'no', count: Math.min(selCount, MAX_ATTACH) })}</p>
           <ToggleRow
-            label="Include person names"
-            hint={provider?.locality === 'cloud' ? 'Lets the model match people, but sends their names to the cloud.' : 'Lets the model match people by name.'}
+            label={t('llm.rewrite.people')}
+            hint={t(provider?.locality === 'cloud' ? 'llm.rewrite.peopleCloud' : 'llm.rewrite.peopleLocal')}
             checked={people}
             onChange={setPeople}
           />
           {sel && selCount > 0 && (
             <ToggleRow
-              label={`Attach ${selCount > MAX_ATTACH ? `the first ${MAX_ATTACH} of ` : ''}${selCount} selected photo${selCount === 1 ? '' : 's'} as examples`}
+              label={t('llm.rewrite.attach', { capped: selCount > MAX_ATTACH ? 'yes' : 'no', max: MAX_ATTACH, count: selCount })}
               hint={
-                provider?.params.vision
-                  ? 'Off by default: photos are only sent when you turn this on and confirm.'
-                  : `${provider?.name ?? 'This provider'} has vision turned off.`
+                provider?.params.vision ? t('llm.rewrite.attachHint') : t('llm.rewrite.noVision', { name: provider?.name ?? t('llm.rewrite.thisProvider') })
               }
               checked={attaching}
               onChange={(v) => canAttach && setAttach(v)}
@@ -111,24 +104,27 @@ function RewriteSheet({ text, onClose }: { text: string; onClose: () => void }) 
           {result && route && (
             <div className="mt-3 rounded-md border border-dashed border-accent/60 p-2">
               <div className="mb-2 flex items-center gap-1 text-[11px] text-muted">
-                <Sparkles size={11} className="text-accent" /> Suggested search · {provider?.name} — edit before searching
-                {attaching && <ImagePlus size={11} className="ml-1" aria-label="Used attached photos" />}
+                <Sparkles size={11} className="text-accent" /> {t('llm.rewrite.suggested', { provider: provider?.name ?? '' })}
+                {attaching && <ImagePlus size={11} className="ml-1" aria-label={t('llm.rewrite.usedPhotos')} />}
               </div>
-              <Field label="Filters">
+              <Field label={t('llm.rewrite.filters')}>
                 <Input
                   className="w-full font-mono"
                   value={result.filters}
                   onChange={(e) => setResult({ ...result, filters: e.target.value })}
                   spellCheck={false}
-                  placeholder="none"
+                  placeholder={t('llm.rewrite.none')}
                 />
               </Field>
-              <Field label={route.semantic ? 'Looks like · semantic search (on this Mac)' : 'Words · keyword search'}>
-                <Input className="w-full" value={result.text} onChange={(e) => setResult({ ...result, text: e.target.value })} placeholder="none" />
+              <Field label={t(route.semantic ? 'llm.rewrite.semantic' : 'llm.rewrite.keywords')}>
+                <Input
+                  className="w-full"
+                  value={result.text}
+                  onChange={(e) => setResult({ ...result, text: e.target.value })}
+                  placeholder={t('llm.rewrite.none')}
+                />
               </Field>
-              {!result.semanticAvailable && result.text.trim() && (
-                <p className="text-[11px] text-faint">Turn on semantic search in Settings to search by what photos show instead of by keywords.</p>
-              )}
+              {!result.semanticAvailable && result.text.trim() && <p className="text-[11px] text-faint">{t('llm.rewrite.enableSemantic')}</p>}
               {result.explanation && <p className="mt-1 text-[11px] text-faint">{result.explanation}</p>}
             </div>
           )}

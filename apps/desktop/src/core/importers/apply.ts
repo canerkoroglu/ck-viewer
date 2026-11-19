@@ -38,8 +38,23 @@ interface PhotoTagRow {
   created_at: number
 }
 
-interface FaceState {
+/** A row the import created, by id plus its `uuid` (ids are reused after deletes: these tables have no AUTOINCREMENT). */
+interface RowRef {
   id: number
+  uuid: string
+}
+
+/** A face by id plus where it is (faces have no uuid): undo only touches a face still at the same photo and box. */
+interface FaceRef {
+  id: number
+  photo_id: number
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+interface FaceState extends FaceRef {
   person_id: number | null
   assignment: string
   imported_name: string | null
@@ -53,15 +68,17 @@ export interface AppliedRecord {
   addedTags: [photoId: number, tagId: number][]
   /** Pre-existing suggested/rejected rows that assignTags upgraded to accepted. */
   replacedTags: PhotoTagRow[]
-  createdTags: number[]
-  createdAlbums: number[]
-  addedAlbumItems: [albumId: number, photoId: number][]
-  createdFaces: number[]
-  /** Pre-existing faces that seeding merged a name into. */
+  createdTags: RowRef[]
+  createdAlbums: RowRef[]
+  addedAlbumItems: [albumUuid: string, photoId: number][]
+  createdFaces: FaceRef[]
+  /** Pre-existing faces that seeding merged a name into (state before the import). */
   changedFaces: FaceState[]
-  createdPeople: number[]
+  createdPeople: RowRef[]
   touched: Set<number>
   stats: ImportResultStats
+  /** Entries of a record written before rows were identified by uuid/box (raw ids only): undo leaves them in place. */
+  legacy: number
 }
 
 export function emptyRecord(): AppliedRecord {
@@ -88,7 +105,8 @@ export function emptyRecord(): AppliedRecord {
       albumItems: 0,
       faces: 0,
       peopleCreated: 0
-    }
+    },
+    legacy: 0
   }
 }
 
@@ -97,13 +115,33 @@ export function serializeRecord(rec: AppliedRecord): string {
   return JSON.stringify({ ...rec, touched: [...rec.touched] })
 }
 
-/** Inverse of `serializeRecord`; null for a missing or unreadable record. */
+/**
+ * Inverse of `serializeRecord`; null for a missing or unreadable record. Records from before stable identities stored bare
+ * ids for tags/albums/faces/people; those entries are dropped (counted in `legacy`) so undo never deletes or resets a
+ * row that merely reuses the id.
+ */
 export function parseRecord(json: string | null): AppliedRecord | null {
   if (!json) return null
   try {
-    // Written only by serializeRecord in this module (same shape, `touched` as an array).
+    // Written only by serializeRecord in this module (same shape, `touched` as an array). Older versions wrote bare ids
+    // where `RowRef`s / located faces / album uuids are now, so each entry is checked for the field it must have.
     const raw = JSON.parse(json) as Omit<AppliedRecord, 'touched'> & { touched: number[] }
-    return { ...emptyRecord(), ...raw, touched: new Set(raw.touched) }
+    const rec: AppliedRecord = { ...emptyRecord(), ...raw, touched: new Set(raw.touched) }
+    let legacy = 0
+    const keep = <T>(list: T[], ok: (v: T) => boolean): T[] => {
+      const out = list.filter(ok)
+      legacy += list.length - out.length
+      return out
+    }
+    const hasUuid = (r: RowRef) => typeof r.uuid === 'string'
+    rec.createdTags = keep(rec.createdTags, hasUuid)
+    rec.createdAlbums = keep(rec.createdAlbums, hasUuid)
+    rec.addedAlbumItems = keep(rec.addedAlbumItems, ([album]) => typeof album === 'string')
+    rec.createdFaces = keep(rec.createdFaces, (f) => typeof f.photo_id === 'number')
+    rec.changedFaces = keep(rec.changedFaces, (f) => typeof f.photo_id === 'number')
+    rec.createdPeople = keep(rec.createdPeople, hasUuid)
+    rec.legacy = legacy
+    return rec
   } catch {
     return null
   }
@@ -115,8 +153,9 @@ const CHUNK = 400
 const LIBRARY_FOLDER: Record<'lightroom' | 'digikam', string> = { lightroom: 'Imported from Lightroom', digikam: 'Imported from digiKam' }
 type IdTable = 'tags' | 'faces' | 'people' | 'albums'
 const maxId = (table: IdTable): number => core.sql.val(`SELECT coalesce(max(id), 0) AS m FROM ${table}`) ?? 0
-/** Rows created since `maxId(table)` returned `after` (ids are monotonic). */
-const idsAfter = (table: Exclude<IdTable, 'faces'>, after: number): number[] => core.sql.col(`SELECT id FROM ${table} WHERE id > ? ORDER BY id`, after)
+/** Rows created since `maxId(table)` returned `after` (ids only grow within one run). */
+const refsAfter = (table: Exclude<IdTable, 'faces'>, after: number): RowRef[] =>
+  core.sql.all<RowRef>(`SELECT id, uuid FROM ${table} WHERE id > ? ORDER BY id`, after)
 
 /**
  * Apply a plan to the catalog in batches. `rec` accumulates what changed (also on failure). `between` runs after each
@@ -222,7 +261,7 @@ function ensureKeywordTags(plan: ImportPlan, sinks: ImportSinks, rec: AppliedRec
         segments.unshift(k.name)
       if (segments.length) out.set(id, sinks.ensureTagPath(segments, 'imported'))
     }
-    const created = idsAfter('tags', before)
+    const created = refsAfter('tags', before)
     rec.createdTags.push(...created)
     rec.stats.tagsCreated += created.length
   })
@@ -267,7 +306,7 @@ function applyFaces(batch: PlanItem[], sinks: ImportSinks, rec: AppliedRecord): 
   if (!withFaces.length) return
   const ids = withFaces.map((i) => i.photo.id)
   const faceStmt = core.sql.db.prepare<unknown[], FaceState>(
-    `SELECT id, person_id, assignment, imported_name, suggested_person_id, match_score FROM faces WHERE photo_id IN (${qs(ids.length)})`
+    `SELECT id, photo_id, x, y, w, h, person_id, assignment, imported_name, suggested_person_id, match_score FROM faces WHERE photo_id IN (${qs(ids.length)})`
   )
   const before = new Map(faceStmt.all(...ids).map((f) => [f.id, f]))
   const maxFace = maxId('faces')
@@ -281,7 +320,7 @@ function applyFaces(batch: PlanItem[], sinks: ImportSinks, rec: AppliedRecord): 
   }
   for (const f of faceStmt.all(...ids)) {
     if (f.id > maxFace) {
-      rec.createdFaces.push(f.id)
+      rec.createdFaces.push({ id: f.id, photo_id: f.photo_id, x: f.x, y: f.y, w: f.w, h: f.h })
       rec.stats.faces++
       continue
     }
@@ -291,7 +330,7 @@ function applyFaces(batch: PlanItem[], sinks: ImportSinks, rec: AppliedRecord): 
       rec.stats.faces++
     }
   }
-  const people = idsAfter('people', maxPerson)
+  const people = refsAfter('people', maxPerson)
   rec.createdPeople.push(...people)
   rec.stats.peopleCreated += people.length
 }
@@ -303,6 +342,7 @@ function applyCollections(plan: ImportPlan, sinks: ImportSinks, rec: AppliedReco
   const catKey = createHash('sha1').update(pathKey(plan.catalog.path)).digest('hex').slice(0, 12)
   const before = maxId('albums')
   const findBySource = core.sql.q<{ id: number }>(`SELECT id FROM albums WHERE source = ? AND kind = ? LIMIT 1`)
+  const uuidOf = core.sql.q<{ uuid: string }>(`SELECT uuid FROM albums WHERE id = ?`)
   const albumIds = new Map<number, number>()
   let root: number | null = null
   const rootFolder = (): number => {
@@ -332,17 +372,23 @@ function applyCollections(plan: ImportPlan, sinks: ImportSinks, rec: AppliedReco
     const add = photos.filter((p) => !have.has(p))
     if (!add.length) continue
     sinks.addToAlbum(album, add)
-    for (const p of add) rec.addedAlbumItems.push([album, p])
+    const uuid = uuidOf.get(album)!.uuid // created or found just above in this transaction
+    for (const p of add) rec.addedAlbumItems.push([uuid, p])
     rec.stats.albumItems += add.length
   }
-  const created = idsAfter('albums', before)
+  const created = refsAfter('albums', before)
   rec.createdAlbums.push(...created)
   rec.stats.albumsCreated += created.length
 }
 
-/** Revert everything `rec` recorded, newest objects first. */
-export async function revertApplied(rec: AppliedRecord, sinks: ImportSinks): Promise<void> {
+/**
+ * Revert everything `rec` recorded, newest objects first. Created/changed tags, albums, people and faces are matched by
+ * uuid (faces: photo + box), so rows that reuse a freed id are never touched. Returns how many recorded rows were left
+ * in place: no longer there under that identity, or `rec.legacy` entries recorded with bare ids.
+ */
+export async function revertApplied(rec: AppliedRecord, sinks: ImportSinks): Promise<number> {
   const touched = [...rec.touched]
+  let kept = rec.legacy
   core.sql.tx(() => {
     const now = Date.now()
     const restore = core.sql.q(
@@ -357,42 +403,64 @@ export async function revertApplied(rec: AppliedRecord, sinks: ImportSinks): Pro
       delPair.run(r.photo_id, r.tag_id)
       insPair.run(r.photo_id, r.tag_id, r.status, r.source, r.confidence, r.model_id, r.created_at)
     }
+    const tagId = core.sql.q<{ id: number }>(`SELECT id FROM tags WHERE uuid = ?`)
     const delTag = core.sql.q(
       `DELETE FROM tags WHERE id = ? AND NOT EXISTS (SELECT 1 FROM photo_tags WHERE tag_id = ?) AND NOT EXISTS (SELECT 1 FROM tags c WHERE c.parent_id = ?)`
     )
-    for (const id of [...rec.createdTags].reverse()) delTag.run(id, id, id)
+    for (const t of [...rec.createdTags].reverse()) {
+      const id = tagId.get(t.uuid)?.id
+      if (id === undefined) kept++
+      else delTag.run(id, id, id)
+    }
 
-    const delItem = core.sql.q(`DELETE FROM album_photos WHERE album_id = ? AND photo_id = ?`)
+    const delItem = core.sql.q(`DELETE FROM album_photos WHERE album_id = (SELECT id FROM albums WHERE uuid = ?) AND photo_id = ?`)
     for (const [a, p] of rec.addedAlbumItems) delItem.run(a, p)
+    const albumId = core.sql.q<{ id: number }>(`SELECT id FROM albums WHERE uuid = ?`)
     const delAlbum = core.sql.q(`DELETE FROM albums WHERE id = ? AND NOT EXISTS (SELECT 1 FROM albums c WHERE c.parent_id = ?)`)
-    for (const id of [...rec.createdAlbums].reverse()) delAlbum.run(id, id)
+    for (const a of [...rec.createdAlbums].reverse()) {
+      const id = albumId.get(a.uuid)?.id
+      if (id === undefined) kept++
+      else delAlbum.run(id, id)
+    }
 
     const personIds = new Set<number>()
     const photoIds = new Set<number>()
     if (rec.createdFaces.length || rec.changedFaces.length) {
-      for (const chunk of chunks(rec.createdFaces)) {
-        for (const f of core.sql.db
-          .prepare<unknown[], { photo_id: number; person_id: number | null }>(`SELECT photo_id, person_id FROM faces WHERE id IN (${qs(chunk.length)})`)
-          .all(...chunk)) {
-          photoIds.add(f.photo_id)
-          if (f.person_id !== null) personIds.add(f.person_id)
+      const findFace = core.sql.q<{ photo_id: number; person_id: number | null }>(
+        `SELECT photo_id, person_id FROM faces WHERE id = ? AND photo_id = ? AND x = ? AND y = ? AND w = ? AND h = ?`
+      )
+      const delFace = core.sql.q(`DELETE FROM faces WHERE id = ?`)
+      for (const f of rec.createdFaces) {
+        const cur = findFace.get(f.id, f.photo_id, f.x, f.y, f.w, f.h)
+        if (!cur) {
+          kept++
+          continue
         }
-        core.sql.db.prepare(`DELETE FROM faces WHERE id IN (${qs(chunk.length)})`).run(...chunk)
+        photoIds.add(cur.photo_id)
+        if (cur.person_id !== null) personIds.add(cur.person_id)
+        delFace.run(f.id)
       }
-      const getFace = core.sql.q<{ photo_id: number; person_id: number | null }>(`SELECT photo_id, person_id FROM faces WHERE id = ?`)
       const resetFace = core.sql.q(
         `UPDATE faces SET person_id = ?, assignment = ?, imported_name = ?, suggested_person_id = ?, match_score = ?, updated_at = ? WHERE id = ?`
       )
       for (const f of rec.changedFaces) {
-        const cur = getFace.get(f.id)
-        if (!cur) continue
+        const cur = findFace.get(f.id, f.photo_id, f.x, f.y, f.w, f.h)
+        if (!cur) {
+          kept++
+          continue
+        }
         photoIds.add(cur.photo_id)
         if (cur.person_id !== null) personIds.add(cur.person_id)
         if (f.person_id !== null) personIds.add(f.person_id)
         resetFace.run(f.person_id, f.assignment, f.imported_name, f.suggested_person_id, f.match_score, now, f.id)
       }
+      const personId = core.sql.q<{ id: number }>(`SELECT id FROM people WHERE uuid = ?`)
       const delPerson = core.sql.q(`DELETE FROM people WHERE id = ? AND NOT EXISTS (SELECT 1 FROM faces WHERE person_id = ? OR suggested_person_id = ?)`)
-      for (const id of rec.createdPeople) if (delPerson.run(id, id, id).changes) personIds.delete(id)
+      for (const p of rec.createdPeople) {
+        const id = personId.get(p.uuid)?.id
+        if (id === undefined) kept++
+        else if (delPerson.run(id, id, id).changes) personIds.delete(id)
+      }
       sinks.refreshFaceCounts([...photoIds], [...personIds])
     }
 
@@ -404,4 +472,5 @@ export async function revertApplied(rec: AppliedRecord, sinks: ImportSinks): Pro
   if (rec.createdAlbums.length || rec.addedAlbumItems.length) core.emit('albums.changed', {})
   if (rec.createdFaces.length || rec.changedFaces.length) core.emit('people.changed', {})
   await afterUserChange(touched)
+  return kept
 }

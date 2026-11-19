@@ -10,19 +10,20 @@ import { fmtTaken } from '../../lib/format'
 import { cx } from '../../components/ui'
 import { fitUrl, liveUrl, usePlayable, videoUrl } from './media'
 import { useResetOnChange } from './hooks'
+import { t } from '@shared/i18n'
 
 /** Media building blocks shared by the viewer, Quick Look and the browse preview pane. */
 
 const INDICATOR_DELAY_MS = 150
 
 /** Spinner + label, shown only when `active` lasts longer than 150 ms (fast loads don't flicker). */
-export function LoadingIndicator({ active, label = 'Loading full resolution…', className }: { active: boolean; label?: string; className?: string }) {
+export function LoadingIndicator({ active, label = t('viewer.media.loadingFull'), className }: { active: boolean; label?: string; className?: string }) {
   const [shown, setShown] = useState(false)
   useResetOnChange(active, () => setShown(false))
   useEffect(() => {
     if (!active) return
-    const t = setTimeout(() => setShown(true), INDICATOR_DELAY_MS)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setShown(true), INDICATOR_DELAY_MS)
+    return () => clearTimeout(timer)
   }, [active])
   if (!shown) return null
   return (
@@ -42,7 +43,7 @@ function OpenDefaultButton({ id }: { id: number }) {
       onClick={() => void native('shell.openDefault', { id }).catch((e: unknown) => toastError(e, 'media.openDefault'))}
       className="flex items-center gap-1.5 rounded-md bg-white/15 px-3 py-1 hover:bg-white/25"
     >
-      <ExternalLink size={13} /> Open in Default App
+      <ExternalLink size={13} /> {t('viewer.media.openDefault')}
     </button>
   )
 }
@@ -75,7 +76,7 @@ export function VideoPlayer({
     return (
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] text-white/80">
         <img src={poster} alt="" className="max-h-[50%] max-w-[60%] rounded object-contain opacity-60" draggable={false} />
-        <div>{detail.off ? 'The original is offline.' : 'This video format can’t be played here.'}</div>
+        <div>{detail.off ? t('viewer.media.offline') : t('viewer.media.unplayable')}</div>
         {!detail.off && <OpenDefaultButton id={detail.id} />}
       </div>
     )
@@ -85,13 +86,13 @@ export function VideoPlayer({
         <img src={poster} alt="" className="max-h-[60%] max-w-[70%] rounded object-contain opacity-50" draggable={false} />
         {status.state === 'failed' || status.state === 'unsupported' ? (
           <>
-            <div className="text-err">Couldn’t prepare a playable copy{status.error ? `: ${status.error}` : ''}</div>
+            <div className="text-err">{status.error ? t('viewer.media.prepareFailedError', { error: status.error }) : t('viewer.media.prepareFailed')}</div>
             <OpenDefaultButton id={detail.id} />
           </>
         ) : (
           <div role="status" className="flex items-center gap-2">
             <Loader2 size={14} className="animate-spin" />
-            Preparing playable copy…{status.progress !== null && ` ${Math.round(status.progress * 100)}%`}
+            {status.progress !== null ? t('viewer.media.preparingProgress', { percent: Math.round(status.progress * 100) }) : t('viewer.media.preparing')}
           </div>
         )}
       </div>
@@ -105,7 +106,7 @@ export function VideoPlayer({
       controls
       autoPlay={autoPlay}
       muted={muted}
-      aria-label={label ?? detail.file?.name ?? 'Video'}
+      aria-label={label ?? detail.file?.name ?? t('viewer.media.video')}
       className={className ?? 'absolute inset-0 m-auto max-h-full max-w-full'}
     />
   )
@@ -160,8 +161,8 @@ export function LiveButton({ m, className }: { m: LiveMotion; className?: string
   if (!m.live) return null
   return (
     <button
-      aria-label="Play Live Photo (hold)"
-      title={m.failed ? 'Live Photo motion unavailable' : 'Play Live Photo (hold to keep playing)'}
+      aria-label={t('viewer.media.playLive')}
+      title={m.failed ? t('viewer.media.liveUnavailable') : t('viewer.media.playLiveTitle')}
       disabled={m.failed}
       onPointerDown={(e) => (e.stopPropagation(), m.press())}
       onPointerUp={m.release}

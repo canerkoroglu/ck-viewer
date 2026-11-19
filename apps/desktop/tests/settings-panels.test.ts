@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseEgressRows, summarizeEgress } from '../src/renderer/src/features/settings/privacy'
 import { ACCENT_PRESETS, parseAccent, parseThemeMode, readableOn } from '../src/renderer/src/features/settings/appearance'
+import { firstPatternProblem, patternLines, sameList } from '../src/renderer/src/features/settings/scan-patterns'
 
 describe('privacy egress log', () => {
   const row = (t: string, host: string, purpose: string, bytes: number) => ({ t, host, purpose, bytes, status: '200' })
@@ -51,5 +52,24 @@ describe('appearance', () => {
     expect(readableOn('#ffd60a')).toBe('#000000')
     expect(readableOn('#5856d6')).toBe('#ffffff')
     for (const p of ACCENT_PRESETS) expect(parseAccent(p.id)).toBe(p.id)
+  })
+})
+
+describe('scan pattern lists', () => {
+  it('compares saved lists by value, so a republished copy does not reset unsaved text', () => {
+    const saved = ['.*', 'node_modules']
+    expect(sameList(saved, [...saved])).toBe(true)
+    expect(sameList(saved, ['.*'])).toBe(false)
+    expect(sameList(saved, ['node_modules', '.*'])).toBe(false)
+  })
+
+  it('turns the textarea into trimmed, unique lines', () => {
+    expect(patternLines(' a \n\nb\na\n')).toEqual(['a', 'b'])
+  })
+
+  it('reports the first pattern that would fail validation, by line', () => {
+    expect(firstPatternProblem('ok\n# [z-a] comment\n  [z-a]\n{x')).toEqual({ line: 3, pattern: '[z-a]', problem: 'range' })
+    expect(firstPatternProblem('{x,y')).toMatchObject({ line: 1, problem: 'brace' })
+    expect(firstPatternProblem('*.jpg\n/Archive\n')).toBeNull()
   })
 })

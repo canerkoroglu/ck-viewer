@@ -296,15 +296,27 @@ const refuse = (f: keyof PayloadFields) => new ToolError(`${NOT_ALLOWED[f]} are 
 
 /** Groups of `field` over `ids` under the payload policy (person-name tags dropped, free text scrubbed). */
 export function countBy(ids: number[], field: CountField, limit: number, ctx: Pick<ToolContext, 'fields' | 'names'>): { value: string; photos: number }[] {
+  return countGroups(ids, field, limit, ctx).groups
+}
+
+/** `countBy` plus whether groups beyond `limit` were left out (chronological fields keep the newest). */
+function countGroups(
+  ids: number[],
+  field: CountField,
+  limit: number,
+  ctx: Pick<ToolContext, 'fields' | 'names'>
+): { groups: { value: string; photos: number }[]; truncated: boolean } {
   const d = COUNT_SQL[field]
   if (d.need && !ctx.fields[d.need]) throw refuse(d.need)
   const rows = core.sql.all<{ v: string | number; n: number }>(
     `SELECT ${d.sql} AS v, count(DISTINCT p.id) AS n FROM json_each(?) s JOIN photos p ON p.id = s.value ${d.join ?? ''}
-     WHERE (${d.sql}) IS NOT NULL GROUP BY v ORDER BY ${d.chrono ? 'v' : 'n DESC, v'} LIMIT ?`,
+     WHERE (${d.sql}) IS NOT NULL GROUP BY v ORDER BY ${d.chrono ? 'v DESC' : 'n DESC, v'} LIMIT ?`,
     JSON.stringify(ids),
-    // Tags may lose person-name rows below: fetch a few more.
-    field === 'tag' ? limit * 2 : limit
+    // Tags may lose person-name rows below: fetch a few more; one extra row tells whether groups were cut off.
+    (field === 'tag' ? limit * 2 : limit) + 1
   )
+  // Chronological fields keep the newest periods when limited, listed oldest first.
+  if (d.chrono) rows.reverse()
   const clean = cleanerFor(ctx.fields, ctx.names)
   let out = rows.map((r) => ({ value: String(r.v), photos: r.n })).filter((r) => r.value.trim() !== '')
   if (field === 'tag') {
@@ -319,7 +331,8 @@ export function countBy(ids: number[], field: CountField, limit: number, ctx: Pi
   }
   if (field === 'country') out = out.map((r) => ({ ...r, value: countryNameOf(r.value) ?? r.value }))
   else if (field !== 'person') out = out.map((r) => ({ ...r, value: clean(r.value) }))
-  return out.slice(0, limit)
+  const truncated = out.length > limit
+  return { groups: d.chrono ? out.slice(-limit) : out.slice(0, limit), truncated }
 }
 
 // --- Tools ---------------------------------------------------------------------------------------------------
@@ -344,10 +357,10 @@ async function searchPhotos(a: z.output<(typeof ARGS)['search_photos']>, ctx: To
 async function countByTool(a: z.output<(typeof ARGS)['count_by']>, ctx: ToolContext): Promise<ToolOutcome> {
   const q = buildQuery(a, ctx.semanticAvailable)
   const ids = await runQuery(q.spec, ctx.signal)
-  const groups = countBy(ids, a.field, a.limit, ctx)
+  const { groups, truncated } = countGroups(ids, a.field, a.limit, ctx)
   const need = COUNT_SQL[a.field].need
   return {
-    content: json({ total: ids.length, field: a.field, groups }),
+    content: json({ total: ids.length, field: a.field, groups, ...(truncated ? { truncated: true } : {}) }),
     summary: `Counted ${ids.length} photos by ${a.field.replace('_', ' ')}${q.label ? ` (“${q.label}”)` : ''}`,
     sent: ['photo_counts', ...(need ? [need] : [])]
   }
@@ -356,7 +369,8 @@ async function countByTool(a: z.output<(typeof ARGS)['count_by']>, ctx: ToolCont
 function listPeople(limit: number, ctx: ToolContext): ToolOutcome {
   if (!ctx.fields.people) throw refuse('people')
   const rows = core.sql.all<{ id: number; name: string; photos: number }>(
-    `SELECT id, name, photo_count AS photos FROM people WHERE hidden = 0 AND trim(name) <> '' ORDER BY photo_count DESC, name LIMIT ?`,
+    `SELECT pe.id, pe.name, count(*) AS photos FROM people pe JOIN photo_people pp ON pp.person_id = pe.id JOIN photos p ON p.id = pp.photo_id AND p.hidden = 0
+     WHERE pe.hidden = 0 AND trim(pe.name) <> '' GROUP BY pe.id ORDER BY photos DESC, pe.name LIMIT ?`,
     limit
   )
   return { content: json({ people: rows }), summary: `Listed ${rows.length} people`, sent: ['people', 'photo_counts'] }
@@ -376,7 +390,8 @@ function listPlaces(limit: number, ctx: ToolContext): ToolOutcome {
 function listTags(limit: number, ctx: ToolContext): ToolOutcome {
   if (!ctx.fields.tags) throw refuse('tags')
   const rows = core.sql.all<{ id: number; name: string; photos: number }>(
-    `SELECT id, name, photo_count AS photos FROM tags WHERE kind IN ('user','imported','ai_vocab') AND photo_count > 0 ORDER BY photo_count DESC, name LIMIT ?`,
+    `SELECT t.id, t.name, count(*) AS photos FROM tags t JOIN photo_tags pt ON pt.tag_id = t.id AND pt.status = 'accepted' JOIN photos p ON p.id = pt.photo_id AND p.hidden = 0
+     WHERE t.kind IN ('user','imported','ai_vocab') GROUP BY t.id ORDER BY photos DESC, t.name LIMIT ?`,
     limit * 2
   )
   const keep = new Set(
@@ -424,8 +439,9 @@ interface EventRow {
 
 function listEvents(a: z.output<(typeof ARGS)['list_events']>, ctx: ToolContext): ToolOutcome {
   const rows = core.sql.all<EventRow>(
-    `SELECT id, kind, title, user_title, start_local, end_local, photo_count, place_name FROM events
-     WHERE (? IS NULL OR strftime('%Y', start_local / 1000, 'unixepoch') = printf('%04d', ?)) ORDER BY start_local DESC LIMIT ?`,
+    `SELECT e.id, e.kind, e.title, e.user_title, e.start_local, e.end_local, count(*) AS photo_count, e.place_name FROM events e
+     JOIN photos p ON p.event_id = e.id AND p.hidden = 0
+     WHERE (? IS NULL OR strftime('%Y', e.start_local / 1000, 'unixepoch') = printf('%04d', ?)) GROUP BY e.id ORDER BY e.start_local DESC LIMIT ?`,
     a.year ?? null,
     a.year ?? null,
     a.limit
@@ -490,9 +506,11 @@ const HANDLERS: { [K in ToolName]: Handler<K> } = {
 }
 
 /** Runs one tool call; failures (bad arguments, disallowed fields, unknown ids) become an error the model reads. */
-export async function runTool(name: string, raw: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
+/** `raw` is null when the provider sent arguments that were not valid JSON (see adapters.ts parseArgs). */
+export async function runTool(name: string, raw: Record<string, unknown> | null, ctx: ToolContext): Promise<ToolOutcome> {
   const fail = (msg: string): ToolOutcome => ({ content: json({ error: msg }), summary: `${name}: ${msg}`, sent: [] })
   if (!Object.hasOwn(ARGS, name)) return fail(`Unknown tool ${name}`)
+  if (raw === null) return fail('Arguments were not valid JSON')
   const tool = name as ToolName
   const parsed = ARGS[tool].safeParse(raw)
   if (!parsed.success) return fail(`Invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'args'} ${i.message}`).join('; ')}`)

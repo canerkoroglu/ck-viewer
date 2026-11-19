@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import type { SelectionDTO } from '@shared/types'
-import { t, tRich, type MessageKey } from '@shared/i18n'
+import { t, type MessageKey } from '@shared/i18n'
+import { rich, span } from '../../lib/rich'
 import type { ExportInfoDTO, ExportOptions, ExportResultDTO } from '@shared/contract/fileops'
 import { native, onEvent, rpc } from '../../lib/rpc'
 import { logged, toastError } from '../../lib/report'
@@ -163,13 +164,9 @@ export function ExportSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
       {result && (
         <div className="mt-2 rounded-md border border-line p-2 text-xs">
           <div>
-            {tRich<ReactNode>('fileops.export.result', {
+            {rich('fileops.export.result', {
               done: result.done,
-              dest: (chunks) => (
-                <span key="dest" className="text-fg">
-                  {chunks}
-                </span>
-              ),
+              dest: span('text-fg'),
               path: result.dest,
               size: fmtBytes(result.bytes),
               skipped: result.skipped,

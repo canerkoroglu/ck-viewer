@@ -224,8 +224,8 @@ async function undoRun(r: ImportRunDTO): Promise<void> {
   })
   if (c !== 0) return
   try {
-    await rpc('importers.undo', { runId: r.id })
-    useApp.getState().toast(t('importers.undone'), 'success')
+    const done = await rpc('importers.undo', { runId: r.id })
+    useApp.getState().toast(done.undoKept ? t('importers.undoneKept', { count: done.undoKept }) : t('importers.undone'), 'success')
   } catch (e) {
     toastError(e, 'importers.undo')
   }

@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { WriteTags } from 'exiftool-vendored'
 import { RpcPeer, type Endpoint } from '@shared/rpc'
@@ -14,8 +14,8 @@ import { mapLabel } from '../src/core/tasks/media-tasks'
 import { buildXmpTags, exifDate, sidecarNameFor, type XmpState } from '../src/core/xmp/sidecar'
 import { loadXmpState } from '../src/core/xmp/state'
 import { XMP_TASK, markXmpDirty, registerXmpContributor, registerXmpTask } from '../src/core/xmp/sync'
-import { resolveField } from '../src/core/xmp/owned'
-import { revertPhoto } from '../src/core/xmp/revert'
+import { ownedFromCatalog, reconcile, resolveField, saveSources } from '../src/core/xmp/owned'
+import { revertInfo, revertPhoto } from '../src/core/xmp/revert'
 import { ensureTagPath } from '../src/core/tags/model'
 import { endExiftool, readMetadata, writeSidecar, type MetadataRecord } from '../src/media/metadata'
 
@@ -327,4 +327,69 @@ describe('sidecar data safety (META-06), revert (META-05), label names (RATE-02)
     expect((await side()).Label).toBe('Approved')
     expect(db.prepare('SELECT count(*) n FROM xmp_conflicts').get()).toEqual({ n: 0 })
   }, 60000)
+
+  it('label rename: never rewrites a label another app changed, in write and read mode', async () => {
+    const names = { red: 'Red', yellow: 'Yellow', green: 'Approved', blue: 'Blue', purple: 'Purple' }
+    await writeSidecar(xmp, { 'XMP-xmp:Label': 'Blue' } as WriteTags)
+    await setSetting('metadata.labelNames', { ...names, green: 'Ready' })
+    // Read mode (e.g. root offline): the external change is adopted, not hidden behind the pending rename.
+    const file = ownedFromCatalog(10)!
+    reconcile(10, { ...file, label: 'red' }, 'read')
+    expect(db.prepare('SELECT color_label FROM photos WHERE id = 10').get()).toEqual({ color_label: 'red' })
+    edit(`color_label = 'green'`)
+    await setSetting('metadata.labelNames', names)
+    // Write mode: the sidecar holds "Blue" (not the last reconciled label) → normal merge, no forced rewrite.
+    await run([10])
+    expect((await side()).Label).toBe('Blue')
+  }, 60000)
+
+  it('revert keeps unsynced CK edits of other fields pending', async () => {
+    await run([10])
+    db.prepare('DELETE FROM xmp_conflicts').run()
+    edit('rating = 3')
+    await run([10])
+    edit(`title = 'unsynced'`)
+    expect((await revertPhoto(10)).reverted).toEqual(['rating'])
+    await run([10])
+    expect((await side()).Title).toBe('unsynced')
+  }, 60000)
+
+  it('revert skips a date another app changed and ignores face-only writes', async () => {
+    const batch = Date.now() + 1e9
+    await writeSidecar(xmp, { 'XMP-exif:DateTimeOriginal': '2021:02:03 04:05:06' } as WriteTags)
+    db.prepare(
+      `INSERT INTO metadata_journal(batch_id, photo_id, target, target_path, field, before_val, after_val, applied_at) VALUES (?, 10, 'sidecar', ?, 'XMP-exif:DateTimeOriginal', NULL, ?, 0)`
+    ).run(batch, xmp, JSON.stringify('2020:01:01 10:00:00'))
+    db.prepare(
+      `INSERT INTO metadata_journal(batch_id, photo_id, target, target_path, field, before_val, after_val, applied_at) VALUES (?, 10, 'sidecar', ?, 'RegionInfo', '"(regions)"', '{}', 1)`
+    ).run(batch + 1, xmp)
+    expect(revertInfo(10)?.fields).toEqual(['date'])
+    const r = await revertPhoto(10)
+    expect(r).toEqual({ reverted: [], skipped: ['date'], unavailable: false })
+    expect(String((await side()).DateTimeOriginal)).toContain('2021')
+  }, 60000)
+
+  it('reverting the write that created the sidecar restores the embedded values', async () => {
+    const lib = dirname(xmp)
+    copyFileSync(FIXTURE, join(lib, 'b.jpg'))
+    db.exec(`
+      INSERT INTO photos(id, uuid, media_type, format, imported_at, updated_at, rating, title, user_rev) VALUES (11, 'p11', 'image', 'jpg', 0, 0, 4, 'Emb title', 1);
+      INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (1, 11, 'primary', 'b.jpg', 'b.jpg', 'jpg', 1, 0, 0);
+    `)
+    saveSources(11, { rating: '2', label: null, title: 'Emb title', caption: null, creator: null, copyright: null, keywords: [] }, null)
+    await run([11])
+    expect((await readMetadata(join(lib, 'b.xmp'), null)).raw.Rating).toBe(4)
+    await revertPhoto(11)
+    expect(db.prepare('SELECT rating, title FROM photos WHERE id = 11').get()).toEqual({ rating: 2, title: 'Emb title' })
+  }, 60000)
+
+  it('first read without a base: a field differing with an unsynced CK edit is a conflict', () => {
+    db.exec(`
+      INSERT INTO photos(id, uuid, media_type, format, imported_at, updated_at, rating, title, user_rev) VALUES (12, 'p12', 'image', 'jpg', 0, 0, 2, NULL, 1);
+      INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (1, 12, 'primary', 'c.jpg', 'c.jpg', 'jpg', 1, 0, 0);
+    `)
+    const r = reconcile(12, { ...ownedFromCatalog(12)!, title: 'LR title' }, 'read')!
+    expect(r.conflicts).toBe(1)
+    expect(db.prepare('SELECT field FROM xmp_conflicts WHERE photo_id = 12').all()).toEqual([{ field: 'title' }])
+  })
 })

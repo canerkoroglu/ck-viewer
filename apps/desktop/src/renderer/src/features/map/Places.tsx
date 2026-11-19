@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Globe, LocateFixed, MapPin, MapPinOff, RotateCcw } from 'lucide-react'
+import { t, type MessageKey } from '@shared/i18n'
 import type { PlaceTreeCountry } from '@shared/contract/geo'
 import type { Source } from '@shared/query'
 import { native, onEvent, rpc } from '../../lib/rpc'
@@ -22,9 +23,9 @@ export function usePlaces(): PlaceTreeCountry[] {
   const load = useCallback(
     () =>
       void rpc('geo.places', {})
-        .then((t) => {
-          placesCache = t
-          setTree(t)
+        .then((next) => {
+          placesCache = next
+          setTree(next)
         })
         .catch(logged('places.tree')),
     []
@@ -56,7 +57,7 @@ function PlaceItem({
   icon?: ReactNode
 }) {
   const menu = async () => {
-    const r = await native('menu.popup', { items: [{ id: 'map', label: 'Show on Map' }] })
+    const r = await native('menu.popup', { items: [{ id: 'map', label: t('map.showOnMap') }] })
     if (r === 'map') useApp.getState().go({ view: 'map', source, label })
   }
   return (
@@ -131,8 +132,8 @@ function RegionNode({ cc, r }: { cc: string; r: PlaceTreeCountry['regions'][numb
 export function PlacesSection() {
   const tree = usePlaces()
   return (
-    <SidebarSection title="Places">
-      <SidebarItem icon={<Globe size={14} />} label="Map" view="map" />
+    <SidebarSection title={t('map.places.title')}>
+      <SidebarItem icon={<Globe size={14} />} label={t('map.label.map')} view="map" />
       {tree.map((c) => (
         <CountryNode key={c.cc} c={c} />
       ))}
@@ -140,7 +141,17 @@ export function PlacesSection() {
   )
 }
 
-const SOURCE_LABEL: Record<string, string> = { exif: 'Camera', xmp: 'XMP sidecar', manual: 'Set manually', gpx: 'GPX track', inferred: 'Inferred' }
+const SOURCE_LABEL: Partial<Record<string, MessageKey>> = {
+  exif: 'map.places.camera',
+  xmp: 'map.places.xmp',
+  manual: 'map.places.manual',
+  gpx: 'map.places.gpx',
+  inferred: 'map.places.inferred'
+}
+const locationSourceLabel = (source: string): string => {
+  const key = SOURCE_LABEL[source]
+  return key ? t(key) : source
+}
 
 /** Remove the location of the selection (success toast with Undo; failures toast). */
 export async function removeLocation(): Promise<void> {
@@ -149,7 +160,10 @@ export async function removeLocation(): Promise<void> {
   try {
     const n = await rpc('geo.clearLocation', { selection: sel })
     if (n)
-      useApp.getState().toast(n === 1 ? 'Location removed' : `Location removed from ${n} photos`, 'success', { label: 'Undo', run: () => void undoAction() })
+      useApp.getState().toast(n === 1 ? t('map.places.removed') : t('map.places.removedFrom', { count: String(n) }), 'success', {
+        label: t('common.undo'),
+        run: () => void undoAction()
+      })
   } catch (e) {
     toastError(e, 'map.clearLocation')
   }
@@ -166,52 +180,47 @@ export function LocationPanel({ detail, count }: InspectorProps) {
     useApp
       .getState()
       .toast(
-        n ? 'Camera location restored' : 'No camera location to restore',
+        n ? t('map.places.restored') : t('map.places.noRestore'),
         n ? 'success' : 'info',
-        n ? { label: 'Undo', run: () => void undoAction() } : undefined
+        n ? { label: t('common.undo'), run: () => void undoAction() } : undefined
       )
   }
   const showOnMap = () => {
     if (!loc) return
-    useApp.getState().go({ view: 'map', label: 'Map', params: { focus: { lat: loc.lat, lon: loc.lon, zoom: 15 }, photoId: detail.id } })
+    useApp.getState().go({ view: 'map', label: t('map.label.map'), params: { focus: { lat: loc.lat, lon: loc.lon, zoom: 15 }, photoId: detail.id } })
   }
   const place = loc ? [loc.city, loc.admin1, loc.country].filter(Boolean).join(', ') : ''
   return (
-    <Section title={count > 1 ? `Location · ${count} selected` : 'Location'}>
+    <Section title={count > 1 ? t('map.places.locationSelected', { count: String(count) }) : t('map.places.location')}>
       {loc && (
         <>
-          <button onClick={showOnMap} className="mb-2 block w-full overflow-hidden rounded-md border border-line" title="Show on Map">
+          <button onClick={showOnMap} className="mb-2 block w-full overflow-hidden rounded-md border border-line" title={t('map.showOnMap')}>
             <MiniMap lat={loc.lat} lon={loc.lon} zoom={11} hoverSync className="pointer-events-none h-36 w-full" />
           </button>
           {place && <div className="mb-1 truncate text-[13px]">{place}</div>}
-          <Row k="Coordinates" v={formatCoords(loc.lat, loc.lon)} />
-          {loc.alt !== null && <Row k="Altitude" v={`${Math.round(loc.alt)} m`} />}
-          <Row k="Source" v={SOURCE_LABEL[loc.source] ?? loc.source} />
+          <Row k={t('map.places.coordinates')} v={formatCoords(loc.lat, loc.lon)} />
+          {loc.alt !== null && <Row k={t('map.places.altitude')} v={t('map.places.altitudeValue', { m: String(Math.round(loc.alt)) })} />}
+          <Row k={t('map.places.source')} v={locationSourceLabel(loc.source)} />
         </>
       )}
-      {!loc && count <= 1 && <div className="mb-2 text-muted">No location</div>}
+      {!loc && count <= 1 && <div className="mb-2 text-muted">{t('map.places.noLocation')}</div>}
       <div className="mt-2 flex flex-wrap gap-1.5">
         <Button size="sm" onClick={() => openSetLocation(loc ? { lat: loc.lat, lon: loc.lon } : null)}>
-          <LocateFixed size={12} /> {loc ? 'Change…' : 'Set Location…'}
+          <LocateFixed size={12} /> {loc ? t('map.places.change') : t('map.places.setLocation')}
         </Button>
         {loc && (
           <Button size="sm" variant="ghost" onClick={showOnMap}>
-            <Globe size={12} /> Show on Map
+            <Globe size={12} /> {t('map.showOnMap')}
           </Button>
         )}
         {(loc || count > 1) && (
           <Button size="sm" variant="ghost" onClick={() => void removeLocation()}>
-            <MapPinOff size={12} /> Remove
+            <MapPinOff size={12} /> {t('common.remove')}
           </Button>
         )}
         {loc?.source === 'manual' && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void revert().catch((e) => toastError(e, 'map.revertLocation'))}
-            title="Restore the location recorded by the camera"
-          >
-            <RotateCcw size={12} /> Revert
+          <Button size="sm" variant="ghost" onClick={() => void revert().catch((e) => toastError(e, 'map.revertLocation'))} title={t('map.places.revertHint')}>
+            <RotateCcw size={12} /> {t('map.places.revert')}
           </Button>
         )}
       </div>

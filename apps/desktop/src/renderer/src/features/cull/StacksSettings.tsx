@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { StacksSummaryDTO } from '@shared/contract/stacks'
+import { t } from '@shared/i18n'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -17,13 +18,13 @@ export function StacksSettings() {
     load()
     return onEvent('stacks.changed', load)
   }, [])
-  if (!s) return <Field label="Loading…" />
+  if (!s) return <Field label={t('common.loading')} />
   const rescan = async () => {
     setBusy(true)
     try {
       const r = await rpc('stacks.rescan', {})
       setSum(r)
-      useApp.getState().toast(`${r.stacks} ${r.stacks === 1 ? 'stack' : 'stacks'}`, 'success')
+      useApp.getState().toast(t('stacks.settings.rescanned', { count: r.stacks }), 'success')
     } catch (e) {
       toastError(e, 'stacks.rescan')
     } finally {
@@ -33,32 +34,23 @@ export function StacksSettings() {
   return (
     <>
       <Group
-        title="Stacks"
+        title={t('stacks.settings.title')}
         right={
           <Button size="sm" disabled={busy} onClick={() => void rescan()}>
-            {busy ? 'Finding…' : 'Find stacks now'}
+            {busy ? t('stacks.settings.finding') : t('stacks.settings.findNow')}
           </Button>
         }
       >
-        <Field
-          label="Collapse stacks in the grid"
-          description="One tile per stack (the cover). Off shows both RAW and JPEG and every burst frame. Rating, flags and actions on a collapsed tile apply to the cover only — expand the stack (click its badge or press G) to act on each photo."
-        >
-          <Toggle checked={s['grid.collapseStacks']} onChange={(v) => void setSetting('grid.collapseStacks', v)} label="Collapse stacks" />
+        <Field label={t('stacks.settings.collapse')} description={t('stacks.settings.collapseHint')}>
+          <Toggle checked={s['grid.collapseStacks']} onChange={(v) => void setSetting('grid.collapseStacks', v)} label={t('stacks.settings.collapseToggle')} />
         </Field>
-        <Field
-          label="Stack RAW+JPEG pairs"
-          description="A RAW and a JPEG/HEIC with the same name in the same folder become one stack. Each file keeps its own rating (Lightroom-compatible)."
-        >
-          <Toggle checked={s['stacks.autoRawJpeg']} onChange={(v) => void setSetting('stacks.autoRawJpeg', v)} label="Stack RAW+JPEG pairs" />
+        <Field label={t('stacks.settings.rawJpeg')} description={t('stacks.settings.rawJpegHint')}>
+          <Toggle checked={s['stacks.autoRawJpeg']} onChange={(v) => void setSetting('stacks.autoRawJpeg', v)} label={t('stacks.settings.rawJpeg')} />
         </Field>
-        <Field
-          label="Stack bursts"
-          description="Consecutive, similar shots from the same camera (or an iPhone burst). The sharpest shot — by face and eye focus when faces were found — is the cover."
-        >
-          <Toggle checked={s['stacks.autoBursts']} onChange={(v) => void setSetting('stacks.autoBursts', v)} label="Stack bursts" />
+        <Field label={t('stacks.settings.bursts')} description={t('stacks.settings.burstsHint')}>
+          <Toggle checked={s['stacks.autoBursts']} onChange={(v) => void setSetting('stacks.autoBursts', v)} label={t('stacks.settings.bursts')} />
         </Field>
-        <Field label="Burst gap" description="Maximum time between two frames of a burst.">
+        <Field label={t('stacks.settings.burstGap')} description={t('stacks.settings.burstGapHint')}>
           <div className="flex items-center gap-2">
             <input
               type="range"
@@ -67,28 +59,28 @@ export function StacksSettings() {
               step={0.5}
               value={s['stacks.burstGapSec']}
               onChange={(e) => void setSetting('stacks.burstGapSec', Number(e.target.value))}
-              aria-label="Burst gap"
+              aria-label={t('stacks.settings.burstGap')}
               className="w-32"
             />
-            <span className="w-12 tabular-nums">{s['stacks.burstGapSec']} s</span>
+            <span className="w-12 tabular-nums">{t('stacks.settings.seconds', { n: s['stacks.burstGapSec'] })}</span>
           </div>
         </Field>
         {sum && (
-          <Field label="In this library">
+          <Field label={t('stacks.settings.inLibrary')}>
             <span className="text-muted tabular-nums">
-              {sum.byKind.raw_jpeg} RAW+JPEG · {sum.byKind.burst} bursts · {sum.byKind.manual} manual
+              {t('stacks.settings.inLibraryValue', { rawJpeg: sum.byKind.raw_jpeg, burst: sum.byKind.burst, manual: sum.byKind.manual })}
             </span>
           </Field>
         )}
       </Group>
-      <Group title="RAW+JPEG cover">
+      <Group title={t('stacks.settings.cover')}>
         <Choice
-          label="RAW+JPEG cover"
+          label={t('stacks.settings.cover')}
           value={s['stacks.rawJpegCover']}
           onChange={(v) => void setSetting('stacks.rawJpegCover', v)}
           options={[
-            { id: 'jpeg', title: 'JPEG / HEIC', description: 'The camera rendering: fast to show, matches what you saw on the camera.' },
-            { id: 'raw', title: 'RAW', description: 'The raw file (decoded from sensor data where supported).' }
+            { id: 'jpeg', title: t('stacks.settings.coverJpeg'), description: t('stacks.settings.coverJpegHint') },
+            { id: 'raw', title: t('stacks.settings.coverRaw'), description: t('stacks.settings.coverRawHint') }
           ]}
         />
       </Group>

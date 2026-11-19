@@ -1,7 +1,8 @@
 import { MinusCircle, PlusCircle } from 'lucide-react'
 import type { AlbumDTO, TagDTO } from '@shared/contract/tags'
 import { isLeaf, type RuleGroup, type RuleLeaf, type RuleNode } from '@shared/query'
-import { t, tRich } from '@shared/i18n'
+import { t } from '@shared/i18n'
+import { rich } from '../../lib/rich'
 import { cx } from '../../components/ui'
 import { ValueEditor } from './RuleValueEditor'
 import { FIELDS, FIELD_GROUPS, asGroup, changeCmp, defaultLeaf, fieldDef, fromGroup, isGroupMode, isRuleCmp, isRuleField } from './rules'
@@ -81,10 +82,9 @@ export function GroupEditor({
   return (
     <div className={cx('flex flex-col gap-1.5', depth > 0 && 'rounded-lg border border-line bg-bg/40 p-2')}>
       <div className="flex items-center gap-1.5 text-[13px]">
-        {tRich('organize.rules.match', {
+        {rich('organize.rules.match', {
           mode: (
             <select
-              key="mode"
               value={g.mode}
               onChange={(e) => isGroupMode(e.target.value) && onChange(fromGroup(e.target.value, g.rules))}
               className="h-7 rounded-md border border-line bg-bg px-1"

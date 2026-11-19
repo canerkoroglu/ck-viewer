@@ -123,6 +123,32 @@ describe('duplicate groups on a catalog', () => {
     ).toBe(true)
     expect(listGroups({ kind: 'exact', offset: 0, limit: 5 }).groups[0].keeperId === b, 'manual keeper kept').toBe(true)
 
+    // Hiding or unhiding a member keeps the group and its manual keeper; listings leave the hidden member out.
+    const content = listGroups({ kind: 'content', offset: 0, limit: 5 }).groups[0]
+    setKeeper(content.id, b)
+    const contentGroup = () => listGroups({ kind: 'content', offset: 0, limit: 5 }).groups[0]
+    core.sql.q('UPDATE photos SET hidden = 1 WHERE id = ?').run(c)
+    await scanNow()
+    expect(contentGroup()).toMatchObject({ id: content.id, keeperId: b, keeperManual: true })
+    expect(
+      contentGroup()
+        .members.map((x) => x.id)
+        .sort((x, y) => x - y)
+    ).toEqual([a, b])
+    core.sql.q('UPDATE photos SET hidden = 0 WHERE id = ?').run(c)
+    await scanNow()
+    expect(contentGroup()).toMatchObject({ id: content.id, keeperId: b, keeperManual: true })
+    expect(contentGroup().members).toHaveLength(3)
+    // An automatic keeper that gets hidden is re-picked among the visible members.
+    core.sql.q('UPDATE duplicate_groups SET keeper_manual = 0 WHERE id = ?').run(content.id)
+    core.sql.q('UPDATE photos SET hidden = 1 WHERE id = ?').run(b)
+    await scanNow()
+    expect(contentGroup()).toMatchObject({ id: content.id, keeperManual: false })
+    expect(contentGroup().keeperId).not.toBe(b)
+    core.sql.q('UPDATE photos SET hidden = 0 WHERE id = ?').run(b)
+    setKeeper(content.id, a)
+    await scanNow()
+
     // Not duplicates suppresses re-proposal; undo reopens.
     const near = listGroups({ kind: 'near', offset: 0, limit: 5 }).groups[0]
     expect(resolveGroups({ groupIds: [near.id] }) === 1, 'resolved').toBe(true)

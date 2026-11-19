@@ -38,8 +38,11 @@ function quickCheck(path: string): number {
       throw new Error(`not a CK Viewer catalog backup (${err instanceof Error ? err.message : String(err)})`, { cause: err })
     }
     if (qc !== 'ok') throw new Error(`backup failed integrity check (${String(qc)})`)
-    const hasPhotos = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'photos'`).get()
-    if (!hasPhotos) throw new Error('not a CK Viewer catalog')
+    // `photos` alone is common to other apps' databases; `processing_state` is CK's own (0001_init).
+    const tables = db.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('photos', 'processing_state')`).get() as {
+      n: number
+    }
+    if (tables.n < 2) throw new Error('not a CK Viewer catalog')
     // `pragma(…, { simple: true })` is typed unknown; user_version is always an integer.
     return db.pragma('user_version', { simple: true }) as number
   } finally {
@@ -50,6 +53,8 @@ function quickCheck(path: string): number {
 /** Validates a backup file for restore; returns its schema version. Throws with a user-facing message. */
 export function validateBackup(path: string, latestVersion: number): number {
   const v = quickCheck(path)
+  // v0 would replay every migration over existing tables on the next start and leave Core without a catalog.
+  if (v < 1) throw new Error('not a CK Viewer catalog backup (no schema version)')
   if (v > latestVersion) throw new Error(`backup schema v${v} is newer than this app (v${latestVersion})`)
   return v
 }

@@ -179,7 +179,7 @@ export interface FuzzyMatch {
 export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
   const q = query.trim().toLowerCase()
   if (!q) return { score: 0, positions: [] }
-  const t = text.toLowerCase()
+  const hay = text.toLowerCase()
   const positions: number[] = []
   let score = 0
   let ti = 0
@@ -189,29 +189,29 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
     if (ch === ' ') continue
     // Prefer a word-start occurrence ahead if one exists before the next plain occurrence's run breaks.
     let found = -1
-    for (let k = ti; k < t.length; k++) {
-      if (t[k] !== ch) continue
+    for (let k = ti; k < hay.length; k++) {
+      if (hay[k] !== ch) continue
       if (found < 0) found = k
       if (k === prev + 1) {
         found = k
         break
       }
-      if (k === 0 || /[\s\-_/.()]/.test(t[k - 1])) {
+      if (k === 0 || /[\s\-_/.()]/.test(hay[k - 1])) {
         found = k
         break
       }
     }
     if (found < 0) return null
     if (found === prev + 1) score += 6
-    else if (found === 0 || /[\s\-_/.()]/.test(t[found - 1])) score += 8
+    else if (found === 0 || /[\s\-_/.()]/.test(hay[found - 1])) score += 8
     else score += 1
     if (prev >= 0 && found > prev + 1) score -= Math.min(3, found - prev - 1) * 0.5
     positions.push(found)
     prev = found
     ti = found + 1
   }
-  if (t.startsWith(q)) score += 10
-  score -= t.length * 0.01
+  if (hay.startsWith(q)) score += 10
+  score -= hay.length * 0.01
   return { score, positions }
 }
 
@@ -235,10 +235,10 @@ export function shuffledOrder(n: number, seed: number, first?: number): Int32Arr
   const rnd = () => {
     // mulberry32
     s = (s + 0x6d2b79f5) >>> 0
-    let t = s
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    let x = s
+    x = Math.imul(x ^ (x >>> 15), x | 1)
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61)
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296
   }
   for (let i = n - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1))

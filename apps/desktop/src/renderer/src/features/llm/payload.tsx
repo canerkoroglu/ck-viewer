@@ -1,32 +1,33 @@
 import { Cloud, HardDrive } from 'lucide-react'
 import type { LlmProviderDTO, PayloadFields } from '@shared/contract/llm'
 import { Field, Select, ToggleRow } from '../fileops/form'
+import { t, type MessageKey } from '@shared/i18n'
 import { localityLabel } from './providers'
 
 /** Shared request-sheet controls: provider picker and the per-request payload toggles (LLM-07 defaults). */
 
-export const FIELDS: { key: keyof PayloadFields; label: string; hint?: string }[] = [
-  { key: 'date', label: 'Capture date', hint: 'Month only, e.g. 2025-05' },
-  { key: 'camera', label: 'Camera model' },
-  { key: 'tags', label: 'Your tags' },
-  { key: 'text', label: 'Title and caption', hint: 'Paths, e-mail addresses and names are masked' },
-  { key: 'place', label: 'Place names', hint: 'City, region, country' },
-  { key: 'gps', label: 'GPS coordinates' },
-  { key: 'people', label: 'Person names' },
-  { key: 'filename', label: 'File names', hint: 'Name only, never folders' }
+export const FIELDS: { key: keyof PayloadFields; label: MessageKey; hint?: MessageKey }[] = [
+  { key: 'date', label: 'llm.payload.date', hint: 'llm.payload.dateHint' },
+  { key: 'camera', label: 'llm.payload.camera' },
+  { key: 'tags', label: 'llm.payload.tags' },
+  { key: 'text', label: 'llm.payload.text', hint: 'llm.payload.textHint' },
+  { key: 'place', label: 'llm.payload.place', hint: 'llm.payload.placeHint' },
+  { key: 'gps', label: 'llm.payload.gps' },
+  { key: 'people', label: 'llm.payload.people' },
+  { key: 'filename', label: 'llm.payload.filename', hint: 'llm.payload.filenameHint' }
 ]
 
 export function ProviderPicker({ list, value, onChange }: { list: LlmProviderDTO[]; value: number | null; onChange: (id: number) => void }) {
   const p = list.find((x) => x.id === value)
   return (
     <Field
-      label="Provider"
+      label={t('llm.payload.provider')}
       hint={
         p && (
           <span className="inline-flex items-center gap-1">
             {p.locality === 'cloud' ? <Cloud size={11} className="text-warn" /> : <HardDrive size={11} className="text-ok" />}
             {localityLabel(p)}
-            {p.locality === 'cloud' ? ' — you’ll confirm exactly what is sent before anything leaves this Mac' : ''}
+            {p.locality === 'cloud' ? t('llm.payload.cloudConfirm') : ''}
           </span>
         )
       }
@@ -48,7 +49,7 @@ export function PayloadToggles({ title, fields, onChange }: { title: string; fie
       <div className="mb-1 mt-1 text-xs font-medium text-muted">{title}</div>
       <div className="rounded-md border border-line px-3 py-1">
         {FIELDS.map((f) => (
-          <ToggleRow key={f.key} label={f.label} hint={f.hint} checked={fields[f.key]} onChange={(v) => onChange({ ...fields, [f.key]: v })} />
+          <ToggleRow key={f.key} label={t(f.label)} hint={f.hint && t(f.hint)} checked={fields[f.key]} onChange={(v) => onChange({ ...fields, [f.key]: v })} />
         ))}
       </div>
     </>

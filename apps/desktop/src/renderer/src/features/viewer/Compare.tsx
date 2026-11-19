@@ -13,6 +13,8 @@ import { cullKeyFor, focusPhoto } from './actions'
 import { useElementSize, useResetOnChange } from './hooks'
 import { compareGrid, zoomStep } from './logic'
 import { useUx, zoomBus } from './store'
+import { t } from '@shared/i18n'
+import { rich, span } from '../../lib/rich'
 
 /**
  * Compare (BRW-14, UI_UX §4.5): 2–4 panes with synced zoom/pan (Mod+L toggles link); rating keys apply to the
@@ -102,15 +104,18 @@ export function Compare({ ids }: { ids: number[] }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black text-white" role="dialog" aria-modal aria-label="Compare photos">
+    <div className="fixed inset-0 z-50 flex flex-col bg-black text-white" role="dialog" aria-modal aria-label={t('viewer.compare.dialog')}>
       <div className="drag flex h-10 shrink-0 items-center gap-2 bg-black/80 px-3 pl-[80px]">
-        <div className="no-drag flex-1 text-[13px]">
-          Compare <span className="text-white/50">· {ids.length} photos · ←/→ focus pane · Z 100 %</span>
-        </div>
-        <IconButton label={linked ? 'Unlink zoom (⌘L)' : 'Link zoom (⌘L)'} active={linked} onClick={() => setLinked(!linked)} className="text-white/80">
+        <div className="no-drag flex-1 text-[13px]">{rich('viewer.compare.title', { count: ids.length, muted: span('text-white/50') })}</div>
+        <IconButton
+          label={linked ? t('viewer.compare.unlink') : t('viewer.compare.link')}
+          active={linked}
+          onClick={() => setLinked(!linked)}
+          className="text-white/80"
+        >
           {linked ? <Link2 size={15} /> : <Link2Off size={15} />}
         </IconButton>
-        <IconButton label="Close (Esc)" onClick={close} className="text-white/70">
+        <IconButton label={t('viewer.toolbar.closeEsc')} onClick={close} className="text-white/70">
           <X size={16} />
         </IconButton>
       </div>
@@ -178,9 +183,9 @@ function Pane({
       const w1 = nw * fit * k
       const h1 = nh * fit * k
       // Keep the image point under the cursor fixed.
-      const u = (cx0 - v.x * w0) / w0
-      const t = (cy0 - v.y * h0) / h0
-      return { k, x: cx0 / w1 - u, y: cy0 / h1 - t }
+      const fx = (cx0 - v.x * w0) / w0
+      const fy = (cy0 - v.y * h0) / h0
+      return { k, x: cx0 / w1 - fx, y: cy0 / h1 - fy }
     })
   }
   const onDown = (e: RMouseEvent) => {
@@ -226,8 +231,8 @@ function Pane({
         )}
         {view.k !== 1 && <div className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 text-[11px] tabular">{Math.round(scale * 100)}%</div>}
         <button
-          aria-label="Remove from compare"
-          title="Remove from compare"
+          aria-label={t('viewer.compare.remove')}
+          title={t('viewer.compare.remove')}
           onClick={onRemove}
           className="absolute right-2 top-2 rounded-full bg-black/60 p-1 text-white/70 hover:text-white"
         >

@@ -31,12 +31,15 @@ const scanning = new Map<number, Promise<ScanStats>>()
 
 /**
  * Scan a root (or only the given relative folders). Newly discovered sub-folders are always walked.
- * Concurrent requests for the same root coalesce into the running scan.
+ * A full-scan request while one is running coalesces into it; folder requests queue behind it. The queued scan
+ * becomes the root's entry in `scanning`, so `isScanning`/`scanSettled` cover it too.
  */
 export function scanRoot(rootId: number, opts: { folders?: string[] } = {}): Promise<ScanStats> {
   const running = scanning.get(rootId)
-  if (running) return running.then(() => (opts.folders ? doScan(rootId, opts) : running))
-  const p = doScan(rootId, opts).finally(() => scanning.delete(rootId))
+  if (running && !opts.folders) return running
+  const p: Promise<ScanStats> = (running ? running.catch(() => undefined).then(() => doScan(rootId, opts)) : doScan(rootId, opts)).finally(() => {
+    if (scanning.get(rootId) === p) scanning.delete(rootId)
+  })
   scanning.set(rootId, p)
   return p
 }

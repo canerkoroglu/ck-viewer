@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { House } from 'lucide-react'
+import { t } from '@shared/i18n'
 import type { GeoStatusDTO } from '@shared/contract/geo'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
@@ -73,105 +74,121 @@ export function MapsPanel() {
   const home = status?.home
   return (
     <>
-      <Group title="Map">
+      <Group title={t('map.panel.map')}>
         <Choice<BaseStyle>
-          label="Base map"
+          label={t('map.panel.baseMap')}
           value={s['map.style']}
           onChange={(v) => void setSetting('map.style', v)}
           options={[
-            { id: 'vector', title: 'Map', description: 'OpenFreeMap vector map from OpenStreetMap data, with labels in many languages.' },
-            { id: 'satellite', title: 'Satellite', description: 'Sentinel-2 cloudless imagery by EOX (CC BY 4.0), up to city scale.' },
-            { id: 'raster', title: 'OpenStreetMap', description: 'Classic OpenStreetMap raster tiles.' }
+            { id: 'vector', title: t('map.panel.vectorTitle'), description: t('map.panel.vectorDesc') },
+            { id: 'satellite', title: t('map.panel.satelliteTitle'), description: t('map.panel.satelliteDesc') },
+            { id: 'raster', title: t('map.panel.rasterTitle'), description: t('map.panel.rasterDesc') }
           ]}
         />
-        <Field
-          label="3D terrain"
-          description="Elevation from open terrain tiles, slightly exaggerated. Tilt the map (right-drag or Ctrl-drag) to see mountains."
-        >
-          <Toggle checked={s['map.terrain']} onChange={(v) => void setSetting('map.terrain', v)} label="3D terrain" />
+        <Field label={t('map.panel.terrain')} description={t('map.panel.terrainDesc')}>
+          <Toggle checked={s['map.terrain']} onChange={(v) => void setSetting('map.terrain', v)} label={t('map.panel.terrain')} />
         </Field>
-        <Field label="3D buildings" description="Extruded buildings when zoomed in close.">
-          <Toggle checked={s['map.buildings3d']} onChange={(v) => void setSetting('map.buildings3d', v)} label="3D buildings" />
+        <Field label={t('map.panel.buildings')} description={t('map.panel.buildingsDesc')}>
+          <Toggle checked={s['map.buildings3d']} onChange={(v) => void setSetting('map.buildings3d', v)} label={t('map.panel.buildings')} />
         </Field>
-        <Field
-          label="Map cache limit"
-          description="Map tiles you view are cached for 30 days and keep working without a connection or in Offline mode. The oldest are removed above this size."
-        >
-          <NumberField value={s['map.cacheGB']} min={0.25} max={64} step={0.25} suffix="GB" onCommit={(v) => void setSetting('map.cacheGB', v)} />
+        <Field label={t('map.panel.cacheLimit')} description={t('map.panel.cacheLimitDesc')}>
+          <NumberField
+            value={s['map.cacheGB']}
+            min={0.25}
+            max={64}
+            step={0.25}
+            suffix={t('map.panel.gb')}
+            onCommit={(v) => void setSetting('map.cacheGB', v)}
+          />
         </Field>
       </Group>
       <OfflineMapsGroup />
-      <Group title="Places">
+      <Group title={t('map.panel.places')}>
         <Field
-          label="Offline place names"
-          description={
-            status
-              ? status.geonames
-                ? `${status.attribution}. Photos are matched to the nearest city on this Mac; nothing is sent anywhere.`
-                : 'The GeoNames dataset is missing from this installation.'
-              : ''
-          }
+          label={t('map.panel.offlineNames')}
+          description={status ? (status.geonames ? t('map.panel.offlineNamesDesc', { attribution: status.attribution }) : t('map.panel.geonamesMissing')) : ''}
         >
-          {status && (status.geonames ? <Badge tone="ok">Available</Badge> : <Badge tone="err">Missing</Badge>)}
-          {!!status?.ungeocoded && <Badge tone="accent">{status.ungeocoded} pending</Badge>}
+          {status && (status.geonames ? <Badge tone="ok">{t('map.panel.available')}</Badge> : <Badge tone="err">{t('map.panel.missing')}</Badge>)}
+          {!!status?.ungeocoded && <Badge tone="accent">{t('map.panel.pending', { count: String(status.ungeocoded) })}</Badge>}
         </Field>
         <Field
-          label="Online place search"
+          label={t('map.panel.online')}
           description={
             s['geo.onlineSearch']
-              ? `On: when you search for a place (Set Location, map search) and press Enter, the search text — and nothing else — is sent to ${s['geo.onlineProvider'] === 'photon' ? 'Photon by Komoot (photon.komoot.io)' : 'OpenStreetMap Nominatim (nominatim.openstreetmap.org)'}. Results are marked “online”; requests appear in Settings › Privacy. Photo locations are still named offline.`
-              : 'Off: place search uses only the built-in GeoNames data. Turn on to also find addresses, landmarks and small places online.'
+              ? t('map.panel.onlineOn', {
+                  provider: t(s['geo.onlineProvider'] === 'photon' ? 'map.panel.onlinePhoton' : 'map.panel.onlineNominatim')
+                })
+              : t('map.panel.onlineOff')
           }
         >
-          <Toggle checked={s['geo.onlineSearch']} onChange={(v) => void setSetting('geo.onlineSearch', v)} label="Online place search" />
+          <Toggle checked={s['geo.onlineSearch']} onChange={(v) => void setSetting('geo.onlineSearch', v)} label={t('map.panel.online')} />
         </Field>
         {s['geo.onlineSearch'] && (
           <Choice<'photon' | 'nominatim'>
-            label="Online search provider"
+            label={t('map.panel.provider')}
             value={s['geo.onlineProvider']}
             onChange={(v) => void setSetting('geo.onlineProvider', v)}
             options={[
-              { id: 'photon', title: 'Photon', description: 'By Komoot, from OpenStreetMap data (photon.komoot.io). Fair-use public service.' },
+              { id: 'photon', title: 'Photon', description: t('map.panel.photonDesc') },
               {
                 id: 'nominatim',
                 title: 'Nominatim',
-                description: 'Operated by the OpenStreetMap Foundation (nominatim.openstreetmap.org). At most one request per second.'
+                description: t('map.panel.nominatimDesc')
               }
             ]}
           />
         )}
       </Group>
-      <Group title="Events & Trips">
-        <Field label="New event after a gap of" description="Photos further apart in time start a new event.">
-          <NumberField value={s['events.gapHours']} min={1} max={168} step={1} suffix="hours" onCommit={(v) => void setSetting('events.gapHours', v)} />
+      <Group title={t('map.panel.events')}>
+        <Field label={t('map.panel.gap')} description={t('map.panel.gapDesc')}>
+          <NumberField
+            value={s['events.gapHours']}
+            min={1}
+            max={168}
+            step={1}
+            suffix={t('map.panel.hours')}
+            onCommit={(v) => void setSetting('events.gapHours', v)}
+          />
         </Field>
-        <Field label="Trip distance" description="Days spent at least this far from home are grouped into trips.">
-          <NumberField value={s['events.tripKm']} min={10} max={5000} step={10} suffix="km" onCommit={(v) => void setSetting('events.tripKm', v)} />
+        <Field label={t('map.panel.trip')} description={t('map.panel.tripDesc')}>
+          <NumberField
+            value={s['events.tripKm']}
+            min={10}
+            max={5000}
+            step={10}
+            suffix={t('map.panel.km')}
+            onCommit={(v) => void setSetting('events.tripKm', v)}
+          />
         </Field>
         <Field
           label={
             <span className="flex items-center gap-1.5">
-              <House size={13} /> Home
+              <House size={13} /> {t('map.panel.home')}
             </span>
           }
           description={
             home
-              ? `${home.label ?? `${home.lat.toFixed(3)}, ${home.lon.toFixed(3)}`} — ${home.source === 'setting' ? 'set by you' : home.source === 'library' ? 'where most of your photos were taken' : 'from this Mac’s time zone'}`
-              : 'Unknown until photos with a location are added.'
+              ? t('map.panel.homeDesc', {
+                  place: home.label ?? `${home.lat.toFixed(3)}, ${home.lon.toFixed(3)}`,
+                  source: t(
+                    home.source === 'setting' ? 'map.panel.homeSetting' : home.source === 'library' ? 'map.panel.homeLibrary' : 'map.panel.homeTimezone'
+                  )
+                })
+              : t('map.panel.homeUnknown')
           }
         >
           <Button size="sm" onClick={() => setPicking(!picking)}>
-            {picking ? 'Cancel' : 'Change…'}
+            {picking ? t('common.cancel') : t('map.panel.change')}
           </Button>
           {s['events.home'] && (
             <Button size="sm" variant="ghost" onClick={() => void setSetting('events.home', null)}>
-              Detect automatically
+              {t('map.panel.detect')}
             </Button>
           )}
         </Field>
         {picking && (
           <PlacePicker
-            placeholder="Search your home town"
+            placeholder={t('map.panel.homeSearch')}
             onPick={(p) => {
               void setSetting('events.home', { lat: p.lat, lon: p.lon, label: p.name })
               setPicking(false)

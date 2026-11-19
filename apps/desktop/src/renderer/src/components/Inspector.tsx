@@ -107,7 +107,12 @@ function useTextFields(detail: PhotoDetailDTO | null, count: number, fields: Tex
     })
     if (!Object.keys(patch).length) return
     void rpc('photo.setText', { sel, ...patch })
-      .then((r) => multi && useApp.getState().toast(r.label, 'success', { label: t('common.undo'), run: () => void undoAction() }))
+      .then((r) => {
+        if (!multi) return
+        // Saved to every photo: clear those boxes (unless typed over since) so a later save does not re-apply them.
+        setValues((cur) => cur.map((v, i) => (patch[fields[i]] === v ? '' : v)))
+        useApp.getState().toast(r.label, 'success', { label: t('common.undo'), run: () => void undoAction() })
+      })
       .catch((e: unknown) => toastError(e, 'photo.setText'))
   }
   return { values, set, save, multi }

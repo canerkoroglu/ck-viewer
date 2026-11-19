@@ -1,5 +1,6 @@
 import { ListChecks } from 'lucide-react'
 import type { MenuItemSpec } from '@shared/native'
+import { t as tr } from '@shared/i18n'
 import { rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { isTypingTarget } from '../../lib/dom'
@@ -31,8 +32,8 @@ import {
 
 function CullSidebar() {
   return (
-    <SidebarSection title="Culling">
-      <SidebarItem icon={<ListChecks size={14} />} label="Pick & Reject" view="cull" />
+    <SidebarSection title={tr('cull.sidebarSection')}>
+      <SidebarItem icon={<ListChecks size={14} />} label={tr('cull.sidebarItem')} view="cull" />
     </SidebarSection>
   )
 }
@@ -43,20 +44,21 @@ function menuItems(): MenuItemSpec[] {
   const st = useApp.getState()
   const n = selectionCount(st)
   const t = focusedTile()
-  const items: MenuItemSpec[] = [{ id: 'cull:start', label: n >= 2 ? `Cull These ${n} Photos…` : 'Cull These…' }]
+  const items: MenuItemSpec[] = [{ id: 'cull:start', label: n >= 2 ? tr('cull.menu.startMany', { count: n }) : tr('cull.menu.start') }]
   if (t?.stackId !== undefined) {
     const stack: MenuItemSpec[] = []
-    if (t.stackHead || t.stackOpen) stack.push({ id: 'cull:toggle', label: t.stackOpen ? 'Collapse Stack' : 'Expand Stack', accelerator: 'G' })
+    if (t.stackHead || t.stackOpen)
+      stack.push({ id: 'cull:toggle', label: t.stackOpen ? tr('stacks.menu.collapse') : tr('stacks.menu.expand'), accelerator: 'G' })
     stack.push(
-      { id: 'cull:open', label: 'Open Stack', accelerator: 'Shift+G' },
-      { id: 'cull:stack-cull', label: 'Cull This Stack…' },
-      { id: 'cull:cover', label: 'Set as Stack Cover' },
-      { id: 'cull:remove', label: 'Remove from Stack' },
-      { id: 'cull:unstack', label: 'Unstack' }
+      { id: 'cull:open', label: tr('stacks.menu.open'), accelerator: 'Shift+G' },
+      { id: 'cull:stack-cull', label: tr('stacks.menu.cull') },
+      { id: 'cull:cover', label: tr('stacks.menu.setCover') },
+      { id: 'cull:remove', label: tr('stacks.menu.remove') },
+      { id: 'cull:unstack', label: tr('stacks.menu.unstack') }
     )
-    items.push({ label: 'Stack', submenu: stack })
+    items.push({ label: tr('stacks.menu.stack'), submenu: stack })
   }
-  if (n >= 2) items.push({ id: 'cull:stack', label: `Stack ${n} Photos` })
+  if (n >= 2) items.push({ id: 'cull:stack', label: tr('stacks.menu.stackMany', { count: n }) })
   return items
 }
 

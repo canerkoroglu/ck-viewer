@@ -87,6 +87,11 @@ export interface ImportRunDTO {
   error: string | null
   /** The changes this run applied are recorded and can be reverted (also after a restart). */
   canUndo: boolean
+  /**
+   * After undo: albums, keywords, people and faces it recorded but left in place — changed or replaced since the import,
+   * or recorded by an older version without stable identities (those rows can't be told apart from new ones).
+   */
+  undoKept: number
 }
 
 const Token = z.string().min(8).max(64)

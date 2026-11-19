@@ -1,11 +1,11 @@
 import { Sparkles } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { t, tRich } from '@shared/i18n'
+import { t } from '@shared/i18n'
+import { rich } from '../../lib/rich'
 import { rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { fmtBytes, fmtCount } from '../../lib/format'
 import { Button, Progress, Toggle } from '../../components/ui'
-import { Badge, ExternalLink, Field, Group } from '../settings/parts'
+import { Badge, Field, Group, externalLink } from '../settings/parts'
 import { setSetting, useSettings } from '../settings/useSettings'
 import { setStatus, useSemanticStatus } from './status'
 
@@ -27,17 +27,7 @@ export function SemanticSettings() {
     <>
       <div className="mb-4 flex gap-2 text-[12px] leading-[1.5] text-muted">
         <Sparkles size={14} className="mt-0.5 shrink-0 text-accent" />
-        <span>
-          {tRich<ReactNode>('search.settings.intro', {
-            model: st.modelName,
-            license: st.license,
-            link: (chunks) => (
-              <ExternalLink key="link" href={st.licenseUrl}>
-                {chunks}
-              </ExternalLink>
-            )
-          })}
-        </span>
+        <span>{rich('search.settings.intro', { model: st.modelName, license: st.license, link: externalLink(st.licenseUrl) })}</span>
       </div>
       <Group title={t('search.settings.title')}>
         <Field

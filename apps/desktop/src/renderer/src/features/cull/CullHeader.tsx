@@ -1,4 +1,5 @@
 import { ArrowLeft } from 'lucide-react'
+import { t } from '@shared/i18n'
 import { useApp } from '../../stores/app'
 import { Button, Progress, Toggle } from '../../components/ui'
 import type { CullProgress } from './logic'
@@ -10,8 +11,8 @@ export function CullHeader({ label, sessionKey, progress }: { label: string; ses
   const onlyUnreviewed = useCull((s) => s.onlyUnreviewed)
   return (
     <header className="flex h-10 shrink-0 items-center gap-3 border-b border-line bg-panel px-3 text-[12px]">
-      <Button size="sm" variant="ghost" onClick={() => useApp.getState().goBack()} title="Back to the grid (Esc)">
-        <ArrowLeft size={12} /> Done
+      <Button size="sm" variant="ghost" onClick={() => useApp.getState().goBack()} title={t('cull.header.back')}>
+        <ArrowLeft size={12} /> {t('common.done')}
       </Button>
       <div className="min-w-0 max-w-[260px] truncate font-medium" title={label}>
         {label}
@@ -21,21 +22,21 @@ export function CullHeader({ label, sessionKey, progress }: { label: string; ses
           <div className="w-40">
             <Progress value={progress.total ? progress.reviewed / progress.total : 0} />
           </div>
-          <span className="tabular text-muted">
-            {progress.reviewed.toLocaleString()} of {progress.total.toLocaleString()} reviewed
-          </span>
-          <span className="tabular text-ok">{progress.picks} picks</span>
-          <span className="tabular text-err">{progress.rejects} rejects</span>
+          <span className="tabular text-muted">{t('cull.header.progress', { reviewed: progress.reviewed, total: progress.total })}</span>
+          <span className="tabular text-ok">{t('cull.header.picks', { count: progress.picks })}</span>
+          <span className="tabular text-err">{t('cull.header.rejects', { count: progress.rejects })}</span>
         </div>
       )}
       <label className="flex items-center gap-1.5 text-muted">
-        <Toggle checked={onlyUnreviewed} onChange={(v) => useCull.getState().setPref('onlyUnreviewed', v)} label="Only unreviewed" /> Only unreviewed
+        <Toggle checked={onlyUnreviewed} onChange={(v) => useCull.getState().setPref('onlyUnreviewed', v)} label={t('cull.header.onlyUnreviewed')} />{' '}
+        {t('cull.header.onlyUnreviewed')}
       </label>
       <label className="flex items-center gap-1.5 text-muted">
-        <Toggle checked={autoAdvance} onChange={(v) => useCull.getState().setPref('autoAdvance', v)} label="Auto-advance" /> Auto-advance
+        <Toggle checked={autoAdvance} onChange={(v) => useCull.getState().setPref('autoAdvance', v)} label={t('cull.header.autoAdvance')} />{' '}
+        {t('cull.header.autoAdvance')}
       </label>
       <Button size="sm" variant="ghost" onClick={() => useCull.getState().setFinished(sessionKey)} disabled={!progress?.reviewed}>
-        Finish…
+        {t('cull.header.finish')}
       </Button>
     </header>
   )

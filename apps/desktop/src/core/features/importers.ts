@@ -45,6 +45,16 @@ interface StoredStats {
   options?: ImportOptions
   result?: ImportResultStats
   error?: string
+  /** Set by undo: recorded rows it left in place (see `ImportRunDTO.undoKept`). */
+  undoKept?: number
+}
+
+function parseStats(json: string): StoredStats {
+  try {
+    return JSON.parse(json) as StoredStats // written only by storeRun/preview/undoRun in this module
+  } catch {
+    return {} // corrupt row: show without stats
+  }
 }
 
 function progress(job: JobHandle, kind: ImportKind, done: number, total: number, message: string): void {
@@ -79,12 +89,7 @@ function saveApplied(id: number, rec: AppliedRecord): void {
 }
 
 function runDto(r: RunRow): ImportRunDTO {
-  let s: StoredStats = {}
-  try {
-    s = JSON.parse(r.stats_json) as StoredStats // written only by storeRun/preview in this module
-  } catch {
-    /* corrupt row: show without stats */
-  }
+  const s = parseStats(r.stats_json)
   return {
     id: r.id,
     kind: r.kind,
@@ -96,7 +101,8 @@ function runDto(r: RunRow): ImportRunDTO {
     options: s.options ?? null,
     result: s.result ?? null,
     error: s.error ?? null,
-    canUndo: !!r.can_undo && r.status !== 'undone'
+    canUndo: !!r.can_undo && r.status !== 'undone',
+    undoKept: s.undoKept ?? 0
   }
 }
 
@@ -185,10 +191,12 @@ async function apply(job: JobHandle, runId: number, opts: ImportOptions): Promis
   if (hasChanges(rec)) {
     pushUndo({
       label: `Import from ${KIND_LABEL[kind]}`,
-      undo: async () => {
-        // Already reverted from the import history: nothing left to undo.
-        if (getRun(runId).canUndo) await undoRun(runId)
-      },
+      // Same lock as redo and the history's Undo: never revert between another import's batches.
+      undo: () =>
+        exclusive(async () => {
+          // Already reverted from the import history: nothing left to undo.
+          if (getRun(runId).canUndo) await undoRun(runId)
+        }),
       redo: () =>
         exclusive(async (redoJob) => {
           const again = emptyRecord()
@@ -204,13 +212,17 @@ async function apply(job: JobHandle, runId: number, opts: ImportOptions): Promis
 
 /** Reverts a past run from its persisted record (Edit › Undo, or Undo in the import history after a restart). */
 async function undoRun(runId: number): Promise<ImportRunDTO> {
-  const row = core.sql.get<{ applied_json: string | null; status: ImportRunStatus }>(`SELECT applied_json, status FROM import_runs WHERE id = ?`, runId)
+  const row = core.sql.get<{ applied_json: string | null; status: ImportRunStatus; stats_json: string }>(
+    `SELECT applied_json, status, stats_json FROM import_runs WHERE id = ?`,
+    runId
+  )
   if (!row) throw new RpcError('NOT_FOUND', 'Import run not found')
   const rec = row.status === 'undone' ? null : parseRecord(row.applied_json)
   if (!rec) throw new RpcError('CONFLICT', 'This import has nothing left to undo')
-  await revertApplied(rec, sinks)
-  core.sql.q(`UPDATE import_runs SET status = 'undone', applied_json = NULL WHERE id = ?`).run(runId)
-  log.info('import undone', { runId })
+  const kept = await revertApplied(rec, sinks)
+  const stats: StoredStats = { ...parseStats(row.stats_json), undoKept: kept }
+  core.sql.q(`UPDATE import_runs SET status = 'undone', applied_json = NULL, stats_json = ? WHERE id = ?`).run(JSON.stringify(stats), runId)
+  log.info('import undone', { runId, kept, legacy: rec.legacy })
   return getRun(runId)
 }
 
@@ -227,10 +239,7 @@ export const handlers: HandlerModule = {
   'importers.history': ({ limit }) =>
     core.sql.all<RunRow>(`SELECT ${RUN_COLS} FROM import_runs WHERE kind IN ('lightroom', 'digikam') ORDER BY id DESC LIMIT ?`, limit ?? 50).map(runDto),
 
-  'importers.undo': ({ runId }) => {
-    if (busy) throw new RpcError('CONFLICT', 'An import is running')
-    return undoRun(runId)
-  }
+  'importers.undo': ({ runId }) => exclusive(() => undoRun(runId))
 }
 
 export function init(): void {

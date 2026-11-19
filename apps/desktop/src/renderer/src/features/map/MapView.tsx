@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import { t } from '@shared/i18n'
 import { CloudOff, SquareDashed, X } from 'lucide-react'
 import type { BBox } from '@shared/contract/geo'
 import { isTypingTarget } from '../../lib/dom'
 import { native, rpc } from '../../lib/rpc'
-import { fmtCount } from '../../lib/format'
 import { undoAction } from '../../lib/actions'
 import { toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -142,9 +142,9 @@ export function MapView() {
     const ll = map.unproject([e.clientX - r.left, e.clientY - r.top])
     try {
       const res = await rpc('geo.setLocation', { selection: { include: ids }, lat: ll.lat, lon: wrapLon(ll.lng) })
-      const where = res.place ? ` to ${res.place.name}, ${res.place.country}` : ''
-      useApp.getState().toast(`Location of ${res.count === 1 ? '1 photo' : `${fmtCount(res.count)} photos`} set${where}`, 'success', {
-        label: 'Undo',
+      const values = { count: res.count, place: res.place?.name, country: res.place?.country }
+      useApp.getState().toast(t(res.place ? 'map.locationSetToCountry' : 'map.locationSet', values), 'success', {
+        label: t('common.undo'),
         run: () => void undoAction()
       })
     } catch (err) {
@@ -192,23 +192,21 @@ export function MapView() {
         {(offlineMode || fallback) && (
           <div className="pointer-events-none absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/70 px-3 py-1 text-[12px] text-white shadow">
             <CloudOff size={13} />
-            {offlineMode
-              ? 'Offline mode — showing areas viewed before, downloaded areas and the built-in world map'
-              : 'Map tiles unavailable — showing the built-in world map'}
+            {t(offlineMode ? 'map.view.offlineMode' : 'map.view.tilesUnavailable')}
           </div>
         )}
         {ready && <MapActions mapRef={mapRef} area={area} />}
         {area && (
           <div className="absolute left-3 top-3 flex items-center gap-2 rounded-md bg-panel/90 px-2 py-1 text-[12px] shadow">
-            <SquareDashed size={13} className="text-accent" /> Area selected
-            <IconButton label="Clear area (Esc)" className="h-5 w-5" onClick={() => setArea(null)}>
+            <SquareDashed size={13} className="text-accent" /> {t('map.view.areaSelected')}
+            <IconButton label={t('map.view.clearArea')} className="h-5 w-5" onClick={() => setArea(null)}>
               <X size={12} />
             </IconButton>
           </div>
         )}
         {!area && !drag && ready && (
           <div className="pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded bg-black/50 px-2 py-0.5 text-[11px] text-white/80">
-            Shift-drag to select an area · drop photos to set their location
+            {t('map.view.hint')}
           </div>
         )}
       </div>

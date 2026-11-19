@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PROVIDER_KINDS, type HostScope, type LlmProviderDTO, type ProviderParams } from '@shared/contract/llm'
+import { t } from '@shared/i18n'
 import { native, rpc } from '../../lib/rpc'
 import { logged, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -35,14 +36,14 @@ function ProviderEditor({ initial, onClose }: { initial: Draft; onClose: () => v
   const needsUrl = d.kind === 'openai_compatible' || d.kind === 'custom'
 
   useEffect(() => {
-    const t = setTimeout(
+    const timer = setTimeout(
       () =>
         void rpc('llm.classify', { kind: d.kind, baseUrl: d.baseUrl || null })
           .then(setScope)
           .catch(logged('llm.classify')),
       250
     )
-    return () => clearTimeout(t)
+    return () => clearTimeout(timer)
   }, [d.kind, d.baseUrl])
 
   const save = async () => {
@@ -52,10 +53,9 @@ function ProviderEditor({ initial, onClose }: { initial: Draft; onClose: () => v
       let lanConfirmed: boolean | undefined
       if (scope?.scope === 'lan') {
         const r = await native('dialog.confirm', {
-          message: `Is ${scope.host} your own computer or server?`,
-          detail:
-            'Endpoints on your local network are treated as Local: text requests are sent without asking. Choose “Treat as Cloud” if this address belongs to someone else (a shared office server, a hosted service).',
-          buttons: ['Treat as Local', 'Treat as Cloud']
+          message: t('llm.editor.lanMessage', { host: scope.host }),
+          detail: t('llm.editor.lanDetail'),
+          buttons: [t('llm.editor.treatLocal'), t('llm.editor.treatCloud')]
         })
         lanConfirmed = r === 0
       }
@@ -84,21 +84,21 @@ function ProviderEditor({ initial, onClose }: { initial: Draft; onClose: () => v
 
   return (
     <Sheet
-      title={d.id ? `Edit ${initial.name}` : 'Add AI Provider'}
+      title={d.id ? t('llm.editor.editTitle', { name: initial.name }) : t('llm.editor.addTitle')}
       onClose={onClose}
       width={600}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button variant="primary" disabled={saving || !d.name.trim() || !d.model.trim() || !!scope?.error} onClick={() => void save()}>
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? t('llm.editor.saving') : t('common.save')}
           </Button>
         </>
       }
     >
-      <Field label="Provider">
+      <Field label={t('llm.editor.provider')}>
         <Select
           className="w-full"
           value={d.kind}
@@ -109,7 +109,7 @@ function ProviderEditor({ initial, onClose }: { initial: Draft; onClose: () => v
         >
           {PROVIDER_KINDS.map((k) => (
             <option key={k} value={k}>
-              {KIND_LABEL[k]}
+              {t(KIND_LABEL[k])}
             </option>
           ))}
         </Select>
@@ -128,78 +128,79 @@ function ProviderEditor({ initial, onClose }: { initial: Draft; onClose: () => v
         </div>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Name">
+        <Field label={t('llm.editor.name')}>
           <Input className="w-full" value={d.name} onChange={(e) => set('name', e.target.value)} />
         </Field>
-        <Field label="Model">
-          <Input className="w-full font-mono" value={d.model} onChange={(e) => set('model', e.target.value)} spellCheck={false} placeholder="model id" />
+        <Field label={t('llm.editor.model')}>
+          <Input
+            className="w-full font-mono"
+            value={d.model}
+            onChange={(e) => set('model', e.target.value)}
+            spellCheck={false}
+            placeholder={t('llm.editor.modelPlaceholder')}
+          />
         </Field>
       </div>
       <Field
-        label={needsUrl ? 'Endpoint URL' : 'Endpoint URL (optional)'}
-        hint={scope ? <span className={scope.error ? 'text-err' : undefined}>{scope.error ?? SCOPE_TEXT[scope.scope]}</span> : undefined}
+        label={t(needsUrl ? 'llm.editor.endpoint' : 'llm.editor.endpointOptional')}
+        hint={scope ? <span className={scope.error ? 'text-err' : undefined}>{scope.error ?? t(SCOPE_TEXT[scope.scope])}</span> : undefined}
       >
         <Input
           className="w-full font-mono"
           value={d.baseUrl}
           onChange={(e) => set('baseUrl', e.target.value)}
           spellCheck={false}
-          placeholder={needsUrl ? 'http://localhost:11434/v1' : 'default endpoint'}
+          placeholder={needsUrl ? 'http://localhost:11434/v1' : t('llm.editor.defaultEndpoint')}
         />
       </Field>
-      <Field label="API key" hint="Encrypted with the macOS Keychain; never shown again, never logged or exported.">
+      <Field label={t('llm.editor.apiKey')} hint={t('llm.editor.apiKeyHint')}>
         <div className="flex gap-2">
           <Input
             type="password"
             className="min-w-0 flex-1"
             value={d.apiKey}
             onChange={(e) => set('apiKey', e.target.value)}
-            placeholder={d.hasKey && !d.clearKey ? '•••••••• (saved)' : needsUrl ? 'optional for local servers' : 'required'}
+            placeholder={t(d.hasKey && !d.clearKey ? 'llm.editor.keySaved' : needsUrl ? 'llm.editor.keyOptional' : 'llm.editor.keyRequired')}
             autoComplete="off"
           />
           {d.hasKey && (
             <Button size="md" onClick={() => setD((x) => ({ ...x, apiKey: '', clearKey: !x.clearKey }))}>
-              {d.clearKey ? 'Keep Key' : 'Remove Key'}
+              {t(d.clearKey ? 'llm.editor.keepKey' : 'llm.editor.removeKey')}
             </Button>
           )}
         </div>
       </Field>
       {d.kind === 'custom' && (
-        <Field label="Key header" hint="“Authorization” sends “Bearer <key>”; any other header sends the key as is (e.g. api-key).">
+        <Field label={t('llm.editor.keyHeader')} hint={t('llm.editor.keyHeaderHint')}>
           <Input className="w-full font-mono" value={d.params.authHeader} onChange={(e) => setParam('authHeader', headerName(e.target.value))} />
         </Field>
       )}
       <div className="grid grid-cols-4 gap-3">
-        <Field label="Temperature">
+        <Field label={t('llm.editor.temperature')}>
           <Input
             className="w-full"
             value={d.params.temperature ?? ''}
-            placeholder="default"
+            placeholder={t('llm.editor.default')}
             onChange={(e) => setParam('temperature', parseTemperature(e.target.value))}
           />
         </Field>
-        <Field label="Max tokens">
+        <Field label={t('llm.editor.maxTokens')}>
           <Input type="number" className="w-full" value={d.params.maxTokens} onChange={(e) => setParam('maxTokens', parseMaxTokens(e.target.value))} />
         </Field>
-        <Field label="Context length">
+        <Field label={t('llm.editor.contextLength')}>
           <Input
             className="w-full"
             value={d.params.contextLength ?? ''}
-            placeholder="default"
+            placeholder={t('llm.editor.default')}
             onChange={(e) => setParam('contextLength', parseContextLength(e.target.value))}
           />
         </Field>
-        <Field label="Timeout (s)">
+        <Field label={t('llm.editor.timeout')}>
           <Input type="number" className="w-full" value={d.params.timeoutSec} onChange={(e) => setParam('timeoutSec', parseTimeoutSec(e.target.value))} />
         </Field>
       </div>
-      <ToggleRow
-        label="Vision"
-        hint="The model accepts images (needed for describing photos and suggesting tags)."
-        checked={d.params.vision}
-        onChange={(v) => setParam('vision', v)}
-      />
-      <ToggleRow label="Enabled" checked={d.enabled} onChange={(v) => set('enabled', v)} />
+      <ToggleRow label={t('llm.editor.vision')} hint={t('llm.editor.visionHint')} checked={d.params.vision} onChange={(v) => setParam('vision', v)} />
+      <ToggleRow label={t('llm.editor.enabled')} checked={d.enabled} onChange={(v) => set('enabled', v)} />
     </Sheet>
   )
 }

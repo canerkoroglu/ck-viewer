@@ -8,6 +8,7 @@ import { PhotoPreview } from './MediaParts'
 import { warmAround } from './prefetch'
 import { stepNeighbors, useSelectionSteps } from './steps'
 import { StepToggle } from './StepToggle'
+import { t } from '@shared/i18n'
 
 /**
  * Quick Look (Space in grid / list / timeline): large preview of the focused photo over the browse area, not the
@@ -42,7 +43,7 @@ export function QuickLook() {
     >
       <div
         role="dialog"
-        aria-label="Quick Look"
+        aria-label={t('viewer.quickLook.label')}
         className="flex h-[88%] w-[86%] flex-col overflow-hidden rounded-xl border border-white/10 bg-black shadow-2xl"
       >
         <div className="flex h-9 shrink-0 items-center gap-2 border-b border-white/10 px-3 text-[13px] text-white">
@@ -51,10 +52,10 @@ export function QuickLook() {
             <span className="ml-2 text-white/50 tabular">{stepCounter(steps, focusIndex, total)}</span>
           </div>
           <StepToggle />
-          <IconButton label="Open in Viewer (↩)" onClick={open} className="text-white/70">
+          <IconButton label={t('viewer.quickLook.openInViewer')} onClick={open} className="text-white/70">
             <Maximize2 size={14} />
           </IconButton>
-          <IconButton label="Close (Space)" onClick={close} className="text-white/70">
+          <IconButton label={t('viewer.quickLook.close')} onClick={close} className="text-white/70">
             <X size={15} />
           </IconButton>
         </div>

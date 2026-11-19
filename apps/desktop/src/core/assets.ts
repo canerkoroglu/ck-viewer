@@ -2,6 +2,7 @@ import { locate } from './photos'
 import { dragCopies, paths, trashed, trashPath } from './assets/files'
 import { face, full, original, preview, region, thumb } from './assets/images'
 import { playableAsset } from './assets/proxy'
+import { touchThumbs } from './assets/cache'
 
 /**
  * Asset lookups for main's `ck://` protocol handler. Main only ever sees numeric ids from the renderer;
@@ -22,5 +23,7 @@ export const assetHandlers = {
   'asset.dragCopies': dragCopies,
   'asset.exists': ({ id }: { id: number }): boolean => !!locate(id),
   'asset.full': full,
-  'asset.playable': playableAsset
+  'asset.playable': playableAsset,
+  /** Thumbnails main served itself, as flat [photoId, tier, …] (batched): their LRU stamp. */
+  'asset.thumbsRead': ({ seen }: { seen: number[] }) => touchThumbs(seen)
 }

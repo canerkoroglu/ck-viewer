@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { parseSearch } from '@shared/search-syntax'
+import { t } from '@shared/i18n'
 import { useApp } from '../stores/app'
 import { logged } from '../lib/report'
 import { cx } from './ui'
@@ -47,10 +48,10 @@ export function SearchBox() {
     if (!suggesting) setSugs([])
   }
   useEffect(() => {
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       if (draft !== useApp.getState().search) setSearch(draft)
     }, 250)
-    return () => clearTimeout(t)
+    return () => clearTimeout(timer)
   }, [draft, setSearch])
   useEffect(() => {
     if (!suggesting) return
@@ -94,7 +95,7 @@ export function SearchBox() {
           ref={ref}
           id="ck-search"
           value={draft}
-          placeholder="Search  (rating:>=4 person:Anna year:2025 …)"
+          placeholder={t('shell.search.placeholder')}
           onChange={(e) => setDraft(e.target.value)}
           onFocus={() => setFocus(true)}
           onBlur={() => setTimeout(() => setFocus(false), 150)}
@@ -115,10 +116,10 @@ export function SearchBox() {
             }
           }}
           className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint"
-          aria-label="Search photos"
+          aria-label={t('shell.search.label')}
         />
         {draft && (
-          <button aria-label="Clear search" onClick={() => (setDraft(''), setSearch(''))} className="text-faint hover:text-fg">
+          <button aria-label={t('shell.search.clear')} onClick={() => (setDraft(''), setSearch(''))} className="text-faint hover:text-fg">
             <X size={13} />
           </button>
         )}

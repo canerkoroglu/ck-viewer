@@ -42,9 +42,11 @@ describe('map model', () => {
     expect(circleSize(10)).toBe(33)
   })
 
-  it('keys markers by kind, cluster/photo and thumbnail version', () => {
-    expect(markerKey(item({}), true)).toBe('t:p7:3')
-    expect(markerKey(item({ clusterId: 4, count: 12 }), false)).toBe('c:c4:12:3')
+  it('keys markers by kind, cluster/photo, position and thumbnail version', () => {
+    expect(markerKey(item({}), true)).toBe('t:p7:41.9,12.5:3')
+    expect(markerKey(item({ clusterId: 4, count: 12 }), false)).toBe('c:c4:12:41.9,12.5:3')
+    // A photo whose location was edited gets a new marker at its new position.
+    expect(markerKey(item({ lat: 48.1 }), true)).not.toBe(markerKey(item({}), true))
   })
 
   it('wraps longitudes and clamps the view to the poles', () => {

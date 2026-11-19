@@ -1,7 +1,8 @@
-import { Fragment, useCallback, useEffect, useState, type DragEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type DragEvent } from 'react'
 import type { AlbumDTO } from '@shared/contract/tags'
 import type { TileDTO } from '@shared/types'
-import { t, tRich } from '@shared/i18n'
+import { t } from '@shared/i18n'
+import { rich } from '../../lib/rich'
 import { rpc } from '../../lib/rpc'
 import { fmtOffset, fmtTaken } from '../../lib/format'
 import { thumbUrl } from '../../lib/thumb'
@@ -182,18 +183,18 @@ function DateShiftSheet() {
       )}
       {taken !== null && (
         <div className="mt-4 text-[13px] text-muted">
-          {tRich<ReactNode>('organize.dateShift.focused', {
+          {rich('organize.dateShift.focused', {
             before: (
-              <Fragment key="before">
+              <>
                 <span className="text-fg">{fmtTaken(taken)}</span>
                 {takenOffset !== null && ` ${fmtOffset(takenOffset)}`}
-              </Fragment>
+              </>
             ),
             after: (
-              <Fragment key="after">
+              <>
                 <span className="text-fg">{preview === null ? '—' : fmtTaken(preview)}</span>
                 {mode === 'zone' && <span className="text-fg"> {zone === 'none' ? t('organize.dateShift.noZone') : fmtOffset(zone)}</span>}
-              </Fragment>
+              </>
             )
           })}
         </div>

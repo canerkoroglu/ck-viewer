@@ -3,6 +3,7 @@ import { Search } from 'lucide-react'
 import type { MenuCommand } from '@shared/native'
 import type { RootDTO } from '@shared/types'
 import type { Source } from '@shared/query'
+import { t, type MessageKey } from '@shared/i18n'
 import { isMac, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
 import { useApp, type View } from '../../stores/app'
@@ -25,71 +26,71 @@ export function dispatchCommand(cmd: string): void {
   window.dispatchEvent(new CustomEvent<string>(COMMAND_EVENT, { detail: cmd }))
 }
 
-const MENU: { cmd: MenuCommand; label: string; keys?: string }[] = [
-  { cmd: 'add-folder', label: 'Add Folder…', keys: 'Mod+O' },
-  { cmd: 'find', label: 'Focus Search', keys: 'Mod+K' },
-  { cmd: 'settings', label: 'Open Settings', keys: 'Mod+,' },
-  { cmd: 'select-all', label: 'Select All', keys: 'Mod+A' },
-  { cmd: 'select-none', label: 'Select None', keys: 'Mod+D' },
-  { cmd: 'undo', label: 'Undo', keys: 'Mod+Z' },
-  { cmd: 'redo', label: 'Redo', keys: 'Mod+Shift+Z' },
-  { cmd: 'view-grid', label: 'View as Grid', keys: 'Mod+1' },
-  { cmd: 'view-list', label: 'View as List', keys: 'Mod+2' },
-  { cmd: 'view-timeline', label: 'View as Timeline', keys: 'Mod+3' },
-  { cmd: 'view-map', label: 'Show Map', keys: 'Mod+4' },
-  { cmd: 'toggle-sidebar', label: 'Toggle Sidebar', keys: 'Mod+Alt+1' },
-  { cmd: 'toggle-inspector', label: 'Toggle Inspector', keys: 'Mod+Alt+2' },
-  { cmd: 'job-center', label: 'Job Center', keys: 'Mod+J' },
-  { cmd: 'slideshow', label: 'Start Slideshow', keys: 'Mod+Shift+S' },
-  { cmd: 'zoom-in', label: 'Larger Thumbnails / Zoom In', keys: 'Mod+=' },
-  { cmd: 'zoom-out', label: 'Smaller Thumbnails / Zoom Out', keys: 'Mod+-' },
-  { cmd: 'find-duplicates', label: 'Find Duplicates…' },
-  { cmd: 'import-lightroom', label: 'Import from Lightroom Catalog (.lrcat)…' },
-  { cmd: 'import-digikam', label: 'Import from digiKam Database…' },
-  { cmd: 'shortcuts', label: 'Keyboard Shortcuts', keys: '?' },
-  { cmd: 'go-to', label: 'Go to Folder, Album, Person, Place…', keys: 'Mod+G' },
-  { cmd: 'next-folder', label: 'Next Folder', keys: 'Alt+↓' },
-  { cmd: 'prev-folder', label: 'Previous Folder', keys: 'Alt+↑' },
-  { cmd: 'parent-folder', label: 'Enclosing Folder', keys: 'Alt+←' },
-  { cmd: 'quick-look', label: 'Quick Look', keys: 'Space' },
-  { cmd: 'tile-style', label: 'Cycle Tile Style (Square / Fit / Justified / Masonry)', keys: 'Shift+J' },
-  { cmd: 'preview-pane', label: 'Cycle Preview Pane (Right / Bottom / Filmstrip / Off)', keys: 'Mod+Alt+P' },
-  { cmd: 'step-all', label: 'Viewer: Step Through Selection / All', keys: 'Mod+Shift+A' }
+const MENU: { cmd: MenuCommand; label: MessageKey; keys?: string }[] = [
+  { cmd: 'add-folder', label: 'viewer.palette.menu.addFolder', keys: 'Mod+O' },
+  { cmd: 'find', label: 'viewer.palette.menu.find', keys: 'Mod+K' },
+  { cmd: 'settings', label: 'viewer.palette.menu.settings', keys: 'Mod+,' },
+  { cmd: 'select-all', label: 'viewer.palette.menu.selectAll', keys: 'Mod+A' },
+  { cmd: 'select-none', label: 'viewer.palette.menu.selectNone', keys: 'Mod+D' },
+  { cmd: 'undo', label: 'viewer.palette.menu.undo', keys: 'Mod+Z' },
+  { cmd: 'redo', label: 'viewer.palette.menu.redo', keys: 'Mod+Shift+Z' },
+  { cmd: 'view-grid', label: 'viewer.palette.menu.viewGrid', keys: 'Mod+1' },
+  { cmd: 'view-list', label: 'viewer.palette.menu.viewList', keys: 'Mod+2' },
+  { cmd: 'view-timeline', label: 'viewer.palette.menu.viewTimeline', keys: 'Mod+3' },
+  { cmd: 'view-map', label: 'viewer.palette.menu.viewMap', keys: 'Mod+4' },
+  { cmd: 'toggle-sidebar', label: 'viewer.palette.menu.toggleSidebar', keys: 'Mod+Alt+1' },
+  { cmd: 'toggle-inspector', label: 'viewer.palette.menu.toggleInspector', keys: 'Mod+Alt+2' },
+  { cmd: 'job-center', label: 'viewer.palette.menu.jobCenter', keys: 'Mod+J' },
+  { cmd: 'slideshow', label: 'viewer.palette.menu.slideshow', keys: 'Mod+Shift+S' },
+  { cmd: 'zoom-in', label: 'viewer.palette.menu.zoomIn', keys: 'Mod+=' },
+  { cmd: 'zoom-out', label: 'viewer.palette.menu.zoomOut', keys: 'Mod+-' },
+  { cmd: 'find-duplicates', label: 'viewer.palette.menu.findDuplicates' },
+  { cmd: 'import-lightroom', label: 'viewer.palette.menu.importLightroom' },
+  { cmd: 'import-digikam', label: 'viewer.palette.menu.importDigikam' },
+  { cmd: 'shortcuts', label: 'viewer.palette.menu.shortcuts', keys: '?' },
+  { cmd: 'go-to', label: 'viewer.palette.menu.goTo', keys: 'Mod+G' },
+  { cmd: 'next-folder', label: 'viewer.palette.menu.nextFolder', keys: 'Alt+↓' },
+  { cmd: 'prev-folder', label: 'viewer.palette.menu.prevFolder', keys: 'Alt+↑' },
+  { cmd: 'parent-folder', label: 'viewer.palette.menu.parentFolder', keys: 'Alt+←' },
+  { cmd: 'quick-look', label: 'viewer.palette.menu.quickLook', keys: 'Space' },
+  { cmd: 'tile-style', label: 'viewer.palette.menu.tileStyle', keys: 'Shift+J' },
+  { cmd: 'preview-pane', label: 'viewer.palette.menu.previewPane', keys: 'Mod+Alt+P' },
+  { cmd: 'step-all', label: 'viewer.palette.menu.stepAll', keys: 'Mod+Shift+A' }
 ]
 const MENU_IDS = new Set<string>([...MENU.map((m) => m.cmd), 'command-palette'])
 
 /** Labels for feature commands that are not menu items (others are derived from the command id). */
-const FEATURE_LABELS: Record<string, string> = {
-  compare: 'Compare Selected Photos',
-  'toggle-fullscreen': 'Toggle Full Screen',
-  'open-viewer': 'Open Viewer'
+const FEATURE_LABELS: Record<string, MessageKey> = {
+  compare: 'viewer.palette.feature.compare',
+  'toggle-fullscreen': 'viewer.palette.feature.toggleFullscreen',
+  'open-viewer': 'viewer.palette.feature.openViewer'
 }
 
-const BUILTINS: { key: Extract<Source, { kind: 'builtin' }>['key']; label: string }[] = [
-  { key: 'all', label: 'All Photos' },
-  { key: 'favorites', label: 'Favorites' },
-  { key: 'recent_imported', label: 'Recently Added' },
-  { key: 'recent_viewed', label: 'Recently Viewed' },
-  { key: 'picks', label: 'Picks' },
-  { key: 'unrated', label: 'Unrated' },
-  { key: 'rejected', label: 'Rejected' },
-  { key: 'videos', label: 'Videos' },
-  { key: 'raw', label: 'RAW' },
-  { key: 'has_gps', label: 'With Location' },
-  { key: 'no_gps', label: 'Without Location' },
-  { key: 'hidden', label: 'Hidden' },
-  { key: 'missing', label: 'Missing Files' }
+const BUILTINS: { key: Extract<Source, { kind: 'builtin' }>['key']; label: MessageKey }[] = [
+  { key: 'all', label: 'viewer.palette.builtins.all' },
+  { key: 'favorites', label: 'viewer.palette.builtins.favorites' },
+  { key: 'recent_imported', label: 'viewer.palette.builtins.recentImported' },
+  { key: 'recent_viewed', label: 'viewer.palette.builtins.recentViewed' },
+  { key: 'picks', label: 'viewer.palette.builtins.picks' },
+  { key: 'unrated', label: 'viewer.palette.builtins.unrated' },
+  { key: 'rejected', label: 'viewer.palette.builtins.rejected' },
+  { key: 'videos', label: 'viewer.palette.builtins.videos' },
+  { key: 'raw', label: 'viewer.palette.builtins.raw' },
+  { key: 'has_gps', label: 'viewer.palette.builtins.hasGps' },
+  { key: 'no_gps', label: 'viewer.palette.builtins.noGps' },
+  { key: 'hidden', label: 'viewer.palette.builtins.hidden' },
+  { key: 'missing', label: 'viewer.palette.builtins.missing' }
 ]
 
-const VIEWS: { view: View; label: string }[] = [
-  { view: 'people', label: 'People' },
-  { view: 'review', label: 'Review Faces' },
-  { view: 'events', label: 'Events & Trips' },
-  { view: 'map', label: 'Map' },
-  { view: 'duplicates', label: 'Duplicates' },
-  { view: 'tags', label: 'Tags' },
-  { view: 'culling', label: 'Culling' },
-  { view: 'import', label: 'Import' }
+const VIEWS: { view: View; label: MessageKey }[] = [
+  { view: 'people', label: 'viewer.palette.views.people' },
+  { view: 'review', label: 'viewer.palette.views.review' },
+  { view: 'events', label: 'viewer.palette.views.events' },
+  { view: 'map', label: 'viewer.palette.views.map' },
+  { view: 'duplicates', label: 'viewer.palette.views.duplicates' },
+  { view: 'tags', label: 'viewer.palette.views.tags' },
+  { view: 'culling', label: 'viewer.palette.views.culling' },
+  { view: 'import', label: 'viewer.palette.views.import' }
 ]
 
 interface Item {
@@ -105,27 +106,41 @@ const RECENT_KEY = 'ck.palette.recent'
 
 function buildItems(roots: RootDTO[]): Item[] {
   const st = useApp.getState()
-  const items: Item[] = MENU.map((m) => ({ id: `cmd:${m.cmd}`, group: 'Commands', label: m.label, keys: m.keys, run: () => dispatchCommand(m.cmd) }))
+  const commands = t('viewer.palette.groups.commands')
+  const goTo = t('viewer.palette.groups.goTo')
+  const items: Item[] = MENU.map((m) => ({ id: `cmd:${m.cmd}`, group: commands, label: t(m.label), keys: m.keys, run: () => dispatchCommand(m.cmd) }))
   for (const f of features)
     for (const cmd of Object.keys(f.commands ?? {}))
-      if (!MENU_IDS.has(cmd)) items.push({ id: `cmd:${cmd}`, group: 'Commands', label: FEATURE_LABELS[cmd] ?? prettify(cmd), run: () => dispatchCommand(cmd) })
-  for (const b of BUILTINS)
+      if (!MENU_IDS.has(cmd)) {
+        const key = FEATURE_LABELS[cmd]
+        items.push({ id: `cmd:${cmd}`, group: commands, label: key ? t(key) : prettify(cmd), run: () => dispatchCommand(cmd) })
+      }
+  for (const b of BUILTINS) {
+    const label = t(b.label)
     items.push({
       id: `go:${b.key}`,
-      group: 'Go to',
-      label: b.label,
-      run: () => st.go({ view: 'browse', source: { kind: 'builtin', key: b.key }, label: b.label })
+      group: goTo,
+      label,
+      run: () => st.go({ view: 'browse', source: { kind: 'builtin', key: b.key }, label })
     })
-  for (const v of VIEWS)
-    if (viewFor(v.view)) items.push({ id: `view:${v.view}`, group: 'Go to', label: v.label, run: () => st.go({ view: v.view, label: v.label }) })
+  }
+  for (const v of VIEWS) {
+    const label = t(v.label)
+    if (viewFor(v.view)) items.push({ id: `view:${v.view}`, group: goTo, label, run: () => st.go({ view: v.view, label }) })
+  }
   for (const r of roots)
-    items.push({ id: `root:${r.id}`, group: 'Folders', label: r.name, run: () => st.go({ view: 'browse', source: { kind: 'root', id: r.id }, label: r.name }) })
+    items.push({
+      id: `root:${r.id}`,
+      group: t('viewer.palette.groups.folders'),
+      label: r.name,
+      run: () => st.go({ view: 'browse', source: { kind: 'root', id: r.id }, label: r.name })
+    })
   for (const s of settingsSections())
     items.push({
       id: `settings:${s.title}`,
-      group: 'Settings',
-      label: `Settings: ${s.title}`,
-      run: () => st.go({ view: 'settings', label: 'Settings', params: { section: s.title } })
+      group: t('viewer.palette.groups.settings'),
+      label: t('viewer.palette.settingsItem', { section: s.title }),
+      run: () => st.go({ view: 'settings', label: t('viewer.palette.settings'), params: { section: s.title } })
     })
   return items
 }
@@ -177,7 +192,11 @@ export function CommandPalette() {
 
   return (
     <div className="fixed inset-0 z-[55] flex items-start justify-center bg-black/40 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div role="dialog" aria-label="Command palette" className="w-[580px] overflow-hidden rounded-xl border border-line bg-panel text-fg shadow-2xl">
+      <div
+        role="dialog"
+        aria-label={t('viewer.palette.dialog')}
+        className="w-[580px] overflow-hidden rounded-xl border border-line bg-panel text-fg shadow-2xl"
+      >
         <div className="flex h-11 items-center gap-2 border-b border-line px-3">
           <Search size={15} className="text-muted" />
           <input
@@ -187,7 +206,7 @@ export function CommandPalette() {
               setQ(e.target.value)
               setActive(0)
             }}
-            placeholder="Type a command or place…"
+            placeholder={t('viewer.palette.placeholder')}
             role="combobox"
             aria-expanded
             aria-controls="ck-palette-list"
@@ -206,8 +225,8 @@ export function CommandPalette() {
             }}
           />
         </div>
-        <div ref={listRef} id="ck-palette-list" role="listbox" aria-label="Commands" className="max-h-[50vh] overflow-y-auto py-1">
-          {!results.length && <div className="px-4 py-6 text-center text-muted">No matching commands</div>}
+        <div ref={listRef} id="ck-palette-list" role="listbox" aria-label={t('viewer.palette.list')} className="max-h-[50vh] overflow-y-auto py-1">
+          {!results.length && <div className="px-4 py-6 text-center text-muted">{t('viewer.palette.empty')}</div>}
           {results.map(({ item, match }, i) => (
             // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- combobox pattern: focus stays in the input, options are referenced by aria-activedescendant
             <div

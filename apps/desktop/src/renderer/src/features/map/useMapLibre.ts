@@ -134,14 +134,20 @@ export function useMapLibre(box: RefObject<HTMLDivElement | null>, look: MapLook
 export function useFitCamera({ mapRef, restoredFor }: MapHandle, data: ClustersDTO | null, specKey: string, focus: Focus | null): void {
   /** Spec key the camera was last framed for (fits only start once the map, and so any restore, exists). */
   const fittedFor = useRef<string | null>(null)
+  /** Focus ("Show on Map") already flown to: a new focus flies even when the spec is restored or framed. */
+  const flownTo = useRef<Focus | null>(null)
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !data || (fittedFor.current ?? restoredFor.current) === specKey) return
-    fittedFor.current = specKey
-    if (focus) {
+    if (!map) return
+    if (focus && focus !== flownTo.current) {
+      flownTo.current = focus
+      fittedFor.current = specKey
       map.flyTo({ center: [focus.lon, focus.lat], zoom: focus.zoom, pitch: 45, duration: 2400, essential: true })
       return
     }
+    if (!data || (fittedFor.current ?? restoredFor.current) === specKey) return
+    fittedFor.current = specKey
+    if (focus) return
     const b = data.bounds
     if (!b) return
     if (b[2] - b[0] < 1e-4 && b[3] - b[1] < 1e-4) {

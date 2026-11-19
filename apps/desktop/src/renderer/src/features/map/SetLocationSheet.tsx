@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { MapPin, Search } from 'lucide-react'
+import { t } from '@shared/i18n'
 import type { PlaceDTO } from '@shared/contract/geo'
 import type { SelectionDTO } from '@shared/types'
 import { rpc } from '../../lib/rpc'
@@ -42,7 +43,7 @@ function SetLocationSheet({
   useEffect(() => {
     if (!q.trim()) return
     let alive = true
-    const t = setTimeout(
+    const timer = setTimeout(
       () =>
         void rpc('geo.search', { text: q, limit: 12 })
           .then((r) => alive && setResults(r))
@@ -51,7 +52,7 @@ function SetLocationSheet({
     )
     return () => {
       alive = false
-      clearTimeout(t)
+      clearTimeout(timer)
     }
   }, [q])
 
@@ -79,12 +80,10 @@ function SetLocationSheet({
     setBusy(true)
     try {
       const r = await rpc('geo.setLocation', { selection, lat: pt.lat, lon: pt.lon })
-      useApp
-        .getState()
-        .toast(`Location of ${r.count === 1 ? '1 photo' : `${fmtCount(r.count)} photos`} set${r.place ? ` to ${r.place.name}` : ''}`, 'success', {
-          label: 'Undo',
-          run: () => void undoAction()
-        })
+      useApp.getState().toast(t(r.place ? 'map.locationSetTo' : 'map.locationSet', { count: r.count, place: r.place?.name }), 'success', {
+        label: t('common.undo'),
+        run: () => void undoAction()
+      })
       onClose()
     } catch (e) {
       toastError(e, 'map.setLocation')
@@ -95,7 +94,7 @@ function SetLocationSheet({
 
   return (
     <Sheet
-      title={count > 1 ? `Set Location of ${fmtCount(count)} Photos` : 'Set Location'}
+      title={count > 1 ? t('map.setLocation.titleMany', { count: fmtCount(count) }) : t('map.setLocation.title')}
       onClose={onClose}
       width={760}
       footer={
@@ -104,17 +103,17 @@ function SetLocationSheet({
             {pt ? (
               <>
                 {formatCoords(pt.lat, pt.lon)}
-                {near && <span className="text-faint"> · near {placeLabel(near)}</span>}
+                {near && <span className="text-faint">{t('map.setLocation.near', { place: placeLabel(near) })}</span>}
               </>
             ) : (
-              'Click the map, enter coordinates or search for a place'
+              t('map.setLocation.prompt')
             )}
           </div>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button variant="primary" disabled={!pt || busy} onClick={() => void apply()}>
-            Set Location
+            {t('map.setLocation.title')}
           </Button>
         </>
       }
@@ -122,7 +121,7 @@ function SetLocationSheet({
       <div className="flex h-[420px] gap-3">
         <div className="flex w-[250px] shrink-0 flex-col gap-2">
           <div id="ck-setloc-search" className={HEADING}>
-            {online.enabled ? 'Search places' : 'Search places (offline)'}
+            {t(online.enabled ? 'map.setLocation.searchPlaces' : 'map.setLocation.searchOffline')}
           </div>
           <div className="relative">
             <Search size={13} className="absolute left-2 top-2 text-faint" />
@@ -136,7 +135,7 @@ function SetLocationSheet({
                 if (!e.target.value.trim()) setResults([])
               }}
               onKeyDown={(e) => e.key === 'Enter' && online.run(q)}
-              placeholder="City or town"
+              placeholder={t('map.setLocation.cityPlaceholder')}
               className="w-full pl-7"
             />
           </div>
@@ -154,11 +153,11 @@ function SetLocationSheet({
                 </span>
               </button>
             ))}
-            {q.trim() && !results.length && <div className="p-3 text-[12px] text-faint">No offline matches</div>}
+            {q.trim() && !results.length && <div className="p-3 text-[12px] text-faint">{t('map.search.noOffline')}</div>}
             <OnlineRows search={online} text={q} onPick={(p) => pick(p.lat, p.lon)} />
           </div>
           <div id="ck-setloc-coords" className={cx('mt-1', HEADING)}>
-            Coordinates
+            {t('map.setLocation.coordinates')}
           </div>
           <Input
             aria-labelledby="ck-setloc-coords"
@@ -166,13 +165,10 @@ function SetLocationSheet({
             onChange={(e) => setCoords(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && parsed && pick(parsed.lat, parsed.lon)}
             onBlur={() => parsed && pick(parsed.lat, parsed.lon)}
-            placeholder={`41.9028, 12.4964 or 41°54'10"N 12°29'47"E`}
+            placeholder={t('map.setLocation.coordsPlaceholder')}
             className={cx('w-full', coords && !parsed && 'border-err')}
           />
-          <p className="text-[11px] leading-snug text-faint">
-            Decimal degrees, degrees/minutes/seconds, or a pasted map link. Place search uses the built-in GeoNames data
-            {online.enabled ? '; press Enter to also search online.' : '.'}
-          </p>
+          <p className="text-[11px] leading-snug text-faint">{t(online.enabled ? 'map.setLocation.helpOnline' : 'map.setLocation.help')}</p>
         </div>
         <MiniMap
           lat={pt?.lat ?? null}
@@ -191,6 +187,6 @@ function SetLocationSheet({
 export function openSetLocation(initial: { lat: number; lon: number } | null = null): void {
   const st = useApp.getState()
   const selection = selectionDto(st)
-  if (!selection) return st.toast('Select photos first', 'info')
-  mountModal(SetLocationSheet, { selection, count: Math.max(1, selectionCount(st)), initial }, 'Set Location')
+  if (!selection) return st.toast(t('map.setLocation.selectFirst'), 'info')
+  mountModal(SetLocationSheet, { selection, count: Math.max(1, selectionCount(st)), initial }, t('map.setLocation.title'))
 }

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import type { Source } from '@shared/query'
 import type { FolderDTO, RootDTO } from '@shared/types'
+import { t, type MessageKey } from '@shared/i18n'
 import { onEvent, native, rpc } from '../lib/rpc'
 import { logged, toastError } from '../lib/report'
 import { addFolder } from '../lib/actions'
@@ -31,20 +32,20 @@ import { SidebarAction, SidebarItem, SidebarSection } from './SidebarItem'
 
 /** The shell's own sidebar sections: Library (built-in smart sources), Years and Folders (roots → folder tree). */
 
-const LIBRARY: { key: Extract<Source, { kind: 'builtin' }>['key']; label: string; icon: ReactNode; hideZero?: boolean }[] = [
-  { key: 'all', label: 'All Photos', icon: <Image size={14} /> },
-  { key: 'favorites', label: 'Favorites', icon: <Heart size={14} /> },
-  { key: 'recent_imported', label: 'Recently Added', icon: <Import size={14} /> },
-  { key: 'recent_viewed', label: 'Recently Viewed', icon: <Clock size={14} />, hideZero: true },
-  { key: 'picks', label: 'Picks', icon: <Flag size={14} />, hideZero: true },
-  { key: 'unrated', label: 'Unrated', icon: <Star size={14} /> },
-  { key: 'rejected', label: 'Rejected', icon: <X size={14} />, hideZero: true },
-  { key: 'videos', label: 'Videos', icon: <Film size={14} />, hideZero: true },
-  { key: 'raw', label: 'RAW', icon: <Eye size={14} />, hideZero: true },
-  { key: 'unidentified_faces', label: 'Unidentified Faces', icon: <ScanFace size={14} />, hideZero: true },
-  { key: 'no_gps', label: 'No Location', icon: <MapPinOff size={14} />, hideZero: true },
-  { key: 'hidden', label: 'Hidden', icon: <EyeOff size={14} />, hideZero: true },
-  { key: 'missing', label: 'Missing Files', icon: <AlertTriangle size={14} />, hideZero: true }
+const LIBRARY: { key: Extract<Source, { kind: 'builtin' }>['key']; label: MessageKey; icon: ReactNode; hideZero?: boolean }[] = [
+  { key: 'all', label: 'shell.sidebar.builtin.all', icon: <Image size={14} /> },
+  { key: 'favorites', label: 'shell.sidebar.builtin.favorites', icon: <Heart size={14} /> },
+  { key: 'recent_imported', label: 'shell.sidebar.builtin.recent_imported', icon: <Import size={14} /> },
+  { key: 'recent_viewed', label: 'shell.sidebar.builtin.recent_viewed', icon: <Clock size={14} />, hideZero: true },
+  { key: 'picks', label: 'shell.sidebar.builtin.picks', icon: <Flag size={14} />, hideZero: true },
+  { key: 'unrated', label: 'shell.sidebar.builtin.unrated', icon: <Star size={14} /> },
+  { key: 'rejected', label: 'shell.sidebar.builtin.rejected', icon: <X size={14} />, hideZero: true },
+  { key: 'videos', label: 'shell.sidebar.builtin.videos', icon: <Film size={14} />, hideZero: true },
+  { key: 'raw', label: 'shell.sidebar.builtin.raw', icon: <Eye size={14} />, hideZero: true },
+  { key: 'unidentified_faces', label: 'shell.sidebar.builtin.unidentified_faces', icon: <ScanFace size={14} />, hideZero: true },
+  { key: 'no_gps', label: 'shell.sidebar.builtin.no_gps', icon: <MapPinOff size={14} />, hideZero: true },
+  { key: 'hidden', label: 'shell.sidebar.builtin.hidden', icon: <EyeOff size={14} />, hideZero: true },
+  { key: 'missing', label: 'shell.sidebar.builtin.missing', icon: <AlertTriangle size={14} />, hideZero: true }
 ]
 
 /** Library built-ins, then the Years collection (COL-04); both refresh on library changes and invalidations. */
@@ -62,13 +63,13 @@ export function LibrarySection() {
   }, [load])
   return (
     <>
-      <SidebarSection title="Library">
+      <SidebarSection title={t('shell.sidebar.library')}>
         {LIBRARY.filter((i) => !i.hideZero || (counts[i.key] ?? 0) > 0).map((i) => (
-          <SidebarItem key={i.key} icon={i.icon} label={i.label} count={counts[i.key]} source={{ kind: 'builtin', key: i.key }} />
+          <SidebarItem key={i.key} icon={i.icon} label={t(i.label)} count={counts[i.key]} source={{ kind: 'builtin', key: i.key }} />
         ))}
       </SidebarSection>
       {years.length > 0 && (
-        <SidebarSection title="Years">
+        <SidebarSection title={t('shell.sidebar.years')}>
           {years.map((y) => (
             <SidebarItem key={y.year} icon={<CalendarDays size={14} />} label={String(y.year)} count={y.count} source={{ kind: 'year', year: y.year }} />
           ))}
@@ -115,26 +116,26 @@ function FolderNode({ folder, depth }: { folder: FolderDTO; depth: number }) {
 async function rootMenu(root: RootDTO): Promise<void> {
   const r = await native('menu.popup', {
     items: [
-      { id: 'rescan', label: 'Rescan Folder' },
-      { id: 'reveal', label: 'Watch for Changes', type: 'checkbox', checked: root.watch },
-      { id: 'faces', label: 'Face Recognition in This Folder', type: 'checkbox', checked: root.facesEnabled },
-      { id: 'relocate', label: 'Locate Folder…' },
+      { id: 'rescan', label: t('shell.sidebar.rootMenu.rescan') },
+      { id: 'reveal', label: t('shell.sidebar.rootMenu.watch'), type: 'checkbox', checked: root.watch },
+      { id: 'faces', label: t('shell.sidebar.rootMenu.faces'), type: 'checkbox', checked: root.facesEnabled },
+      { id: 'relocate', label: t('shell.sidebar.rootMenu.locate') },
       { type: 'separator' },
-      { id: 'remove', label: 'Remove from Library…' }
+      { id: 'remove', label: t('shell.sidebar.rootMenu.remove') }
     ]
   })
   if (r === 'rescan') await rpc('library.rescan', { rootId: root.id })
   if (r === 'reveal') await rpc('library.setRootOptions', { id: root.id, watch: !root.watch })
   if (r === 'faces') await rpc('library.setRootOptions', { id: root.id, facesEnabled: !root.facesEnabled })
   if (r === 'relocate') {
-    const t = await native('dialog.addFolder', {})
-    if (t) await rpc('library.relocateRoot', { id: root.id, pathToken: t.token })
+    const picked = await native('dialog.addFolder', {})
+    if (picked) await rpc('library.relocateRoot', { id: root.id, pathToken: picked.token })
   }
   if (r === 'remove') {
     const ok = await native('dialog.confirm', {
-      message: `Remove “${root.name}” from the library?`,
-      detail: `${fmtCount(root.photoCount)} photos will be removed from the catalog, including ratings, tags and faces stored only in the catalog. Files on disk and XMP sidecars are not touched.`,
-      buttons: ['Remove', 'Cancel'],
+      message: t('shell.sidebar.removeConfirm', { name: root.name }),
+      detail: t('shell.sidebar.removeDetail', { count: fmtCount(root.photoCount) }),
+      buttons: [t('common.remove'), t('common.cancel')],
       destructive: true
     })
     if (ok === 0) await rpc('library.removeRoot', { id: root.id })
@@ -181,9 +182,9 @@ export function FoldersSection() {
   }, [load])
   return (
     <SidebarSection
-      title="Folders"
+      title={t('shell.sidebar.folders')}
       actions={
-        <IconButton label="Add folder" onClick={() => void addFolder()} className="h-5 w-5">
+        <IconButton label={t('shell.sidebar.addFolder')} onClick={() => void addFolder()} className="h-5 w-5">
           <FolderPlus size={13} />
         </IconButton>
       }
@@ -191,7 +192,7 @@ export function FoldersSection() {
       {roots.map((r) => (
         <RootNode key={r.id} root={r} reload={load} />
       ))}
-      {!roots.length && <SidebarAction icon={<FolderPlus size={14} />} label="Add a folder…" onClick={() => void addFolder()} />}
+      {!roots.length && <SidebarAction icon={<FolderPlus size={14} />} label={t('shell.sidebar.addAFolder')} onClick={() => void addFolder()} />}
     </SidebarSection>
   )
 }

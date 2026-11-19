@@ -64,6 +64,8 @@ export const importers = {
     'Ratings, labels, picks, titles and captions return to their values before the import; keywords, albums and named faces it added are removed. Changes you made to the same photos afterwards are overwritten for those fields.',
   undoImport: 'Undo Import',
   undone: 'Import undone',
+  undoneKept:
+    'Import undone. {count, plural, one {# album, keyword, person or face was} other {# albums, keywords, people or faces were}} left in place: changed since the import, or recorded by an older version.',
   noHistory: 'No imports yet.',
   updated: '{count, number} updated',
   matched: '{count, number} matched',

@@ -97,7 +97,7 @@ export const settings = {
     title: 'Scanning',
     patterns: 'Include and exclude patterns',
     patternsDesc:
-      "One glob per line. A pattern without “/” matches a folder or file name anywhere (<code>@eaDir</code>, <code>*.lrdata</code>, <code>.*</code>); one with “/” matches the path inside a library folder (<code>Archive/2009</code>, <code>**/Previews</code>). <code>*</code> stays within a name, <code>**</code> spans folders, <code>'{a,b}'</code> lists alternatives. Changes rescan every folder; photos in newly excluded folders move to Missing Files until you remove them from the catalog.",
+      "One glob per line. A pattern without “/” matches a folder or file name anywhere (<code>@eaDir</code>, <code>*.lrdata</code>, <code>.*</code>); one with “/”, or starting with “/”, matches the path inside a library folder (<code>Archive/2009</code>, <code>/Archive</code>, <code>**/Previews</code>). <code>*</code> stays within a name, <code>**</code> spans folders, <code>'{a,b}'</code> lists alternatives. Changes rescan every folder; photos in newly excluded folders move to Missing Files until you remove them from the catalog.",
     resetDefaults: 'Reset to defaults',
     exclude: 'Exclude',
     excludeDesc: 'Folders and files matching any of these are skipped, with everything inside them.',
@@ -105,7 +105,10 @@ export const settings = {
     include: 'Include only',
     includeDesc:
       'When set, only photos and videos matching one of these are catalogued (folders are still searched; .xmp sidecars follow their photo). Leave empty to include everything.',
-    includePlaceholder: "*.'{cr3,arw,nef,dng,jpg}'"
+    includePlaceholder: "*.'{cr3,arw,nef,dng,jpg}'",
+    invalidRange: 'Line {line} (“{pattern}”) has a backwards character range: write [a-z], not [z-a]. Not saved.',
+    invalidBrace: "Line {line} (“{pattern}”) opens “'{'” without closing it with “'}'”. Not saved.",
+    invalidTooMany: "Line {line} (“{pattern}”) has too many “'{…}'” combinations (at most 64). Not saved."
   },
   metadata: {
     whereSaved: 'Where edits are saved',
@@ -311,6 +314,7 @@ export const settings = {
     useDefault: 'Use Default'
   },
   about: {
+    appName: 'CK Viewer',
     tagline: 'Fast, private, offline-first photo manager',
     version: 'Version {version}',
     installTitle: 'Install a CK Viewer .dmg or .zip you downloaded',

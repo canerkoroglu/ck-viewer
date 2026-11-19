@@ -1,3 +1,4 @@
+import Database from 'better-sqlite3'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -102,6 +103,15 @@ describe('backup to a chosen folder and restore from a file', () => {
     const junk = join(tmp, 'notes.sqlite')
     writeFileSync(junk, 'not a database')
     await expect(restoreFromFile(token(junk))).rejects.toThrow(/not a CK Viewer catalog/)
+    expect(restoreStatus().pending).toBeNull()
+  })
+
+  it('rejects another app’s SQLite database that has a photos table but no CK schema version', async () => {
+    const foreign = join(tmp, 'other-app.sqlite')
+    const db = new Database(foreign)
+    db.exec('CREATE TABLE photos (id INTEGER PRIMARY KEY, path TEXT)')
+    db.close()
+    await expect(restoreFromFile(token(foreign))).rejects.toThrow(/not a CK Viewer catalog/)
     expect(restoreStatus().pending).toBeNull()
   })
 

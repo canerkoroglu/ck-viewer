@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Save, Sparkles } from 'lucide-react'
 import type { SelectionDTO } from '@shared/types'
 import { PayloadFieldsSchema, type AnalysisResultDTO, type PayloadFields } from '@shared/contract/llm'
+import { t } from '@shared/i18n'
 import { rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -34,7 +35,7 @@ function AnalyzeSheet({ sel, count, onClose }: { sel: SelectionDTO; count: numbe
     setBusy(true)
     try {
       const r = await rpc('llm.analyze', { sel, providerId, prompt: prompt.trim(), fields, lang: lang.trim() || undefined })
-      if (r.denied) toast('Nothing was sent', 'info')
+      if (r.denied) toast(t('llm.nothingSent'), 'info')
       else if (!r.text) toast(r.message, 'error')
       else {
         setResult(r)
@@ -52,7 +53,7 @@ function AnalyzeSheet({ sel, count, onClose }: { sel: SelectionDTO; count: numbe
     try {
       const r = await rpc('llm.saveAnalysis', { analysisId: result.analysisId })
       setSaved(true)
-      toast(`Saved as AI description of ${r.count} photo${r.count === 1 ? '' : 's'}`, 'success')
+      toast(t('llm.analyze.savedToast', { count: r.count }), 'success')
     } catch (e) {
       toastError(e, 'llm.saveAnalysis')
     }
@@ -61,21 +62,21 @@ function AnalyzeSheet({ sel, count, onClose }: { sel: SelectionDTO; count: numbe
   const n = Math.min(count, MAX)
   return (
     <Sheet
-      title="Analyze Photos with AI"
+      title={t('llm.analyze.title')}
       onClose={() => !busy && onClose()}
       width={560}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            {result ? 'Close' : 'Cancel'}
+            {t(result ? 'common.close' : 'common.cancel')}
           </Button>
           {result?.analysisId && (
             <Button disabled={saved} onClick={() => void save()}>
-              <Save size={13} /> {saved ? 'Saved' : 'Save as Description'}
+              <Save size={13} /> {t(saved ? 'llm.analyze.saved' : 'llm.analyze.saveAsDescription')}
             </Button>
           )}
           <Button variant="primary" disabled={busy || providerId === null || !prompt.trim()} onClick={() => void run()}>
-            <Sparkles size={13} /> {busy ? 'Analyzing…' : result ? 'Ask Again' : `Analyze ${n} ${n === 1 ? 'Photo' : 'Photos'}`}
+            <Sparkles size={13} /> {busy ? t('llm.analyze.analyzing') : result ? t('llm.analyze.askAgain') : t('llm.analyze.run', { count: n })}
           </Button>
         </>
       }
@@ -84,34 +85,30 @@ function AnalyzeSheet({ sel, count, onClose }: { sel: SelectionDTO; count: numbe
         <NoProvider vision />
       ) : (
         <>
-          <Field label="Question">
+          <Field label={t('llm.analyze.question')}>
             <textarea
               autoFocus
               rows={3}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="e.g. Which of these is the sharpest portrait? What could improve the composition?"
+              placeholder={t('llm.analyze.questionPlaceholder')}
               className="w-full resize-none rounded-md border border-line bg-bg px-2 py-1.5 text-[13px] text-fg outline-none placeholder:text-faint focus:border-accent"
             />
           </Field>
           {result?.text && (
             <div className="mb-3 rounded-md border border-dashed border-accent/60 p-3">
               <div className="mb-1 flex items-center gap-1 text-[11px] text-muted">
-                <Sparkles size={11} className="text-accent" /> AI answer · {result.message}
+                <Sparkles size={11} className="text-accent" /> {t('llm.aiAnswerWith', { message: result.message })}
               </div>
               <p className="whitespace-pre-wrap text-[13px] leading-snug">{result.text}</p>
             </div>
           )}
           <ProviderPicker list={list} value={providerId} onChange={setPicked} />
-          <Field label="Language">
-            <Input className="w-full" value={lang} onChange={(e) => setLang(e.target.value)} placeholder="model default" />
+          <Field label={t('llm.language')}>
+            <Input className="w-full" value={lang} onChange={(e) => setLang(e.target.value)} placeholder={t('llm.modelDefault')} />
           </Field>
-          <PayloadToggles
-            title={`Send with the ${n === 1 ? 'photo' : `${n} photos`} (≤ 1024 px JPEG, embedded metadata removed)`}
-            fields={fields}
-            onChange={setFields}
-          />
-          {count > MAX && <p className="mt-2 text-xs text-warn">Only the first {MAX} selected photos are sent.</p>}
+          <PayloadToggles title={t('llm.analyze.payloadTitle', { count: n })} fields={fields} onChange={setFields} />
+          {count > MAX && <p className="mt-2 text-xs text-warn">{t('llm.analyze.onlyFirst', { max: MAX })}</p>}
         </>
       )}
     </Sheet>

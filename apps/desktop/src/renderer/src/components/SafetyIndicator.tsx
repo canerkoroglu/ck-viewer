@@ -7,6 +7,7 @@ import { native, onEvent, rpc } from '../lib/rpc'
 import { logged, toastError } from '../lib/report'
 import { fmtCount } from '../lib/format'
 import { Button, cx } from './ui'
+import { t } from '@shared/i18n'
 
 /** Status-bar "What's safe" indicator: sidecars, backups, offline switch, face-data encryption, network use today. */
 
@@ -32,12 +33,12 @@ const DAY = 86400000
 
 function fmtAgo(ms: number): string {
   const min = Math.round((Date.now() - ms) / 60000)
-  if (min < 2) return 'just now'
-  if (min < 60) return `${min} min ago`
+  if (min < 2) return t('shell.safety.justNow')
+  if (min < 60) return t('shell.safety.minAgo', { n: min })
   const h = Math.round(min / 60)
-  if (h < 24) return `${h} h ago`
+  if (h < 24) return t('shell.safety.hAgo', { n: h })
   const d = Math.round(h / 24)
-  return d === 1 ? 'yesterday' : `${d} days ago`
+  return d === 1 ? t('shell.safety.yesterday') : t('shell.safety.daysAgo', { n: d })
 }
 
 function safetyRows(d: SafetyData): SafetyRow[] {
@@ -49,19 +50,21 @@ function safetyRows(d: SafetyData): SafetyRow[] {
       key: 'xmp',
       icon: <FileCheck2 size={13} />,
       tone: failed ? 'warn' : 'ok',
-      title: failed ? `XMP sidecars: ${fmtCount(failed)} failed` : pending ? `XMP sidecars: ${fmtCount(pending)} pending` : 'XMP sidecars in sync',
-      detail: failed
-        ? 'Some edits could not be written next to the photos (read-only folder or offline drive). They are safe in the catalog.'
-        : 'Ratings, labels and keywords are written to .xmp files next to your photos. Originals are never modified.',
-      action: failed || pending ? { label: 'Sync now', run: () => rpc('xmp.syncNow', {}) } : undefined
+      title: failed
+        ? t('shell.safety.xmpFailed', { count: fmtCount(failed) })
+        : pending
+          ? t('shell.safety.xmpPending', { count: fmtCount(pending) })
+          : t('shell.safety.xmpOk'),
+      detail: failed ? t('shell.safety.xmpFailedBody') : t('shell.safety.xmpOkBody'),
+      action: failed || pending ? { label: t('shell.safety.syncNow'), run: () => rpc('xmp.syncNow', {}) } : undefined
     })
   } else if (d.settings) {
     rows.push({
       key: 'xmp',
       icon: <FileCheck2 size={13} />,
       tone: 'info',
-      title: 'Edits stay in the catalog',
-      detail: 'Sidecar writing is off (Settings › Metadata). Originals are never modified.'
+      title: t('shell.safety.catalogOnly'),
+      detail: t('shell.safety.catalogOnlyBody')
     })
   }
   const schedule = d.settings?.['backup.schedule'] ?? 'daily'
@@ -71,19 +74,17 @@ function safetyRows(d: SafetyData): SafetyRow[] {
     key: 'backup',
     icon: <DatabaseBackup size={13} />,
     tone: stale ? 'warn' : 'ok',
-    title: d.lastBackup ? `Catalog backed up ${fmtAgo(d.lastBackup)}` : 'No catalog backup yet',
-    detail: schedule === 'off' ? 'Automatic backups are off (Settings › Maintenance).' : `Automatic ${schedule} backups of ratings, tags, albums and faces.`,
-    action: stale ? { label: 'Back up now', run: () => rpc('fileops.backupNow', {}) } : undefined
+    title: d.lastBackup ? t('shell.safety.backedUp', { ago: fmtAgo(d.lastBackup) }) : t('shell.safety.noBackup'),
+    detail: schedule === 'off' ? t('shell.safety.backupOff') : schedule === 'weekly' ? t('shell.safety.backupWeekly') : t('shell.safety.backupDaily'),
+    action: stale ? { label: t('shell.safety.backUpNow'), run: () => rpc('fileops.backupNow', {}) } : undefined
   })
   const offline = d.settings?.['privacy.offline'] ?? false
   rows.push({
     key: 'offline',
     icon: offline ? <WifiOff size={13} /> : <Globe size={13} />,
     tone: offline ? 'ok' : 'info',
-    title: offline ? 'Offline mode is on' : 'Offline mode is off',
-    detail: offline
-      ? 'CK Viewer makes no network requests at all.'
-      : 'Only map tiles, model downloads and services you enable go online; photos are never uploaded.'
+    title: offline ? t('shell.safety.offlineOn') : t('shell.safety.offlineOff'),
+    detail: offline ? t('shell.safety.offlineOnBody') : t('shell.safety.offlineOffBody')
   })
   if (d.faces?.enabled) {
     const e = d.faces.encryption
@@ -93,15 +94,13 @@ function safetyRows(d: SafetyData): SafetyRow[] {
       icon: <KeyRound size={13} />,
       tone: e.enabled && e.keyAvailable && !plain ? 'ok' : 'warn',
       title: !e.enabled
-        ? 'Face data is not encrypted'
+        ? t('shell.safety.facesPlain')
         : !e.keyAvailable
-          ? 'Face data key unavailable'
+          ? t('shell.safety.facesNoKey')
           : plain
-            ? `Encrypting face data (${fmtCount(e.plain)} left)`
-            : 'Face data encrypted',
-      detail: e.enabled
-        ? 'Face embeddings are encrypted with a key kept in your Keychain.'
-        : 'Turn on encryption in Settings › Faces to protect face embeddings at rest.'
+            ? t('shell.safety.facesEncrypting', { count: fmtCount(e.plain) })
+            : t('shell.safety.facesOk'),
+      detail: e.enabled ? t('shell.safety.facesOkBody') : t('shell.safety.facesPlainBody')
     })
   }
   if (d.requestsToday !== null) {
@@ -109,8 +108,8 @@ function safetyRows(d: SafetyData): SafetyRow[] {
       key: 'net',
       icon: <Globe size={13} />,
       tone: 'info',
-      title: d.requestsToday ? `${fmtCount(d.requestsToday)} network ${d.requestsToday === 1 ? 'request' : 'requests'} today` : 'No network requests today',
-      detail: 'Every request goes through the app’s network gateway and is logged (Settings › Privacy).'
+      title: d.requestsToday ? t('shell.safety.requests', { n: d.requestsToday, count: fmtCount(d.requestsToday) }) : t('shell.safety.noRequests'),
+      detail: t('shell.safety.requestsBody')
     })
   }
   return rows
@@ -127,8 +126,8 @@ function countToday(log: unknown[]): number {
   let n = 0
   for (const r of log) {
     if (!r || typeof r !== 'object' || !('t' in r) || typeof r.t !== 'string') continue
-    const t = Date.parse(r.t)
-    if (t < since) break // newest first
+    const at = Date.parse(r.t)
+    if (at < since) break // newest first
     n++
   }
   return n
@@ -191,8 +190,8 @@ export function SafetyIndicator() {
   return (
     <div ref={ref} className="relative flex items-center" data-tour="safety">
       <button
-        aria-label={warn ? 'What’s safe: needs attention' : 'What’s safe: all good'}
-        title="What’s safe"
+        aria-label={warn ? t('shell.safety.needsAttention') : t('shell.safety.allGood')}
+        title={t('shell.safety.title')}
         aria-expanded={open}
         onClick={() => {
           if (!open) reload()
@@ -201,15 +200,15 @@ export function SafetyIndicator() {
         className={cx('flex items-center gap-1 hover:text-fg', !loading && (warn ? 'text-warn' : 'text-ok'))}
       >
         <Icon size={12} />
-        <span>{loading ? 'Safety' : warn ? 'Check' : 'Safe'}</span>
+        <span>{loading ? t('shell.safety.safety') : warn ? t('shell.safety.check') : t('shell.safety.safe')}</span>
       </button>
       {open && (
         <div
           className="absolute bottom-6 right-0 z-40 w-[380px] rounded-lg border border-line bg-panel p-3 text-[12px] text-fg shadow-2xl"
           role="dialog"
-          aria-label="What’s safe"
+          aria-label={t('shell.safety.title')}
         >
-          <div className="mb-2 font-semibold">What’s safe</div>
+          <div className="mb-2 font-semibold">{t('shell.safety.title')}</div>
           <div className="space-y-2.5">
             {rows.map(({ key, tone, icon, title, detail, action }) => (
               <div key={key} className="flex gap-2">

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Sparkles, X } from 'lucide-react'
 import type { SelectionTagDTO, SuggestionDTO, TagDTO } from '@shared/contract/tags'
+import { t as tr } from '@shared/i18n'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
 import { selectionDto, useApp } from '../../stores/app'
@@ -58,10 +59,11 @@ function fromDetail(detail: NonNullable<InspectorProps['detail']>): { chips: Chi
 
 /** Suggestion tooltip with its provenance (AI-08): origin, model id + version, confidence, when. */
 function provenance(s: SuggestionGroup, multi: boolean): string {
-  const origin = s.source === 'ai_cloud' ? 'cloud AI' : 'on-device AI'
-  const model = s.modelId ? ` · ${s.modelId}${s.modelVersion ? ` (${s.modelVersion})` : ''}` : ''
-  const conf = s.confidence === null ? 'no confidence reported' : `${Math.round(s.confidence * 100)}% confidence`
-  return `${prettyPath(s.path)} · ${origin}${model} · ${conf} · ${new Date(s.createdAt).toLocaleString()}${multi ? ` · ${s.photos} photos` : ''}`
+  const origin = s.source === 'ai_cloud' ? tr('organize.panel.originCloud') : tr('organize.panel.originDevice')
+  const model = s.modelId ? (s.modelVersion ? tr('organize.panel.model', { id: s.modelId, version: s.modelVersion }) : s.modelId) : null
+  const conf = s.confidence === null ? tr('organize.panel.noConfidence') : tr('organize.panel.confidence', { value: Math.round(s.confidence * 100) / 100 })
+  const parts = [prettyPath(s.path), origin, model, conf, new Date(s.createdAt).toLocaleString(), multi ? tr('common.photos', { count: s.photos }) : null]
+  return parts.filter((p) => p !== null).join(' · ')
 }
 
 function TagInput({ onApply }: { onApply: (t: { tagId?: number; path?: string }) => void }) {
@@ -115,8 +117,8 @@ function TagInput({ onApply }: { onApply: (t: { tagId?: number; path?: string })
       <input
         ref={ref}
         value={q}
-        placeholder="Add tag…  (T)"
-        aria-label="Add tag"
+        placeholder={tr('organize.panel.inputPlaceholder')}
+        aria-label={tr('organize.panel.inputAria')}
         onChange={(e) => changeQ(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' && sugs.length) {
@@ -163,7 +165,7 @@ function TagInput({ onApply }: { onApply: (t: { tagId?: number; path?: string })
               }}
               className="block w-full px-2 py-1 text-left text-[12px] text-accent hover:bg-elev"
             >
-              Create “{q.trim()}”
+              {tr('organize.panel.createTag', { name: q.trim() })}
             </button>
           )}
         </div>
@@ -228,7 +230,7 @@ export function TagsPanel({ detail, count, refresh }: InspectorProps) {
     .slice(0, 6)
   const highConf = suggestions.filter((s) => (s.confidence ?? 0) >= acceptMin).length
   return (
-    <Section title={multi ? `Tags · ${count} selected` : 'Tags'}>
+    <Section title={multi ? tr('organize.panel.titleMulti', { count }) : tr('organize.tags')}>
       <div className="flex flex-wrap gap-1">
         {chips.map((c) => (
           <span key={c.id} className="group flex max-w-full items-center gap-1 rounded-md bg-elev px-1.5 py-0.5 text-[12px]" title={prettyPath(c.path)}>
@@ -239,18 +241,14 @@ export function TagsPanel({ detail, count, refresh }: InspectorProps) {
             >
               {c.name}
             </button>
-            {multi && (
-              <span className="text-faint">
-                {c.count}/{count}
-              </span>
-            )}
-            {slotOf.has(c.id) && <span className="text-[10px] text-faint">⌥{slotOf.get(c.id)}</span>}
-            <button aria-label={`Remove ${c.name}`} className="text-faint hover:text-fg" onClick={() => void remove(c.id)}>
+            {multi && <span className="text-faint">{tr('organize.panel.chipCount', { count: c.count, total: count })}</span>}
+            {slotOf.has(c.id) && <span className="text-[10px] text-faint">{tr('organize.manager.slot', { slot: slotOf.get(c.id) })}</span>}
+            <button aria-label={tr('organize.panel.removeAria', { name: c.name })} className="text-faint hover:text-fg" onClick={() => void remove(c.id)}>
               <X size={11} />
             </button>
           </span>
         ))}
-        {!chips.length && <span className="text-[12px] text-faint">No tags</span>}
+        {!chips.length && <span className="text-[12px] text-faint">{tr('organize.panel.noTags')}</span>}
       </div>
       <TagInput onApply={(t) => void apply(t)} />
       {recent.length > 0 && (
@@ -260,7 +258,7 @@ export function TagsPanel({ detail, count, refresh }: InspectorProps) {
               key={t.id}
               onClick={() => void apply({ tagId: t.id })}
               className="rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-elev hover:text-fg"
-              title={`Add ${prettyPath(t.path)}`}
+              title={tr('organize.panel.addTitle', { path: prettyPath(t.path) })}
             >
               + {t.name}
             </button>
@@ -270,11 +268,11 @@ export function TagsPanel({ detail, count, refresh }: InspectorProps) {
       {suggestions.length > 0 && (
         <div className="mt-3">
           <div className={cx('mb-1 flex items-center gap-1', HEADING)}>
-            <Sparkles size={11} /> Suggested
+            <Sparkles size={11} /> {tr('organize.panel.suggested')}
             <div className="flex-1" />
             {highConf > 0 && (
               <button className="normal-case text-accent hover:underline" onClick={() => void review('accept', undefined, acceptMin)}>
-                Accept all ≥ {Math.round(acceptMin * 100)}% ({highConf})
+                {tr('organize.panel.acceptAll', { min: Math.round(acceptMin * 100) / 100, count: highConf })}
               </button>
             )}
           </div>
@@ -287,11 +285,21 @@ export function TagsPanel({ detail, count, refresh }: InspectorProps) {
               >
                 <Sparkles size={10} className="text-accent" />
                 {s.name}
-                {s.confidence !== null && <span className="tabular text-faint">{Math.round(s.confidence * 100)}%</span>}
-                <button aria-label={`Accept ${s.name}`} className="text-ok hover:brightness-125" onClick={() => void review('accept', [s.tagId])}>
+                {s.confidence !== null && (
+                  <span className="tabular text-faint">{tr('organize.panel.pct', { value: Math.round(s.confidence * 100) / 100 })}</span>
+                )}
+                <button
+                  aria-label={tr('organize.panel.acceptAria', { name: s.name })}
+                  className="text-ok hover:brightness-125"
+                  onClick={() => void review('accept', [s.tagId])}
+                >
                   <Check size={11} />
                 </button>
-                <button aria-label={`Reject ${s.name}`} className="text-faint hover:text-err" onClick={() => void review('reject', [s.tagId])}>
+                <button
+                  aria-label={tr('organize.panel.rejectAria', { name: s.name })}
+                  className="text-faint hover:text-err"
+                  onClick={() => void review('reject', [s.tagId])}
+                >
                   <X size={11} />
                 </button>
               </span>

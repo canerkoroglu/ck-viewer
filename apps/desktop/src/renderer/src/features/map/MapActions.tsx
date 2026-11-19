@@ -65,7 +65,7 @@ export function MapActions({ mapRef, area }: { mapRef: RefObject<MlMap | null>; 
           onKeyDown={(e) => {
             if (e.key === 'Escape') setOpen(false)
             else if (e.key === 'Enter') {
-              if (results[0] && !online.enabled) fly(results[0].lat, results[0].lon)
+              if (results[0] && (!online.enabled || online.offline)) fly(results[0].lat, results[0].lon)
               else online.run(q)
             }
           }}

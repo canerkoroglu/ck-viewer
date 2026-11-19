@@ -8,9 +8,9 @@ export type PickResult = { personId: number; name: string } | { name: string; pe
 
 /** NamePicker options: matching people, plus "Create …" for the typed text unless a person has exactly that name. */
 export function pickOptions(list: readonly { id: number; name: string }[], text: string): PickResult[] {
-  const t = text.trim()
-  const exact = list.some((p) => p.name.toLowerCase() === t.toLowerCase())
-  return [...list.map((p) => ({ personId: p.id, name: p.name })), ...(t && !exact ? [{ name: t }] : [])]
+  const typed = text.trim()
+  const exact = list.some((p) => p.name.toLowerCase() === typed.toLowerCase())
+  return [...list.map((p) => ({ personId: p.id, name: p.name })), ...(typed && !exact ? [{ name: typed }] : [])]
 }
 
 /** Face selection after a click on index `i`: ⇧ adds the range from the anchor, otherwise toggles `i` and re-anchors. */

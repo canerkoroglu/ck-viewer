@@ -181,6 +181,23 @@ describe('external job control', () => {
     job.end()
   })
 
+  it('cancelling a paused external job lifts the pause for the next job of that kind', async () => {
+    const job = startJob('paused-cancel', { label: 'Export' })
+    setPaused(true, 'paused-cancel')
+    const stopped = job.checkpoint().then(
+      () => false,
+      (e: unknown) => e instanceof JobCancelled
+    )
+    cancelJob('paused-cancel')
+    expect(await stopped).toBe(true)
+    job.end()
+    expect(sql.val(`SELECT count(*) FROM job_pauses WHERE kind = 'paused-cancel'`)).toBe(0)
+    const next = startJob('paused-cancel', { label: 'Export' })
+    expect(jobList().find((j) => j.kind === 'paused-cancel')?.state).toBe('running')
+    await next.checkpoint()
+    next.end()
+  })
+
   it('cancelling a task drops its queued work', async () => {
     const st = blockingTask('drop', false)
     enqueue('drop')

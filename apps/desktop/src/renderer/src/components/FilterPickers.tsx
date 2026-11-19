@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { RuleLeaf } from '@shared/query'
+import { t } from '@shared/i18n'
 import { rpc } from '../lib/rpc'
 import { logged } from '../lib/report'
 import { fmtCount } from '../lib/format'
@@ -94,7 +95,7 @@ export function ListPicker({
     if (activeKey !== null) resolveActive()
   }, [activeKey])
   const active = activeKey === null ? null : (options?.find((o) => o.key === activeKey) ?? null)
-  const label = activeKey === null ? title : `${title}: ${active?.label ?? fallback ?? '…'}`
+  const label = activeKey === null ? title : t('shell.picker.label', { title, value: active?.label ?? fallback ?? '…' })
   const q = text.trim().toLowerCase()
   const shown = (options ?? []).filter((o) => !q || o.label.toLowerCase().includes(q) || o.hint?.toLowerCase().includes(q)).slice(0, 200)
   return (
@@ -116,7 +117,7 @@ export function ListPicker({
             <Input
               autoFocus
               className="mb-1 w-full"
-              placeholder={`Find ${title.toLowerCase()}…`}
+              placeholder={t('shell.picker.find', { what: title.toLowerCase() })}
               value={text}
               onFocus={() => !options && loadOptions()}
               onChange={(e) => {
@@ -128,7 +129,7 @@ export function ListPicker({
             <div className="max-h-64 overflow-y-auto" role="listbox" aria-label={title}>
               {activeKey !== null && (
                 <button className="flex h-6 w-full items-center rounded px-2 text-left text-accent hover:bg-elev" onClick={() => pick(null)}>
-                  Any {title.toLowerCase()}
+                  {t('shell.picker.any', { what: title.toLowerCase() })}
                 </button>
               )}
               {shown.map((o, i) => (
@@ -147,8 +148,8 @@ export function ListPicker({
                   {o.count !== undefined && <span className="shrink-0 text-[11px] text-faint tabular">{fmtCount(o.count)}</span>}
                 </button>
               ))}
-              {options && !shown.length && <div className="px-2 py-1 text-faint">{q ? 'No match' : empty}</div>}
-              {!options && <div className="px-2 py-1 text-faint">Loading…</div>}
+              {options && !shown.length && <div className="px-2 py-1 text-faint">{q ? t('shell.picker.noMatch') : empty}</div>}
+              {!options && <div className="px-2 py-1 text-faint">{t('common.loading')}</div>}
             </div>
           </>
         )
@@ -189,17 +190,25 @@ export function rangeOf(l: RuleLeaf | undefined): { from: string; to: string } {
 
 export function DateRangePicker({ leaf, onChange }: { leaf: RuleLeaf | undefined; onChange: (l: RuleLeaf | null) => void }) {
   const { from, to } = rangeOf(leaf)
-  const label = !leaf ? 'Date' : from && to ? `${from} – ${to}` : from ? `From ${from}` : to ? `Until ${to}` : 'Date'
+  const label = !leaf
+    ? t('shell.picker.date')
+    : from && to
+      ? t('shell.picker.range', { from, to })
+      : from
+        ? t('shell.picker.fromDate', { date: from })
+        : to
+          ? t('shell.picker.untilDate', { date: to })
+          : t('shell.picker.date')
   return (
     <Popover label={label} active={!!leaf}>
       {(close) => (
         <div className="flex flex-col gap-1.5 p-1">
           <label className="flex items-center gap-2">
-            <span className="w-10 text-muted">From</span>
+            <span className="w-10 text-muted">{t('shell.picker.from')}</span>
             <Input type="date" className="flex-1" value={from} onChange={(e) => onChange(takenRange(e.target.value, to))} />
           </label>
           <label className="flex items-center gap-2">
-            <span className="w-10 text-muted">To</span>
+            <span className="w-10 text-muted">{t('shell.picker.to')}</span>
             <Input type="date" className="flex-1" value={to} onChange={(e) => onChange(takenRange(from, e.target.value))} />
           </label>
           {leaf && (
@@ -210,7 +219,7 @@ export function DateRangePicker({ leaf, onChange }: { leaf: RuleLeaf | undefined
                 close()
               }}
             >
-              Any date
+              {t('shell.picker.anyDate')}
             </button>
           )}
         </div>
@@ -234,15 +243,15 @@ export async function cameraOptions(): Promise<PickOption[]> {
 export async function tagOptions(): Promise<PickOption[]> {
   const tags = await rpc('tags.list', {})
   return tags
-    .filter((t) => t.kind !== 'category' || t.count > 0)
-    .map((t): PickOption => {
-      const parts = t.path.split('|')
+    .filter((tag) => tag.kind !== 'category' || tag.count > 0)
+    .map((tag): PickOption => {
+      const parts = tag.path.split('|')
       return {
-        key: `tag:${t.id}`,
-        label: t.name,
+        key: `tag:${tag.id}`,
+        label: tag.name,
         hint: parts.length > 1 ? parts.slice(0, -1).join(' › ') : undefined,
-        count: t.count,
-        leaves: [{ field: 'tag', cmp: 'has', value: [t.id] }]
+        count: tag.count,
+        leaves: [{ field: 'tag', cmp: 'has', value: [tag.id] }]
       }
     })
 }
@@ -265,12 +274,14 @@ export async function placeOptions(): Promise<PickOption[]> {
     for (const r of c.regions)
       for (const ci of r.cities)
         out.push({
-          key: `city:${c.cc}:${ci.city}`,
+          key: `city:${c.cc}:${r.admin1 ?? ''}:${ci.city}`,
           label: ci.city,
           hint: [r.admin1, c.name].filter(Boolean).join(', '),
           count: ci.count,
+          // Same-named cities in different regions are separate entries: the region narrows the filter too.
           leaves: [
             { field: 'country', cmp: '=', value: c.cc },
+            ...(r.admin1 !== null ? [{ field: 'admin1', cmp: '=', value: r.admin1 } as const] : []),
             { field: 'city', cmp: '=', value: ci.city }
           ]
         })

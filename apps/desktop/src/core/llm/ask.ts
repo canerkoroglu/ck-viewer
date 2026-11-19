@@ -20,9 +20,10 @@ import type { LlmCallResult } from './wire'
 const MAX_ROUNDS = 6
 const MAX_CALLS_PER_ROUND = 8
 
-let cancelRequested = false
+/** The running question's Stop switch (one Ask sheet; aborting also cancels its in-flight provider request). */
+let current: AbortController | null = null
 export function cancelAsk(): void {
-  cancelRequested = true
+  current?.abort()
 }
 
 /** Drops leading assistant messages and merges consecutive same-role messages (providers need user/assistant turns). */
@@ -51,7 +52,10 @@ export async function ask(providerId: number, messages: AskMessage[], fields: Pa
   const consent = await askConsent(p, 'ask', 'Ask about your library', { requests: MAX_ROUNDS, photos: 0, images: 0 }, fieldKeys, extra)
   if (!consent.granted || !consent.token) return { answer: '', denied: true, steps: [], open: null }
 
-  cancelRequested = false
+  current?.abort()
+  const stop = new AbortController()
+  current = stop
+  signal = AbortSignal.any([signal, stop.signal])
   const sem = semanticAvailable()
   const ctx: ToolContext = { fields, names: fields.people ? [] : allPersonNames(), semanticAvailable: sem, signal }
   const [first, ...rest] = conv
@@ -62,18 +66,24 @@ export async function ask(providerId: number, messages: AskMessage[], fields: Pa
   let open: AskNavDTO | null = null
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      if (cancelRequested || signal.aborted) throw new RpcError('CANCELLED', 'Stopped')
+      if (signal.aborted) throw new RpcError('CANCELLED', 'Stopped')
       const last = round === MAX_ROUNDS - 1
       const chat: ChatRequest = { system, text: first.text, images: [], json: false, tools: LIBRARY_TOOLS, toolChoice: last ? 'none' : 'auto', turns }
       let res: LlmCallResult
       try {
-        res = await call(p, consent.token, 'ask', chat)
+        res = await call(p, consent.token, 'ask', chat, signal)
         egress(p, 'ask', 0, [...sent], res.bytesSent, consent.mode, 'ok')
       } catch (e) {
+        if (signal.aborted) {
+          egress(p, 'ask', 0, [...sent], 0, consent.mode, 'cancelled')
+          throw new RpcError('CANCELLED', 'Stopped')
+        }
         // Logged, then surfaced to the chat.
         egress(p, 'ask', 0, [...sent], 0, consent.mode, `error: ${errText(e)}`)
         throw new RpcError('INTERNAL', errText(e))
       }
+      // An answer that arrives after Stop is discarded.
+      if (signal.aborted) throw new RpcError('CANCELLED', 'Stopped')
       if (!res.toolCalls.length || last) {
         const answer = res.text || 'I could not finish looking this up within the allowed number of steps. Try a more specific question.'
         return { answer, denied: false, steps, open }
@@ -82,7 +92,7 @@ export async function ask(providerId: number, messages: AskMessage[], fields: Pa
       turns.push({ role: 'assistant', text: res.text, toolCalls: calls })
       const results: ToolResult[] = []
       for (const c of calls) {
-        const r = await runTool(c.name, c.args, ctx)
+        const r = await runTool(c.name, c.invalidArgs ? null : c.args, ctx)
         results.push({ id: c.id, name: c.name, content: r.content })
         steps.push({ tool: c.name, summary: r.summary })
         for (const f of r.sent) sent.add(f)
@@ -92,6 +102,7 @@ export async function ask(providerId: number, messages: AskMessage[], fields: Pa
     }
     throw new RpcError('INTERNAL', 'No answer')
   } finally {
+    if (current === stop) current = null
     core.emit('llm.changed', {})
   }
 }

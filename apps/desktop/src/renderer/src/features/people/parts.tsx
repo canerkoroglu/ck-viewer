@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Merge, Sparkles, User } from 'lucide-react'
 import type { MergeSuggestionDTO, PersonDTO } from '@shared/contract/people'
 import { faceUrl } from '../../lib/thumb'
@@ -9,7 +9,8 @@ import { fmtCount } from '../../lib/format'
 import { Button, HEADING, cx } from '../../components/ui'
 import { act, openPerson } from './data'
 import { pct, pickOptions, type PickResult } from './logic'
-import { t, tRich } from '@shared/i18n'
+import { t } from '@shared/i18n'
+import { rich, span } from '../../lib/rich'
 
 /** Shared people UI parts: face crops, name autocomplete, confidence chip, drop target, merge suggestions. */
 
@@ -225,7 +226,7 @@ export function MergeSuggestions({ items, className }: { items: MergeSuggestionD
               <FaceThumb faceId={s.b.coverFaceId} size={36} className="ring-2 ring-bg" />
             </button>
             <div className="min-w-0 flex-1 truncate text-[13px]">
-              {tRich<ReactNode>('people.parts.pair', {
+              {rich('people.parts.pair', {
                 a: (
                   <button className="hover:underline" onClick={() => openPerson(s.a)}>
                     {s.a.name}
@@ -236,10 +237,8 @@ export function MergeSuggestions({ items, className }: { items: MergeSuggestionD
                     {s.b.name}
                   </button>
                 ),
-                muted: (chunks) => <span className="text-muted">{chunks}</span>
-              }).map((part, i) => (
-                <Fragment key={i}>{part}</Fragment>
-              ))}
+                muted: span('text-muted')
+              })}
               <span className="ml-2 text-[11px] text-faint tabular">
                 {t('people.parts.pairPhotos', { pct: pct(s.confidence), a: fmtCount(s.a.photoCount), b: fmtCount(s.b.photoCount) })}
               </span>

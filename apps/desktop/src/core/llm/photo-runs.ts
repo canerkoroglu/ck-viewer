@@ -171,8 +171,8 @@ export function suggestTags(ids: number[], providerId: number, fields: PayloadFi
       const picks = parseTagsAnswer(text, vocab.names, max)
       const source = p.row.locality === 'cloud' ? 'ai_cloud' : 'ai_local'
       core.sql.tx(() => {
-        for (const t of picks)
-          added += ins.run(photoId, vocab.byFold.get(t.name.toLowerCase())!, source, t.confidence, p.row.model, modelVersion, Date.now()).changes
+        for (const pick of picks)
+          added += ins.run(photoId, vocab.byFold.get(pick.name.toLowerCase())!, source, pick.confidence, p.row.model, modelVersion, Date.now()).changes
       })
       return picks.length > 0
     }

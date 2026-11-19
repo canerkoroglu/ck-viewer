@@ -77,6 +77,7 @@ export const metadata = {
     colorNames: 'Names written to XMP',
     colorNamesDetail:
       'Written as the XMP label (xmp:Label) and recognised when reading sidecars. Match the names your other apps use, e.g. Lightroom’s label set. Changing a name rewrites the label in existing sidecars.',
+    colorNameTaken: '“{name}” is already used for another color.',
     customTitle: 'Custom labels',
     newLabel: 'New Label…',
     custom: 'Your own labels',

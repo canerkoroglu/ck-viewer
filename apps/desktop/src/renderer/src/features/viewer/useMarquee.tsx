@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { tiles } from '../../lib/tiles'
 import { rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
@@ -27,6 +27,9 @@ export function useMarquee(
   const latest = useLatest(o)
   const [rect, setRect] = useState<Rect | null>(null)
   const suppressClick = useRef(false)
+  /** Tears down the running drag (listeners + auto-scroll) without applying it; called on unmount. */
+  const abortDrag = useRef<(() => void) | null>(null)
+  useEffect(() => () => abortDrag.current?.(), [])
 
   const onMouseDown = (e: ReactMouseEvent) => {
     const el = scrollRef.current
@@ -61,10 +64,12 @@ export function useMarquee(
     let hits: number[] = []
     let shownKey = ''
 
+    /** The drag belongs to the query it started on: a newly opened query must not get its old ids as selection. */
+    const stale = () => useApp.getState().queryId !== queryId
     /** Selection from the swept indices (only the ones whose tiles are cached until the drag ends). */
     const apply = (ids: number[]) => {
       const key = `${hits.length}:${ids.length}:${hits[0]}:${hits.at(-1)}`
-      if (key === shownKey) return
+      if (key === shownKey || stale()) return
       shownKey = key
       useApp.setState({ sel: marqueeSelection(base, ids, mode, hits[0] ?? base.anchor) })
     }
@@ -101,13 +106,13 @@ export function useMarquee(
       update()
     }
     const finish = async () => {
-      if (!hits.length) return
+      if (!hits.length || stale()) return
       const first = hits[0]
       const last = hits[hits.length - 1]
       let ids = hits.map((i) => tiles.get(i)?.id)
       if (ids.some((id) => id === undefined) && queryId) {
         const span = await rpc('query.ids', { queryId, start: first, count: last - first + 1 })
-        if (useApp.getState().queryId !== queryId) return
+        if (stale()) return
         ids = hits.map((i) => span[i - first])
       }
       const known = ids.filter((id): id is number => id !== undefined)
@@ -116,16 +121,22 @@ export function useMarquee(
       const focus = downward ? hits.length - 1 : 0
       useApp.setState({ sel: marqueeSelection(base, known, mode, first), focusIndex: hits[focus], focusId: ids[focus] ?? null })
     }
-    const up = () => {
+    const detach = () => {
+      abortDrag.current = null
       window.removeEventListener('mousemove', move)
       window.removeEventListener('mouseup', up)
       window.removeEventListener('blur', up)
       cancelAnimationFrame(raf)
+    }
+    const up = () => {
+      detach()
       setRect(null)
       if (active) void finish().catch(logged('marquee.finish'))
       // A plain click on empty space clears the selection (row presses fall through to the row's click).
       else if (kind === 'empty' && mode === 'replace') useApp.getState().selectNone()
     }
+    abortDrag.current?.()
+    abortDrag.current = detach
     window.addEventListener('mousemove', move)
     window.addEventListener('mouseup', up)
     window.addEventListener('blur', up)

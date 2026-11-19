@@ -37,6 +37,8 @@ export interface ToolCall {
   id: string
   name: string
   args: Record<string, unknown>
+  /** The provider's arguments were not valid JSON (`args` is then `{}`): the tool must not run. */
+  invalidArgs?: true
   /** Gemini thought signature: must be echoed back with the call on the next turn. */
   signature?: string
 }
@@ -95,17 +97,17 @@ function openaiMessages(chat: ChatRequest): unknown[] {
     { role: 'system', content: chat.system },
     { role: 'user', content }
   ]
-  for (const t of chat.turns ?? []) {
-    if (t.role === 'user') out.push({ role: 'user', content: t.text })
-    else if (t.role === 'assistant')
+  for (const turn of chat.turns ?? []) {
+    if (turn.role === 'user') out.push({ role: 'user', content: turn.text })
+    else if (turn.role === 'assistant')
       out.push({
         role: 'assistant',
-        content: t.text || null,
-        ...(t.toolCalls.length
-          ? { tool_calls: t.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) }
+        content: turn.text || null,
+        ...(turn.toolCalls.length
+          ? { tool_calls: turn.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) }
           : {})
       })
-    else for (const r of t.results) out.push({ role: 'tool', tool_call_id: r.id, content: r.content })
+    else for (const r of turn.results) out.push({ role: 'tool', tool_call_id: r.id, content: r.content })
   }
   return out
 }
@@ -117,7 +119,7 @@ function openaiBody(cfg: ProviderConfig, chat: ChatRequest): Record<string, unkn
   if (cfg.params.temperature !== null) body.temperature = cfg.params.temperature
   if (chat.json && cfg.kind === 'openai') body.response_format = { type: 'json_object' }
   if (chat.tools?.length) {
-    body.tools = chat.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
+    body.tools = chat.tools.map((tool) => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.parameters } }))
     // Compatible servers often reject an explicit "auto"; only the forcing value is sent.
     if (chat.toolChoice === 'none') body.tool_choice = 'none'
   }
@@ -134,14 +136,17 @@ function anthropicMessages(chat: ChatRequest): unknown[] {
       ]
     }
   ]
-  for (const t of chat.turns ?? []) {
-    if (t.role === 'user') out.push({ role: 'user', content: [{ type: 'text', text: t.text }] })
-    else if (t.role === 'assistant')
+  for (const turn of chat.turns ?? []) {
+    if (turn.role === 'user') out.push({ role: 'user', content: [{ type: 'text', text: turn.text }] })
+    else if (turn.role === 'assistant')
       out.push({
         role: 'assistant',
-        content: [...(t.text ? [{ type: 'text', text: t.text }] : []), ...t.toolCalls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.args }))]
+        content: [
+          ...(turn.text ? [{ type: 'text', text: turn.text }] : []),
+          ...turn.toolCalls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.args }))
+        ]
       })
-    else out.push({ role: 'user', content: t.results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: r.content })) })
+    else out.push({ role: 'user', content: turn.results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: r.content })) })
   }
   return out
 }
@@ -150,17 +155,17 @@ function geminiContents(chat: ChatRequest): unknown[] {
   const out: unknown[] = [
     { role: 'user', parts: [{ text: chat.text }, ...chat.images.map((i) => ({ inline_data: { mime_type: 'image/jpeg', data: b64(i.data) } }))] }
   ]
-  for (const t of chat.turns ?? []) {
-    if (t.role === 'user') out.push({ role: 'user', parts: [{ text: t.text }] })
-    else if (t.role === 'assistant')
+  for (const turn of chat.turns ?? []) {
+    if (turn.role === 'user') out.push({ role: 'user', parts: [{ text: turn.text }] })
+    else if (turn.role === 'assistant')
       out.push({
         role: 'model',
         parts: [
-          ...(t.text ? [{ text: t.text }] : []),
-          ...t.toolCalls.map((c) => ({ functionCall: { name: c.name, args: c.args }, ...(c.signature ? { thoughtSignature: c.signature } : {}) }))
+          ...(turn.text ? [{ text: turn.text }] : []),
+          ...turn.toolCalls.map((c) => ({ functionCall: { name: c.name, args: c.args }, ...(c.signature ? { thoughtSignature: c.signature } : {}) }))
         ]
       })
-    else out.push({ role: 'user', parts: t.results.map((r) => ({ functionResponse: { name: r.name, response: geminiResponse(r.content) } })) })
+    else out.push({ role: 'user', parts: turn.results.map((r) => ({ functionResponse: { name: r.name, response: geminiResponse(r.content) } })) })
   }
   return out
 }
@@ -192,7 +197,7 @@ export function buildRequest(cfg: ProviderConfig, chat: ChatRequest, apiKey: str
       }
       if (cfg.params.temperature !== null) body.temperature = Math.min(1, cfg.params.temperature)
       if (chat.tools?.length) {
-        body.tools = chat.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }))
+        body.tools = chat.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.parameters }))
         if (chat.toolChoice === 'none') body.tool_choice = { type: 'none' }
       }
       return { url: `${base}/messages`, headers, body: JSON.stringify(body) }
@@ -208,7 +213,7 @@ export function buildRequest(cfg: ProviderConfig, chat: ChatRequest, apiKey: str
         generationConfig
       }
       if (chat.tools?.length) {
-        body.tools = [{ functionDeclarations: chat.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })) }]
+        body.tools = [{ functionDeclarations: chat.tools.map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })) }]
         body.toolConfig = { functionCallingConfig: { mode: chat.toolChoice === 'none' ? 'NONE' : 'AUTO' } }
       }
       const model = encodeURIComponent(cfg.model.replace(/^models\//, ''))
@@ -296,18 +301,21 @@ const joinParts = (parts: z.output<typeof TextPart>[]) =>
     .map((p) => p.text ?? '')
     .join('')
 
-/** Tool arguments arrive as a JSON string (OpenAI) or an object (Anthropic, Gemini, some local servers). */
-function parseArgs(a: unknown): Record<string, unknown> {
+/**
+ * Tool arguments arrive as a JSON string (OpenAI) or an object (Anthropic, Gemini, some local servers). Malformed
+ * arguments (e.g. a call cut off by max_tokens) are flagged so the tool reports an error instead of running unfiltered.
+ */
+function parseArgs(a: unknown): Pick<ToolCall, 'args' | 'invalidArgs'> {
+  if (a == null || a === '') return { args: {} }
   if (typeof a === 'string') {
     try {
       a = JSON.parse(a) as unknown
     } catch {
-      // Malformed arguments: the tool runs with none and reports what is missing.
-      return {}
+      return { args: {}, invalidArgs: true }
     }
   }
   const r = JsonObject.safeParse(a)
-  return r.success ? r.data : {}
+  return r.success ? { args: r.data } : { args: {}, invalidArgs: true }
 }
 
 /** Extracts the answer text and any tool calls from a successful response body. */
@@ -319,7 +327,7 @@ export function parseReply(kind: ProviderKind, json: unknown): ChatReply {
     if (!r.success) throw new ProviderError(t('core.llm.provider.unexpectedAnthropic'))
     text = joinParts(r.data.content)
     for (const b of r.data.content)
-      if (b.type === 'tool_use' && b.name) toolCalls.push({ id: b.id ?? `call_${toolCalls.length}`, name: b.name, args: parseArgs(b.input) })
+      if (b.type === 'tool_use' && b.name) toolCalls.push({ id: b.id ?? `call_${toolCalls.length}`, name: b.name, ...parseArgs(b.input) })
   } else if (kind === 'google') {
     const r = GeminiResponse.safeParse(json)
     if (!r.success) throw new ProviderError(t('core.llm.provider.unexpectedGemini'))
@@ -343,8 +351,7 @@ export function parseReply(kind: ProviderKind, json: unknown): ChatReply {
     const msg = r.data.choices[0].message
     if (msg.refusal) throw new ProviderError(t('core.llm.provider.refused', { reason: msg.refusal }))
     text = typeof msg.content === 'string' ? msg.content : joinParts(msg.content ?? [])
-    for (const c of msg.tool_calls ?? [])
-      toolCalls.push({ id: c.id ?? `call_${toolCalls.length}`, name: c.function.name, args: parseArgs(c.function.arguments) })
+    for (const c of msg.tool_calls ?? []) toolCalls.push({ id: c.id ?? `call_${toolCalls.length}`, name: c.function.name, ...parseArgs(c.function.arguments) })
   }
   text = text.trim()
   if (!text && !toolCalls.length) throw new ProviderError(t('core.llm.provider.empty'))

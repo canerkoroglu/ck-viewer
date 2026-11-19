@@ -1,18 +1,19 @@
 import { ChevronLeft, ChevronRight, Layers, Images } from 'lucide-react'
 import type { TileDTO } from '@shared/types'
+import { t as tr } from '@shared/i18n'
 import { cx } from '../../components/ui'
-import { STACK_LABEL, toggleStack } from './stacks'
+import { stackLabel, toggleStack } from './stacks'
 
 /** Stack badge on a head tile: kind icon + member count; click expands/collapses the stack inline (G). */
 export function StackBadge({ t }: { t: TileDTO }) {
   if (!t.stackHead || !t.stackCount || !t.stackKind) return null
-  const label = STACK_LABEL[t.stackKind]
+  const label = stackLabel(t.stackKind)
   const Icon = t.stackKind === 'raw_jpeg' ? Images : Layers
   return (
     <button
       type="button"
-      title={`${label} · ${t.stackCount} photos — ${t.stackOpen ? 'collapse' : 'expand'} (G)`}
-      aria-label={`${label} stack of ${t.stackCount}, ${t.stackOpen ? 'collapse' : 'expand'}`}
+      title={tr('stacks.badge.title', { label, count: t.stackCount, open: t.stackOpen === true })}
+      aria-label={tr('stacks.badge.aria', { label, count: t.stackCount, open: t.stackOpen === true })}
       aria-expanded={t.stackOpen === true}
       onClick={(e) => {
         e.stopPropagation()
@@ -27,7 +28,7 @@ export function StackBadge({ t }: { t: TileDTO }) {
       )}
     >
       <Icon size={10} />
-      {t.stackKind === 'raw_jpeg' ? 'RAW+JPG' : t.stackCount}
+      {t.stackKind === 'raw_jpeg' ? tr('stacks.badge.rawJpeg') : t.stackCount}
       {t.stackOpen ? <ChevronLeft size={10} /> : <ChevronRight size={10} />}
     </button>
   )

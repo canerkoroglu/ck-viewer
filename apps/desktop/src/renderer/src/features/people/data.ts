@@ -29,14 +29,14 @@ export function useLive<T>(load: () => Promise<T>, events: EventName[], initial:
   }, deps) // oxlint-disable-line react/use-memo, react-hooks/exhaustive-deps -- caller-supplied dependency list (generic hook)
   useEffect(() => {
     reload()
-    let t: number | undefined
+    let timer: number | undefined
     const later = () => {
-      clearTimeout(t)
-      t = window.setTimeout(reload, 250)
+      clearTimeout(timer)
+      timer = window.setTimeout(reload, 250)
     }
     const offs = events.map((e) => onEvent(e, later))
     return () => {
-      clearTimeout(t)
+      clearTimeout(timer)
       offs.forEach((o) => o())
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies, react-hooks/exhaustive-deps -- `events` is a literal per call site (new array each render, same content): subscriptions follow `reload`
@@ -58,13 +58,17 @@ export const useMergeSuggestions = (enabled: boolean, personId?: number) =>
     [enabled, personId]
   )
 
-/** Run a people mutation with a success toast (+ Undo) or an error toast. */
-export async function act<T>(fn: () => Promise<T>, message: string | ((r: T) => string), undoable = true): Promise<T | null> {
+/**
+ * Run a people mutation with a success toast (+ Undo) or an error toast. `undoable` says whether core pushed an undo
+ * entry for this result: offering Undo otherwise would revert an unrelated earlier action.
+ */
+export async function act<T>(fn: () => Promise<T>, message: string | ((r: T) => string), undoable: boolean | ((r: T) => boolean) = true): Promise<T | null> {
   try {
     const r = await fn()
+    const canUndo = typeof undoable === 'function' ? undoable(r) : undoable
     useApp
       .getState()
-      .toast(typeof message === 'string' ? message : message(r), 'success', undoable ? { label: t('common.undo'), run: () => void undoAction() } : undefined)
+      .toast(typeof message === 'string' ? message : message(r), 'success', canUndo ? { label: t('common.undo'), run: () => void undoAction() } : undefined)
     return r
   } catch (e) {
     toastError(e, 'people.action')
@@ -94,7 +98,7 @@ export async function dropOnPerson(p: { id: number; name: string }, photoIds: nu
     const st = useApp.getState()
     st.toast(dropSummary(p.name, r), 'success', r.assigned ? { label: t('common.undo'), run: () => void undoAction() } : undefined)
     if (!r.ambiguous.length) return
-    useFaceUi.getState().set({ boxes: true, assignTo: { personId: p.id, name: p.name } })
+    useFaceUi.getState().set({ assignTo: { personId: p.id, name: p.name } })
     const label = t('people.nav.pickFace', { name: p.name })
     st.go({ view: 'browse', source: { kind: 'ids', ids: r.ambiguous, label }, label })
     useApp.getState().set('viewerOpen', true)

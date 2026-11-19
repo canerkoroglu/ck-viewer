@@ -76,7 +76,7 @@ describe('tool calling on the wire (no network)', () => {
       }).toolCalls
     ).toEqual([
       { id: 'call_0', name: 'list_tags', args: { limit: 5 } },
-      { id: 'call_1', name: 'list_people', args: {} }
+      { id: 'call_1', name: 'list_people', args: {}, invalidArgs: true }
     ])
     expect(responseModel('openai', { model: 'gpt-x-2026' })).toBe('gpt-x-2026')
   })
@@ -195,7 +195,7 @@ const ctx = (fields: Partial<PayloadFields> = {}): ToolContext => ({
   semanticAvailable: false,
   signal
 })
-const run = async (name: string, args: Record<string, unknown>, c = ctx()) => {
+const run = async (name: string, args: Record<string, unknown> | null, c = ctx()) => {
   const r = await runTool(name, args, c)
   return { ...r, json: JSON.parse(r.content) as Record<string, unknown> }
 }
@@ -273,6 +273,38 @@ describe('library tools on a catalog', () => {
     expect((await run('count_by', { field: 'nope' })).json.error).toMatch(/Invalid arguments/)
     expect((await run('drop_tables', {})).json.error).toMatch(/Unknown tool/)
     expect((await run('constructor', {})).json.error).toMatch(/Unknown tool/)
+  })
+
+  it('invalid tool-argument JSON is reported instead of running the tool unfiltered', async () => {
+    const reply = parseReply('openai', {
+      choices: [{ message: { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'search_photos', arguments: '{"query": "tag:Be' } }] } }]
+    })
+    const c = reply.toolCalls[0]
+    expect(c.invalidArgs).toBe(true)
+    const r = await runTool(c.name, c.invalidArgs ? null : c.args, ctx())
+    expect(JSON.parse(r.content)).toEqual({ error: 'Arguments were not valid JSON' })
+    expect(r.open).toBeUndefined()
+  })
+
+  it('count_by on chronological fields keeps the newest periods when limited and flags truncation', async () => {
+    const r = await run('count_by', { field: 'year', limit: 1 })
+    expect(r.json.groups).toEqual([{ value: '2025', photos: 1 }])
+    expect(r.json.truncated).toBe(true)
+    expect((await run('count_by', { field: 'year', limit: 2 })).json.truncated).toBeUndefined()
+  })
+
+  it('list_people / list_tags / list_events count only visible photos and drop empty rows', async () => {
+    const ev = Number(
+      core.sql
+        .q(`INSERT INTO events(kind, title, start_local, end_local, photo_count, created_at) VALUES ('event', 'Winter', ?, ?, 1, 0)`)
+        .run(Date.UTC(2025, 0, 20), Date.UTC(2025, 0, 21)).lastInsertRowid
+    )
+    core.sql.q('UPDATE photos SET event_id = ? WHERE id = ?').run(ev, snow)
+    expect(((await run('list_events', {})).json.events as unknown[]).length).toBe(1)
+    core.sql.q('UPDATE photos SET hidden = 1 WHERE id IN (?, ?)').run(snow, beach1)
+    expect((await run('list_people', {}, ctx({ people: true }))).json.people).toEqual([])
+    expect((await run('list_tags', {})).json.tags).toEqual([{ id: expect.any(Number), name: 'Beach', photos: 1 }])
+    expect((await run('list_events', {})).json.events).toEqual([])
   })
 
   it('open_results: explicit ids (unknown dropped, order kept) or a live search', async () => {

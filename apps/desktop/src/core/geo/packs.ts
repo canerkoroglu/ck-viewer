@@ -238,13 +238,15 @@ async function run(p: MapPackDTO, a: Active): Promise<void> {
   const { job } = a
   const started = Date.now()
   let lastSave = 0
+  // One manifest write at a time; `finally` waits for the last so a delete can't be undone by a late write recreating the folder.
+  let saving: Promise<void> = Promise.resolve()
   const progress = (force = false) => {
     const sec = (Date.now() - started) / 1000
     const rate = sec > 1 ? p.done / sec : 0
     job.update({ done: p.done, total: p.total, failed: p.failed, rate, etaSec: rate > 0.01 ? Math.round((p.total - p.done) / rate) : null })
     if (force || Date.now() - lastSave > 2000) {
       lastSave = Date.now()
-      void save(p).catch((err: unknown) => log.warn('map pack manifest save failed', String(err)))
+      saving = saving.then(() => (a.deleted ? undefined : save(p))).catch((err: unknown) => log.warn('map pack manifest save failed', String(err)))
       core.emit('geo.packs.changed', {})
     }
   }
@@ -285,13 +287,15 @@ async function run(p: MapPackDTO, a: Active): Promise<void> {
   } finally {
     const cancelled = job.cancelled
     p.state = !cancelled && !error && p.failed === 0 && p.done >= p.total ? 'complete' : 'partial'
-    job.end()
-    active = null
+    await saving
     if (!a.deleted) {
       await save(p).catch((err: unknown) => log.warn('map pack manifest save failed', String(err)))
       const what = p.state === 'complete' ? 'downloaded' : cancelled ? 'download cancelled' : `incomplete (${error ?? `${p.failed} items failed`})`
       core.emit('toast', { message: `Offline map “${p.name}” ${what}`, kind: p.state === 'complete' ? 'success' : cancelled ? 'info' : 'error' })
     }
+    // Only now: until here deletePack must wait for `finished` (a manifest write is still possible), and needs the job to cancel.
+    job.end()
+    active = null
     core.emit('geo.packs.changed', {})
   }
 }

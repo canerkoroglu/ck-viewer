@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Cloud, HardDrive, Pencil, Plug, Radar, Trash2 } from 'lucide-react'
 import type { LlmProviderDTO, LocalEndpointDTO } from '@shared/contract/llm'
+import { t } from '@shared/i18n'
 import { native, rpc } from '../../lib/rpc'
 import { logged, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -22,7 +23,7 @@ export function ProvidersSettings() {
     setTesting(p.id)
     try {
       const r = await rpc('llm.test', { id: p.id })
-      toast(r.ok ? `${r.message} (${r.latencyMs} ms)` : r.message, r.ok ? 'success' : 'error')
+      toast(r.ok ? t('llm.providers.testOk', { message: r.message, ms: r.latencyMs }) : r.message, r.ok ? 'success' : 'error')
     } catch (e) {
       toastError(e, 'llm.test')
     } finally {
@@ -31,9 +32,9 @@ export function ProvidersSettings() {
   }
   const remove = async (p: LlmProviderDTO) => {
     const ok = await native('dialog.confirm', {
-      message: `Remove ${p.name}?`,
-      detail: 'Its saved API key is deleted. Past entries stay in the egress log.',
-      buttons: ['Remove', 'Cancel'],
+      message: t('llm.providers.removeMessage', { name: p.name }),
+      detail: t('llm.providers.removeDetail'),
+      buttons: [t('common.remove'), t('common.cancel')],
       destructive: true
     })
     if (ok !== 0) return
@@ -60,61 +61,58 @@ export function ProvidersSettings() {
     <div className="space-y-5">
       <div>
         <div className="mb-2 flex items-center gap-2">
-          <h3 className="flex-1 text-[13px] font-semibold">Providers</h3>
+          <h3 className="flex-1 text-[13px] font-semibold">{t('llm.providers.title')}</h3>
           <Button size="sm" onClick={() => void detect()}>
-            <Radar size={12} /> Detect Local Servers
+            <Radar size={12} /> {t('llm.providers.detect')}
           </Button>
           <Button size="sm" variant="primary" onClick={() => openProviderEditor(null)}>
-            Add Provider…
+            {t('llm.providers.add')}
           </Button>
         </div>
-        <p className="mb-2 text-xs text-muted">
-          Optional. CK Viewer works fully offline; providers add photo descriptions, tag suggestions and natural-language search. Local servers (Ollama, LM
-          Studio, llama.cpp, vLLM) keep everything on your machine.
-        </p>
+        <p className="mb-2 text-xs text-muted">{t('llm.providers.intro')}</p>
         {found && (
           <div className="mb-2 rounded-md border border-line px-3 py-2 text-xs">
-            {found.length === 0 && <span className="text-muted">No local servers found on the default ports. Start Ollama or LM Studio and try again.</span>}
+            {found.length === 0 && <span className="text-muted">{t('llm.providers.noneFound')}</span>}
             {found.map((f) => (
               <div key={f.baseUrl} className="flex items-center gap-2 py-0.5">
                 <HardDrive size={12} className="text-muted" />
                 <span className="flex-1">
-                  {f.name} <span className="font-mono text-faint">{f.baseUrl}</span> · {f.models.length} models
+                  {f.name} <span className="font-mono text-faint">{f.baseUrl}</span> · {t('llm.providers.models', { count: f.models.length })}
                 </span>
                 <Button size="sm" onClick={() => openProviderEditor(null, { name: f.name, baseUrl: f.baseUrl, model: f.models[0] ?? '' })}>
-                  Add
+                  {t('llm.providers.addFound')}
                 </Button>
               </div>
             ))}
           </div>
         )}
         <div className="rounded-md border border-line">
-          {list.length === 0 && <div className="px-3 py-2 text-xs text-faint">No providers configured.</div>}
+          {list.length === 0 && <div className="px-3 py-2 text-xs text-faint">{t('llm.providers.empty')}</div>}
           {list.map((p) => (
             <div key={p.id} className={cx('flex items-center gap-2 border-b border-line/50 px-3 py-1.5 last:border-b-0', !p.enabled && 'opacity-50')}>
               {p.locality === 'cloud' ? <Cloud size={14} className="text-warn" /> : <HardDrive size={14} className="text-ok" />}
               <div className="min-w-0 flex-1">
                 <div className="text-[13px]">
                   {p.name} <span className="font-mono text-[11px] text-muted">{p.model}</span>
-                  {p.id === defaultId && <span className="ml-1 rounded bg-elev px-1 text-[10px] text-muted">default</span>}
+                  {p.id === defaultId && <span className="ml-1 rounded bg-elev px-1 text-[10px] text-muted">{t('llm.providers.default')}</span>}
                 </div>
                 <div className="text-[11px] text-faint">
-                  {localityLabel(p)} · {p.params.vision ? 'vision' : 'text only'}
-                  {p.hasKey ? ' · key saved' : ''}
+                  {localityLabel(p)} · {t(p.params.vision ? 'llm.providers.vision' : 'llm.providers.textOnly')}
+                  {p.hasKey ? t('llm.providers.keySaved') : ''}
                 </div>
               </div>
               {p.id !== defaultId && p.enabled && (
                 <Button size="sm" variant="ghost" onClick={() => setDefault(p.id)}>
-                  Make Default
+                  {t('llm.providers.makeDefault')}
                 </Button>
               )}
               <Button size="sm" disabled={testing !== null} onClick={() => void test(p)}>
-                <Plug size={12} /> {testing === p.id ? 'Testing…' : 'Test'}
+                <Plug size={12} /> {t(testing === p.id ? 'llm.providers.testing' : 'llm.providers.test')}
               </Button>
-              <IconButton label="Edit provider" onClick={() => openProviderEditor(p)}>
+              <IconButton label={t('llm.providers.edit')} onClick={() => openProviderEditor(p)}>
                 <Pencil size={13} />
               </IconButton>
-              <IconButton label="Remove provider" onClick={() => void remove(p)}>
+              <IconButton label={t('llm.providers.remove')} onClick={() => void remove(p)}>
                 <Trash2 size={13} />
               </IconButton>
             </div>

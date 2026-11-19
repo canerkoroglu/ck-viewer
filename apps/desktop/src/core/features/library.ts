@@ -9,7 +9,7 @@ import { adjacentNode, normalizeUserPath, rankFolders } from '@shared/folders'
 import { idsOf, resolveSelection, yearCounts } from '../query'
 import { core } from '../ctx'
 import { scanRoot, scanSettled } from '../scanner'
-import { startWatchers, stopWatchers, watchRoot, unwatchRoot } from '../watcher'
+import { holdRoots, startWatchers, stopWatchers, watchRoot, unwatchRoot } from '../watcher'
 import { setting } from '../settings'
 import { chunks, qs } from '../util'
 import { log } from '../../node/log'
@@ -121,33 +121,44 @@ export const handlers: HandlerModule = {
         .lastInsertRowid
     )
     // Library folders inside the new one are merged into it: their folders and files move over (photo ids,
-    // ratings, tags, faces, albums kept), then the new root's first scan picks up the rest.
-    const merged: number[] = []
-    for (const o of overlap) {
-      if (!o.current_path.startsWith(path + '/')) continue
-      await unwatchRoot(o.id)
-      await scanSettled(o.id)
-      merged.push(...mergeNestedRoot(o.id, id, o.current_path.slice(path.length + 1)))
+    // ratings, tags, faces, albums kept), then the new root's first scan picks up the rest. Until its scan and
+    // subscription are under way, the root check leaves the new root and the merged ones alone.
+    const nested = overlap.filter((o) => o.current_path.startsWith(path + '/'))
+    const release = holdRoots([id, ...nested.map((o) => o.id)])
+    try {
+      const merged: number[] = []
+      for (const o of nested) {
+        await unwatchRoot(o.id)
+        await scanSettled(o.id)
+        merged.push(...mergeNestedRoot(o.id, id, o.current_path.slice(path.length + 1)))
+      }
+      if (merged.length) await core.hooks.emit('photos.removed', { ids: merged })
+      core.emit('library.changed', {})
+      startScan(id)
+      void watchRoot(id, path)
+    } finally {
+      release()
     }
-    if (merged.length) await core.hooks.emit('photos.removed', { ids: merged })
-    core.emit('library.changed', {})
-    startScan(id)
-    void watchRoot(id, path)
     return rootDto(id)
   },
 
   async 'library.removeRoot'({ id }) {
-    await unwatchRoot(id)
-    const ids = core.sql.col(
-      `SELECT f.photo_id AS id FROM files f JOIN folders d ON d.id = f.folder_id WHERE d.root_id = ? AND f.role = 'primary' AND f.photo_id IS NOT NULL`,
-      id
-    )
-    core.sql.tx(() => {
-      for (const c of chunks(ids)) core.sql.db.prepare(`DELETE FROM photos WHERE id IN (${qs(c.length)})`).run(...c)
-      core.sql.q('DELETE FROM roots WHERE id = ?').run(id)
-    })
-    for (const c of chunks(ids)) core.thumbs.db.prepare(`DELETE FROM thumbnails WHERE photo_id IN (${qs(c.length)})`).run(...c)
-    await core.hooks.emit('photos.removed', { ids })
+    const release = holdRoots([id])
+    try {
+      await unwatchRoot(id)
+      const ids = core.sql.col(
+        `SELECT f.photo_id AS id FROM files f JOIN folders d ON d.id = f.folder_id WHERE d.root_id = ? AND f.role = 'primary' AND f.photo_id IS NOT NULL`,
+        id
+      )
+      core.sql.tx(() => {
+        for (const c of chunks(ids)) core.sql.db.prepare(`DELETE FROM photos WHERE id IN (${qs(c.length)})`).run(...c)
+        core.sql.q('DELETE FROM roots WHERE id = ?').run(id)
+      })
+      for (const c of chunks(ids)) core.thumbs.db.prepare(`DELETE FROM thumbnails WHERE photo_id IN (${qs(c.length)})`).run(...c)
+      await core.hooks.emit('photos.removed', { ids })
+    } finally {
+      release()
+    }
     core.emit('library.changed', {})
     core.emit('query.invalidated', { reason: 'root removed' })
   },
@@ -156,11 +167,16 @@ export const handlers: HandlerModule = {
     const path = await resolveToken(pathToken)
     rootDto(id) // NOT_FOUND for unknown roots
     assertNoOverlap(path, id)
-    await unwatchRoot(id)
-    await scanSettled(id)
-    core.sql.q(`UPDATE roots SET current_path = ?, status = 'online' WHERE id = ?`).run(path, id)
-    startScan(id)
-    if (rootDto(id).watch) void watchRoot(id, path)
+    const release = holdRoots([id])
+    try {
+      await unwatchRoot(id)
+      await scanSettled(id)
+      core.sql.q(`UPDATE roots SET current_path = ?, status = 'online' WHERE id = ?`).run(path, id)
+      startScan(id)
+      if (rootDto(id).watch) void watchRoot(id, path)
+    } finally {
+      release()
+    }
     core.emit('library.changed', {})
     return rootDto(id)
   },

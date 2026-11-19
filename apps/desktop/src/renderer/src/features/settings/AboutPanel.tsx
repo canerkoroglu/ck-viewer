@@ -55,7 +55,7 @@ export function AboutPanel() {
       <div className="mb-6 flex items-center gap-4">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-[22px] font-bold text-white">CK</div>
         <div>
-          <div className="text-[17px] font-semibold">CK Viewer</div>
+          <div className="text-[17px] font-semibold">{t('settings.about.appName')}</div>
           <div className="text-[12px] text-muted">{t('settings.about.tagline')}</div>
           {info && (
             <div className="mt-0.5 flex items-center gap-3 text-[12px] text-muted tabular">

@@ -9,7 +9,7 @@ import { locate } from '../photos'
 import { proxyStatus } from '../assets/proxy'
 import { recordView, resolveSelection } from '../query'
 import { setColumn } from '../mutate'
-import { undo, redo } from '../undo'
+import { captureUndo, pushUndoGroup, undo, redo, type UndoEntry } from '../undo'
 import { countryNameOf } from '../util'
 
 interface DetailRow {
@@ -322,12 +322,18 @@ export const handlers: HandlerModule = {
       ['copyright', copyright]
     ] as const
     const changed: string[] = []
+    const parts: UndoEntry[] = []
     for (const [column, value] of fields) {
       if (value === undefined) continue
-      await setColumn(ids, column, value?.trim() || null, `Edit ${column} of ${plural(ids.length)}`)
+      // setColumn pushes its undo entry synchronously; the fields become one entry (one Undo reverts the whole edit).
+      const [done, entries] = captureUndo(() => setColumn(ids, column, value?.trim() || null, `Edit ${column} of ${plural(ids.length)}`))
+      parts.push(...entries)
+      await done
       changed.push(column)
     }
-    return { count: ids.length, undoable: true, label: `Updated ${changed.join(', ') || 'nothing'} of ${plural(ids.length)}` }
+    const label = `Updated ${changed.join(', ') || 'nothing'} of ${plural(ids.length)}`
+    pushUndoGroup(label, parts)
+    return { count: ids.length, undoable: true, label }
   },
   'photo.markViewed'({ id }) {
     recordView(id)

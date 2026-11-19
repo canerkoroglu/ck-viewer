@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, Images, MessageSquarePlus, Sparkles } from 'lucide-react'
 import { create } from 'zustand'
 import { PayloadFieldsSchema, type AskNavDTO, type AskResultDTO, type PayloadFields } from '@shared/contract/llm'
+import { t, type MessageKey } from '@shared/i18n'
 import { rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -42,13 +43,13 @@ export function openAskResults(nav: AskNavDTO): void {
   if (nav.search) st.setSearch(nav.search)
 }
 
-const EXAMPLES = ['How many photos did I take each year?', 'Which camera do I use most for my 5-star photos?', 'Show my favorite beach photos']
+const EXAMPLES: MessageKey[] = ['llm.ask.example1', 'llm.ask.example2', 'llm.ask.example3']
 
 function AskSheet({ initial, onClose }: { initial: string; onClose: () => void }) {
   const { list: all, defaultId } = useProviders()
   const list = usable(all, defaultId, false)
   const { messages, fields, providerId: picked } = useChat()
-  const providerId = picked ?? list[0]?.id ?? null
+  const providerId = list.some((p) => p.id === picked) ? picked : (list[0]?.id ?? null)
   const [draft, setDraft] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [showFields, setShowFields] = useState(false)
@@ -69,11 +70,11 @@ function AskSheet({ initial, onClose }: { initial: string; onClose: () => void }
     setDraft('')
     setBusy(true)
     try {
-      const r = await rpc('llm.ask', { providerId, fields, messages: next.map((m) => ({ role: m.role, text: m.text.slice(0, 8000) })) })
+      const r = await rpc('llm.ask', { providerId, fields, messages: next.slice(-40).map((m) => ({ role: m.role, text: m.text.slice(0, 8000) })) })
       if (r.denied) {
         useChat.setState({ messages: before })
         setDraft(q)
-        useApp.getState().toast('Nothing was sent', 'info')
+        useApp.getState().toast(t('llm.nothingSent'), 'info')
       } else useChat.setState({ messages: [...next, { role: 'assistant', text: r.answer, steps: r.steps, open: r.open }] })
     } catch (e) {
       // The question stays in the box so it can be retried.
@@ -92,7 +93,7 @@ function AskSheet({ initial, onClose }: { initial: string; onClose: () => void }
 
   return (
     <Sheet
-      title="Ask About Your Library"
+      title={t('llm.ask.title')}
       onClose={() => !busy && onClose()}
       width={620}
       footer={
@@ -109,14 +110,14 @@ function AskSheet({ initial, onClose }: { initial: string; onClose: () => void }
                   void send(draft)
                 }
               }}
-              placeholder="Ask about your photos…"
+              placeholder={t('llm.ask.placeholder')}
               className="min-h-[44px] flex-1 resize-none rounded-md border border-line bg-bg px-2 py-1.5 text-[13px] text-fg outline-none placeholder:text-faint focus:border-accent"
             />
             {busy ? (
-              <Button onClick={() => void rpc('llm.cancel', {})}>Stop</Button>
+              <Button onClick={() => void rpc('llm.askCancel', {})}>{t('llm.ask.stop')}</Button>
             ) : (
               <Button variant="primary" disabled={!draft.trim() || providerId === null} onClick={() => void send(draft)}>
-                <Sparkles size={13} /> Ask
+                <Sparkles size={13} /> {t('llm.ask.ask')}
               </Button>
             )}
           </div>
@@ -133,26 +134,25 @@ function AskSheet({ initial, onClose }: { initial: string; onClose: () => void }
             </div>
             {messages.length > 0 && (
               <Button size="sm" variant="ghost" className="mt-5" disabled={busy} onClick={() => useChat.setState({ messages: [] })}>
-                <MessageSquarePlus size={12} /> New Chat
+                <MessageSquarePlus size={12} /> {t('llm.ask.newChat')}
               </Button>
             )}
           </div>
           <button className="mb-2 flex items-center gap-1 text-[11px] text-muted hover:text-fg" onClick={() => setShowFields((v) => !v)}>
             <ChevronRight size={11} className={cx('transition-transform', showFields && 'rotate-90')} />
-            What the assistant may see: your questions, photo counts and ids, and{' '}
-            {(Object.keys(fields) as (keyof PayloadFields)[]).filter((k) => fields[k]).length} metadata fields — never images or paths
+            {t('llm.ask.maySee', { count: (Object.keys(fields) as (keyof PayloadFields)[]).filter((k) => fields[k]).length })}
           </button>
           {showFields && (
             <div className="mb-3">
-              <PayloadToggles title="Metadata in lookup results" fields={fields} onChange={(f) => useChat.setState({ fields: f })} />
+              <PayloadToggles title={t('llm.ask.fieldsTitle')} fields={fields} onChange={(f) => useChat.setState({ fields: f })} />
             </div>
           )}
           {messages.length === 0 && !busy && (
             <div className="space-y-1">
-              <div className="text-[11px] text-faint">Try:</div>
-              {EXAMPLES.map((x) => (
-                <button key={x} className="block text-left text-[12px] text-accent hover:underline" onClick={() => void send(x)}>
-                  {x}
+              <div className="text-[11px] text-faint">{t('llm.ask.try')}</div>
+              {EXAMPLES.map((k) => (
+                <button key={k} className="block text-left text-[12px] text-accent hover:underline" onClick={() => void send(t(k))}>
+                  {t(k)}
                 </button>
               ))}
             </div>
@@ -168,7 +168,7 @@ function AskSheet({ initial, onClose }: { initial: string; onClose: () => void }
                 >
                   {m.role === 'assistant' && (
                     <div className="mb-1 flex items-center gap-1 text-[11px] text-muted">
-                      <Sparkles size={11} className="text-accent" /> AI answer
+                      <Sparkles size={11} className="text-accent" /> {t('llm.aiAnswer')}
                     </div>
                   )}
                   <p className="whitespace-pre-wrap">{m.text}</p>
@@ -181,13 +181,13 @@ function AskSheet({ initial, onClose }: { initial: string; onClose: () => void }
                   )}
                   {m.open && (
                     <Button size="sm" className="mt-2" onClick={() => show(m.open!)}>
-                      <Images size={12} /> Show {m.open.count} {m.open.count === 1 ? 'Photo' : 'Photos'}
+                      <Images size={12} /> {t('llm.ask.show', { count: m.open.count })}
                     </Button>
                   )}
                 </div>
               </div>
             ))}
-            {busy && <div className="text-[12px] text-muted">Looking it up…</div>}
+            {busy && <div className="text-[12px] text-muted">{t('llm.ask.lookingUp')}</div>}
             <div ref={endRef} />
           </div>
         </>

@@ -148,7 +148,9 @@ export async function launch(opts: { library: string; profile?: string; verbose?
   const env: Record<string, string> = {}
   // Never the dev server: the suite drives the built renderer.
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
-  const app = await electron.launch({ args: [MAIN_JS], cwd: APP_DIR, env: { ...env, CK_USER_DATA_DIR: profile, CK_LOG_LEVEL: 'info' }, timeout: 60_000 })
+  // Launch the app directory (package.json `main` → out/main/index.js), not the script: Electron then reports the app's
+  // own name and version (app.getVersion()) instead of its own, as in a packaged build.
+  const app = await electron.launch({ args: [APP_DIR], cwd: APP_DIR, env: { ...env, CK_USER_DATA_DIR: profile, CK_LOG_LEVEL: 'info' }, timeout: 60_000 })
   const errors: string[] = []
   if (opts.verbose || process.env.CK_E2E_VERBOSE) app.process().stderr?.on('data', (d: Buffer) => process.stderr.write(d))
   await app.evaluate(({ dialog }, dir) => {

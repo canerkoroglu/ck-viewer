@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Download, MapPin, Pause, Play, Trash2 } from 'lucide-react'
+import { t, type MessageKey } from '@shared/i18n'
 import type { MapPackDTO, PlaceDTO } from '@shared/contract/geo'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged, toastError } from '../../lib/report'
@@ -18,7 +19,7 @@ export function PlacePicker({ placeholder, onPick }: { placeholder: string; onPi
   useEffect(() => {
     if (!q.trim()) return
     let alive = true
-    const t = setTimeout(
+    const timer = setTimeout(
       () =>
         void rpc('geo.search', { text: q, limit: 8 })
           .then((r) => alive && setRes(r))
@@ -27,7 +28,7 @@ export function PlacePicker({ placeholder, onPick }: { placeholder: string; onPi
     )
     return () => {
       alive = false
-      clearTimeout(t)
+      clearTimeout(timer)
     }
   }, [q])
   return (
@@ -55,24 +56,29 @@ export function PlacePicker({ placeholder, onPick }: { placeholder: string; onPi
   )
 }
 
-const BASE_LABEL: Record<MapPackDTO['base'], string> = { vector: 'Map', satellite: 'Satellite' }
+const BASE_LABEL: Record<MapPackDTO['base'], MessageKey> = { vector: 'map.label.map', satellite: 'map.toolbar.satellite' }
 
 function PackRow({ p, offline }: { p: MapPackDTO; offline: boolean }) {
   const run = (method: 'geo.packs.resume' | 'geo.packs.cancel' | 'geo.packs.delete') =>
     void rpc(method, { id: p.id }).catch((e: unknown) => toastError(e, method))
-  const extras = [BASE_LABEL[p.base], `zoom ${p.minZoom}–${p.maxZoom}`, p.terrain && 'terrain', p.base === 'satellite' && p.buildings && '3D buildings']
+  const extras = [
+    t(BASE_LABEL[p.base]),
+    t('map.packs.zoom', { min: p.minZoom, max: p.maxZoom }),
+    p.terrain && t('map.packs.terrain'),
+    p.base === 'satellite' && p.buildings && t('map.packs.buildings')
+  ]
   return (
     <div className="flex items-center gap-3 border-b border-line/50 px-4 py-2 last:border-0">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate text-[13px]">{p.name}</span>
-          {p.state === 'complete' && <Badge tone="ok">Offline ready</Badge>}
-          {p.state === 'partial' && <Badge tone="warn">Incomplete</Badge>}
+          {p.state === 'complete' && <Badge tone="ok">{t('map.packs.ready')}</Badge>}
+          {p.state === 'partial' && <Badge tone="warn">{t('map.packs.incomplete')}</Badge>}
         </div>
         <div className="tabular truncate text-[11px] text-faint">
           {extras.filter(Boolean).join(' · ')} · {fmtBytes(p.bytes)}
-          {p.state !== 'complete' && ` · ${fmtCount(p.done)} of ${fmtCount(p.total)}`}
-          {p.failed > 0 && ` · ${fmtCount(p.failed)} failed`}
+          {p.state !== 'complete' && ` · ${t('map.packs.progress', { done: fmtCount(p.done), total: fmtCount(p.total) })}`}
+          {p.failed > 0 && ` · ${t('map.packs.failed', { count: fmtCount(p.failed) })}`}
         </div>
         {p.state === 'downloading' && (
           <div className="mt-1">
@@ -81,20 +87,16 @@ function PackRow({ p, offline }: { p: MapPackDTO; offline: boolean }) {
         )}
       </div>
       {p.state === 'downloading' && (
-        <IconButton label="Stop downloading" onClick={() => run('geo.packs.cancel')}>
+        <IconButton label={t('map.packs.stop')} onClick={() => run('geo.packs.cancel')}>
           <Pause size={13} />
         </IconButton>
       )}
       {p.state === 'partial' && (
-        <IconButton
-          label={offline ? 'Turn off Offline mode to finish downloading' : 'Download missing tiles'}
-          disabled={offline}
-          onClick={() => run('geo.packs.resume')}
-        >
+        <IconButton label={t(offline ? 'map.packs.resumeOffline' : 'map.packs.resume')} disabled={offline} onClick={() => run('geo.packs.resume')}>
           <Play size={13} />
         </IconButton>
       )}
-      <IconButton label="Delete offline map" onClick={() => run('geo.packs.delete')}>
+      <IconButton label={t('map.packs.delete')} onClick={() => run('geo.packs.delete')}>
         <Trash2 size={13} />
       </IconButton>
     </div>
@@ -113,34 +115,29 @@ export function OfflineMapsGroup() {
   }, [])
   const total = (packs ?? []).reduce((n, p) => n + p.bytes, 0)
   return (
-    <Group title="Offline Maps">
-      <Field
-        label="Built-in world map"
-        description="A Natural Earth world map ships with the app, so the map always shows the whole world — even on a new Mac without a connection."
-      >
-        <Badge tone="ok">Included</Badge>
+    <Group title={t('map.packs.title')}>
+      <Field label={t('map.packs.builtIn')} description={t('map.packs.builtInDesc')}>
+        <Badge tone="ok">{t('map.packs.included')}</Badge>
       </Field>
       <Field
-        label="Offline areas"
+        label={t('map.packs.areas')}
         description={
-          offline
-            ? 'Offline mode is on: downloading is disabled. Downloaded areas keep working.'
-            : `Download every map tile of an area for use without a connection. Downloaded areas never expire and don’t count toward the cache limit.${packs?.length ? ` ${fmtBytes(total)} in ${packs.length} area${packs.length === 1 ? '' : 's'}.` : ''} You can also use “Download This Area” on the map.`
+          offline ? t('map.packs.offlineDesc') : packs?.length ? t('map.packs.descSize', { size: fmtBytes(total), count: packs.length }) : t('map.packs.desc')
         }
       >
         <Button size="sm" disabled={offline} onClick={() => setPicking(!picking)}>
           {picking ? (
-            'Cancel'
+            t('common.cancel')
           ) : (
             <>
-              <Download size={12} /> Download Area…
+              <Download size={12} /> {t('map.packs.downloadArea')}
             </>
           )}
         </Button>
       </Field>
       {picking && (
         <PlacePicker
-          placeholder="Search a city or region to download"
+          placeholder={t('map.packs.search')}
           onPick={(p) => {
             setPicking(false)
             openOfflineArea({ center: { lat: p.lat, lon: p.lon }, name: [p.name, p.country].filter(Boolean).join(', ') })

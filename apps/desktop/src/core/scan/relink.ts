@@ -8,6 +8,7 @@ import type { MediaType } from '@shared/types'
 import { core } from '../ctx'
 import { nameKey } from '../util'
 import { scanRoot } from '../scanner'
+import { absorbPhoto } from './merge'
 import { currentFilter } from './patterns'
 import { fingerprint, statFiles } from './walk'
 import { folderIdAt, refreshPhotoCounts } from './queries'
@@ -133,9 +134,11 @@ async function applyRelink(plan: RelinkPlan): Promise<void> {
     let dropped: number | null = null
     if (occupant) {
       core.sql.q('DELETE FROM files WHERE id = ?').run(occupant.id)
-      // The picked file was catalogued as a photo of its own: that duplicate entry gives way to the located photo.
+      // The picked file was catalogued as a photo of its own: that duplicate entry gives way to the located photo,
+      // after handing over its albums, tags, faces and edits (the located photo's own values win).
       const other = occupant.photo_id
       if (occupant.role === 'primary' && other && other !== photoId) {
+        absorbPhoto(photoId, other)
         core.sql.q('UPDATE files SET photo_id = ? WHERE photo_id = ?').run(photoId, other)
         core.sql.q('DELETE FROM photos WHERE id = ?').run(other)
         dropped = other

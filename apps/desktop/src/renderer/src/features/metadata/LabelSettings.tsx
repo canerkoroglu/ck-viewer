@@ -13,25 +13,42 @@ import { deleteLabel, newCustomLabel, renameLabel, useCustomLabels } from './dat
 
 /** Settings › Metadata additions: colour label names (RATE-02), custom labels (RATE-05), sidecar conflicts (META-06). */
 
-function LabelNameInput({ label, value, onSave }: { label: ColorLabel; value: string; onSave: (v: string) => void }) {
+function LabelNameInput({
+  label,
+  value,
+  taken,
+  onSave
+}: {
+  label: ColorLabel
+  value: string
+  /** The name is already used by another colour (case-insensitive). */
+  taken: (name: string) => boolean
+  onSave: (v: string) => void
+}) {
   const [text, setText] = useState(value)
   const [synced, setSynced] = useState(value)
   if (synced !== value) {
     setSynced(value)
     setText(value)
   }
+  const name = text.trim()
+  const duplicate = !!name && name !== value && taken(name)
   return (
-    <label className="flex items-center gap-2">
-      <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: LABEL_COLORS[label] }} />
-      <Input
-        value={text}
-        maxLength={60}
-        aria-label={t('metadata.settings.labelName', { label })}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => (text.trim() ? text.trim() !== value && onSave(text.trim()) : setText(value))}
-        className="w-36"
-      />
-    </label>
+    <div className="flex flex-col items-end gap-0.5">
+      <label className="flex items-center gap-2">
+        <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: LABEL_COLORS[label] }} />
+        <Input
+          value={text}
+          maxLength={60}
+          aria-label={t('metadata.settings.labelName', { label })}
+          aria-invalid={duplicate || undefined}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() => (!name ? setText(value) : name !== value && !duplicate && onSave(name))}
+          className="w-36"
+        />
+      </label>
+      {duplicate && <span className="text-[11px] text-err">{t('metadata.settings.colorNameTaken', { name })}</span>}
+    </div>
   )
 }
 
@@ -85,7 +102,13 @@ export function LabelSettings() {
         <Field label={t('metadata.settings.colorNames')} description={t('metadata.settings.colorNamesDetail')}>
           <div className="flex flex-col gap-1.5">
             {COLOR_LABELS.map((l) => (
-              <LabelNameInput key={l} label={l} value={names[l]} onSave={(v) => void setSetting('metadata.labelNames', { ...names, [l]: v })} />
+              <LabelNameInput
+                key={l}
+                label={l}
+                value={names[l]}
+                taken={(name) => COLOR_LABELS.some((o) => o !== l && names[o].toLowerCase() === name.toLowerCase())}
+                onSave={(v) => void setSetting('metadata.labelNames', { ...names, [l]: v })}
+              />
             ))}
           </div>
         </Field>

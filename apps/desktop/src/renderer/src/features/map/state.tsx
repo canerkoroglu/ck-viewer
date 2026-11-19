@@ -1,11 +1,12 @@
 import { useState, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
+import { t } from '@shared/i18n'
 import type { QuerySpec, RuleNode, Source } from '@shared/query'
 import { rpc } from '../../lib/rpc'
 import { tiles } from '../../lib/tiles'
 import { useApp, type AppState } from '../../stores/app'
 import { PanelBoundary } from '../../components/ErrorBoundary'
-import { withoutArea } from './mapModel'
+import { areaOf, withoutArea } from './mapModel'
 
 /** Shared helpers of the map feature (spec of the current view, viewer opening, modal mounting). */
 
@@ -38,18 +39,51 @@ export function useMapSpec(): { spec: QuerySpec; specKey: string } {
 }
 
 /** Label of the last browsed source (the map view's own nav label is just "Map"). */
-let browseLabel = 'All Photos'
+let browseLabel: string | null = null
 useApp.subscribe((s) => {
   if (s.nav.view === 'browse') browseLabel = s.nav.label
 })
-export const sourceLabel = (): string => browseLabel
+export const sourceLabel = (): string => browseLabel ?? t('map.allPhotos')
+
+/** Resolves with the next opened query id after `prev` (or null after 15 s). */
+function nextQuery(prev: string | null): Promise<string | null> {
+  const { promise, resolve } = Promise.withResolvers<string | null>()
+  const timer = window.setTimeout(() => {
+    off()
+    resolve(null)
+  }, 15000)
+  const off = useApp.subscribe((s) => {
+    if (s.queryId && s.queryId !== prev) {
+      window.clearTimeout(timer)
+      off()
+      resolve(s.queryId)
+    }
+  })
+  return promise
+}
+
+/**
+ * Position of a photo in the grid query; a photo outside the map's drawn area drops the area (the map shows
+ * everything, so any marker/strip photo must stay reachable) and is looked up again in the reopened query.
+ */
+async function locate(photoId: number): Promise<number> {
+  const queryId = useApp.getState().queryId
+  if (!queryId) return -1
+  const pos = await rpc('query.positionOf', { queryId, photoId })
+  const st = useApp.getState()
+  if (pos >= 0 || st.queryId !== queryId || !areaOf(st.filters)) return pos
+  const pending = nextQuery(queryId)
+  st.setFilters(withoutArea(st.filters))
+  const next = await pending
+  if (!next) return -1
+  return rpc('query.positionOf', { queryId: next, photoId })
+}
 
 /** Select a photo of the current query and open it in the viewer. */
 export async function openInViewer(photoId: number): Promise<boolean> {
-  const st = useApp.getState()
-  if (!st.queryId) return false
-  const pos = await rpc('query.positionOf', { queryId: st.queryId, photoId })
+  const pos = await locate(photoId)
   if (pos < 0) return false
+  const st = useApp.getState()
   tiles.ensure(pos - 10, pos + 10)
   st.select(photoId, pos, 'single')
   st.set('viewerOpen', true)
@@ -58,10 +92,9 @@ export async function openInViewer(photoId: number): Promise<boolean> {
 
 /** Select a photo of the current query (inspector follows) without opening the viewer. */
 export async function selectPhoto(photoId: number, toggle = false): Promise<void> {
+  const pos = await locate(photoId)
   const st = useApp.getState()
-  if (!st.queryId) return
-  const pos = await rpc('query.positionOf', { queryId: st.queryId, photoId })
-  if (pos < 0) return
+  if (pos < 0) return st.toast(t('map.notInView'), 'info')
   tiles.ensure(pos - 10, pos + 10)
   st.select(photoId, pos, toggle ? 'toggle' : 'single')
 }
@@ -70,7 +103,7 @@ export async function selectPhoto(photoId: number, toggle = false): Promise<void
  * Mount a modal component outside the React tree of the caller (context menus, inspector), inside its own
  * error boundary (`name` is shown in the crash notice; dismissing it closes the modal).
  */
-export function mountModal<P extends object>(Component: ComponentType<P & { onClose: () => void }>, props: P, name = 'this dialog'): void {
+export function mountModal<P extends object>(Component: ComponentType<P & { onClose: () => void }>, props: P, name = t('map.thisDialog')): void {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)

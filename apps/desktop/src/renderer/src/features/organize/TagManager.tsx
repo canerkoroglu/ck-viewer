@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Hash, Images, Merge, Plus, Trash2 } from 'lucide-react'
 import type { TagDTO } from '@shared/contract/tags'
+import { t as tr } from '@shared/i18n'
 import { rpc } from '../../lib/rpc'
 import { fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
@@ -38,34 +39,38 @@ function TagEditor({ tag, tags, onMerged }: { tag: TagDTO; tags: TagDTO[]; onMer
   const merge = async (target: TagDTO) => {
     const r = await attempt(() => rpc('tags.merge', { sourceIds: [tag.id], targetId: target.id }))
     if (r) {
-      toast(`Merged “${tag.name}” into “${r.name}”`, 'success', true)
+      toast(tr('organize.manager.merged', { source: tag.name, target: r.name }), 'success', true)
       onMerged(r.id)
     }
   }
   return (
     <div className="flex flex-col gap-3 p-4 text-[13px]">
       <div>
-        <div className={cx('mb-1', HEADING)}>{tag.kind === 'category' ? 'Category' : tag.kind === 'imported' ? 'Imported tag' : 'Tag'}</div>
+        <div className={cx('mb-1', HEADING)}>
+          {tag.kind === 'category'
+            ? tr('organize.manager.kindCategory')
+            : tag.kind === 'imported'
+              ? tr('organize.manager.kindImported')
+              : tr('organize.manager.kindTag')}
+        </div>
         <Input
           value={name}
           onChange={(e) => setName(e.target.value)}
           onBlur={() => name.trim() && name !== tag.name && update({ name })}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           className="w-full text-[15px]"
-          aria-label="Tag name"
+          aria-label={tr('organize.manager.nameAria')}
         />
-        <div className="mt-1 text-[12px] text-muted">
-          {prettyPath(tag.path)} · {fmtCount(tag.count)} photos
-        </div>
+        <div className="mt-1 text-[12px] text-muted">{tr('organize.manager.summary', { path: prettyPath(tag.path), count: tag.count })}</div>
       </div>
       <label className="flex items-center gap-2">
-        <span className="w-28 text-muted">Parent</span>
+        <span className="w-28 text-muted">{tr('organize.manager.parent')}</span>
         <select
           value={tag.parentId ?? ''}
           onChange={(e) => void attempt(() => rpc('tags.move', { id: tag.id, parentId: e.target.value ? Number(e.target.value) : null }))}
           className="h-7 min-w-0 flex-1 rounded-md border border-line bg-bg px-1"
         >
-          <option value="">(top level)</option>
+          <option value="">{tr('organize.manager.topLevel')}</option>
           {parentChoices.map((t) => (
             <option key={t.id} value={t.id}>
               {prettyPath(t.path)}
@@ -74,25 +79,25 @@ function TagEditor({ tag, tags, onMerged }: { tag: TagDTO; tags: TagDTO[]; onMer
         </select>
       </label>
       <div className="flex items-center gap-2">
-        <span className="w-28 text-muted">Colour</span>
+        <span className="w-28 text-muted">{tr('organize.manager.colour')}</span>
         <input
           type="color"
           value={tag.color ?? '#808080'}
           onChange={(e) => update({ color: e.target.value })}
           className="h-6 w-10 cursor-pointer rounded border border-line bg-bg"
-          aria-label="Tag colour"
+          aria-label={tr('organize.manager.colourAria')}
         />
         {tag.color && (
           <button className="text-[12px] text-muted hover:text-fg" onClick={() => update({ color: null })}>
-            Clear
+            {tr('common.clear')}
           </button>
         )}
       </div>
       <label className="flex items-center gap-2">
-        <span className="w-28 text-muted">Synonyms</span>
+        <span className="w-28 text-muted">{tr('organize.manager.synonyms')}</span>
         <Input
           value={syn}
-          placeholder="comma separated"
+          placeholder={tr('organize.manager.synonymsPlaceholder')}
           onChange={(e) => setSyn(e.target.value)}
           onBlur={() =>
             update({
@@ -106,25 +111,26 @@ function TagEditor({ tag, tags, onMerged }: { tag: TagDTO; tags: TagDTO[]; onMer
         />
       </label>
       <div className="flex items-center gap-2">
-        <span className="w-28 text-muted">Export to XMP</span>
-        <Toggle checked={tag.exportable} onChange={(v) => update({ exportable: v })} label="Export to XMP" />
-        {!tag.exportable && <span className="text-[12px] text-faint">Not written to sidecars (incl. child tags)</span>}
+        <span className="w-28 text-muted">{tr('organize.manager.exportXmp')}</span>
+        <Toggle checked={tag.exportable} onChange={(v) => update({ exportable: v })} label={tr('organize.manager.exportXmp')} />
+        {!tag.exportable && <span className="text-[12px] text-faint">{tr('organize.manager.notExported')}</span>}
       </div>
       <label className="flex items-center gap-2">
-        <span className="w-28 text-muted">Quick slot</span>
+        <span className="w-28 text-muted">{tr('organize.manager.quickSlot')}</span>
         <select value={slot + 1} onChange={(e) => setSlot(Number(e.target.value))} className="h-7 rounded-md border border-line bg-bg px-1">
-          <option value={0}>None</option>
+          <option value={0}>{tr('common.none')}</option>
           {Array.from({ length: 9 }, (_, i) => (
             <option key={i} value={i + 1}>
-              ⌥{i + 1}
-              {slots[i] && slots[i] !== tag.id ? ` (replaces ${tags.find((t) => t.id === slots[i])?.name ?? '—'})` : ''}
+              {slots[i] && slots[i] !== tag.id
+                ? tr('organize.manager.slotReplaces', { slot: i + 1, name: tags.find((t) => t.id === slots[i])?.name ?? '—' })
+                : tr('organize.manager.slot', { slot: i + 1 })}
             </option>
           ))}
         </select>
       </label>
       <div className="relative flex items-center gap-2">
-        <span className="w-28 text-muted">Merge into</span>
-        <Input value={mergeQ} placeholder="Find target tag…" onChange={(e) => setMergeQ(e.target.value)} className="min-w-0 flex-1" />
+        <span className="w-28 text-muted">{tr('organize.manager.mergeInto')}</span>
+        <Input value={mergeQ} placeholder={tr('organize.manager.mergeFind')} onChange={(e) => setMergeQ(e.target.value)} className="min-w-0 flex-1" />
         {mergeChoices.length > 0 && (
           <div className="absolute left-[7.5rem] right-0 top-8 z-10 overflow-hidden rounded-md border border-line bg-panel shadow-xl">
             {mergeChoices.map((t) => (
@@ -139,10 +145,10 @@ function TagEditor({ tag, tags, onMerged }: { tag: TagDTO; tags: TagDTO[]; onMer
       </div>
       <div className="mt-2 flex gap-2">
         <Button onClick={() => useApp.getState().go({ view: 'browse', source: { kind: 'tag', id: tag.id }, label: tag.name })}>
-          <Images size={13} /> Show Photos
+          <Images size={13} /> {tr('organize.manager.showPhotos')}
         </Button>
         <Button variant="danger" onClick={() => void deleteTags([tag])}>
-          <Trash2 size={13} /> Delete
+          <Trash2 size={13} /> {tr('common.delete')}
         </Button>
       </div>
     </div>
@@ -211,12 +217,12 @@ function Row({
           checked={checked.has(t.id)}
           onClick={(e) => e.stopPropagation()}
           onChange={() => onCheck(t.id)}
-          aria-label={`Select ${t.name}`}
+          aria-label={tr('organize.manager.selectAria', { name: t.name })}
         />
         <span className="flex w-3 justify-center text-faint">
           {children.length > 0 && (
             <button
-              aria-label={expanded ? 'Collapse' : 'Expand'}
+              aria-label={expanded ? tr('organize.manager.collapse') : tr('organize.manager.expand')}
               onClick={(e) => {
                 e.stopPropagation()
                 setOpen(!open)
@@ -229,8 +235,8 @@ function Row({
         {t.color ? <span className="h-2.5 w-2.5 rounded-full" style={{ background: t.color }} /> : <Hash size={12} className="text-faint" />}
         <span className="min-w-0 flex-1 truncate">{t.name}</span>
         {t.synonyms.length > 0 && <span className="truncate text-[11px] text-faint">= {t.synonyms.join(', ')}</span>}
-        {t.kind === 'category' && <span className="rounded bg-elev px-1 text-[10px] text-muted">category</span>}
-        {t.kind === 'imported' && <span className="rounded bg-elev px-1 text-[10px] text-muted">imported</span>}
+        {t.kind === 'category' && <span className="rounded bg-elev px-1 text-[10px] text-muted">{tr('organize.manager.badgeCategory')}</span>}
+        {t.kind === 'imported' && <span className="rounded bg-elev px-1 text-[10px] text-muted">{tr('organize.manager.badgeImported')}</span>}
         <span className="w-14 text-right tabular text-[11px] text-faint">{fmtCount(t.count)}</span>
       </div>
       {expanded &&
@@ -287,7 +293,7 @@ export function TagManager() {
     if (!sources.length) return
     const r = await attempt(() => rpc('tags.merge', { sourceIds: sources, targetId: sel.id }))
     if (r) {
-      toast(`Merged ${sources.length} tag${sources.length === 1 ? '' : 's'} into “${r.name}”`, 'success', true)
+      toast(tr('organize.manager.mergedMany', { count: sources.length, name: r.name }), 'success', true)
       setChecked(new Set())
     }
   }
@@ -296,19 +302,25 @@ export function TagManager() {
     <div className="flex h-full min-h-0">
       <div className="flex w-[440px] min-w-0 flex-col border-r border-line">
         <div className="flex items-center gap-2 border-b border-line p-2">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter tags…" className="min-w-0 flex-1" aria-label="Filter tags" />
-          <span className="text-[11px] text-faint">{fmtCount(tags.length)} tags</span>
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={tr('organize.manager.filterPlaceholder')}
+            className="min-w-0 flex-1"
+            aria-label={tr('organize.manager.filterAria')}
+          />
+          <span className="text-[11px] text-faint">{tr('organize.manager.tagCount', { count: tags.length })}</span>
         </div>
         <div className="flex items-center gap-2 border-b border-line p-2">
           <Input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void create()}
-            placeholder="New tag (e.g. Places > Italy > Rome)"
+            placeholder={tr('organize.manager.newPlaceholder')}
             className="min-w-0 flex-1"
           />
           <Button size="sm" onClick={() => void create()} disabled={!newName.trim()}>
-            <Plus size={12} /> Add
+            <Plus size={12} /> {tr('organize.manager.add')}
           </Button>
         </div>
         <div
@@ -324,34 +336,28 @@ export function TagManager() {
           {roots.map((t) => (
             <Row key={t.id} t={t} depth={0} kids={kids} selected={selected} checked={checked} onSelect={setSelected} onCheck={toggleCheck} filter={filter} />
           ))}
-          {!roots.length && <div className="p-4 text-center text-[12px] text-faint">{q ? 'No matching tags' : 'No tags yet'}</div>}
+          {!roots.length && <div className="p-4 text-center text-[12px] text-faint">{q ? tr('organize.manager.noMatches') : tr('organize.manager.empty')}</div>}
         </div>
         {checkedTags.length > 0 && (
           <div className="flex items-center gap-2 border-t border-line p-2 text-[12px]">
-            <span className="text-muted">{checkedTags.length} checked</span>
+            <span className="text-muted">{tr('organize.manager.checked', { count: checkedTags.length })}</span>
             <div className="flex-1" />
             <Button
               size="sm"
               disabled={!sel || checkedTags.every((t) => t.id === sel.id)}
               onClick={() => void mergeChecked()}
-              title="Merge checked tags into the selected tag"
+              title={tr('organize.manager.mergeCheckedTitle')}
             >
-              <Merge size={12} /> Merge into “{sel?.name ?? '…'}”
+              <Merge size={12} /> {tr('organize.manager.mergeIntoSelected', { name: sel?.name ?? '…' })}
             </Button>
             <Button size="sm" variant="danger" onClick={() => void deleteTags(checkedTags).then(() => setChecked(new Set()))}>
-              <Trash2 size={12} /> Delete
+              <Trash2 size={12} /> {tr('common.delete')}
             </Button>
           </div>
         )}
       </div>
       <div className="min-w-0 flex-1 overflow-y-auto">
-        {sel ? (
-          <TagEditor tag={sel} tags={tags} onMerged={setSelected} />
-        ) : (
-          <Empty title="Tag Manager">
-            Select a tag to rename, move, merge, colour or delete it. Drag tags onto each other to nest them; drag photos onto a tag to apply it.
-          </Empty>
-        )}
+        {sel ? <TagEditor tag={sel} tags={tags} onMerged={setSelected} /> : <Empty title={tr('organize.manager.title')}>{tr('organize.manager.hint')}</Empty>}
       </div>
     </div>
   )

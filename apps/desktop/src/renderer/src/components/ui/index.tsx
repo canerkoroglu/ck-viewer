@@ -2,6 +2,7 @@ import { clsx } from 'clsx'
 import { ChevronDown, ChevronRight, Heart, Star, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import type { ColorLabel } from '@shared/types'
+import { t } from '@shared/i18n'
 
 /** Desktop-density UI primitives (UI_UX §6). */
 
@@ -100,13 +101,13 @@ export function Section({ title, children, defaultOpen = true, right }: { title:
 
 export function Stars({ value, onChange, size = 14 }: { value: number; onChange?: (n: number) => void; size?: number }) {
   return (
-    <div className="flex items-center gap-0.5" role="radiogroup" aria-label="Rating">
+    <div className="flex items-center gap-0.5" role="radiogroup" aria-label={t('shell.ui.rating')}>
       {[1, 2, 3, 4, 5].map((n) => (
         <button
           key={n}
           role="radio"
           aria-checked={value === n}
-          aria-label={`${n} stars`}
+          aria-label={t('shell.ui.stars', { n })}
           disabled={!onChange}
           onClick={() => onChange?.(value === n ? 0 : n)}
           className={cx('disabled:cursor-default', n <= value ? 'text-[#f5c518]' : 'text-faint hover:text-muted')}
@@ -144,8 +145,8 @@ export function LabelPicker({
       {COLOR_LABELS.map((l) => (
         <button
           key={l}
-          title={names?.[l] ?? l[0].toUpperCase() + l.slice(1)}
-          aria-label={`${names?.[l] ?? l} label`}
+          title={names?.[l] ?? t(`shell.ui.color.${l}`)}
+          aria-label={t('shell.ui.colorLabel', { name: names?.[l] ?? l })}
           aria-pressed={value === l}
           onClick={() => onChange(value === l ? null : l)}
           className={cx('h-4 w-4 rounded-full border-2 transition-transform', value === l ? 'scale-110 border-fg' : 'border-transparent')}
@@ -158,7 +159,12 @@ export function LabelPicker({
 
 export function FavButton({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button aria-label="Favorite" aria-pressed={value} onClick={() => onChange(!value)} className={value ? 'text-[#ff375f]' : 'text-faint hover:text-muted'}>
+    <button
+      aria-label={t('shell.ui.favorite')}
+      aria-pressed={value}
+      onClick={() => onChange(!value)}
+      className={value ? 'text-[#ff375f]' : 'text-faint hover:text-muted'}
+    >
       <Heart size={15} fill={value ? 'currentColor' : 'none'} />
     </button>
   )
@@ -210,7 +216,7 @@ export function Sheet({
       >
         <div className="flex h-10 items-center border-b border-line px-4">
           <h2 className="flex-1 text-[13px] font-semibold">{title}</h2>
-          <IconButton label="Close" onClick={onClose}>
+          <IconButton label={t('common.close')} onClick={onClose}>
             <X size={14} />
           </IconButton>
         </div>
@@ -234,15 +240,15 @@ export function Empty({ title, children, action }: { title: string; children?: R
 export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (v: T) => void; tabs: { id: T; label: ReactNode }[] }) {
   return (
     <div className="flex gap-1 rounded-md bg-bg p-0.5" role="tablist">
-      {tabs.map((t) => (
+      {tabs.map((tab) => (
         <button
-          key={t.id}
+          key={tab.id}
           role="tab"
-          aria-selected={value === t.id}
-          onClick={() => onChange(t.id)}
-          className={cx('h-6 rounded px-2.5 text-xs', value === t.id ? 'bg-elev text-fg shadow' : 'text-muted hover:text-fg')}
+          aria-selected={value === tab.id}
+          onClick={() => onChange(tab.id)}
+          className={cx('h-6 rounded px-2.5 text-xs', value === tab.id ? 'bg-elev text-fg shadow' : 'text-muted hover:text-fg')}
         >
-          {t.label}
+          {tab.label}
         </button>
       ))}
     </div>

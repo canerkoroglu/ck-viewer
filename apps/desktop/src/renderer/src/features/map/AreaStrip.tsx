@@ -101,8 +101,8 @@ export function AreaStrip({
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 gap-1.5 overflow-x-auto overflow-y-hidden px-3 pb-2">
-        {res?.tiles.map((t) => (
-          <StripTile key={t.id} t={t} />
+        {res?.tiles.map((tile) => (
+          <StripTile key={tile.id} t={tile} />
         ))}
         {res && !res.tiles.length && (
           <div className="flex w-full items-center justify-center gap-2 text-[12px] text-faint">

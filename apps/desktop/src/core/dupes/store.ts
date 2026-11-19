@@ -30,6 +30,9 @@ function loadGroups(): StoredGroup[] {
   return [...byId.values()]
 }
 
+/** Keeper inputs plus visibility: hidden members stay in groups (LIB-13 filters them at listing time). */
+type MemberFacts = KeeperFacts & { hidden: boolean }
+
 interface FactRow {
   id: number
   w: number | null
@@ -39,6 +42,7 @@ interface FactRow {
   color_label: string | null
   flag: string | null
   favorite: number
+  hidden: number
   title: string | null
   caption: string | null
   taken_local: number | null
@@ -50,12 +54,12 @@ interface FactRow {
   face_focus: number | null
 }
 
-export function keeperFacts(ids: number[]): Map<number, KeeperFacts> {
-  const out = new Map<number, KeeperFacts>()
+export function keeperFacts(ids: number[]): Map<number, MemberFacts> {
+  const out = new Map<number, MemberFacts>()
   for (const c of chunks(ids)) {
     const rows = core.sql.db
       .prepare<unknown[], FactRow>(
-        `SELECT p.id, p.width AS w, p.height AS h, f.size, p.rating, p.color_label, p.flag, p.favorite, p.title, p.caption, p.taken_local, f.mtime_ms,
+        `SELECT p.id, p.width AS w, p.height AS h, f.size, p.rating, p.color_label, p.flag, p.favorite, p.hidden, p.title, p.caption, p.taken_local, f.mtime_ms,
            (SELECT count(*) FROM photo_tags t WHERE t.photo_id = p.id AND t.status = 'accepted') AS tags,
            (SELECT count(*) FROM album_photos a WHERE a.photo_id = p.id) AS albums,
            p.blur_score, max(p.exposure_under, p.exposure_over) AS exposure,
@@ -84,18 +88,21 @@ export function keeperFacts(ids: number[]): Map<number, KeeperFacts> {
         age: times.length ? Math.min(...times) : null,
         blur: r.blur_score,
         faceFocus: r.face_focus,
-        exposure: r.exposure
+        exposure: r.exposure,
+        hidden: !!r.hidden
       })
     }
   }
   return out
 }
 
-const totalBytes = (ids: number[], facts: Map<number, KeeperFacts>) => ids.reduce((s, id) => s + (facts.get(id)?.size ?? 0), 0)
+const totalBytes = (ids: number[], facts: Map<number, MemberFacts>) => ids.reduce((s, id) => s + (facts.get(id)?.size ?? 0), 0)
 
-function autoKeeper(ids: number[], facts: Map<number, KeeperFacts>, kind: DupKind): number {
-  const f = ids.map((id) => facts.get(id)).filter((x): x is KeeperFacts => !!x)
-  return f.length ? pickKeeper(f, kind) : ids[0]
+/** Best member as keeper, among visible ones when any: a hidden keeper would leave the listed group without one. */
+function autoKeeper(ids: number[], facts: Map<number, MemberFacts>, kind: DupKind): number {
+  const f = ids.map((id) => facts.get(id)).filter((x): x is MemberFacts => !!x)
+  const visible = f.filter((x) => !x.hidden)
+  return f.length ? pickKeeper(visible.length ? visible : f, kind) : ids[0]
 }
 
 /** Recompute `photos.dup_group_id` for the given photos (all photos with any membership when omitted). */

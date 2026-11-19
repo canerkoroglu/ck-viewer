@@ -91,7 +91,7 @@ export function cleanerFor(fields: PayloadFields, allNames: string[], own: strin
 /** Drops tags that are person names when names are not allowed (people are often also tagged by name). */
 export function allowedTags(tags: string[], fields: PayloadFields, allNames: string[], own: string[] = []): string[] {
   const names = new Set(maskFor(fields, allNames, own).map((n) => n.toLowerCase()))
-  return tags.filter((t) => !names.has(t.toLowerCase()))
+  return tags.filter((tag) => !names.has(tag.toLowerCase()))
 }
 
 /**

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Download, FileUp, Trash2 } from 'lucide-react'
 import type { ModelStatusDTO } from '@shared/contract/ai'
 import { VOCAB } from '@shared/ai-vocab'
@@ -7,9 +7,10 @@ import { fmtBytes } from '../../lib/format'
 import { reportError, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { Button, Progress, Toggle } from '../../components/ui'
-import { Badge, ExternalLink, Field, Group } from './parts'
+import { Badge, Field, Group, externalLink } from './parts'
 import { setSetting, useSettings } from './useSettings'
-import { t, tRich, type MessageKey } from '@shared/i18n'
+import { t, type MessageKey } from '@shared/i18n'
+import { rich } from '../../lib/rich'
 
 /**
  * Settings › AI Models: on-device models (version, license, size), install by download or from a local file
@@ -170,15 +171,7 @@ export function ModelsPanel() {
               </div>
               <div className="mt-1 text-[12px] leading-[1.45] text-muted">{m.description}</div>
               <div className="mt-1 text-[11px] text-faint">
-                {tRich<ReactNode>('settings.models.version', {
-                  version: m.version,
-                  license: m.license,
-                  link: (c) => (
-                    <ExternalLink key="license" href={m.licenseUrl}>
-                      {c}
-                    </ExternalLink>
-                  )
-                })}
+                {rich('settings.models.version', { version: m.version, license: m.license, link: externalLink(m.licenseUrl) })}
                 {!m.installed && m.distribution !== 'bundled' && t('settings.models.files', { files: m.files.join(', ') })}
               </div>
               {busy && (

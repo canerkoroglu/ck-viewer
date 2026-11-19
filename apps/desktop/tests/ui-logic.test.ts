@@ -97,10 +97,10 @@ describe('timeline layout', () => {
 describe('scrubber ticks', () => {
   it('emits one label per year and one mark per month, thinned by pixel gap', () => {
     const { bucketTops, height } = buildTimeline(days, 'day', 3, 100, 4, 10)
-    const t = scrubberTicks(days, bucketTops, height, 1000, 1)
-    expect(t.years.map((y) => y.label)).toEqual(['2025', '2024'])
-    expect(t.months.map((m) => m.label)).toEqual(['2025-05', '2025-04', '2024-10'])
-    for (const y of t.years) expect(y.y).toBeCloseTo((y.offset * 1000) / height)
+    const ticks = scrubberTicks(days, bucketTops, height, 1000, 1)
+    expect(ticks.years.map((y) => y.label)).toEqual(['2025', '2024'])
+    expect(ticks.months.map((m) => m.label)).toEqual(['2025-05', '2025-04', '2024-10'])
+    for (const y of ticks.years) expect(y.y).toBeCloseTo((y.offset * 1000) / height)
     // A tiny track drops labels that would overlap.
     expect(scrubberTicks(days, bucketTops, height, 10, 16).years).toHaveLength(1)
     expect(scrubberTicks([], [], 0, 100)).toEqual({ years: [], months: [] })

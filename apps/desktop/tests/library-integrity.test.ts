@@ -12,7 +12,11 @@ import { setSetting } from '../src/core/settings'
 import { stopWatchers } from '../src/core/watcher'
 import { handlers as library } from '../src/core/features/library'
 import { listGroups } from '../src/core/dupes/actions'
-import { globToRegExp, pathFilter } from '../src/core/scan/patterns'
+import { compileGlob } from '@shared/glob'
+import { SETTINGS_SCHEMA } from '@shared/contract/settings'
+import { pathFilter, watcherIgnoreGlobs } from '../src/core/scan/patterns'
+import { mergeNestedRoot } from '../src/core/scan/merge'
+import { confirmLocate, locateFile } from '../src/core/scan/relink'
 
 /**
  * Library integrity against a real temporary catalog and folder tree: nested-root merge keeps photo ids and user
@@ -177,6 +181,22 @@ describe('library integrity (steps run in order)', () => {
     expect(fileAt(join(lib(), 'top.jpg'))).toMatchObject({ status: 'missing', photo_id: top })
   })
 
+  it('Locate File onto a path another catalog entry occupies keeps that entry’s albums and edits', async () => {
+    const top = photoIdAt(join(lib(), 'top.jpg'))
+    const copy = photoIdAt(join(lib(), 'later/top-1.jpg'))
+    core.sql.q('UPDATE photos SET rating = 5 WHERE id = ?').run(copy)
+    core.sql.q(`INSERT INTO albums(id, uuid, kind, name, created_at, updated_at) VALUES (900, 'al-900', 'album', 'Picks', 0, 0)`).run()
+    core.sql.q('INSERT INTO album_photos(album_id, photo_id, position, added_at) VALUES (900, ?, 1, 0)').run(copy)
+    const r = await locateFile(top, join(lib(), 'later/top-1.jpg'))
+    expect(r).toMatchObject({ status: 'confirm', replaces: { photoId: copy } })
+    if (r.status !== 'confirm') throw new Error('expected a confirmation for an occupied path')
+    expect(await confirmLocate(r.confirm)).toEqual({ status: 'relinked' })
+    expect(fileAt(join(lib(), 'later/top-1.jpg'))).toMatchObject({ status: 'present', photo_id: top })
+    expect(all('SELECT id FROM photos WHERE id = ?', copy)).toEqual([])
+    expect(rating(top)).toBe(5)
+    expect(all<{ photo_id: number }>('SELECT photo_id FROM album_photos WHERE album_id = 900')).toEqual([{ photo_id: top }])
+  })
+
   it('exclude patterns skip matching folders (by name and by path)', async () => {
     mkdirSync(join(lib(), 'Previews'))
     mkdirSync(join(lib(), 'archive/old'), { recursive: true })
@@ -221,6 +241,99 @@ describe('library integrity (steps run in order)', () => {
   })
 })
 
+describe('nested-root merge of a file both roots catalogued', () => {
+  let n = 0
+  const run = (sql: string, ...params: unknown[]) => Number(core.sql.q(sql).run(...params).lastInsertRowid)
+  const val = (sql: string, ...params: unknown[]) => core.sql.val<number | null>(sql, ...params) ?? null
+  /** Child root `<base>/sub` and parent root `<base>`, each with its own photo for `<base>/sub/x.jpg`. */
+  function twin(): { child: number; parent: number; childPhoto: number; parentPhoto: number } {
+    const base = join(tmp, `twin-${++n}`)
+    const child = newRoot(join(base, 'sub'))
+    const parent = newRoot(base)
+    const folder = (root: number, rel: string) => run(`INSERT INTO folders(root_id, rel_path, name) VALUES (?, ?, ?)`, root, rel, rel)
+    const photo = (folderId: number) => {
+      const id = run(`INSERT INTO photos(uuid, media_type, format, imported_at, updated_at) VALUES (?, 'image', 'jpeg', 0, 0)`, `twin-${n}-${folderId}`)
+      run(
+        `INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (?, ?, 'primary', 'x.jpg', 'x.jpg', 'jpg', 1, 1, 0)`,
+        folderId,
+        id
+      )
+      return id
+    }
+    const childPhoto = photo(folder(child, ''))
+    folder(parent, '')
+    const parentPhoto = photo(folder(parent, 'sub'))
+    return { child, parent, childPhoto, parentPhoto }
+  }
+  const album = (name: string) => run(`INSERT INTO albums(uuid, kind, name, created_at, updated_at) VALUES (?, 'album', ?, 0, 0)`, `al-${name}`, name)
+  const tag = (name: string) => run(`INSERT INTO tags(uuid, name, name_fold, path, created_at) VALUES (?, ?, ?, ?, 0)`, `tg-${name}`, name, name, name)
+  const albumsOf = (id: number) => core.sql.col('SELECT album_id FROM album_photos WHERE photo_id = ? ORDER BY album_id', id)
+
+  it('keeps the photo with more user data and folds the other one’s albums, faces, tags and fields into it', () => {
+    const t = twin()
+    // The child copy only has a rating (user_rev 1); the parent copy has albums, a named face, a tag, a custom label
+    // and a stack opt-out, none of which bump user_rev.
+    core.sql.q('UPDATE photos SET rating = 4, user_rev = 1 WHERE id = ?').run(t.childPhoto)
+    const a1 = album('trip')
+    const a2 = album('best')
+    for (const a of [a1, a2]) run('INSERT INTO album_photos(album_id, photo_id, position, added_at) VALUES (?, ?, 0, 0)', a, t.parentPhoto)
+    const person = run(`INSERT INTO people(uuid, name, name_fold, created_at, updated_at) VALUES ('pp-ann', 'Ann', 'ann', 0, 0)`)
+    const face = run(
+      `INSERT INTO faces(photo_id, x, y, w, h, source, person_id, assignment, created_at, updated_at) VALUES (?, 0, 0, 1, 1, 'detector', ?, 'confirmed', 0, 0)`,
+      t.parentPhoto,
+      person
+    )
+    // Same face detected on the child copy, unnamed: one set survives, not both.
+    run(`INSERT INTO faces(photo_id, x, y, w, h, source, created_at, updated_at) VALUES (?, 0, 0, 1, 1, 'detector', 0, 0)`, t.childPhoto)
+    const tg = tag('beach')
+    run(`INSERT INTO photo_tags(photo_id, tag_id, status, source, created_at) VALUES (?, ?, 'accepted', 'user', 0)`, t.parentPhoto, tg)
+    const label = run(`INSERT INTO custom_labels(name) VALUES ('print')`)
+    run('INSERT INTO photo_custom_labels(photo_id, label_id) VALUES (?, ?)', t.parentPhoto, label)
+    run('INSERT INTO stack_optout(photo_id) VALUES (?)', t.parentPhoto)
+
+    expect(mergeNestedRoot(t.child, t.parent, 'sub')).toEqual([t.childPhoto])
+    const keep = t.parentPhoto
+    expect(val('SELECT count(*) FROM photos WHERE id = ?', t.childPhoto)).toBe(0)
+    expect(albumsOf(keep)).toEqual([a1, a2])
+    expect(core.sql.col('SELECT id FROM faces WHERE photo_id = ?', keep)).toEqual([face])
+    expect(val('SELECT person_id FROM photo_people WHERE photo_id = ?', keep)).toBe(person)
+    expect(val('SELECT face_count FROM photos WHERE id = ?', keep)).toBe(1)
+    expect(val('SELECT photo_count FROM tags WHERE id = ?', tg)).toBe(1)
+    expect(val('SELECT count(*) FROM photo_custom_labels WHERE photo_id = ?', keep)).toBe(1)
+    expect(val('SELECT count(*) FROM stack_optout WHERE photo_id = ?', keep)).toBe(1)
+    // The child copy's rating is adopted and queued for the XMP sync.
+    expect(rating(keep)).toBe(4)
+    expect(val('SELECT user_rev FROM photos WHERE id = ?', keep)).toBe(2)
+    expect(val(`SELECT count(*) FROM files WHERE photo_id = ?`, keep)).toBe(1)
+    expect(val('SELECT count(*) FROM roots WHERE id = ?', t.child)).toBe(0)
+  })
+
+  it('on a tie keeps the nested root’s photo and re-points the other copy’s rows (shared ones once)', () => {
+    const t = twin()
+    const shared = album('shared')
+    const own = album('own')
+    run('INSERT INTO album_photos(album_id, photo_id, position, added_at) VALUES (?, ?, 0, 0)', shared, t.childPhoto)
+    run('INSERT INTO album_photos(album_id, photo_id, position, added_at) VALUES (?, ?, 0, 0)', shared, t.parentPhoto)
+    run('INSERT INTO album_photos(album_id, photo_id, position, added_at) VALUES (?, ?, 0, 0)', own, t.parentPhoto)
+    const tg = tag('sea')
+    // Suggested on the kept copy, accepted by the user on the other: the accepted one survives.
+    run(`INSERT INTO photo_tags(photo_id, tag_id, status, source, created_at) VALUES (?, ?, 'suggested', 'ai_local', 0)`, t.childPhoto, tg)
+    run(`INSERT INTO photo_tags(photo_id, tag_id, status, source, created_at) VALUES (?, ?, 'accepted', 'user', 0)`, t.parentPhoto, tg)
+    core.sql.q(`UPDATE photos SET title = 'Kept', rating = 2 WHERE id = ?`).run(t.childPhoto)
+    core.sql.q(`UPDATE photos SET title = 'Other', color_label = 'red' WHERE id = ?`).run(t.parentPhoto)
+    // Equal scores (5 each): child = 3 albums + rating + title, parent = 2 albums + user tag + title + label.
+    run('INSERT INTO album_photos(album_id, photo_id, position, added_at) VALUES (?, ?, 0, 0)', album('extra1'), t.childPhoto)
+    run('INSERT INTO album_photos(album_id, photo_id, position, added_at) VALUES (?, ?, 0, 0)', album('extra2'), t.childPhoto)
+
+    expect(mergeNestedRoot(t.child, t.parent, 'sub')).toEqual([t.parentPhoto])
+    const keep = t.childPhoto
+    expect(albumsOf(keep)).toHaveLength(4)
+    expect(core.sql.q('SELECT status, source FROM photo_tags WHERE photo_id = ?').all(keep)).toEqual([{ status: 'accepted', source: 'user' }])
+    expect(val('SELECT photo_count FROM tags WHERE id = ?', tg)).toBe(1)
+    expect(core.sql.q('SELECT title, rating, color_label FROM photos WHERE id = ?').get(keep)).toEqual({ title: 'Kept', rating: 2, color_label: 'red' })
+  })
+})
+
 describe('scan patterns', () => {
   it('match names anywhere, paths from the root, globstars and alternatives (case-insensitive)', () => {
     const f = pathFilter(['.*', '*.lrdata', 'Archive/2009', '**/Previews', 'tmp-{a,b}'], ['*.{jpg,cr3}'])
@@ -235,8 +348,57 @@ describe('scan patterns', () => {
     expect(f.takeFile('a/IMG_1.png', false)).toBe(false)
     expect(f.takeFile('a/IMG_1.png.xmp', true)).toBe(true)
     expect(f.takeFile('a/.IMG_1.jpg', false)).toBe(false)
-    expect(globToRegExp('a/**/b').test('a/b')).toBe(true)
-    expect(globToRegExp('a/**/b').test('a/x/y/b')).toBe(true)
-    expect(globToRegExp('a/*/b').test('a/x/y/b')).toBe(false)
+    expect(compileGlob('a/**/b').test('a/b')).toBe(true)
+    expect(compileGlob('a/**/b').test('a/x/y/b')).toBe(true)
+    expect(compileGlob('a/*/b').test('a/x/y/b')).toBe(false)
+  })
+
+  it('classes, nested alternatives, ? and ** keep their meaning', () => {
+    expect(compileGlob('IMG_[0-9][0-9].jpg').test('img_42.JPG')).toBe(true)
+    expect(compileGlob('IMG_[0-9].jpg').test('IMG_a.jpg')).toBe(false)
+    expect(compileGlob('[!.]*').test('.hidden')).toBe(false)
+    expect(compileGlob('[!.]*').test('shown')).toBe(true)
+    expect(compileGlob('[a-z]').test('/')).toBe(false)
+    expect(compileGlob('{raw/{cr3,nef},jpg}/*').test('raw/NEF/x')).toBe(true)
+    expect(compileGlob('{raw/{cr3,nef},jpg}/*').test('raw/x')).toBe(false)
+    expect(compileGlob('a?c').test('a/c')).toBe(false)
+    expect(compileGlob('a**c').test('a/b/c')).toBe(true)
+    expect(compileGlob('**/x').test('x')).toBe(true)
+    expect(compileGlob('[unclosed').test('[unclosed')).toBe(true)
+  })
+
+  it('a leading / or ./ anchors the pattern to the library folder', () => {
+    for (const p of ['/Archive', './Archive', '/Archive/']) {
+      const f = pathFilter([p], [])
+      expect(f.walkDir('Archive'), p).toBe(false)
+      expect(f.walkDir('2020/Archive'), p).toBe(true)
+    }
+    expect(pathFilter(['Archive'], []).walkDir('2020/Archive')).toBe(false)
+    // Anchored patterns are path patterns: never handed to the native watcher as "this name anywhere".
+    expect(watcherIgnoreGlobs(['/Archive', 'node_modules'])).toEqual(['**/node_modules', '**/node_modules/**'])
+  })
+
+  it('an invalid pattern is rejected by the settings schema and skipped by the scanner', () => {
+    const schema = SETTINGS_SCHEMA['library.exclude']
+    expect(schema.safeParse(['[z-a]']).success).toBe(false)
+    expect(schema.safeParse(['{a,b']).success).toBe(false)
+    expect(schema.safeParse([Array.from({ length: 7 }, () => '{a,b}').join('')]).success).toBe(false)
+    expect(schema.safeParse(['[a-z]', '{a,b}', '# comment']).success).toBe(true)
+    expect(SETTINGS_SCHEMA['library.include'].safeParse(['*.[z-a]']).success).toBe(false)
+    // Catalog values that predate the check: the bad pattern is ignored, the others still apply.
+    const f = pathFilter(['[z-a]', 'skip'], ['{x,y'])
+    expect(f.walkDir('skip')).toBe(false)
+    expect(f.walkDir('keep')).toBe(true)
+    expect(f.takeFile('keep/a.jpg', false)).toBe(true)
+    expect(watcherIgnoreGlobs(['[z-a]', 'skip'])).toEqual(['**/skip', '**/skip/**'])
+  })
+
+  it('matching is linear: wildcard chains cannot backtrack', () => {
+    const g = compileGlob('*a*a*a*a*a*a*a*a*a*a*a*b')
+    const name = 'a'.repeat(5000)
+    const t0 = performance.now()
+    expect(g.test(name)).toBe(false)
+    expect(compileGlob('**a**a**a**a**a**b').test(`${'a/'.repeat(2000)}c`)).toBe(false)
+    expect(performance.now() - t0).toBeLessThan(500)
   })
 })

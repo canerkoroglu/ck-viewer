@@ -113,7 +113,9 @@ export function ReviewView() {
     if (personId === null || !summary) return
     const n = await act(
       () => rpc('people.acceptAbove', { personId, minConfidence: summary.acceptThreshold }),
-      (k) => t('people.toast.acceptedSuggestions', { count: k })
+      (k) => t('people.toast.acceptedSuggestions', { count: k }),
+      // Nothing above the threshold: core pushed no undo entry.
+      (k) => k > 0
     )
     if (n === null) return
     const left = faces.filter((f) => (f.confidence ?? 0) < summary.acceptThreshold)

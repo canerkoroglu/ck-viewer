@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import type { SelectionDTO } from '@shared/types'
 import { PayloadFieldsSchema, type CollectionScope, type PayloadFields, type SummaryResultDTO } from '@shared/contract/llm'
+import { t } from '@shared/i18n'
 import { rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { selectionDto, useApp } from '../../stores/app'
@@ -34,7 +35,7 @@ function SummarySheet({ target, name, onClose }: { target: SummaryTarget; name: 
     setBusy(true)
     try {
       const r = await rpc('llm.summarize', { providerId, target, fields, images: thumbs ? count : 0, lang: lang.trim() || undefined })
-      if (r.denied) useApp.getState().toast('Nothing was sent', 'info')
+      if (r.denied) useApp.getState().toast(t('llm.nothingSent'), 'info')
       else setResult(r)
     } catch (e) {
       toastError(e, 'llm.summarize')
@@ -45,21 +46,21 @@ function SummarySheet({ target, name, onClose }: { target: SummaryTarget; name: 
 
   return (
     <Sheet
-      title="Summarize with AI"
+      title={t('llm.summary.title')}
       onClose={() => !busy && onClose()}
       width={540}
       footer={
         result ? (
           <Button variant="primary" onClick={onClose}>
-            Done
+            {t('common.done')}
           </Button>
         ) : (
           <>
             <Button variant="ghost" onClick={onClose}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button variant="primary" disabled={busy || providerId === null} onClick={() => void run()}>
-              <Sparkles size={13} /> {busy ? 'Summarizing…' : 'Summarize'}
+              <Sparkles size={13} /> {t(busy ? 'llm.summary.summarizing' : 'llm.summary.summarize')}
             </Button>
           </>
         )
@@ -68,12 +69,10 @@ function SummarySheet({ target, name, onClose }: { target: SummaryTarget; name: 
       {result?.text ? (
         <div className="rounded-md border border-dashed border-accent/60 p-3">
           <div className="mb-1 flex items-center gap-1 text-[11px] text-muted">
-            <Sparkles size={11} className="text-accent" /> AI summary of {name} · {result.photoCount} photos
+            <Sparkles size={11} className="text-accent" /> {t('llm.summary.resultOf', { name, count: result.photoCount })}
           </div>
           <p className="whitespace-pre-wrap text-[13px] leading-snug">{result.text}</p>
-          <p className="mt-2 text-[11px] text-faint">
-            {result.saved ? 'Saved — shown above the grid when you open it.' : 'Not saved: a selection is not a collection.'}
-          </p>
+          <p className="mt-2 text-[11px] text-faint">{t(result.saved ? 'llm.summary.saved' : 'llm.summary.notSaved')}</p>
         </div>
       ) : list.length === 0 ? (
         <NoProvider vision={thumbs} />
@@ -81,15 +80,15 @@ function SummarySheet({ target, name, onClose }: { target: SummaryTarget; name: 
         <>
           <p className="mb-3 text-[13px]">{name}</p>
           <ProviderPicker list={list} value={providerId} onChange={setPicked} />
-          <Field label="Language">
-            <Input className="w-full" value={lang} onChange={(e) => setLang(e.target.value)} placeholder="model default" />
+          <Field label={t('llm.language')}>
+            <Input className="w-full" value={lang} onChange={(e) => setLang(e.target.value)} placeholder={t('llm.modelDefault')} />
           </Field>
-          <PayloadToggles title="Statistics built from (counts, date spread, top values — no single photo’s details)" fields={fields} onChange={setFields} />
+          <PayloadToggles title={t('llm.summary.payloadTitle')} fields={fields} onChange={setFields} />
           <div className="mt-2 flex items-center gap-2">
             <div className="flex-1">
               <ToggleRow
-                label="Include a few representative photos"
-                hint={visionAvailable ? 'Small JPEGs (≤ 512 px, metadata removed), sent only after you confirm.' : 'Needs a provider with vision turned on.'}
+                label={t('llm.summary.thumbs')}
+                hint={t(visionAvailable ? 'llm.summary.thumbsHint' : 'llm.summary.thumbsNeedsVision')}
                 checked={thumbs}
                 onChange={(v) => visionAvailable && setThumbs(v)}
               />
@@ -124,6 +123,6 @@ export function summarizeCurrent(): boolean {
   }
   const sel = selectionDto(st)
   if (!sel) return false
-  openSummarySheet({ kind: 'selection', sel }, `${selectionSize(sel)} selected photos`)
+  openSummarySheet({ kind: 'selection', sel }, t('llm.selectedPhotosAll', { count: selectionSize(sel) }))
   return true
 }

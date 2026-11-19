@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Loader2, Pause, WifiOff } from 'lucide-react'
+import { t } from '@shared/i18n'
 import { onEvent, rpc } from '../lib/rpc'
 import { logged } from '../lib/report'
 import { fmtCount, fmtEta } from '../lib/format'
@@ -23,7 +24,7 @@ export function StatusBar() {
       .catch(logged('statusbar.settings'))
     const offs = [
       onEvent('jobs.progress', (j) => useApp.getState().set('jobs', j)),
-      onEvent('toast', (t) => useApp.getState().toast(t.message, t.kind ?? 'info')),
+      onEvent('toast', (toast) => useApp.getState().toast(toast.message, toast.kind ?? 'info')),
       onEvent('settings.changed', (p) => p.key === 'privacy.offline' && setOffline(p.value === true)),
       onEvent('drag.progress', (p) => setDrag(p.done < p.total ? p : null))
     ]
@@ -37,19 +38,19 @@ export function StatusBar() {
   return (
     <footer className="relative flex h-6 shrink-0 items-center gap-3 border-t border-line bg-panel px-3 text-[11px] text-muted">
       <span className="tabular">
-        {fmtCount(s.total)} items
-        {s.photos > s.total && ` · ${fmtCount(s.photos - s.total)} more in stacks`}
-        {count > 0 && ` · ${fmtCount(count)} selected`}
+        {t('shell.status.items', { count: fmtCount(s.total) })}
+        {s.photos > s.total && t('shell.status.inStacks', { count: fmtCount(s.photos - s.total) })}
+        {count > 0 && t('shell.status.selected', { count: fmtCount(count) })}
       </span>
       <div className="flex-1" />
       {drag && (
         <span className="flex items-center gap-1 text-fg tabular">
-          <Loader2 size={11} className="animate-spin" /> Preparing resized copies {drag.done}/{drag.total}
+          <Loader2 size={11} className="animate-spin" /> {t('shell.status.preparing', { done: String(drag.done), total: String(drag.total) })}
         </span>
       )}
       {offline && (
         <span className="flex items-center gap-1 text-warn">
-          <WifiOff size={11} /> Offline mode
+          <WifiOff size={11} /> {t('shell.status.offline')}
         </span>
       )}
       {main && (
@@ -57,14 +58,14 @@ export function StatusBar() {
           {main.state === 'paused' || main.state === 'waiting' ? <Pause size={11} /> : <Loader2 size={11} className="animate-spin" />}
           <span className="tabular">
             {main.label} {fmtCount(main.done)}/{fmtCount(main.total)}
-            {main.rate > 0 && ` (${main.rate.toFixed(main.rate < 10 ? 1 : 0)}/s, ${fmtEta(main.etaSec)})`}
+            {main.rate > 0 && t('shell.status.jobRate', { rate: main.rate.toFixed(main.rate < 10 ? 1 : 0), eta: fmtEta(main.etaSec) })}
           </span>
           {active.length > 1 && <span className="rounded bg-elev px-1">+{active.length - 1}</span>}
         </button>
       )}
       {!main && (
         <button className="hover:text-fg" onClick={() => s.set('jobCenter', !s.jobCenter)}>
-          Idle
+          {t('shell.status.idle')}
         </button>
       )}
       <SafetyIndicator />
@@ -77,7 +78,7 @@ export function StatusBar() {
         step={4}
         value={s.thumbSize}
         onChange={(e) => s.set('thumbSize', Number(e.target.value))}
-        aria-label="Thumbnail size"
+        aria-label={t('shell.status.thumbSize')}
         className="w-24 accent-[var(--ck-accent)]"
       />
       {s.jobCenter && <JobCenter />}

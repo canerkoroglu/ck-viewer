@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Captions, Pause, Play, Repeat, Shuffle, X } from 'lucide-react'
 import type { PhotoDetailDTO } from '@shared/types'
+import { t } from '@shared/i18n'
 import { native } from '../../lib/rpc'
 import { logged } from '../../lib/report'
 import { isTypingTarget } from '../../lib/dom'
@@ -115,15 +116,15 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
   // Advance timer starts once the current photo has loaded; videos advance on `ended`.
   useEffect(() => {
     if (!playing || !top || top.detail.id !== id || loadedKey !== top.key || isVideo) return
-    const t = setTimeout(() => step(1), opts.interval * 1000)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => step(1), opts.interval * 1000)
+    return () => clearTimeout(timer)
   }, [playing, top, id, loadedKey, isVideo, opts.interval, step])
 
   // Drop the faded-out layer after the transition.
   useEffect(() => {
     if (layers.length < 2 || loadedKey !== top?.key) return
-    const t = setTimeout(() => setLayers((ls) => ls.slice(-1)), opts.transition === 'crossfade' ? FADE_MS : 0)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setLayers((ls) => ls.slice(-1)), opts.transition === 'crossfade' ? FADE_MS : 0)
+    return () => clearTimeout(timer)
   }, [layers, loadedKey, top?.key, opts.transition])
 
   const close = useCallback(() => useUx.getState().set('slideshow', null), [])
@@ -184,7 +185,7 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
       className={cx('fixed inset-0 z-50 bg-black text-white', !chrome && 'cursor-none')}
       role="dialog"
       aria-modal
-      aria-label="Slideshow"
+      aria-label={t('viewer.slideshow.label')}
       onMouseMove={poke}
       onClick={(e) => e.target === e.currentTarget && setPlaying((p) => !p)}
     >
@@ -230,9 +231,9 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
 
       {ended && (
         <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[15px] text-white/80">
-          End of slideshow ·{' '}
+          {t('viewer.slideshow.ended')}{' '}
           <button className="underline" onClick={() => (setEnded(false), setPos(0), setPlaying(true))}>
-            Play again
+            {t('viewer.slideshow.playAgain')}
           </button>
         </div>
       )}
@@ -243,23 +244,23 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
           chrome || !playing ? 'opacity-100' : 'pointer-events-none opacity-0'
         )}
         role="toolbar"
-        aria-label="Slideshow controls"
+        aria-label={t('viewer.slideshow.controls')}
       >
         <span className="mr-2 text-[12px] text-white/60 tabular">
           {pos + 1} / {n}
         </span>
-        <CtlButton label="Previous (←)" onClick={() => step(-1)}>
+        <CtlButton label={t('viewer.slideshow.previous')} onClick={() => step(-1)}>
           <ChevronLeft size={18} />
         </CtlButton>
-        <CtlButton label={playing ? 'Pause (Space)' : 'Play (Space)'} onClick={() => setPlaying(!playing)}>
+        <CtlButton label={playing ? t('viewer.slideshow.pause') : t('viewer.slideshow.play')} onClick={() => setPlaying(!playing)}>
           {playing ? <Pause size={18} /> : <Play size={18} />}
         </CtlButton>
-        <CtlButton label="Next (→)" onClick={() => step(1)}>
+        <CtlButton label={t('viewer.slideshow.next')} onClick={() => step(1)}>
           <ChevronRight size={18} />
         </CtlButton>
         <div className="mx-2 h-5 w-px bg-white/20" />
         <label className="flex items-center gap-1 text-[12px] text-white/70">
-          Interval
+          {t('viewer.slideshow.interval')}
           <select
             value={opts.interval}
             onChange={(e) => setOpts({ interval: Number(e.target.value) })}
@@ -267,33 +268,33 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
           >
             {INTERVALS.map((s) => (
               <option key={s} value={s}>
-                {s}s
+                {t('viewer.slideshow.seconds', { s })}
               </option>
             ))}
           </select>
         </label>
         <label className="flex items-center gap-1 text-[12px] text-white/70">
-          Transition
+          {t('viewer.slideshow.transition')}
           <select
             value={opts.transition}
             onChange={(e) => setOpts({ transition: e.target.value === 'none' ? 'none' : 'crossfade' })}
             className="h-6 rounded border border-white/20 bg-black/60 px-1 text-[12px] text-white"
           >
-            <option value="crossfade">Crossfade</option>
-            <option value="none">None</option>
+            <option value="crossfade">{t('viewer.slideshow.crossfade')}</option>
+            <option value="none">{t('common.none')}</option>
           </select>
         </label>
-        <CtlButton label="Shuffle" active={opts.shuffle} onClick={() => setOpts({ shuffle: !opts.shuffle })}>
+        <CtlButton label={t('viewer.slideshow.shuffle')} active={opts.shuffle} onClick={() => setOpts({ shuffle: !opts.shuffle })}>
           <Shuffle size={16} />
         </CtlButton>
-        <CtlButton label="Loop" active={opts.loop} onClick={() => setOpts({ loop: !opts.loop })}>
+        <CtlButton label={t('viewer.slideshow.loop')} active={opts.loop} onClick={() => setOpts({ loop: !opts.loop })}>
           <Repeat size={16} />
         </CtlButton>
-        <CtlButton label="Captions (C)" active={opts.captions} onClick={() => setOpts({ captions: !opts.captions })}>
+        <CtlButton label={t('viewer.slideshow.captions')} active={opts.captions} onClick={() => setOpts({ captions: !opts.captions })}>
           <Captions size={16} />
         </CtlButton>
         <div className="mx-2 h-5 w-px bg-white/20" />
-        <CtlButton label="Exit slideshow (Esc)" onClick={close}>
+        <CtlButton label={t('viewer.slideshow.exit')} onClick={close}>
           <X size={18} />
         </CtlButton>
       </div>

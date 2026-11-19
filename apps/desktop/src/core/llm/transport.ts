@@ -55,20 +55,25 @@ export async function askConsent(
   return r
 }
 
-export async function call(p: Provider, token: string, purpose: LlmPurpose, chat: ChatRequest): Promise<LlmCallResult> {
+/** `signal` aborts the request in main (its fetch) as well as the wait here. */
+export async function call(p: Provider, token: string, purpose: LlmPurpose, chat: ChatRequest, signal?: AbortSignal): Promise<LlmCallResult> {
   const row = requireRow(p.row.id)
-  return core.main.call<LlmCallResult>('main.llm.request', {
-    token,
-    purpose,
-    provider: {
-      id: p.row.id,
-      kind: p.kind,
-      baseUrl: p.baseUrl,
-      model: p.row.model,
-      params: p.params,
-      locality: row.locality,
-      secret: row.secret_blob?.length ? new Uint8Array(row.secret_blob) : null
+  return core.main.call<LlmCallResult>(
+    'main.llm.request',
+    {
+      token,
+      purpose,
+      provider: {
+        id: p.row.id,
+        kind: p.kind,
+        baseUrl: p.baseUrl,
+        model: p.row.model,
+        params: p.params,
+        locality: row.locality,
+        secret: row.secret_blob?.length ? new Uint8Array(row.secret_blob) : null
+      },
+      chat
     },
-    chat
-  })
+    { signal }
+  )
 }

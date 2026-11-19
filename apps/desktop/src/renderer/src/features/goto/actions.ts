@@ -6,10 +6,10 @@ import { useApp } from '../../stores/app'
 
 /** Folder-tree navigation from anywhere (Alt+↑/↓/←, breadcrumb, Go to): navigate and reveal in the sidebar. */
 
-export function goFolderTarget(t: Pick<FolderTargetDTO, 'source' | 'label' | 'rootId' | 'ancestors'>, push = true): void {
+export function goFolderTarget(target: Pick<FolderTargetDTO, 'source' | 'label' | 'rootId' | 'ancestors'>, push = true): void {
   const st = useApp.getState()
-  st.go({ view: 'browse', source: t.source, label: t.label }, push)
-  if (t.source.kind === 'folder') st.reveal(t.rootId, t.ancestors)
+  st.go({ view: 'browse', source: target.source, label: target.label }, push)
+  if (target.source.kind === 'folder') st.reveal(target.rootId, target.ancestors)
 }
 
 /** The folder/root the grid shows, if any. */

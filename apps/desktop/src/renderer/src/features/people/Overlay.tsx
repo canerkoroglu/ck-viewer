@@ -16,7 +16,8 @@ import { t } from '@shared/i18n'
  * were dropped onto a person without a clear face (`assignTo`), clicking a box or drawing one assigns it to them.
  */
 export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
-  const boxes = useFaceUi((s) => s.boxes)
+  // Picking a face for a drop shows the boxes without changing the stored ⇧F preference.
+  const boxes = useFaceUi((s) => s.boxes || s.assignTo !== null)
   const hover = useFaceUi((s) => s.hover)
   const drawing = useFaceUi((s) => s.drawing)
   const assignTo = useFaceUi((s) => s.assignTo)
@@ -69,7 +70,9 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
           ...box,
           ...(target?.personId ? { personId: target.personId } : target?.name ? { name: target.name } : {})
         }),
-      target?.name ? t('people.toast.added', { name: target.name }) : t('people.toast.faceAdded')
+      target?.name ? t('people.toast.added', { name: target.name }) : t('people.toast.faceAdded'),
+      // Only assigning a face goes through core's undo stack; a plain manual face pushes no entry.
+      !!(target?.personId || target?.name)
     )
   }
   const live = drag && { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) }
@@ -77,7 +80,8 @@ export function FaceOverlay({ detail, rect }: ViewerOverlayProps) {
   return (
     <div ref={ref} className="pointer-events-none absolute inset-0" style={{ width: rect.w, height: rect.h }}>
       {faces
-        .filter((f) => boxes || f.id === hover)
+        // The previous photo's faces stay in `faces` until this photo's load returns: never show (or assign) them here.
+        .filter((f) => f.photoId === detail.id && (boxes || f.id === hover))
         .map((f) => {
           const ai = f.assignment === 'auto' || f.assignment === 'suggested'
           const name = f.personName ?? f.suggestedPersonName

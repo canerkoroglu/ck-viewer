@@ -1,4 +1,5 @@
 import type { FeatureModule } from '../types'
+import { t } from '@shared/i18n'
 import { registerPhotoMenu } from '../../components/contextMenu'
 import { registerSearchSuggest } from '../../components/SearchBox'
 import { selectionDto, useApp } from '../../stores/app'
@@ -20,21 +21,20 @@ import { usable, useProviders, watchProviders } from './providers'
 
 function runOnSelection(purpose: 'describe' | 'tags'): void {
   const sel = selectionDto()
-  if (!sel) return useApp.getState().toast('Select photos first')
+  if (!sel) return useApp.getState().toast(t('llm.selectFirst'))
   openRunSheet(purpose, sel)
 }
 
 function analyzeSelection(): void {
   const sel = selectionDto()
-  if (!sel) return useApp.getState().toast('Select photos first')
+  if (!sel) return useApp.getState().toast(t('llm.selectFirst'))
   openAnalyzeSheet(sel, selectionSize(sel))
 }
 
 function summarizeSelection(): void {
   const sel = selectionDto()
-  if (!sel) return useApp.getState().toast('Select photos first')
-  const n = selectionSize(sel)
-  openSummarySheet({ kind: 'selection', sel }, `${n} selected ${n === 1 ? 'photo' : 'photos'}`)
+  if (!sel) return useApp.getState().toast(t('llm.selectFirst'))
+  openSummarySheet({ kind: 'selection', sel }, t('llm.selectedPhotos', { count: selectionSize(sel) }))
 }
 
 /** Natural-language queries: several words, no structured tokens yet. */
@@ -54,7 +54,7 @@ export const feature: FeatureModule = {
     // Palette labels come from these ids ("Ask about your library", …).
     'ask-about-your-library': () => openAskSheet(),
     'summarize-this-collection': () => {
-      if (!summarizeCurrent()) useApp.getState().toast('Open an album, smart album or event, or select photos first')
+      if (!summarizeCurrent()) useApp.getState().toast(t('llm.summarizeNeedsScope'))
     },
     'analyze-selected-photos': analyzeSelection
   },
@@ -68,16 +68,16 @@ export const feature: FeatureModule = {
         const vision = usable(list, defaultId, true).length > 0
         return [
           {
-            label: 'AI',
+            label: t('llm.menu.ai'),
             submenu: [
               ...(vision
                 ? [
-                    { id: 'llm:describe', label: 'Describe with AI…' },
-                    { id: 'llm:tags', label: 'Suggest Tags with AI…' },
-                    { id: 'llm:analyze', label: 'Analyze with AI…' }
+                    { id: 'llm:describe', label: t('llm.menu.describe') },
+                    { id: 'llm:tags', label: t('llm.menu.tags') },
+                    { id: 'llm:analyze', label: t('llm.menu.analyze') }
                   ]
                 : []),
-              { id: 'llm:summarize', label: 'Summarize Selection with AI…' }
+              { id: 'llm:summarize', label: t('llm.menu.summarize') }
             ]
           }
         ]
@@ -95,9 +95,9 @@ export const feature: FeatureModule = {
       const { list, defaultId } = useProviders.getState()
       const p = usable(list, defaultId, false)[0]
       if (!p || !looksNatural(text)) return []
-      const hint = p.locality === 'cloud' ? `Cloud: ${p.name}` : `Local: ${p.name}`
-      const ask = { label: `✦ Ask about your library: “${text.trim()}”`, hint, run: () => openAskSheet(text.trim()) }
-      const rewrite = { label: `✦ Rewrite with AI: “${text.trim()}”`, hint, run: () => openRewriteSheet(text.trim()) }
+      const hint = t(p.locality === 'cloud' ? 'llm.suggest.cloud' : 'llm.suggest.local', { name: p.name })
+      const ask = { label: t('llm.suggest.ask', { text: text.trim() }), hint, run: () => openAskSheet(text.trim()) }
+      const rewrite = { label: t('llm.suggest.rewrite', { text: text.trim() }), hint, run: () => openRewriteSheet(text.trim()) }
       return looksLikeQuestion(text) ? [ask, rewrite] : [rewrite, ask]
     })
   }

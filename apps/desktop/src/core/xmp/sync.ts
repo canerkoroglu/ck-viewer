@@ -203,11 +203,11 @@ export function registerXmpTask(): void {
   })
   core.hooks.on('photos.userChanged', ({ ids }) => enqueue(XMP_TASK, ids, true))
   core.hooks.on('idle.tick', requeueDirty)
-  core.hooks.on('settings.changed', ({ key, value }) => {
+  core.hooks.on('settings.changed', ({ key, value, prev }) => {
     if (key === 'metadata.writePolicy') {
       if (sidecarEnabled()) requeueDirty()
       else dequeue(XMP_TASK)
-    } else if (key === 'metadata.labelNames') markXmpDirty(markRelabel())
+    } else if (key === 'metadata.labelNames') markXmpDirty(markRelabel(prev as Record<string, string>))
     // FACE-14: region export turned off → remove the regions CK wrote.
     else if (key === 'faces.writeXmpRegions' && value === false) markXmpDirty(core.sql.col('SELECT photo_id FROM xmp_state WHERE regions = 1'))
   })

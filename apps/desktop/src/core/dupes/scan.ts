@@ -13,6 +13,8 @@ import { VISIBLE_GROUP_SQL } from './queries'
  * asks the AI index for time-windowed embedding pairs, detects groups and reconciles them with the catalog.
  * 100k photos: one indexed SELECT, a band multi-index pass and a windowed dot-product pass — seconds, no O(n²).
  * Automatic rescans run debounced after hashing/embedding batches and on the idle tick when the inputs changed.
+ * Hidden photos stay in detection, so hiding or unhiding a member keeps its group (and a manually chosen keeper);
+ * listings, the group source and bulk actions filter them out (dupes/queries.ts, LIB-13).
  */
 
 const NEAR_MAX_NEIGHBORS = 24
@@ -34,7 +36,7 @@ const ROWS_SQL = `
   SELECT p.id, f.size, p.width AS w, p.height AS h, lower(hex(f.content_hash)) AS hash,
          (p.phash >> 32) & 4294967295 AS hi, p.phash & 4294967295 AS lo, p.dominant_rgb AS rgb, p.taken_local AS t
   FROM photos p JOIN files f ON f.photo_id = p.id AND f.role = 'primary'
-  WHERE f.status = 'present' AND p.hidden = 0`
+  WHERE f.status = 'present'`
 
 let running: Promise<void> | null = null
 let again = false
@@ -48,13 +50,17 @@ interface SignatureRow {
   ch: number
   sz: number
   w: number
+  hd: number
 }
 
-/** Cheap fingerprint of every detection input; an unchanged signature means a rescan would find nothing new. */
+/**
+ * Cheap fingerprint of every detection input; an unchanged signature means a rescan would find nothing new.
+ * Which photos are hidden counts too: automatic keepers are re-picked among the visible members.
+ */
 async function signature(): Promise<string> {
   const r = core.sql.get<SignatureRow>(
-    `SELECT count(*) AS n, total(p.phash & 65535) AS ph, count(f.content_hash) AS ch, total(f.size) AS sz, total(p.width) AS w
-       FROM photos p JOIN files f ON f.photo_id = p.id AND f.role = 'primary' WHERE f.status = 'present' AND p.hidden = 0`
+    `SELECT count(*) AS n, total(p.phash & 65535) AS ph, count(f.content_hash) AS ch, total(f.size) AS sz, total(p.width) AS w, total(p.hidden * p.id) AS hd
+       FROM photos p JOIN files f ON f.photo_id = p.id AND f.role = 'primary' WHERE f.status = 'present'`
   )
   // Expected: the AI process may be down / model not installed; -1 still yields a stable signature.
   const emb = await core.ai.call<{ total: number }>('clip.count', { modelId: SIGLIP }).catch(() => ({ total: -1 }))

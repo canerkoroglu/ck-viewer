@@ -8,7 +8,7 @@ import { setting } from '../settings'
 import { notifyChanged } from '../tasks/media-tasks'
 import { clearLocation, revertLocation, setLocation } from '../geo/locations'
 import { OWNED_XMP_KEYS, exifDate } from './sidecar'
-import { applyToCatalog, clearConflicts, ownedFromCatalog, ownedFromFile, sameValue, saveBases } from './owned'
+import { applyToCatalog, clearConflicts, mergeState, ownedFromCatalog, ownedFromFile, sameValue, saveBases } from './owned'
 
 /**
  * "Revert Metadata Change" (META-05): undo the latest sidecar write of a photo from `metadata_journal` — the
@@ -31,6 +31,8 @@ type Group = OwnedField | 'date' | 'location' | string
 const plain = (key: string) => key.slice(key.indexOf(':') + 1)
 const parse = (v: string | null): unknown => (v === null ? null : JSON.parse(v))
 const json = (v: unknown): string | null => (v === undefined || v === null ? null : JSON.stringify(v))
+/** Raw tag equality as read back (GPS numbers may come back rounded). */
+const sameRaw = (a: unknown, b: unknown): boolean => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-6 : json(a) === json(b))
 
 function groupOf(key: string): Group {
   const owned = OWNED_FIELDS.find((f) => (OWNED_XMP_KEYS[f] as readonly string[]).includes(key))
@@ -42,13 +44,14 @@ function groupOf(key: string): Group {
 
 function latestWrite(photoId: number): JournalRow[] {
   const batch = core.sql.val<number>(
-    `SELECT batch_id FROM metadata_journal WHERE photo_id = ? AND target = 'sidecar' AND reverted_at IS NULL ORDER BY batch_id DESC, id DESC LIMIT 1`,
+    // Face regions are rewritten from the people data, never from the journal: a face-only write is not a revertible batch.
+    `SELECT batch_id FROM metadata_journal WHERE photo_id = ? AND target = 'sidecar' AND reverted_at IS NULL AND field <> 'RegionInfo' ORDER BY batch_id DESC, id DESC LIMIT 1`,
     photoId
   )
   if (batch === undefined) return []
   return core.sql.all<JournalRow>(
     `SELECT id, batch_id, target_path, field, before_val, after_val, applied_at FROM metadata_journal
-     WHERE photo_id = ? AND batch_id = ? AND target = 'sidecar' AND reverted_at IS NULL ORDER BY id`,
+     WHERE photo_id = ? AND batch_id = ? AND target = 'sidecar' AND reverted_at IS NULL AND field <> 'RegionInfo' ORDER BY id`,
     photoId,
     batch
   )
@@ -56,7 +59,7 @@ function latestWrite(photoId: number): JournalRow[] {
 
 /** What a revert of the photo's latest sidecar write would restore (inspector). */
 export function revertInfo(photoId: number): { at: number; fields: string[] } | null {
-  const rows = latestWrite(photoId).filter((r) => r.field !== 'RegionInfo')
+  const rows = latestWrite(photoId)
   if (!rows.length) return null
   return { at: Math.max(...rows.map((r) => r.applied_at)), fields: [...new Set(rows.map((r) => groupOf(r.field)))] }
 }
@@ -97,8 +100,6 @@ export async function revertPhoto(photoId: number): Promise<RevertResult> {
 
   const groups = new Map<Group, JournalRow[]>()
   for (const r of rows) {
-    // Face regions are rewritten from the people data, never from the journal.
-    if (r.field === 'RegionInfo') continue
     const g = groupOf(r.field)
     groups.set(g, [...(groups.get(g) ?? []), r])
   }
@@ -122,6 +123,9 @@ export async function revertPhoto(photoId: number): Promise<RevertResult> {
         result.skipped.push(g)
         continue
       }
+    } else if (list.some((r) => !sameRaw(cur.raw[plain(r.field)], parse(r.after_val)))) {
+      result.skipped.push(g)
+      continue
     }
     for (const r of list) {
       const v = parse(r.before_val)
@@ -139,8 +143,15 @@ export async function revertPhoto(photoId: number): Promise<RevertResult> {
   const beforeOwned = ownedFromFile(ownedFromTags(before))
   const now = Date.now()
   const reverted = new Set(result.reverted)
+  const ms = mergeState(photoId)
+  // The write created the field in the sidecar (no before-value): the photo's own embedded value applies again (META-02).
+  const created = (f: OwnedField) => applied.filter((r) => groupOf(r.field) === f).every((r) => r.before_val === null)
   core.sql.tx(() => {
-    for (const f of OWNED_FIELDS) if (reverted.has(f)) applyToCatalog(photoId, f, beforeOwned[f], false)
+    for (const f of OWNED_FIELDS) {
+      if (!reverted.has(f)) continue
+      if (!created(f)) applyToCatalog(photoId, f, beforeOwned[f], false)
+      else if (ms.embedded) applyToCatalog(photoId, f, ms.embedded[f], false)
+    }
     const date = reverted.has('date') ? parseDate(before.DateTimeOriginal) : null
     if (date)
       core.sql
@@ -158,7 +169,18 @@ export async function revertPhoto(photoId: number): Promise<RevertResult> {
       `INSERT INTO metadata_journal(batch_id, photo_id, target, target_path, field, before_val, after_val, applied_at) VALUES (?,?, 'sidecar', ?,?,?,?,?)`
     )
     for (const [key, value] of Object.entries(tags)) jr.run(now, photoId, path, key, json(cur.raw[plain(key)]), json(value), now)
-    saveBases(photoId, beforeOwned, ownedFromCatalog(photoId))
+    // Only the reverted fields get new bases: pending CK edits and external changes of the others stay detectable.
+    const catNow = ownedFromCatalog(photoId)
+    if (catNow) {
+      const fileBase = { ...(ms.fileBase ?? curOwned) }
+      const catBase = { ...(ms.catBase ?? catNow) }
+      for (const f of OWNED_FIELDS) {
+        if (!reverted.has(f)) continue
+        fileBase[f] = beforeOwned[f]
+        catBase[f] = catNow[f]
+      }
+      saveBases(photoId, fileBase, catBase)
+    }
     clearConflicts(
       photoId,
       [...reverted].filter((g): g is OwnedField => (OWNED_FIELDS as readonly string[]).includes(g))

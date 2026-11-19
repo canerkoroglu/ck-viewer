@@ -145,6 +145,23 @@ export function faceCropStats(): { bytes: number; items: number } {
   return core.thumbs.get<{ bytes: number; items: number }>('SELECT coalesce(sum(length(data)), 0) AS bytes, count(*) AS items FROM face_crops')!
 }
 
+/** `last_access` resolution: a read within this window of the row's stamp writes nothing (trims run every 10 minutes). */
+const TOUCH_EVERY_MS = 10 * 60_000
+
+/**
+ * Stamp `last_access` on thumbnails that were read, given as flat [photoId, tier, …]: batches of what main's ck://thumb
+ * served from its read-only handle, and Core's own `thumb()` hits. Rows stamped recently are skipped, so a grid redrawn
+ * over and over costs no writes. Keeps `trimThumbs` evicting the least recently used.
+ */
+export function touchThumbs(seen: number[]): void {
+  if (seen.length < 2) return
+  const now = Date.now()
+  const st = core.thumbs.q('UPDATE thumbnails SET last_access = ? WHERE photo_id = ? AND tier = ? AND last_access < ?')
+  core.thumbs.tx(() => {
+    for (let i = 0; i + 1 < seen.length; i += 2) st.run(now, seen[i], seen[i + 1], now - TOUCH_EVERY_MS)
+  })
+}
+
 /** Oldest-accessed thumbnails out until the table fits `cache.thumbsGB` (returns bytes freed). */
 export function trimThumbs(): number {
   const budget = setting('cache.thumbsGB') * GB

@@ -47,16 +47,16 @@ export function useClusters(mapRef: RefObject<MlMap | null>, ready: boolean, spe
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready) return
-    let t: number | undefined
+    let timer: number | undefined
     const later = () => {
-      window.clearTimeout(t)
-      t = window.setTimeout(refresh, 400)
+      window.clearTimeout(timer)
+      timer = window.setTimeout(refresh, 400)
     }
     map.on('moveend', refresh)
     refresh()
     const offs = [onEvent('geo.changed', later), onEvent('query.invalidated', later)]
     return () => {
-      window.clearTimeout(t)
+      window.clearTimeout(timer)
       map.off('moveend', refresh)
       offs.forEach((o) => o())
     }

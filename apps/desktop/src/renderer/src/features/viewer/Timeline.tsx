@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { DateBucket } from '@shared/contract'
+import { t } from '@shared/i18n'
 import { tiles, useTilesVersion } from '../../lib/tiles'
 import { fmtCount } from '../../lib/format'
 import { rpc } from '../../lib/rpc'
@@ -103,14 +104,14 @@ export function TimelineView() {
   return (
     <div className="relative flex h-full flex-col">
       <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line px-3">
-        <span className="text-[11px] text-muted">Group by</span>
+        <span className="text-[11px] text-muted">{t('viewer.timeline.groupBy')}</span>
         <Tabs<Density>
           value={density}
           onChange={changeDensity}
           tabs={[
-            { id: 'day', label: 'Day' },
-            { id: 'month', label: 'Month' },
-            { id: 'year', label: 'Year' }
+            { id: 'day', label: t('viewer.timeline.day') },
+            { id: 'month', label: t('viewer.timeline.month') },
+            { id: 'year', label: t('viewer.timeline.year') }
           ]}
         />
       </div>
@@ -121,7 +122,7 @@ export function TimelineView() {
           style={{ paddingRight: SCRUB_W }}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
           role="grid"
-          aria-label="Timeline"
+          aria-label={t('viewer.timeline.label')}
           aria-rowcount={layout.rows.length}
           aria-multiselectable
           tabIndex={0}
@@ -247,7 +248,7 @@ function Scrubber({
   const thumbH = Math.max(6, viewport * scale)
   const yearIdx = (dir: 1 | -1) => {
     const ys = ticks.years
-    const cur = ys.findIndex((t) => t.offset > scrollTop + 1)
+    const cur = ys.findIndex((tick) => tick.offset > scrollTop + 1)
     const i = dir > 0 ? (cur < 0 ? ys.length - 1 : cur) : Math.max(0, (cur < 0 ? ys.length : cur) - 2)
     return ys[i]
   }
@@ -256,7 +257,7 @@ function Scrubber({
     <div
       ref={ref}
       role="scrollbar"
-      aria-label="Timeline scrubber"
+      aria-label={t('viewer.timeline.scrubber')}
       aria-orientation="vertical"
       aria-controls="ck-grid"
       aria-valuemin={0}
@@ -274,22 +275,22 @@ function Scrubber({
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
         e.preventDefault()
         e.stopPropagation()
-        const t = yearIdx(e.key === 'ArrowDown' ? 1 : -1)
-        if (t) onJump(t.offset)
+        const year = yearIdx(e.key === 'ArrowDown' ? 1 : -1)
+        if (year) onJump(year.offset)
       }}
     >
       <div className="absolute right-2 top-0 h-full w-px bg-line" />
       <div className="absolute right-[5px] w-[7px] rounded-full bg-fg/25" style={{ top: thumbTop, height: thumbH }} />
-      {ticks.months.map((t) => (
-        <div key={t.label} className="absolute right-[6px] h-px w-[5px] bg-faint" style={{ top: t.y }} />
+      {ticks.months.map((tick) => (
+        <div key={tick.label} className="absolute right-[6px] h-px w-[5px] bg-faint" style={{ top: tick.y }} />
       ))}
-      {ticks.years.map((t) => (
+      {ticks.years.map((tick) => (
         <div
-          key={t.label}
+          key={tick.label}
           className="absolute right-[14px] -translate-y-1/2 text-[10px] font-medium text-muted tabular"
-          style={{ top: Math.max(6, Math.min(trackH - 6, t.y)) }}
+          style={{ top: Math.max(6, Math.min(trackH - 6, tick.y)) }}
         >
-          {t.label}
+          {tick.label}
         </div>
       ))}
       {hover && (

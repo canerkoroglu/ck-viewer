@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { t } from '@shared/i18n'
 import { sidebarSections } from '../features'
 import { treeKey, typeahead, type TreeItem } from '../features/goto/logic'
 import { isTypingTarget } from '../lib/dom'
@@ -95,7 +96,7 @@ export function Sidebar() {
     // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- roving tabindex: focus lives on the treeitems (WAI-ARIA tree pattern)
     <div
       id="ck-sidebar"
-      aria-label="Library"
+      aria-label={t('shell.sidebar.label')}
       className="flex h-full flex-col overflow-y-auto pb-6"
       role="tree"
       onKeyDown={onKeyDown}

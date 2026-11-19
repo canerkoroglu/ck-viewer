@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Loader2 } from 'lucide-react'
+import { t as tr } from '@shared/i18n'
 import { tiles, useTilesVersion } from '../../lib/tiles'
 import { useApp } from '../../stores/app'
 import { Empty } from '../../components/ui'
@@ -100,11 +101,18 @@ export function CullView() {
             <Loader2 size={16} className="animate-spin" />
           </div>
         ) : !list.length ? (
-          <Empty title="Nothing to cull">This view has no photos. Pick a folder, album or search first.</Empty>
+          <Empty title={tr('cull.empty.title')}>{tr('cull.empty.body')}</Empty>
         ) : finished && progress ? (
           <FinishScreen ctx={ctx} progress={progress} />
         ) : id !== null ? (
-          <Stage id={id} t={t} mark={session.marks[id] ?? null} zoom={zoom} setZoom={setZoom} position={`${index + 1} / ${list.length}`} />
+          <Stage
+            id={id}
+            t={t}
+            mark={session.marks[id] ?? null}
+            zoom={zoom}
+            setZoom={setZoom}
+            position={tr('cull.position', { index: index + 1, total: list.length })}
+          />
         ) : null}
       </div>
       {list && list.length > 0 && !finished && id !== null && <FocusStrip id={id} t={t} rev={version} />}

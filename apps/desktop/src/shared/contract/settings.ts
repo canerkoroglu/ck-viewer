@@ -2,6 +2,14 @@ import { z } from 'zod'
 import { def } from './def'
 import { RuleNodeSchema, SORT_KEYS, SourceSchema } from '../query'
 import { FACE_THRESHOLD_PRESETS, FaceThresholdsSchema } from './people'
+import { scanPatternProblem } from '../glob'
+
+/** One `library.exclude` / `library.include` line: must compile, so a saved pattern can never stop scanning. */
+const ScanPatternSchema = z
+  .string()
+  .min(1)
+  .max(300)
+  .refine((p) => scanPatternProblem(p) === null, 'Invalid pattern: reversed […] range, unclosed “{” or too many “{…}” alternatives')
 
 /** Browse view options remembered per folder/root (`view.perSource`) and as the folder default. */
 export const ViewPrefsSchema = z
@@ -37,6 +45,8 @@ export const SETTINGS_SCHEMA = {
       purple: z.string().trim().min(1).max(60)
     })
     .strict()
+    // Names must be told apart when reading (case-insensitive), or one colour would be read back as another.
+    .refine((n) => new Set(Object.values(n).map((v) => v.toLowerCase())).size === Object.keys(n).length, { message: 'Colour label names must be unique' })
     .default({ red: 'Red', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple' }),
   'faces.enabled': z.boolean().default(false),
   'faces.preset': z.enum(['strict', 'balanced', 'loose', 'custom']).default('balanced'),
@@ -156,11 +166,11 @@ export const SETTINGS_SCHEMA = {
   'view.folderDefault': ViewPrefsSchema.nullable().default(null),
   /**
    * Scanner/watcher exclude globs (LIB-02, see core/scan/patterns.ts): a pattern without `/` matches any folder or
-   * file name, one with `/` the path inside the library folder. Defaults: hidden items, NAS/Windows system folders,
+   * file name, one with `/` (or starting with `/`) the path inside the library folder. Defaults: hidden items, NAS/Windows system folders,
    * app bundles and Lightroom/Photos/Aperture/Capture One libraries.
    */
   'library.exclude': z
-    .array(z.string().min(1).max(300))
+    .array(ScanPatternSchema)
     .max(200)
     .default([
       '.*',
@@ -176,7 +186,7 @@ export const SETTINGS_SCHEMA = {
       '*.app'
     ]),
   /** Include globs: when non-empty only matching media files are catalogued (folders are still walked). */
-  'library.include': z.array(z.string().min(1).max(300)).max(200).default([]),
+  'library.include': z.array(ScanPatternSchema).max(200).default([]),
   /** ⌥⇧-drag to Finder / other apps: resized JPEG copies generated into a temp folder (≤ 50 photos). */
   'drag.resized': z
     .object({

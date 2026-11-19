@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Globe } from 'lucide-react'
+import { t } from '@shared/i18n'
 import type { OnlinePlaceDTO } from '@shared/contract/geo'
 import { rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
@@ -31,25 +32,34 @@ export function useOnlineSearch(): OnlineSearch {
   const provider = s?.['geo.onlineProvider'] ?? 'photon'
   const [results, setResults] = useState<OnlinePlaceDTO[] | null>(null)
   const [busy, setBusy] = useState(false)
+  // Only the latest search (or reset) may apply its response: an earlier, slower request never shows under new text.
+  const seq = useRef(0)
   const run = (text: string) => {
-    if (!enabled || offline || text.trim().length < 2 || busy) return
+    if (!enabled || offline || text.trim().length < 2) return
+    const mine = ++seq.current
     setBusy(true)
     void rpc('geo.searchOnline', { text: text.trim(), limit: 8 })
-      .then(setResults)
+      .then((r) => mine === seq.current && setResults(r))
       .catch((e: unknown) => {
+        if (mine !== seq.current) return
         setResults([])
         toastError(e, 'map.searchOnline')
       })
-      .finally(() => setBusy(false))
+      .finally(() => mine === seq.current && setBusy(false))
   }
-  return { enabled, offline, provider, results, busy, run, reset: () => setResults(null) }
+  const reset = () => {
+    seq.current++
+    setBusy(false)
+    setResults(null)
+  }
+  return { enabled, offline, provider, results, busy, run, reset }
 }
 
 /** "Search online" row, then the online results (or the reason online search is unavailable). */
 export function OnlineRows({ search, text, onPick }: { search: OnlineSearch; text: string; onPick: (p: OnlinePlaceDTO) => void }) {
   if (!search.enabled || text.trim().length < 2) return null
   const who = PROVIDER_LABEL[search.provider]
-  if (search.offline) return <div className="px-2 py-1.5 text-[11px] text-faint">Online search is unavailable in Offline mode</div>
+  if (search.offline) return <div className="px-2 py-1.5 text-[11px] text-faint">{t('map.online.unavailable')}</div>
   if (!search.results)
     return (
       <button
@@ -60,12 +70,12 @@ export function OnlineRows({ search, text, onPick }: { search: OnlineSearch; tex
         className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-[12px] text-accent hover:bg-elev disabled:opacity-50"
       >
         <Globe size={13} className="shrink-0" />
-        {search.busy ? `Searching ${who}…` : `Search online for “${text.trim()}” (${who})`}
+        {search.busy ? t('map.online.searching', { who }) : t('map.online.searchFor', { text: text.trim(), who })}
       </button>
     )
   return (
     <>
-      <div className="px-2 pb-0.5 pt-1.5 text-[11px] font-semibold text-muted">Online results · {who}</div>
+      <div className="px-2 pb-0.5 pt-1.5 text-[11px] font-semibold text-muted">{t('map.online.results', { who })}</div>
       {search.results.map((p) => (
         <button
           key={p.id}
@@ -77,12 +87,13 @@ export function OnlineRows({ search, text, onPick }: { search: OnlineSearch; tex
           <span className="min-w-0">
             <span className="block truncate text-[13px]">{p.name}</span>
             <span className="block truncate text-[11px] text-faint">
-              {p.detail ? `${p.detail} · ` : ''}online · {who}
+              {p.detail ? `${p.detail} · ` : ''}
+              {t('map.online.tag', { who })}
             </span>
           </span>
         </button>
       ))}
-      {!search.results.length && <div className="px-2 py-1.5 text-[11px] text-faint">No online results</div>}
+      {!search.results.length && <div className="px-2 py-1.5 text-[11px] text-faint">{t('map.online.none')}</div>}
     </>
   )
 }

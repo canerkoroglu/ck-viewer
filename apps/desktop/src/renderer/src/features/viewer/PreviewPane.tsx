@@ -8,6 +8,7 @@ import { PhotoPreview } from './MediaParts'
 import { TileSlot } from './PhotoTile'
 import { warmAround } from './prefetch'
 import { stepNeighbors } from './steps'
+import { t } from '@shared/i18n'
 
 /**
  * Browse preview layouts (ACDSee / Bridge style): a resizable preview pane right of or below the current layout
@@ -66,7 +67,7 @@ function Splitter({ axis, containerRef }: { axis: 'x' | 'y'; containerRef: RefOb
     <div
       role="separator"
       aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'}
-      aria-label="Resize preview"
+      aria-label={t('viewer.preview.resize')}
       onPointerDown={onPointerDown}
       onDoubleClick={() => useApp.getState().set('previewSize', 420)}
       className={axis === 'x' ? 'w-1 shrink-0 cursor-col-resize bg-line hover:bg-accent' : 'h-1 shrink-0 cursor-row-resize bg-line hover:bg-accent'}
@@ -86,7 +87,7 @@ export function PreviewLayout({ children }: { children: ReactNode }) {
     <div ref={ref} className={right ? 'flex h-full' : 'flex h-full flex-col'}>
       <div className="min-h-0 min-w-0 flex-1">{children}</div>
       <Splitter axis={right ? 'x' : 'y'} containerRef={ref} />
-      <div className="min-h-0 min-w-0 shrink-0" style={right ? { width: size } : { height: size }} aria-label="Preview">
+      <div className="min-h-0 min-w-0 shrink-0" style={right ? { width: size } : { height: size }} aria-label={t('viewer.preview.label')}>
         <FocusedPreview />
       </div>
     </div>
@@ -134,7 +135,7 @@ function FilmstripMode() {
         ref={stripRef}
         id="ck-grid"
         role="grid"
-        aria-label="Filmstrip"
+        aria-label={t('viewer.filmstrip')}
         tabIndex={0}
         className="shrink-0 overflow-x-auto overflow-y-hidden border-t border-line bg-panel outline-none"
         style={{ height: STRIP_TILE + 20 }}

@@ -105,10 +105,10 @@ export function Tour() {
     // oxlint-disable-next-line react/set-state-in-effect -- measures the spotlight target in the DOM (external system) before paint
     measure()
     // Targets may mount a frame later (inspector, lazily rendered sidebar sections).
-    const t = window.setTimeout(measure, 120)
+    const timer = window.setTimeout(measure, 120)
     window.addEventListener('resize', measure)
     return () => {
-      window.clearTimeout(t)
+      window.clearTimeout(timer)
       window.removeEventListener('resize', measure)
     }
   }, [measure])

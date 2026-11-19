@@ -6,9 +6,25 @@ import { writePmtiles } from '../src/node/pmtiles-write'
 import { Basemap, basemapTilePath } from '../src/main/basemap'
 import { isTilePath, mapPlan, TILE_TTL, validPackId } from '../src/main/gateway'
 import { MapStore } from '../src/main/map-store'
-import { countTiles, estimatePack, layerUrls, MAX_PACK_ITEMS, packLayers, styleDocUrls, tileRanges, GLYPH_RANGES } from '../src/core/geo/packs'
+import {
+  countTiles,
+  deletePack,
+  estimatePack,
+  layerUrls,
+  MAX_PACK_ITEMS,
+  packLayers,
+  startPack,
+  styleDocUrls,
+  tileRanges,
+  GLYPH_RANGES
+} from '../src/core/geo/packs'
 import { parseGeocoder, searchOnline, type GeocodeDeps } from '../src/core/geo/online'
 import { buildStyle } from '../src/renderer/src/features/map/style'
+import Database from 'better-sqlite3'
+import { RpcPeer, type Endpoint } from '@shared/rpc'
+import { core } from '../src/core/ctx'
+import { loadMigrations, migrate, Sql } from '../src/core/db'
+import { setImmediate as turn } from 'node:timers/promises'
 
 /** Offline maps (GEO-07) and opt-in online place search (GEO-08). */
 
@@ -197,6 +213,67 @@ describe('offline area packs: pinned store', () => {
     expect(await store.manifests()).toEqual([])
     expect(await store.pinned('ofm', '/planet/v/1/0/0.pbf')).toBeNull()
     await expect(store.deletePack('../cache')).rejects.toThrow('invalid pack id')
+  })
+})
+
+describe('offline area packs: download job', () => {
+  function pair(): [Endpoint, Endpoint] {
+    let a: ((m: unknown) => void) | null = null
+    let b: ((m: unknown) => void) | null = null
+    return [
+      { post: (m) => queueMicrotask(() => b?.(structuredClone(m))), listen: (cb) => void (a = cb) },
+      { post: (m) => queueMicrotask(() => a?.(structuredClone(m))), listen: (cb) => void (b = cb) }
+    ]
+  }
+  afterAll(() => {
+    core.main.clear()
+    core.sql?.db.close()
+  })
+
+  it('deleting a downloading pack waits for an in-flight manifest save, so the write cannot recreate the pack', async () => {
+    const db = new Database(':memory:')
+    migrate(db, loadMigrations())
+    core.sql = new Sql(db)
+    const events: string[] = []
+    const fetchGate = Promise.withResolvers<void>()
+    let releaseSave: (() => void) | null = null
+    let saves = 0
+    const [coreEnd, mainEnd] = pair()
+    // oxlint-disable-next-line no-new -- the peer lives on through its endpoint listener
+    new RpcPeer(mainEnd, {
+      'main.isOffline': () => false,
+      'main.mapPacks.save': () => {
+        if (++saves === 1) return null // startPack's own first write
+        const { promise, resolve } = Promise.withResolvers<null>()
+        releaseSave = () => {
+          events.push('save written')
+          resolve(null)
+        }
+        return promise
+      },
+      'main.mapPacks.fetch': async ({ urls }: { urls: string[] }) => {
+        await fetchGate.promise
+        return urls.map(() => ({ ok: true, bytes: 10 }))
+      },
+      'main.mapPacks.delete': () => {
+        events.push('deleted')
+        return null
+      }
+    })
+    core.main.set(new RpcPeer(coreEnd, {}))
+    const bbox = { west: 12.4, south: 41.8, east: 12.6, north: 42 }
+    const p = await startPack({ name: 'Rome', bbox, minZoom: 0, maxZoom: 0, base: 'satellite', terrain: false, buildings: false })
+    // Main is an in-process fake whose messages travel as microtasks: one event-loop turn settles every pending step.
+    await turn()
+    expect(releaseSave).not.toBeNull() // the job's first progress save is with main
+    const deleted = deletePack(p.id)
+    fetchGate.resolve()
+    await turn()
+    expect(events).toEqual([]) // the job is done downloading but its manifest write is still running
+    releaseSave!()
+    await deleted
+    expect(events).toEqual(['save written', 'deleted'])
+    expect(saves).toBe(2) // no final save for a deleted pack
   })
 })
 

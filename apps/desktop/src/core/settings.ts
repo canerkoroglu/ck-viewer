@@ -38,11 +38,12 @@ export async function setSetting(key: string, value: unknown): Promise<Settings>
   if (!isKey(key)) throw new RpcError('VALIDATION', `Unknown setting ${key}`)
   const r = SETTINGS_SCHEMA[key].safeParse(value)
   if (!r.success) throw new RpcError('VALIDATION', `Invalid value for ${key}`, r.error.issues)
+  const prev = allSettings()[key]
   core.sql
     .q('INSERT INTO settings(key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
     .run(key, JSON.stringify(r.data), Date.now())
   cache = null
-  await core.hooks.emit('settings.changed', { key, value: r.data })
+  await core.hooks.emit('settings.changed', { key, value: r.data, prev })
   core.emit('settings.changed', { key, value: r.data })
   return allSettings()
 }

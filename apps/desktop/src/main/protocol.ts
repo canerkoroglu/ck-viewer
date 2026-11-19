@@ -4,7 +4,7 @@ import { createReadStream, existsSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { join, normalize, sep } from 'node:path'
 import { Readable } from 'node:stream'
-import { peer } from './supervisor'
+import { peer, tryPeer } from './supervisor'
 import { mapResource } from './net'
 import { appAssetPath, appMime, parseCkUrl, parseRange, pendingStatus, pickThumb } from './scheme'
 import { log } from '../node/log'
@@ -64,9 +64,32 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 const notFound = () => new Response('not found', { status: 404, headers: NO_STORE })
 const bytes = (r: { data: Uint8Array; mime: string }) => new Response(new Uint8Array(r.data), { headers: { 'Content-Type': r.mime, ...NO_STORE } })
 
+/** Thumbnails served from the read-only handle, flat [photoId, tier, …], sent to Core (the writer) to stamp `last_access`. */
+let served: number[] = []
+let servedTimer: NodeJS.Timeout | undefined
+const SERVED_FLUSH_MS = 15_000
+
+function flushServed(): void {
+  clearTimeout(servedTimer)
+  servedTimer = undefined
+  const seen = served
+  served = []
+  tryPeer('core')
+    ?.call<void>('asset.thumbsRead', { seen })
+    .catch((err: unknown) => log.debug('thumbnail access stamps dropped', String(err)))
+}
+
 async function serveThumb(cacheDir: string, id: number, tier: number): Promise<Response> {
   const best = pickThumb(thumbRows(cacheDir, id), tier)
-  if (best) return bytes(best)
+  if (best) {
+    served.push(id, best.tier)
+    if (served.length >= 8192) flushServed()
+    else if (!servedTimer) {
+      servedTimer = setTimeout(flushServed, SERVED_FLUSH_MS)
+      servedTimer.unref()
+    }
+    return bytes(best)
+  }
   return bytes(await peer('core').call<{ data: Uint8Array; mime: string }>('asset.thumb', { id, tier }, { timeoutMs: 60000 }))
 }
 

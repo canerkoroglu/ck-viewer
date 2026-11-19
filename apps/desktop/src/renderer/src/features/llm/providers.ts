@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { LlmProviderDTO } from '@shared/contract/llm'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
+import { t } from '@shared/i18n'
 
 /** Renderer cache of configured LLM providers (refreshed on `llm.changed`). */
 
@@ -33,4 +34,4 @@ export function usable(list: LlmProviderDTO[], defaultId: number | null, vision:
 }
 
 export const localityLabel = (p: LlmProviderDTO) =>
-  p.locality === 'cloud' ? `Cloud · ${p.host}` : p.scope === 'lan' ? `Local network · ${p.host}` : `On this Mac · ${p.host}`
+  t(p.locality === 'cloud' ? 'llm.locality.cloud' : p.scope === 'lan' ? 'llm.locality.lan' : 'llm.locality.loopback', { host: p.host })

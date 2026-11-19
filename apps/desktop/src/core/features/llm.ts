@@ -28,10 +28,8 @@ export const handlers: HandlerModule = {
   'llm.deleteSummary': ({ scope }) => deleteSummary(scope),
   'llm.analyze': ({ sel, providerId, prompt, fields, lang }) => analyze(resolveSelection(sel), providerId, prompt, fields, lang),
   'llm.saveAnalysis': ({ analysisId }) => saveAnalysis(analysisId),
-  'llm.cancel': () => {
-    cancelLlm()
-    cancelAsk()
-  },
+  'llm.cancel': () => cancelLlm(),
+  'llm.askCancel': () => cancelAsk(),
   'llm.descriptions': ({ photoId }) => descriptions(photoId),
   'llm.useDescription': ({ id }) => applyDescriptionAsCaption(id),
   'llm.rejectDescription': ({ id }) => rejectDescription(id),

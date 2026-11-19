@@ -78,7 +78,7 @@ export function GotoBar() {
     const text = q.trim()
     const n = ++seq.current
     if (!text) return
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       if (looksLikePath(text))
         void rpc('library.resolvePath', { path: text })
           .then((r) => n === seq.current && setPath({ q: text, r }))
@@ -90,7 +90,7 @@ export function GotoBar() {
           .catch(logged('goto.searchFolders'))
       }
     }, 60)
-    return () => clearTimeout(t)
+    return () => clearTimeout(timer)
   }, [q, recent])
 
   // "Save current search…" reads the store when the results are rebuilt (the bar is modal, so it cannot change meanwhile).

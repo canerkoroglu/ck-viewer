@@ -1,13 +1,14 @@
 import { PROVIDER_KINDS, ProviderParamsSchema, type HostScope, type LlmProviderDTO, type ProviderKind, type ProviderParams } from '@shared/contract/llm'
+import { t, type MessageKey } from '@shared/i18n'
 
 /** Provider editor model (pure): draft shape, presets, kind switching and parameter input clamping. */
 
-export const KIND_LABEL: Record<ProviderKind, string> = {
-  openai: 'OpenAI',
-  anthropic: 'Anthropic',
-  google: 'Google Gemini',
-  openai_compatible: 'OpenAI-compatible (Ollama, LM Studio, vLLM, llama.cpp)',
-  custom: 'Custom (OpenAI wire format)'
+export const KIND_LABEL: Record<ProviderKind, MessageKey> = {
+  openai: 'llm.editor.kind.openai',
+  anthropic: 'llm.editor.kind.anthropic',
+  google: 'llm.editor.kind.google',
+  openai_compatible: 'llm.editor.kind.openai_compatible',
+  custom: 'llm.editor.kind.custom'
 }
 
 export interface Preset {
@@ -25,10 +26,10 @@ export const PRESETS: Preset[] = [
 
 const DEFAULT_MODEL: Partial<Record<ProviderKind, string>> = { openai: 'gpt-4o-mini', anthropic: 'claude-3-5-haiku-latest', google: 'gemini-2.0-flash' }
 
-export const SCOPE_TEXT: Record<HostScope, string> = {
-  loopback: 'Local — runs on this Mac. Text requests need no consent; images are confirmed once.',
-  lan: 'Local network — you’ll be asked to confirm this endpoint is yours.',
-  cloud: 'Cloud — every request shows a consent dialog listing exactly what is sent.'
+export const SCOPE_TEXT: Record<HostScope, MessageKey> = {
+  loopback: 'llm.editor.scope.loopback',
+  lan: 'llm.editor.scope.lan',
+  cloud: 'llm.editor.scope.cloud'
 }
 
 export interface Draft {
@@ -79,7 +80,7 @@ export function withKind(x: Draft, k: ProviderKind): Draft {
   return {
     ...x,
     kind: k,
-    name: x.id ? x.name : k === 'openai_compatible' ? 'Ollama' : KIND_LABEL[k].split(' (')[0],
+    name: x.id ? x.name : k === 'openai_compatible' ? 'Ollama' : t(KIND_LABEL[k]).split(' (')[0],
     baseUrl: k === 'openai_compatible' ? x.baseUrl || PRESETS[0].baseUrl : k === 'custom' ? x.baseUrl : '',
     model: x.id ? x.model : (DEFAULT_MODEL[k] ?? x.model)
   }

@@ -37,9 +37,9 @@ export const abbreviate = (n: number): string => (n >= 10000 ? `${Math.round(n /
 /** Diameter (px) of a count-circle marker. */
 export const circleSize = (count: number): number => (count === 1 ? 12 : Math.round(24 + 9 * Math.log10(count)))
 
-/** Identity of a marker: kept across refreshes while its kind, cluster/photo and thumbnail version are unchanged. */
+/** Identity of a marker: kept across refreshes while its kind, cluster/photo, position and thumbnail version are unchanged. */
 export const markerKey = (item: MapItemDTO, thumbs: boolean): string =>
-  `${thumbs ? 't' : 'c'}:${item.clusterId !== null ? `c${item.clusterId}:${item.count}` : `p${item.photoId}`}:${item.tv}`
+  `${thumbs ? 't' : 'c'}:${item.clusterId !== null ? `c${item.clusterId}:${item.count}` : `p${item.photoId}`}:${item.lat},${item.lon}:${item.tv}`
 
 /** Longitude into [-180, 180). */
 export const wrapLon = (x: number): number => ((((x + 180) % 360) + 360) % 360) - 180

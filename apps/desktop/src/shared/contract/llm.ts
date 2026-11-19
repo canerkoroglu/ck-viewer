@@ -275,7 +275,10 @@ export const llmMethods = {
   ),
   /** Saves an analysis answer as a suggested detailed description of each analysed photo. */
   'llm.saveAnalysis': def<{ count: number }>()(z.object({ analysisId: z.string().min(1).max(64) }).strict()),
+  /** Stops describe / suggest-tags photo runs. */
   'llm.cancel': def<void>()(z.object({}).strict()),
+  /** Stops the running Ask question, aborting its in-flight provider request. */
+  'llm.askCancel': def<void>()(z.object({}).strict()),
   'llm.descriptions': def<AiDescriptionDTO[]>()(z.object({ photoId: Id }).strict()),
   'llm.useDescription': def<MutationResult>()(z.object({ id: Id }).strict()),
   'llm.rejectDescription': def<void>()(z.object({ id: Id }).strict()),

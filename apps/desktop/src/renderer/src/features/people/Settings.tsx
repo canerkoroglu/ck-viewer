@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import {
   FACE_THRESHOLD_MAX,
   FACE_THRESHOLD_MIN,
@@ -13,11 +13,12 @@ import { native, rpc } from '../../lib/rpc'
 import { fmtBytes, fmtCount } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Button, Input, Progress, Toggle } from '../../components/ui'
-import { Badge, Choice, ExternalLink, Field, Group } from '../settings/parts'
+import { Badge, Choice, Field, Group, externalLink } from '../settings/parts'
 import { setSetting, useSettings } from '../settings/useSettings'
 import { act, useSummary } from './data'
 import { pct } from './logic'
-import { t, tRich, type MessageKey } from '@shared/i18n'
+import { t, type MessageKey } from '@shared/i18n'
+import { empty, rich } from '../../lib/rich'
 
 type ThresholdTable = Settings['faces.thresholds']
 
@@ -214,13 +215,11 @@ export function FacesSettings() {
           }
           description={
             <>
-              {tRich<ReactNode>('people.settings.modelDesc', {
+              {rich('people.settings.modelDesc', {
                 bytes: summary ? fmtBytes(summary.hq.bytes) : t('people.settings.bytesUnknown'),
                 license: summary?.hq.license || 'Apache-2.0',
-                link: (chunks) => (summary?.hq.licenseUrl ? <ExternalLink href={summary.hq.licenseUrl}>{chunks}</ExternalLink> : '')
-              }).map((part, i) => (
-                <Fragment key={i}>{part}</Fragment>
-              ))}
+                link: summary?.hq.licenseUrl ? externalLink(summary.hq.licenseUrl) : empty
+              })}
             </>
           }
         >

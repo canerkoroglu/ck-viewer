@@ -9,7 +9,7 @@ import { decodeInput, locateOnline } from '../photos'
 import { renderNow } from '../tasks/media-tasks'
 import type { ThumbTier, ViewerJpeg } from '../../media/decode'
 import { log } from '../../node/log'
-import { contentTag, fullCache } from './cache'
+import { contentTag, fullCache, touchThumbs } from './cache'
 
 /** Image assets for ck:// (thumbnails, previews, originals, full-resolution renders, face and region crops). */
 
@@ -61,7 +61,11 @@ const previewVersion = 2
 export async function thumb({ id, tier }: { id: number; tier: number }): Promise<AssetBytes> {
   const read = () => core.thumbs.get<BlobRow>('SELECT data, mime FROM thumbnails WHERE photo_id = ? AND tier = ?', id, tier)
   let row = read()
-  if (row) return { data: row.data, mime: row.mime }
+  if (row) {
+    // Main serves most thumbnails itself (and reports them in batches); this is its fallback, so one guarded update is fine.
+    touchThumbs([id, tier])
+    return { data: row.data, mime: row.mime }
+  }
   if (tier === THUMB_TIERS.SMALL || tier === THUMB_TIERS.MEDIUM) {
     await renderNow(id)
   } else {

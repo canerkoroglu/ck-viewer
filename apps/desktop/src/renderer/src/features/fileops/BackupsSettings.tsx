@@ -41,6 +41,8 @@ export function BackupsSettings() {
   const [location, setLocation] = useState<BackupLocationDTO | null>(null)
   const [batches, setBatches] = useState<FileOpsBatchDTO[]>([])
   const [busy, setBusy] = useState(false)
+  /** Text typed into "Keep newest", saved on blur / Enter (not per keystroke). */
+  const [keepDraft, setKeepDraft] = useState<string | null>(null)
   const toast = useApp((s) => s.toast)
 
   const refresh = useCallback(() => {
@@ -206,8 +208,15 @@ export function BackupsSettings() {
                 min={1}
                 max={50}
                 className="w-full"
-                value={settings['backup.keep']}
-                onChange={(e) => void setKey('backup.keep', Math.max(1, Math.min(50, Math.floor(Number(e.target.value) || 1))))}
+                value={keepDraft ?? settings['backup.keep']}
+                onChange={(e) => setKeepDraft(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                onBlur={() => {
+                  if (keepDraft === null) return
+                  const keep = Math.max(1, Math.min(50, Math.floor(Number(keepDraft) || 1)))
+                  setKeepDraft(null)
+                  if (keep !== settings['backup.keep']) void setKey('backup.keep', keep)
+                }}
               />
             </Field>
           </div>

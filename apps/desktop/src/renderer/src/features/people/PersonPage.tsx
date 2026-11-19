@@ -115,7 +115,7 @@ export function PersonPage() {
       <div className="flex items-center gap-3 px-5 py-2">
         <Tabs
           value={tab}
-          onChange={(id) => (id === 'photos' ? personPhotos(p) : setTab(id))}
+          onChange={(next) => (next === 'photos' ? personPhotos(p) : setTab(next))}
           tabs={[
             { id: 'photos', label: t('people.person.tabPhotos', { count: fmtCount(p.photoCount) }) },
             { id: 'faces', label: t('people.person.tabFaces', { count: fmtCount(faces.total) }) },
@@ -129,7 +129,9 @@ export function PersonPage() {
             onClick={() =>
               void act(
                 () => rpc('people.acceptAbove', { personId: p.id, minConfidence: summary.acceptThreshold }),
-                (n) => t('people.toast.acceptedSuggestions', { count: n })
+                (n) => t('people.toast.acceptedSuggestions', { count: n }),
+                // Nothing above the threshold: core pushed no undo entry.
+                (n) => n > 0
               )
             }
           >

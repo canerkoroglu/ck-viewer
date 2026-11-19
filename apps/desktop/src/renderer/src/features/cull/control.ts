@@ -1,4 +1,5 @@
 import type { Flag } from '@shared/types'
+import { t } from '@shared/i18n'
 import { native, rpc } from '../../lib/rpc'
 import { logged, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -63,13 +64,13 @@ export async function rateCurrent(ctx: CullCtx, rating: number): Promise<void> {
 /** Rejected photos of the session plus RAW/JPEG partners that are not in the list themselves (same capture). */
 export async function trashRejects(ctx: CullCtx): Promise<void> {
   const rejects = idsWith(ctx.list, sessionOf(ctx.key).marks, 'reject')
-  if (!rejects.length) return useApp.getState().toast('No rejects to move to the Trash', 'info')
+  if (!rejects.length) return useApp.getState().toast(t('cull.toast.noRejects'), 'info')
   const inList = new Set(ctx.list)
   // Partners are a convenience: without them the rejects themselves still go to the Trash (after the confirm).
   const partners = await rpc('stacks.partners', { ids: rejects, kinds: ['raw_jpeg'] }).catch(logged<number[]>('cull.partners', []))
   try {
     const r = await native('shell.trash', { ids: [...rejects, ...partners.filter((id) => !inList.has(id))] })
-    if (r) useApp.getState().toast(`Moved ${r.trashed} to Trash${r.failed ? ` (${r.failed} failed)` : ''}`, r.failed ? 'error' : 'success')
+    if (r) useApp.getState().toast(t('cull.toast.trashed', { trashed: r.trashed, failed: r.failed }), r.failed ? 'error' : 'success')
   } catch (e) {
     toastError(e, 'cull.trash')
   }
@@ -77,5 +78,5 @@ export async function trashRejects(ctx: CullCtx): Promise<void> {
 
 export function showPicks(ctx: CullCtx): void {
   const picks = idsWith(ctx.list, sessionOf(ctx.key).marks, 'pick')
-  useApp.getState().go({ view: 'browse', source: { kind: 'ids', ids: picks, label: 'Picks' }, label: 'Picks' })
+  useApp.getState().go({ view: 'browse', source: { kind: 'ids', ids: picks, label: t('cull.picks') }, label: t('cull.picks') })
 }

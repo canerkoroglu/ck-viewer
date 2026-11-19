@@ -20,7 +20,7 @@ export function Breadcrumb() {
   const refKind = folder?.kind ?? null
   const refId = folder?.id ?? null
   const refKey = refKind ? `${refKind}:${refId}` : null
-  const [target, setTarget] = useState<{ key: string; t: FolderTargetDTO } | null>(null)
+  const [target, setTarget] = useState<{ key: string; info: FolderTargetDTO } | null>(null)
   useEffect(() => {
     if (!refKind || refId === null) return
     const ref = { kind: refKind, id: refId }
@@ -28,7 +28,7 @@ export function Breadcrumb() {
     let live = true
     const load = () =>
       void rpc('library.folderTarget', { ref })
-        .then((t) => live && t && setTarget({ key, t }))
+        .then((info) => live && info && setTarget({ key, info }))
         .catch(logged('goto.breadcrumb'))
     load()
     const off = onEvent('library.changed', load)
@@ -38,7 +38,7 @@ export function Breadcrumb() {
     }
   }, [refKind, refId])
 
-  const crumbs = target && target.key === refKey ? target.t : null
+  const crumbs = target && target.key === refKey ? target.info : null
   const title = queryLabel ?? nav.label
   return (
     <div className="no-drag mx-2 flex min-w-0 flex-1 items-center text-[13px]" title={crumbs?.path ?? title}>

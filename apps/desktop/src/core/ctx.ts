@@ -61,8 +61,8 @@ type HookMap = {
   'photos.removed': { ids: number[] }
   /** User-state changed (rating/label/tags...) — used by XMP sync. */
   'photos.userChanged': { ids: number[] }
-  /** A setting changed. */
-  'settings.changed': { key: string; value: unknown }
+  /** A setting changed (`prev`: its value before). */
+  'settings.changed': { key: string; value: unknown; prev: unknown }
   /** Catalog-wide maintenance tick (every ~60 s while idle). */
   'idle.tick': Record<string, never>
 }

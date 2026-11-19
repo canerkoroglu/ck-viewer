@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Sparkles, X } from 'lucide-react'
 import type { AiDescriptionDTO } from '@shared/contract/llm'
+import { t } from '@shared/i18n'
 import type { InspectorProps } from '../types'
 import { onEvent, rpc } from '../../lib/rpc'
 import { reportError, toastError } from '../../lib/report'
@@ -37,17 +38,17 @@ export function AiDescriptionPanel({ detail, count }: InspectorProps) {
   const use = async (d: AiDescriptionDTO) => {
     try {
       const r = await rpc('llm.useDescription', { id: d.id })
-      useApp.getState().toast(r.label, 'success', { label: 'Undo', run: () => void undoAction() })
+      useApp.getState().toast(r.label, 'success', { label: t('common.undo'), run: () => void undoAction() })
     } catch (e) {
       toastError(e, 'llm.useDescription')
     }
   }
 
   return (
-    <Section title="AI Description">
+    <Section title={t('llm.description.title')}>
       {items.length === 0 && (
         <Button size="sm" onClick={() => openRunSheet('describe', { include: [detail.id] })}>
-          <Sparkles size={12} /> Describe This Photo…
+          <Sparkles size={12} /> {t('llm.description.describeThis')}
         </Button>
       )}
       <div className="space-y-2">
@@ -57,14 +58,23 @@ export function AiDescriptionPanel({ detail, count }: InspectorProps) {
               <Sparkles size={11} className="text-accent" />
               <span
                 className="min-w-0 flex-1 truncate"
-                title={`${d.modelId}${d.modelVersion ? ` (${d.modelVersion})` : ''} via ${d.providerName ?? 'removed provider'} · ${d.origin} · confidence: ${d.confidence === null ? 'not reported by provider' : `${Math.round(d.confidence * 100)}%`} · ${new Date(d.createdAt).toLocaleString()}`}
+                title={t('llm.description.meta', {
+                  model: d.modelId,
+                  hasVersion: d.modelVersion ? 'yes' : 'no',
+                  version: d.modelVersion,
+                  provider: d.providerName ?? t('llm.removedProvider'),
+                  origin: d.origin,
+                  confidence:
+                    d.confidence === null ? t('llm.description.confidenceUnknown') : t('llm.description.confidence', { pct: Math.round(d.confidence * 100) }),
+                  date: new Date(d.createdAt).toLocaleString()
+                })}
               >
-                {d.kind === 'detailed' ? 'Detailed' : 'Caption'} · {d.modelId}
-                {d.providerName ? ` · ${d.providerName}` : ''} · {d.origin === 'cloud' ? 'cloud' : 'local'}
+                {t(d.kind === 'detailed' ? 'llm.description.detailed' : 'llm.description.caption')} · {d.modelId}
+                {d.providerName ? ` · ${d.providerName}` : ''} · {t(d.origin === 'cloud' ? 'llm.origin.cloud' : 'llm.origin.local')}
               </span>
-              {d.status === 'accepted' && <Check size={11} className="text-ok" aria-label="Used as caption" />}
+              {d.status === 'accepted' && <Check size={11} className="text-ok" aria-label={t('llm.description.usedAsCaption')} />}
               <IconButton
-                label="Dismiss"
+                label={t('llm.description.dismiss')}
                 onClick={() => void rpc('llm.rejectDescription', { id: d.id }).catch((e: unknown) => toastError(e, 'llm.rejectDescription'))}
               >
                 <X size={11} />
@@ -73,7 +83,7 @@ export function AiDescriptionPanel({ detail, count }: InspectorProps) {
             <p className="text-[12px] leading-snug">{d.text}</p>
             {d.status !== 'accepted' && detail.caption !== d.text && (
               <Button size="sm" className="mt-1.5" onClick={() => void use(d)}>
-                Use as Caption
+                {t('llm.description.useAsCaption')}
               </Button>
             )}
           </div>
@@ -81,7 +91,7 @@ export function AiDescriptionPanel({ detail, count }: InspectorProps) {
       </div>
       {items.length > 0 && hasProviders && (
         <button className="mt-2 text-[11px] text-accent hover:underline" onClick={() => openRunSheet('describe', { include: [detail.id] })}>
-          Describe again…
+          {t('llm.description.describeAgain')}
         </button>
       )}
     </Section>

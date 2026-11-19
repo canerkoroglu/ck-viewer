@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react'
 import { HEADING, cx } from '../../components/ui'
 import { native } from '../../lib/rpc'
+import type { RichTag } from '../../lib/rich'
 
 /** Layout primitives for settings panels (label + help on the left, control on the right). */
 
@@ -98,3 +99,8 @@ export function ExternalLink({ href, children }: { href: string; children: React
     </a>
   )
 }
+
+/** Rich-text tag renderer for `rich()`: wraps the tag content (`<link>…</link>`) in an `ExternalLink` to `href`. */
+export const externalLink =
+  (href: string): RichTag =>
+  (chunks) => <ExternalLink href={href}>{chunks}</ExternalLink>

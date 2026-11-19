@@ -15,18 +15,22 @@ import { loadXmpState } from './state'
  * the sidecar until the user resolves it.
  */
 
-/** cat_base label marker: label names changed, the next write rewrites the label (RATE-02). */
-const RELABEL = '#relabel'
+/**
+ * cat_base marker (RATE-02): label names changed; holds the name the sidecar label had under the old names. The next
+ * write rewrites the label with the new name while the sidecar still holds that name (otherwise the normal merge runs).
+ */
+type CatBase = Owned & { relabel?: string }
 
-/** Labelled photos whose sidecar label must be rewritten after a label-name change. Returns their ids. */
-export function markRelabel(): number[] {
-  const ids = core.sql.col(
-    `SELECT s.photo_id FROM xmp_state s JOIN photos p ON p.id = s.photo_id WHERE p.color_label IS NOT NULL AND s.cat_base IS NOT NULL AND s.file_base IS NOT NULL`
+/** Labelled photos whose sidecar label must be rewritten after a label-name change (`prev`: the old names). */
+export function markRelabel(prev: Record<string, string>): number[] {
+  const rows = core.sql.all<{ photo_id: number; label: string | null }>(
+    `SELECT s.photo_id, json_extract(s.file_base, '$.label') label FROM xmp_state s JOIN photos p ON p.id = s.photo_id
+     WHERE p.color_label IS NOT NULL AND s.cat_base IS NOT NULL AND s.file_base IS NOT NULL`
   )
-  core.sql
-    .q(`UPDATE xmp_state SET cat_base = json_set(cat_base, '$.label', ?) WHERE photo_id IN (SELECT value FROM json_each(?))`)
-    .run(RELABEL, JSON.stringify(ids))
-  return ids
+  // Renamed twice before a write: the sidecar still holds the first old name.
+  const q = core.sql.q(`UPDATE xmp_state SET cat_base = json_set(cat_base, '$.relabel', COALESCE(json_extract(cat_base, '$.relabel'), ?)) WHERE photo_id = ?`)
+  for (const r of rows) q.run(r.label ? (prev[r.label] ?? r.label) : '', r.photo_id)
+  return rows.map((r) => r.photo_id)
 }
 
 const COLOR_LABELS = ['red', 'yellow', 'green', 'blue', 'purple']
@@ -265,19 +269,28 @@ export function reconcile(photoId: number, file: Owned, mode: 'read' | 'write', 
   if (!cat) return null
   const dirty = !!core.sql.val('SELECT 1 FROM photos WHERE id = ? AND xmp_synced_rev < user_rev', photoId)
   const pending = conflictsOf(photoId)
-  const known = st.fileBase && st.catBase ? { file: st.fileBase, cat: st.catBase } : null
+  const known = st.fileBase && st.catBase ? { file: st.fileBase, cat: st.catBase as CatBase } : null
   const fileBase = { ...file }
-  const catBase = { ...cat }
+  const catBase: CatBase = { ...cat }
   const out: ReconcileResult = { write: new Set(), fileBase, catBase, adopted: false, conflicts: 0 }
   for (const f of OWNED_FIELDS) {
     const fv = file[f]
     const cv = cat[f]
-    if (f === 'label' && known?.cat.label === RELABEL) {
-      // Label names changed (RATE-02): rewrite the label with the new name.
+    const relabel = f === 'label' && !pending.has(f) ? known?.cat.relabel : undefined
+    // Label names changed (RATE-02) and the sidecar still holds the last reconciled label: rewrite it with the new name.
+    if (
+      known &&
+      relabel !== undefined &&
+      (sameValue(fv, known.file.label) || (typeof fv === 'string' && fv.trim().toLowerCase() === relabel.trim().toLowerCase()))
+    ) {
       if (mode === 'write') {
         out.write.add(f)
         fileBase[f] = cv
-      } else catBase[f] = RELABEL
+      } else {
+        fileBase[f] = known.file.label
+        catBase[f] = known.cat.label
+        catBase.relabel = relabel
+      }
       continue
     }
     if (sameValue(fv, cv)) {
@@ -295,8 +308,9 @@ export function reconcile(photoId: number, file: Owned, mode: 'read' | 'write', 
       fileChanged = !sameValue(fv, known.file[f])
       catChanged = !sameValue(cv, known.cat[f])
     } else if (mode === 'read') {
-      // First read with merge tracking: the values now are the base, except unsynced CK edits, which stay pending.
-      fileChanged = false
+      // First read with merge tracking: the values now are the base. A differing field with an unsynced CK edit may
+      // have been changed by either side; which one is unknown, so it is a conflict.
+      fileChanged = dirty
       catChanged = dirty
     } else {
       fileChanged = !seen && !isEmpty(fv)

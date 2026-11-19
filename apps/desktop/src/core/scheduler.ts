@@ -468,13 +468,15 @@ export function startJob(kind: string, opts: JobOptions): JobHandle {
 
 /**
  * Cancel a job. Tasks: queued work is dropped (it is queued again at the next launch or when the photos change) and
- * in-flight batches are aborted. External jobs stop at their next checkpoint.
+ * in-flight batches are aborted. External jobs stop at their next checkpoint, and a pause on their kind is lifted (else
+ * the next job of that kind would start paused, also after a restart).
  */
 export function cancelJob(kind: string): void {
   const ext = externalJobs.get(kind)
   if (ext) {
     if (!ext.cancellable) throw new RpcError('VALIDATION', `${ext.progress.label} can't be cancelled`)
     ext.ac.abort()
+    if (pausedKinds.delete(kind)) savePause(kind, false)
     for (const w of ext.wake.splice(0)) w()
     publish()
     return

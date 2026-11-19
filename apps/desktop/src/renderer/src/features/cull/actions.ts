@@ -1,4 +1,5 @@
 import type { Source } from '@shared/query'
+import { t } from '@shared/i18n'
 import { rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { selectedIds } from '../../lib/actions'
@@ -15,14 +16,14 @@ const SNAPSHOT_MAX = 100000
 export async function startCull(stackId?: number): Promise<void> {
   const st = useApp.getState()
   try {
-    if (stackId !== undefined) return st.go({ view: 'cull', source: { kind: 'stack', id: stackId }, label: 'Culling stack' })
+    if (stackId !== undefined) return st.go({ view: 'cull', source: { kind: 'stack', id: stackId }, label: t('cull.navStack') })
     let source: Source = st.nav.source
     let label = st.queryLabel ?? st.nav.label
     const n = selectionCount(st)
     if (n >= 2) {
       const ids = await selectedIds(SNAPSHOT_MAX)
-      source = { kind: 'ids', ids, label: `${ids.length} selected` }
-      label = `${ids.length} selected`
+      source = { kind: 'ids', ids, label: t('common.selected', { count: ids.length }) }
+      label = t('common.selected', { count: ids.length })
     } else if (st.queryId && st.total > 0 && st.total <= SNAPSHOT_MAX && st.nav.source.kind !== 'ids' && st.nav.source.kind !== 'stack') {
       const ids = await rpc('query.ids', { queryId: st.queryId })
       source = { kind: 'ids', ids, label }

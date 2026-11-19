@@ -7,6 +7,8 @@ import { core } from '../src/core/ctx'
 import { Sql, loadMigrations, migrate } from '../src/core/db'
 import { compileRule } from '../src/core/rules-sql'
 import { handlers } from '../src/core/features/labels'
+import { handlers as photoHandlers } from '../src/core/features/photo'
+import { SETTINGS_SCHEMA } from '@shared/contract'
 import { tilesFor } from '../src/core/tiles'
 import { undo } from '../src/core/undo'
 
@@ -56,5 +58,27 @@ describe('custom labels', () => {
     await handlers['labels.delete']!({ id: client.id }, ctx)
     expect(count({ field: 'custom_label', cmp: 'not_null', value: null })).toBe(0)
     expect((await handlers['labels.list']!({}, ctx)).map((l) => l.name)).toEqual(['To print'])
+  })
+})
+
+describe('colour label names (RATE-02) and text edits (META-04)', () => {
+  it('rejects colour label names that differ only in case', () => {
+    const names = { red: 'Red', yellow: 'Yellow', green: 'Green', blue: 'Blue', purple: 'Purple' }
+    expect(SETTINGS_SCHEMA['metadata.labelNames'].safeParse(names).success).toBe(true)
+    expect(SETTINGS_SCHEMA['metadata.labelNames'].safeParse({ ...names, purple: ' blue' }).success).toBe(false)
+  })
+
+  it('undoes a multi-field text edit with one undo', async () => {
+    const text = () => db.prepare('SELECT title, caption FROM photos WHERE id IN (1, 2) ORDER BY id').all()
+    await photoHandlers['photo.setText']!({ sel: { include: [1, 2] }, title: 'T', caption: 'C' }, ctx)
+    expect(text()).toEqual([
+      { title: 'T', caption: 'C' },
+      { title: 'T', caption: 'C' }
+    ])
+    await undo()
+    expect(text()).toEqual([
+      { title: null, caption: null },
+      { title: null, caption: null }
+    ])
   })
 })

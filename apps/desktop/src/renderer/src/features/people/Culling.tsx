@@ -131,8 +131,8 @@ export function CullingView() {
   // Focus data for the visible window (plus neighbours so burst groups span the edges).
   const ids: number[] = []
   for (let i = Math.max(0, first - 8); i <= Math.min(total - 1, last + 8); i++) {
-    const t = tiles.get(i)
-    if (t) ids.push(t.id)
+    const tile = tiles.get(i)
+    if (tile) ids.push(tile.id)
   }
   const key = ids.join(',')
   const [rev, setRev] = useState(0)
@@ -141,7 +141,7 @@ export function CullingView() {
     if (!key) return
     const wanted = key.split(',').map(Number)
     let alive = true
-    const t = window.setTimeout(
+    const timer = window.setTimeout(
       () =>
         void rpc('people.focus', { ids: wanted })
           .then((rows) => {
@@ -157,7 +157,7 @@ export function CullingView() {
     )
     return () => {
       alive = false
-      clearTimeout(t)
+      clearTimeout(timer)
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- `rev` (people.changed) only triggers a refetch of the same window
   }, [key, rev])
@@ -165,8 +165,8 @@ export function CullingView() {
   useEffect(() => {
     const st = useApp.getState()
     if (st.focusId === null && total) {
-      const t = tiles.get(0)
-      if (t) st.select(t.id, 0, 'single')
+      const tile = tiles.get(0)
+      if (tile) st.select(tile.id, 0, 'single')
     }
   })
 
@@ -176,9 +176,9 @@ export function CullingView() {
       const st = useApp.getState()
       const i = Math.max(0, Math.min(st.total - 1, st.focusIndex + d))
       tiles.ensure(i - 20, i + 20)
-      const t = tiles.get(i)
-      if (!t) return
-      st.select(t.id, i, 'single')
+      const tile = tiles.get(i)
+      if (!tile) return
+      st.select(tile.id, i, 'single')
       virt.scrollToIndex(i, { align: 'auto' })
     }
     const onKey = (e: KeyboardEvent) => {
@@ -204,10 +204,10 @@ export function CullingView() {
       <div ref={ref} className="min-h-0 flex-1 overflow-y-auto" role="list" aria-label={t('people.culling.list')}>
         <div style={{ height: virt.getTotalSize(), position: 'relative' }}>
           {items.map((it) => {
-            const t = tiles.get(it.index)
+            const tile = tiles.get(it.index)
             return (
               <div key={it.key} role="listitem" style={{ position: 'absolute', top: it.start, left: 0, right: 0, height: ROW }}>
-                <Row index={it.index} data={t ? info.get(t.id) : undefined} focused={it.index === focusIndex} />
+                <Row index={it.index} data={tile ? info.get(tile.id) : undefined} focused={it.index === focusIndex} />
               </div>
             )
           })}

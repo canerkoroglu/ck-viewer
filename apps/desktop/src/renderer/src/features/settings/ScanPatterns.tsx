@@ -1,15 +1,22 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { SETTINGS_SCHEMA } from '@shared/contract/settings'
+import type { GlobProblem } from '@shared/glob'
 import { Button } from '../../components/ui'
 import { Field, Group } from './parts'
 import { setSetting, useSettings } from './useSettings'
-import { t, tRich } from '@shared/i18n'
+import { t } from '@shared/i18n'
+import { code, rich } from '../../lib/rich'
+import { firstPatternProblem, patternLines, sameList } from './scan-patterns'
 
 /** Settings › Library › Scanning: include/exclude glob patterns for the scanner and watchers (LIB-02). */
 
 const DEFAULT_EXCLUDE = SETTINGS_SCHEMA['library.exclude'].parse(undefined)
 
-const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i])
+const PROBLEM_KEY = {
+  range: 'settings.scan.invalidRange',
+  brace: 'settings.scan.invalidBrace',
+  tooMany: 'settings.scan.invalidTooMany'
+} as const satisfies Record<GlobProblem, string>
 
 function PatternList({
   label,
@@ -27,11 +34,14 @@ function PatternList({
   onReset?: () => void
 }) {
   const [text, setText] = useState(value?.join('\n') ?? '')
-  // Follow saved changes (load, reset to defaults); edits are saved on blur.
+  const [error, setError] = useState<string | null>(null)
+  // Follow saved changes (load, reset to defaults); edits are saved on blur. Compared by value (sameList), so another
+  // field's save, which republishes every setting, doesn't wipe text typed here meanwhile.
   const [shown, setShown] = useState(value)
-  if (value !== shown) {
+  if (!sameList(value ?? [], shown ?? [])) {
     setShown(value)
     setText(value?.join('\n') ?? '')
+    setError(null)
   }
   return (
     <div className="px-4 py-3">
@@ -53,20 +63,25 @@ function PatternList({
         placeholder={placeholder}
         spellCheck={false}
         rows={Math.min(12, Math.max(3, text.split('\n').length + 1))}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value)
+          setError(null)
+        }}
         onBlur={() => {
-          const list = [
-            ...new Set(
-              text
-                .split('\n')
-                .map((l) => l.trim())
-                .filter(Boolean)
-            )
-          ]
+          const problem = firstPatternProblem(text)
+          setError(problem && t(PROBLEM_KEY[problem.problem], { line: problem.line, pattern: problem.pattern }))
+          if (problem) return
+          const list = patternLines(text)
           if (value && !sameList(list, value)) onSave(list)
         }}
+        aria-invalid={!!error}
         className="mt-2 w-full resize-y rounded-md border border-line bg-bg px-2 py-1 font-mono text-[12px] text-fg placeholder:text-faint outline-none focus:border-accent"
       />
+      {error && (
+        <div role="alert" className="mt-1 text-[12px] text-warn">
+          {error}
+        </div>
+      )}
     </div>
   )
 }
@@ -76,10 +91,7 @@ export function ScanPatterns() {
   const exclude = s?.['library.exclude']
   return (
     <Group title={t('settings.scan.title')}>
-      <Field
-        label={t('settings.scan.patterns')}
-        description={<>{tRich<ReactNode>('settings.scan.patternsDesc', { code: (c) => <code key={String(c)}>{c}</code> })}</>}
-      />
+      <Field label={t('settings.scan.patterns')} description={<>{rich('settings.scan.patternsDesc', { code })}</>} />
       <PatternList
         label={t('settings.scan.exclude')}
         description={t('settings.scan.excludeDesc')}

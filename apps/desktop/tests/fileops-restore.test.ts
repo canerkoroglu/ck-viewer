@@ -82,7 +82,7 @@ describe('catalog restore on next start', () => {
     addPhoto(db, 'a')
     db.close()
     const newer = new Database(join(backupDir, 'catalog-newer.sqlite'))
-    newer.exec('CREATE TABLE photos (id INTEGER PRIMARY KEY, uuid TEXT)')
+    newer.exec('CREATE TABLE photos (id INTEGER PRIMARY KEY, uuid TEXT); CREATE TABLE processing_state (task TEXT, photo_id INTEGER)')
     newer.pragma(`user_version = ${latest + 1}`)
     newer.close()
     writeFileSync(join(catalogDir, RESTORE_MARKER), JSON.stringify({ file: 'catalog-newer.sqlite', requestedAt: 1 }))
@@ -90,6 +90,32 @@ describe('catalog restore on next start', () => {
     expect(r?.ok).toBe(false)
     expect(r?.error).toMatch(/newer/)
     expect(photos(join(catalogDir, 'catalog.sqlite'))).toEqual(['a'])
+    expect(readdirSync(backupDir).some((n) => n.startsWith('catalog-before-restore'))).toBe(false)
+  })
+
+  it('refuses a database without a schema version or without CK tables', () => {
+    const db = catalog()
+    addPhoto(db, 'a')
+    db.close()
+    const other = (name: string, ddl: string, version: number) => {
+      const o = new Database(join(backupDir, name))
+      o.exec(ddl)
+      o.pragma(`user_version = ${version}`)
+      o.close()
+    }
+    // Another app's database that happens to have a `photos` table (and even CK's other table name) at version 0.
+    other('catalog-v0.sqlite', 'CREATE TABLE photos (id INTEGER PRIMARY KEY, uuid TEXT); CREATE TABLE processing_state (task TEXT)', 0)
+    other('catalog-foreign.sqlite', 'CREATE TABLE photos (id INTEGER PRIMARY KEY, uuid TEXT)', 3)
+    for (const [file, error] of [
+      ['catalog-v0.sqlite', /no schema version/],
+      ['catalog-foreign.sqlite', /not a CK Viewer catalog/]
+    ] as const) {
+      writeFileSync(join(catalogDir, RESTORE_MARKER), JSON.stringify({ file, requestedAt: 1 }))
+      const r = applyPendingRestore(catalogDir, backupDir, latest, join(root, 'cache'))
+      expect(r?.ok).toBe(false)
+      expect(r?.error).toMatch(error)
+      expect(photos(join(catalogDir, 'catalog.sqlite'))).toEqual(['a'])
+    }
     expect(readdirSync(backupDir).some((n) => n.startsWith('catalog-before-restore'))).toBe(false)
   })
 })

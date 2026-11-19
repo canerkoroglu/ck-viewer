@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Layers, Play, ZoomIn } from 'lucide-react'
+import { t as tr, type MessageKey } from '@shared/i18n'
 import type { TileDTO } from '@shared/types'
 import { thumbUrl } from '../../lib/thumb'
 import { fmtTaken } from '../../lib/format'
@@ -9,12 +10,12 @@ import { startCull } from './actions'
 import { detailOf, focusOne, useAsync } from './data'
 import { containPoint, zoomTarget, type Point } from './focus'
 import type { Mark } from './logic'
-import { STACK_LABEL } from './stacks'
+import { stackLabel } from './stacks'
 
-const MARK_STYLE: Record<Mark, { label: string; cls: string }> = {
-  pick: { label: 'Pick', cls: 'bg-ok text-white' },
-  reject: { label: 'Reject', cls: 'bg-err text-white' },
-  skip: { label: 'Skipped', cls: 'bg-elev text-muted' }
+const MARK_STYLE: Record<Mark, { label: MessageKey; cls: string }> = {
+  pick: { label: 'cull.stage.mark.pick', cls: 'bg-ok text-white' },
+  reject: { label: 'cull.stage.mark.reject', cls: 'bg-err text-white' },
+  skip: { label: 'cull.stage.mark.skip', cls: 'bg-elev text-muted' }
 }
 
 /** The current photo: fit view (click zooms to 100 % there) or a draggable 100 % view, with marks and info. */
@@ -99,7 +100,7 @@ export function Stage({
               draggable={false}
               onLoad={() => setLoaded(fit)}
               onClick={onFitClick}
-              title="Click to zoom to 100 % here (Z)"
+              title={tr('cull.stage.zoomHint')}
               className={cx(
                 'absolute inset-0 h-full w-full cursor-zoom-in object-contain p-3 transition-opacity duration-100',
                 loaded === fit ? 'opacity-100' : 'opacity-0'
@@ -110,7 +111,9 @@ export function Stage({
       )}
       <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
         {mark && (
-          <span className={cx('rounded px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide', MARK_STYLE[mark].cls)}>{MARK_STYLE[mark].label}</span>
+          <span className={cx('rounded px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide', MARK_STYLE[mark].cls)}>
+            {tr(MARK_STYLE[mark].label)}
+          </span>
         )}
         {t?.flag && t.flag !== mark && (
           <span className={cx('rounded px-2 py-0.5 text-[11px] font-semibold uppercase', t.flag === 'pick' ? 'bg-ok/60 text-white' : 'bg-err/60 text-white')}>
@@ -119,12 +122,12 @@ export function Stage({
         )}
         {d?.mt === 'video' && (
           <span className="flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white">
-            <Play size={10} fill="white" /> Video
+            <Play size={10} fill="white" /> {tr('cull.stage.video')}
           </span>
         )}
         {zoom && (
           <span className="flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white">
-            <ZoomIn size={11} /> 100 %
+            <ZoomIn size={11} /> {tr('cull.stage.zoomed')}
           </span>
         )}
       </div>
@@ -138,9 +141,9 @@ export function Stage({
         <button
           className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded bg-black/70 px-2 py-1 text-[11px] text-white hover:bg-black/90"
           onClick={() => void startCull(t.stackId)}
-          title="Review every photo of this stack"
+          title={tr('cull.stage.stackHint')}
         >
-          <Layers size={12} /> {STACK_LABEL[t.stackKind]} · {t.stackCount} — Cull this stack
+          <Layers size={12} /> {tr('cull.stage.cullStack', { label: stackLabel(t.stackKind), count: t.stackCount ?? 0 })}
         </button>
       )}
     </div>

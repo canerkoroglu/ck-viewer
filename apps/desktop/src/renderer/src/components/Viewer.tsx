@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { t } from '@shared/i18n'
 import { tiles, useTilesVersion } from '../lib/tiles'
 import { thumbUrl } from '../lib/thumb'
 import { native, rpc } from '../lib/rpc'
@@ -133,10 +134,10 @@ export function Viewer() {
     const near = (z: number) => zoom !== 'fit' && Math.abs(scale - z) < 0.001
     const r = await native('menu.popup', {
       items: [
-        { id: 'fit', label: 'Fit', type: 'checkbox', checked: zoom === 'fit', accelerator: 'CmdOrCtrl+0' },
-        { id: 'fill', label: 'Fill', type: 'checkbox', checked: near(fill) },
+        { id: 'fit', label: t('shell.viewer.fit'), type: 'checkbox', checked: zoom === 'fit', accelerator: 'CmdOrCtrl+0' },
+        { id: 'fill', label: t('shell.viewer.fill'), type: 'checkbox', checked: near(fill) },
         { type: 'separator' },
-        ...ZOOM_PRESETS.map((z) => ({ id: String(z), label: `${z * 100}%`, type: 'checkbox' as const, checked: near(z) }))
+        ...ZOOM_PRESETS.map((z) => ({ id: String(z), label: t('shell.viewer.percent', { n: z * 100 }), type: 'checkbox' as const, checked: near(z) }))
       ]
     })
     const next: Zoom | null = r === 'fit' ? 'fit' : r === 'fill' ? fill : r ? Number(r) : null
@@ -210,14 +211,14 @@ export function Viewer() {
   const thumb = thumbUrl(tile.id, 640, tile.tv)
   const navClass = cx('absolute top-0 flex w-16 items-center justify-center text-white/0 hover:text-white/80', isVideo ? 'h-[calc(100%-56px)]' : 'h-full')
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-black text-white" role="dialog" aria-label="Viewer">
+    <div className="fixed inset-0 z-40 flex flex-col bg-black text-white" role="dialog" aria-label={t('shell.viewer.label')}>
       <ViewerToolbar
         name={tile.name}
         counter={stepCounter(steps, focusIndex, total)}
         badge={rawBadge(detail)}
         rating={detail?.rating ?? tile.rating}
         still={!isVideo}
-        zoomLabel={zoom === 'fit' ? 'Fit' : `${Math.round(scale * 100)}%`}
+        zoomLabel={zoom === 'fit' ? t('shell.viewer.fit') : t('shell.viewer.percent', { n: Math.round(scale * 100) })}
         onZoomPresets={() => void zoomPresets()}
         loupeZoom={loupeZoom}
         loupeOn={loupeOn}
@@ -245,7 +246,7 @@ export function Viewer() {
         onDoubleClick={() => !isVideo && view.toggleZoom()}
       >
         {isVideo && detail ? (
-          <VideoPlayer detail={detail} poster={thumb} autoPlay videoRef={videoRef} label={`${tile.name} (J/K/L shuttle, , and . frame step)`} />
+          <VideoPlayer detail={detail} poster={thumb} autoPlay videoRef={videoRef} label={t('shell.viewer.videoLabel', { name: tile.name })} />
         ) : (
           <StillImage
             rect={rect}
@@ -266,10 +267,10 @@ export function Viewer() {
           />
         )}
         {loupe && mouse && <Loupe mouse={mouse} rect={rect} nw={nw} nh={nh} zoom={loupeZoom} src={(hiReady && hiSrc) || (fitReady && fitSrc) || thumb} />}
-        <button aria-label="Previous" onClick={() => stepFocus(-1)} className={cx(navClass, 'left-0')}>
+        <button aria-label={t('shell.viewer.previous')} onClick={() => stepFocus(-1)} className={cx(navClass, 'left-0')}>
           <ChevronLeft size={32} />
         </button>
-        <button aria-label="Next" onClick={() => stepFocus(1)} className={cx(navClass, 'right-0')}>
+        <button aria-label={t('shell.viewer.next')} onClick={() => stepFocus(1)} className={cx(navClass, 'right-0')}>
           <ChevronRight size={32} />
         </button>
         {!isVideo && live.live && (

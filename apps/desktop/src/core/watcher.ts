@@ -22,6 +22,12 @@ const pending = new Map<number, Set<string>>()
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
 /** Last fallback rescan per unwatched root. */
 const lastPoll = new Map<number, number>()
+/** Per-root request counter: a subscription that resolves after a newer watch/unwatch request is dropped. */
+const gens = new Map<number, number>()
+/** Roots with a subscription in flight (→ its request generation). */
+const subscribing = new Map<number, number>()
+/** Roots being added, merged, relocated or removed (hold count): the root check leaves them alone. */
+const busy = new Map<number, number>()
 
 const CHECK_MS = 30_000
 const POLL_MS = 5 * 60_000
@@ -49,13 +55,41 @@ function relevant(rel: string): boolean {
   return (ext === 'xmp' || !!mediaTypeOf(ext)) && filter.takeFile(parts.join('/'), ext === 'xmp')
 }
 
+function nextGen(rootId: number): number {
+  const gen = (gens.get(rootId) ?? 0) + 1
+  gens.set(rootId, gen)
+  return gen
+}
+
+/**
+ * Keep the root check away from `ids` until the returned release runs (library.addRoot/removeRoot/relocateRoot:
+ * it must not re-subscribe, rescan or mark offline a root whose row is about to change).
+ */
+export function holdRoots(ids: number[]): () => void {
+  for (const id of ids) busy.set(id, (busy.get(id) ?? 0) + 1)
+  return () => {
+    for (const id of ids) {
+      const n = (busy.get(id) ?? 1) - 1
+      if (n) busy.set(id, n)
+      else busy.delete(id)
+    }
+  }
+}
+
+/** Subscribe to the root (replacing any subscription). Safe to call concurrently: the latest request wins. */
 export async function watchRoot(rootId: number, path: string): Promise<void> {
-  await unwatchRoot(rootId)
-  if (isNetworkPath(path)) return
+  const gen = nextGen(rootId)
+  const network = isNetworkPath(path)
+  // Registered synchronously, so the root check sees the request at once and doesn't start a second one.
+  if (!network) subscribing.set(rootId, gen)
   try {
+    await detach(rootId)
+    if (network || gens.get(rootId) !== gen) return
     const sub = await watcher.subscribe(
       path,
       (err, events) => {
+        // A superseded subscription (unsubscribe still settling) must not tear down or feed its replacement.
+        if (gens.get(rootId) !== gen) return
         if (err) {
           // Broken subscription (volume unmounted, FSEvents overflow): the root check takes over and re-subscribes.
           log.warn('watcher error; falling back to periodic rescan', { rootId, err: String(err) })
@@ -84,13 +118,23 @@ export async function watchRoot(rootId: number, path: string): Promise<void> {
       },
       { ignore: watcherIgnoreGlobs(setting('library.exclude')) }
     )
-    subs.set(rootId, sub)
+    const wanted = core.sql.val(`SELECT 1 FROM roots WHERE id = ? AND status = 'online' AND watch = 1 AND current_path = ?`, rootId, path)
+    // Superseded by a newer watch/unwatch, or the root was removed, moved or switched to unwatched meanwhile.
+    if (gens.get(rootId) !== gen || !wanted) await sub.unsubscribe().catch((err) => log.warn('unwatch failed', { rootId, err: String(err) }))
+    else subs.set(rootId, sub)
   } catch (err) {
     log.warn('watch failed; falling back to periodic rescan', { rootId, err: String(err) })
+  } finally {
+    if (subscribing.get(rootId) === gen) subscribing.delete(rootId)
   }
 }
 
 export async function unwatchRoot(rootId: number): Promise<void> {
+  nextGen(rootId)
+  await detach(rootId)
+}
+
+async function detach(rootId: number): Promise<void> {
   const s = subs.get(rootId)
   subs.delete(rootId)
   clearTimeout(timers.get(rootId))
@@ -119,36 +163,47 @@ interface CheckRootRow {
   watch: number
 }
 
+/** The root's row for the check, unless it is held by a library operation or no longer online/offline. */
+function checkRow(id: number): CheckRootRow | undefined {
+  if (busy.has(id)) return undefined
+  return core.sql.get<CheckRootRow>(`SELECT id, current_path, status, watch FROM roots WHERE id = ? AND status IN ('online', 'offline')`, id)
+}
+
 /** One pass of the root check: offline/online transitions, then fallback rescans of unwatched roots. */
 export async function checkRoots(now = Date.now()): Promise<void> {
   if (checking) return
   checking = true
   try {
-    const roots = core.sql.all<CheckRootRow>(`SELECT id, current_path, status, watch FROM roots WHERE status IN ('online', 'offline')`)
-    for (const r of roots) {
-      const ok = await reachable(r.current_path)
+    // Rows are re-read after every await: a root may be relocated, merged into a new parent or removed meanwhile.
+    for (const id of core.sql.col<number>(`SELECT id FROM roots WHERE status IN ('online', 'offline')`)) {
+      const probed = checkRow(id)?.current_path
+      if (probed === undefined) continue
+      const ok = await reachable(probed)
+      const r = checkRow(id)
+      if (!r || r.current_path !== probed) continue
       if (!ok) {
         if (r.status === 'online') {
-          log.info('library folder went offline', { rootId: r.id })
-          await unwatchRoot(r.id)
-          setRootStatus(r.id, 'offline')
+          log.info('library folder went offline', { rootId: id })
+          await unwatchRoot(id)
+          setRootStatus(id, 'offline')
           core.emit('library.changed', {})
         }
         continue
       }
       if (r.status === 'offline') {
-        log.info('library folder is back online', { rootId: r.id })
-        lastPoll.set(r.id, now)
-        await scanRoot(r.id).catch((err) => log.warn('rescan of returning folder failed', String(err)))
-        if (r.watch) await watchRoot(r.id, r.current_path)
+        log.info('library folder is back online', { rootId: id })
+        lastPoll.set(id, now)
+        await scanRoot(id).catch((err) => log.warn('rescan of returning folder failed', String(err)))
+        const back = checkRow(id)
+        if (back?.watch && back.current_path === probed) await watchRoot(id, probed)
         continue
       }
-      if (!r.watch || subs.has(r.id)) continue
+      if (!r.watch || subs.has(id) || subscribing.has(id)) continue
       // Watching wanted but impossible or broken: retry the subscription, rescan every POLL_MS meanwhile.
-      if (!isNetworkPath(r.current_path)) await watchRoot(r.id, r.current_path)
-      if (now - (lastPoll.get(r.id) ?? 0) < POLL_MS) continue
-      lastPoll.set(r.id, now)
-      await scanRoot(r.id).catch((err) => log.warn('periodic rescan failed', String(err)))
+      if (!isNetworkPath(probed)) await watchRoot(id, probed)
+      if (now - (lastPoll.get(id) ?? 0) < POLL_MS || checkRow(id)?.current_path !== probed) continue
+      lastPoll.set(id, now)
+      await scanRoot(id).catch((err) => log.warn('periodic rescan failed', String(err)))
     }
   } finally {
     checking = false

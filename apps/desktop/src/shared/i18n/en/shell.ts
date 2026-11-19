@@ -268,6 +268,7 @@ export const shell = {
     clear: 'Clear filters'
   },
   viewer: {
+    label: 'Viewer',
     fit: 'Fit',
     fill: 'Fill',
     percent: '{n}%',

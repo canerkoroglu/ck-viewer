@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { Source } from '@shared/query'
+import { t } from '@shared/i18n'
 import { fmtCount } from '../lib/format'
 import { useApp, type View } from '../stores/app'
 import { HEADING, cx } from './ui'
@@ -162,7 +163,7 @@ export function SidebarItem({
           <button
             data-expander
             tabIndex={-1}
-            aria-label={expander.open ? 'Collapse' : 'Expand'}
+            aria-label={expander.open ? t('shell.sidebar.collapse') : t('shell.sidebar.expand')}
             onClick={(e) => {
               e.stopPropagation()
               expander.toggle()

@@ -17,11 +17,11 @@ async function storeSaved(list: SavedSearch[]): Promise<void> {
 }
 
 /** Browse a target: navigation resets search + filters, so they are applied after it. */
-export function openTarget(t: SearchTarget): void {
+export function openTarget(target: SearchTarget): void {
   const st = useApp.getState()
-  st.go({ view: 'browse', source: t.source, label: t.label })
-  st.setFilters(t.rules)
-  st.setSearch(t.text)
+  st.go({ view: 'browse', source: target.source, label: target.label })
+  st.setFilters(target.rules)
+  st.setSearch(target.text)
 }
 
 /** Resolve a reference now (relative rules use the current date / latest import) and open it. */
