@@ -103,11 +103,13 @@ export function tidyStem(s: string): string {
     .replace(/[\s._-]+$/, '')
 }
 
-export function renderStem(parts: Part[], c: NameContext): string {
+/** Token values joined with literals; `folders` keeps '/' (literal or from a date format) as a folder separator. */
+function render(parts: Part[], c: NameContext, folders: boolean): string {
+  const safe = (s: string, clean: (x: string) => string) => (folders ? s.split('/').map(clean).join('/') : clean(s))
   let out = ''
   for (const p of parts) {
     if ('lit' in p) {
-      out += p.lit.replace(BAD, '-')
+      out += safe(p.lit, (s) => s.replace(BAD, '-'))
       continue
     }
     switch (p.tok) {
@@ -115,10 +117,10 @@ export function renderStem(parts: Part[], c: NameContext): string {
         out += c.stem
         break
       case 'date':
-        out += c.taken === null ? '' : sanitizePart(formatDate(c.taken, p.arg || 'YYYY-MM-DD'))
+        out += c.taken === null ? '' : safe(formatDate(c.taken, p.arg || 'YYYY-MM-DD'), sanitizePart)
         break
       case 'time':
-        out += c.taken === null ? '' : sanitizePart(formatDate(c.taken, p.arg || 'HHmmss'))
+        out += c.taken === null ? '' : safe(formatDate(c.taken, p.arg || 'HHmmss'), sanitizePart)
         break
       case 'camera':
         out += sanitizePart(c.camera ?? '')
@@ -140,8 +142,24 @@ export function renderStem(parts: Part[], c: NameContext): string {
         break
     }
   }
-  const stem = truncateBytes(tidyStem(out.normalize('NFC')), MAX_STEM_BYTES)
+  return out.normalize('NFC')
+}
+
+export function renderStem(parts: Part[], c: NameContext): string {
+  const stem = truncateBytes(tidyStem(render(parts, c, false)), MAX_STEM_BYTES)
   return stem || c.stem
+}
+
+/**
+ * Folder path of an organize template (LIB-09), e.g. `{date:YYYY}/{date:YYYY-MM-DD}` or `{date:YYYY/MM}`: '/' separates
+ * folders, every segment is made safe like a file stem, and empty segments (a missing city…) are dropped. Segments
+ * can never be `.`/`..` (leading and trailing dots are trimmed), so the result stays inside the target folder.
+ */
+export function renderFolders(parts: Part[], c: NameContext): string[] {
+  return render(parts, c, true)
+    .split('/')
+    .map((s) => truncateBytes(tidyStem(s), MAX_STEM_BYTES))
+    .filter(Boolean)
 }
 
 export const joinName = (stem: string, ext: string) => (ext ? `${stem}.${ext}` : stem)

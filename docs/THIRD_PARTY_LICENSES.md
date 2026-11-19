@@ -74,7 +74,7 @@ Build-/test-only (not shipped): Vite, Rolldown, electron-vite, electron-builder,
 | fal **AuraFace-v1** (`glintr100.onnx` only; sha256 `a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60`) + our fp16/int8 conversions | Face embedding 512-d | Model catalog / offline bundle | Apache-2.0 | **Apache-2.0** | "Commercial dataset … from various sources" (unnamed) | ✅ (⚠️ undisclosed data; repo unmaintained since 2024-08) | ✅ (modified files marked per Apache §4) | Apache NOTICE; cite ArcFace. **Never** redistribute other files from that repo (its `scrfd_10g_bnkps.onnx` is byte-identical to InsightFace's NC file) | huggingface.co/fal/AuraFace-v1 |
 | Google **SigLIP 2** base patch16-224 (onnx-community export, q8/fp16) | Image–text embedding 768-d | Model catalog | Apache-2.0 | **Apache-2.0** | Google WebLI (not distributed) | ✅ | ✅ | Apache NOTICE | huggingface.co/google/siglip2-base-patch16-224 · huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX |
 | nomic-embed-vision v1.5 + nomic-embed-text v1.5 (alternative) | Image–text embedding 768-d | Model catalog (optional) | Apache-2.0 | **Apache-2.0** | Nomic | ✅ | ✅ | NOTICE | huggingface.co/nomic-ai/nomic-embed-vision-v1.5 |
-| Florence-2 base/large (Future) | Captions, OCR, regions | Model catalog | MIT | **MIT** | Microsoft FLD-5B | ✅ | ✅ | Notice | huggingface.co/microsoft/Florence-2-base |
+| Microsoft **Florence-2 base-ft** (onnx-community export: `vision_encoder_fp16`, `embed_tokens` / `encoder_model` / `decoder_model_merged` int8, `tokenizer.json`; SHA-256 pinned in `core/models.ts`) | Captions, OCR (AI-05 local, AI-06) | Model catalog | MIT | **MIT** | Microsoft FLD-5B | ✅ | ✅ | MIT notice | huggingface.co/microsoft/Florence-2-base-ft · huggingface.co/onnx-community/Florence-2-base-ft |
 | SmolVLM-256M-Instruct (Future) | Captions | Model catalog | Apache-2.0 | **Apache-2.0** | HF | ✅ | ✅ | NOTICE | huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct |
 | PP-OCRv5 via RapidOCR ONNX (Future) | OCR | Model catalog | Apache-2.0 | **Apache-2.0** (verify per exported repo) | Baidu | ✅ | ✅ | NOTICE | github.com/RapidAI/RapidOCR |
 | D-FINE (Objects365) / RT-DETR / RF-DETR Nano–Large (Future, optional) | Object detection | Model catalog | Apache-2.0 | **Apache-2.0** | COCO / Objects365 (dataset terms: research-oriented `UNVERIFIED` — counsel) | ✅ by grant | ✅ | NOTICE | huggingface.co/onnx-community |
@@ -149,6 +149,7 @@ ODbL note: shipping unmodified tiles as a Produced Work with attribution is the 
 - "Contains data from GeoNames (geonames.org), CC BY 4.0".
 - "Face detection: YuNet (OpenCV Zoo, MIT)"; "Face recognition: SFace (OpenCV Zoo, Apache-2.0)"; "AuraFace-v1 by fal (Apache-2.0)" when installed.
 - "Semantic search: SigLIP 2 by Google (Apache-2.0)" when installed.
+- "Captions and text recognition: Florence-2 by Microsoft (MIT)" when installed.
 - "Image processing by libvips via sharp"; "Metadata by ExifTool by Phil Harvey"; "Electron / Chromium" licenses page.
 - Full generated `THIRD_PARTY_NOTICES` (all packages, binaries, models, data) accessible offline.
 

@@ -9,8 +9,9 @@ import { MapView } from './MapView'
 import { MapsPanel } from './MapsPanel'
 import { LocationPanel, PlacesSection, cachedPlaces, removeLocation } from './Places'
 import { openSetLocation } from './SetLocationSheet'
+import { openGeotagGpx } from './GeotagGpxSheet'
 
-/** Map, places tree, location editing (GEO-02…06). */
+/** Map, places tree, location editing (GEO-02…06), geotagging from GPX track logs (GEO-09). */
 
 async function focusedLocation(): Promise<{ lat: number; lon: number } | null> {
   const id = useApp.getState().focusId
@@ -30,7 +31,8 @@ function init(): void {
               { id: 'geo:show', label: t('map.showOnMap') },
               { id: 'geo:clear', label: t('map.menu.removeLocation') }
             ]
-          : [])
+          : []),
+        { id: 'geo:gpx', label: t('map.menu.geotagGpx') }
       ]
     },
     async run(id) {
@@ -40,6 +42,7 @@ function init(): void {
       else if (id === 'geo:show' && loc)
         useApp.getState().go({ view: 'map', label: t('map.label.map'), params: { focus: { ...loc, zoom: 15 }, photoId: useApp.getState().focusId } })
       else if (id === 'geo:clear') await removeLocation()
+      else if (id === 'geo:gpx') await openGeotagGpx()
       return true
     }
   })

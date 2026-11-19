@@ -23,11 +23,21 @@ interface Coeffs {
   maxTaps: number
 }
 
-/** PIL `precompute_coeffs` for the triangle (bilinear) filter, support 1, widened by the downscale factor. */
-function coeffs(inSize: number, outSize: number): Coeffs {
+/** PIL resampling filters used by the models' image processors (PIL `Image.BILINEAR` = 2, `Image.BICUBIC` = 3). */
+export type ResizeFilter = 'bilinear' | 'bicubic'
+
+const FILTERS: Record<ResizeFilter, { support: number; fn: (x: number) => number }> = {
+  bilinear: { support: 1, fn: (x) => (x < 1 ? 1 - x : 0) },
+  // PIL bicubic (a = −0.5).
+  bicubic: { support: 2, fn: (x) => (x < 1 ? (1.5 * x - 2.5) * x * x + 1 : x < 2 ? ((x - 5) * x + 8) * x * -0.5 + 2 : 0) }
+}
+
+/** PIL `precompute_coeffs`: the filter's support widened by the downscale factor (antialiasing). */
+function coeffs(inSize: number, outSize: number, filter: ResizeFilter): Coeffs {
+  const f = FILTERS[filter]
   const scale = inSize / outSize
   const filterScale = Math.max(scale, 1)
-  const support = filterScale
+  const support = f.support * filterScale
   const maxTaps = Math.ceil(support) * 2 + 1
   const start = new Int32Array(outSize)
   const count = new Int32Array(outSize)
@@ -40,7 +50,7 @@ function coeffs(inSize: number, outSize: number): Coeffs {
     let total = 0
     for (let k = 0; k < n; k++) {
       const x = (k + lo - center + 0.5) / filterScale
-      const v = Math.abs(x) < 1 ? 1 - Math.abs(x) : 0
+      const v = f.fn(Math.abs(x))
       w[o * maxTaps + k] = v
       total += v
     }
@@ -53,10 +63,10 @@ function coeffs(inSize: number, outSize: number): Coeffs {
 
 const clamp8 = (v: number) => (v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v))
 
-/** Antialiased bilinear resize of packed RGB (horizontal pass then vertical, uint8 between passes, as PIL). */
-export function resizeRgb(src: Rgb, outW: number, outH: number): Rgb {
+/** Antialiased resize of packed RGB (horizontal pass then vertical, uint8 between passes, as PIL). */
+export function resizeRgb(src: Rgb, outW: number, outH: number, filter: ResizeFilter = 'bilinear'): Rgb {
   if (src.w === outW && src.h === outH) return src
-  const cx = coeffs(src.w, outW)
+  const cx = coeffs(src.w, outW, filter)
   const mid = new Uint8Array(outW * src.h * 3)
   for (let y = 0; y < src.h; y++) {
     const row = y * src.w * 3
@@ -80,7 +90,7 @@ export function resizeRgb(src: Rgb, outW: number, outH: number): Rgb {
       mid[d + 2] = clamp8(b)
     }
   }
-  const cy = coeffs(src.h, outH)
+  const cy = coeffs(src.h, outH, filter)
   const out = new Uint8Array(outW * outH * 3)
   for (let y = 0; y < outH; y++) {
     const s = cy.start[y]

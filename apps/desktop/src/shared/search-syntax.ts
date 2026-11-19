@@ -2,9 +2,10 @@ import type { RuleLeaf, RuleNode, RuleCmp } from './query'
 
 /**
  * Structured search syntax (SRCH-02):
- *   rating:>=4 tag:vacation person:"Alice" year:2025 camera:"X-T5" -tag:work label:red is:fav has:gps
+ *   rating:>=4 tag:vacation person:"Alice" year:2025 camera:"X-T5" -tag:work label:red is:fav has:gps has:text
  *   month:2024-07 date:2024-07-01..2024-07-14 iso:>3200 f:<2.8 lens:50mm type:raw ext:cr3 place:Italy
  *   city:Rome country:IT folder:… name:IMG_ size:>10mb mp:>20 album:"Trip" event:12 faces:>2
+ *   show:"Şebnem Ferah" cast:Ferah venue:"Küçük Çiftlik" (event details; Turkish- and diacritics-insensitive)
  * Remaining words become free text (FTS). Leading '-' (or `NOT`) negates a token. Unknown keys are kept as text.
  * Tokens are ANDed; `OR` between two tokens matches either (`person:Alice OR person:Bob`), and a comma list is an OR
  * within one key (`person:Alice,Bob`, `person:"Lee, Ann",Bob`). An explicit `AND` is accepted and ignored.
@@ -144,6 +145,18 @@ function keyed(key: string, raw: string): RuleLeaf | RuleNode | null {
       return { field: 'album', cmp: 'in', value: [Number.isFinite(num) && rest !== '' ? num : v] }
     case 'event':
       return Number.isFinite(num) ? { field: 'event', cmp: '=', value: num } : null
+    case 'show':
+    case 'performance':
+      return v.trim() ? { field: 'event_name', cmp: 'contains', value: v } : null
+    case 'cast':
+    case 'performer': {
+      const names = listOf(raw)
+      if (!names.length) return null
+      const rules: RuleLeaf[] = names.map((n) => ({ field: 'event_cast', cmp: 'contains', value: n }))
+      return rules.length === 1 ? rules[0] : { op: 'or', rules }
+    }
+    case 'venue':
+      return v.trim() ? { field: 'event_venue', cmp: 'contains', value: v } : null
     case 'is':
       if (v === 'fav' || v === 'favorite' || v === 'favourite') return { field: 'favorite', cmp: '=', value: true }
       if (v === 'pick' || v === 'picked') return { field: 'flag', cmp: '=', value: 'pick' }
@@ -160,10 +173,12 @@ function keyed(key: string, raw: string): RuleLeaf | RuleNode | null {
       if (v === 'gps' || v === 'location') return { field: 'has_gps', cmp: '=', value: true }
       if (v === 'faces' || v === 'face') return { field: 'has_faces', cmp: '=', value: true }
       if (v === 'unnamed') return { field: 'unnamed_faces', cmp: '=', value: true }
+      if (v === 'text' || v === 'ocr') return { field: 'has_text', cmp: '=', value: true }
       return null
     case 'no':
       if (v === 'gps' || v === 'location') return { field: 'has_gps', cmp: '=', value: false }
       if (v === 'faces') return { field: 'has_faces', cmp: '=', value: false }
+      if (v === 'text') return { field: 'has_text', cmp: '=', value: false }
       return null
   }
   return null

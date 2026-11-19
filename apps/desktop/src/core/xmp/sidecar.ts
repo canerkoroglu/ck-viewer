@@ -1,4 +1,5 @@
 import { extOf, mediaTypeOf, stemOf } from '@shared/formats'
+import { countryTags } from '@shared/event-details'
 
 /**
  * XMP sidecar naming (ADR-011) and the catalog → XMP field mapping (RATE-07, TAG-07, META-07).
@@ -36,6 +37,8 @@ export interface XmpState {
   gps?: { lat: number; lon: number; alt: number | null } | null
   /** Only when the date was set by the user (taken_source = 'user'). */
   taken: { local: number; offsetMin: number | null } | null
+  /** Event details shown in the photo (shared/event-details.ts); type and date are catalog-only. */
+  event: { name: string | null; cast: string[]; venue: string | null; city: string | null; country: string | null }
 }
 
 export type XmpValue = string | number | string[] | null
@@ -56,7 +59,12 @@ export const OWNED_XMP_KEYS = {
   caption: ['XMP-dc:Description'],
   creator: ['XMP-dc:Creator'],
   copyright: ['XMP-dc:Rights'],
-  keywords: ['XMP-dc:Subject', 'XMP-lr:HierarchicalSubject', 'XMP-digiKam:TagsList']
+  keywords: ['XMP-dc:Subject', 'XMP-lr:HierarchicalSubject', 'XMP-digiKam:TagsList'],
+  event_name: ['XMP-iptcExt:Event'],
+  event_cast: ['XMP-iptcExt:PersonInImage'],
+  event_venue: ['XMP-iptcCore:Location'],
+  event_city: ['XMP-photoshop:City'],
+  event_country: ['XMP-photoshop:Country', 'XMP-iptcCore:CountryCode']
 } as const
 
 /** 'YYYY:MM:DD HH:MM:SS[+HH:MM]' from the local-as-UTC timestamp convention. */
@@ -73,6 +81,7 @@ export function exifDate(local: number, offsetMin: number | null): string {
 export function buildXmpTags(s: XmpState, labelNames: LabelNames = DEFAULT_LABEL_NAMES): Record<string, XmpValue> {
   const rejected = s.flag === 'reject'
   const leaves = [...new Set(s.tags.map((t) => t[t.length - 1]))]
+  const country = countryTags(s.event.country)
   const out: Record<string, XmpValue> = {
     'XMP-xmp:Rating': rejected ? -1 : s.rating,
     'XMP-microsoft:RatingPercent': rejected ? 0 : (RATING_PERCENT[s.rating] ?? 0),
@@ -86,7 +95,13 @@ export function buildXmpTags(s: XmpState, labelNames: LabelNames = DEFAULT_LABEL
     'XMP-dc:Title': s.title,
     'XMP-dc:Description': s.caption,
     'XMP-dc:Creator': s.creator ? [s.creator] : null,
-    'XMP-dc:Rights': s.copyright
+    'XMP-dc:Rights': s.copyright,
+    'XMP-iptcExt:Event': s.event.name,
+    'XMP-iptcExt:PersonInImage': s.event.cast.length ? s.event.cast : null,
+    'XMP-iptcCore:Location': s.event.venue,
+    'XMP-photoshop:City': s.event.city,
+    'XMP-photoshop:Country': country.name,
+    'XMP-iptcCore:CountryCode': country.code
   }
   if (s.gps !== undefined) {
     out['XMP-exif:GPSLatitude'] = s.gps?.lat ?? null

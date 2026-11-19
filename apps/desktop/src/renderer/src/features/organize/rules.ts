@@ -1,4 +1,5 @@
 import type { MessageKey } from '@shared/i18n'
+import { EVENT_TYPES } from '@shared/event-details'
 import { RULE_CMPS, RULE_FIELDS, isLeaf, type RuleCmp, type RuleField, type RuleLeaf, type RuleNode, type RuleValue } from '@shared/query'
 
 /** Smart-album rule editing (pure): the field catalogue the editor offers, default values, group modes, normalisation. */
@@ -58,6 +59,7 @@ const G_CAMERA = 'organize.rules.group.camera'
 const G_FILE = 'organize.rules.group.file'
 const G_PLACES = 'organize.rules.group.placesPeople'
 const G_OTHER = 'organize.rules.group.other'
+const G_SHOWS = 'organize.rules.group.shows'
 
 export const FIELDS: FieldDef[] = [
   { field: 'rating', label: 'organize.rules.field.rating', kind: 'stars', cmps: NUM.filter((c) => c.cmp !== 'between'), group: G_RATING },
@@ -215,7 +217,39 @@ export const FIELDS: FieldDef[] = [
   { field: 'has_faces', label: 'organize.rules.field.hasFaces', kind: 'bool', cmps: BOOL, group: G_PLACES },
   { field: 'face_count', label: 'organize.rules.field.faceCount', kind: 'number', cmps: NUM, group: G_PLACES },
   { field: 'unnamed_faces', label: 'organize.rules.field.unnamedFaces', kind: 'bool', cmps: BOOL, group: G_PLACES },
+  {
+    field: 'event_type',
+    label: 'organize.rules.field.eventType',
+    kind: 'enum',
+    cmps: IS,
+    options: EVENT_TYPES.map((v) => ({ value: v, label: `shows.type.${v}` as const })),
+    group: G_SHOWS
+  },
+  { field: 'event_name', label: 'organize.rules.field.eventName', kind: 'text', cmps: TEXT, group: G_SHOWS },
+  {
+    field: 'event_cast',
+    label: 'organize.rules.field.eventCast',
+    kind: 'text',
+    cmps: [
+      { cmp: 'contains', label: 'organize.rules.cmp.contains' },
+      { cmp: 'has', label: 'organize.rules.cmp.includes' },
+      { cmp: 'not_has', label: 'organize.rules.cmp.doesNotInclude' },
+      { cmp: 'not_null', label: 'organize.rules.cmp.isSet' },
+      { cmp: 'is_null', label: 'organize.rules.cmp.isEmpty' }
+    ],
+    group: G_SHOWS
+  },
+  { field: 'event_venue', label: 'organize.rules.field.eventVenue', kind: 'text', cmps: TEXT, group: G_SHOWS },
+  { field: 'event_city', label: 'organize.rules.field.eventCity', kind: 'text', cmps: TEXT, group: G_SHOWS },
+  {
+    field: 'event_date',
+    label: 'organize.rules.field.eventDate',
+    kind: 'date',
+    cmps: [...DATE, { cmp: 'not_null', label: 'organize.rules.cmp.isSet' }, { cmp: 'is_null', label: 'organize.rules.cmp.isEmpty' }],
+    group: G_SHOWS
+  },
   { field: 'ai_label', label: 'organize.rules.field.aiLabel', kind: 'ai_label', cmps: [{ cmp: '=', label: 'organize.rules.cmp.is' }], group: G_OTHER },
+  { field: 'has_text', label: 'organize.rules.field.hasText', kind: 'bool', cmps: BOOL, group: G_OTHER },
   {
     field: 'text',
     label: 'organize.rules.field.text',

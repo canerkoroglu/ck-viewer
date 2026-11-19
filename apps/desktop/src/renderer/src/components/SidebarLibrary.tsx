@@ -28,6 +28,7 @@ import { addFolder } from '../lib/actions'
 import { fmtCount } from '../lib/format'
 import { useApp, type SidebarReveal } from '../stores/app'
 import { IconButton } from './ui'
+import { folderContextMenu, folderMenuItems, runFolderMenu } from './contextMenu'
 import { SidebarAction, SidebarItem, SidebarSection } from './SidebarItem'
 
 /** The shell's own sidebar sections: Library (built-in smart sources), Years and Folders (roots → folder tree). */
@@ -107,6 +108,11 @@ function FolderNode({ folder, depth }: { folder: FolderDTO; depth: number }) {
         depth={depth}
         source={{ kind: 'folder', id: folder.id, recursive: true }}
         expander={folder.hasChildren ? { open, toggle: () => setOpen(!open) } : null}
+        onContextMenu={() =>
+          void folderContextMenu({ kind: 'folder', id: folder.id, rootId: folder.rootId, name: folder.name }).catch((e: unknown) =>
+            toastError(e, 'sidebar.folderMenu')
+          )
+        }
       />
       {open && children?.map((c) => <FolderNode key={c.id} folder={c} depth={depth + 1} />)}
     </>
@@ -114,16 +120,20 @@ function FolderNode({ folder, depth }: { folder: FolderDTO; depth: number }) {
 }
 
 async function rootMenu(root: RootDTO): Promise<void> {
+  const target = { kind: 'root', id: root.id, name: root.name } as const
+  const extra = folderMenuItems(target)
   const r = await native('menu.popup', {
     items: [
       { id: 'rescan', label: t('shell.sidebar.rootMenu.rescan') },
       { id: 'reveal', label: t('shell.sidebar.rootMenu.watch'), type: 'checkbox', checked: root.watch },
       { id: 'faces', label: t('shell.sidebar.rootMenu.faces'), type: 'checkbox', checked: root.facesEnabled },
       { id: 'relocate', label: t('shell.sidebar.rootMenu.locate') },
+      ...(extra.length ? [{ type: 'separator' as const }, ...extra] : []),
       { type: 'separator' },
       { id: 'remove', label: t('shell.sidebar.rootMenu.remove') }
     ]
   })
+  if (r && runFolderMenu(r, target)) return
   if (r === 'rescan') await rpc('library.rescan', { rootId: root.id })
   if (r === 'reveal') await rpc('library.setRootOptions', { id: root.id, watch: !root.watch })
   if (r === 'faces') await rpc('library.setRootOptions', { id: root.id, facesEnabled: !root.facesEnabled })

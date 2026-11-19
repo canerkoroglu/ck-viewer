@@ -9,10 +9,10 @@ import { fmtBytes } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Button, IconButton, Input, cx } from '../../components/ui'
 import { Field, Select, fmtDate } from './form'
-import { undoRenameBatch } from './RenameSheet'
+import { undoFileBatch } from './undo'
 import { pushDevicePrefs } from './devicePrefs'
 
-/** Settings › Backups & File Operations (LIB-11 backups/restore, LIB-08 rename history with undo). */
+/** Settings › Backups & File Operations (LIB-11 backups/restore, LIB-08/LIB-09 rename and organize history with undo). */
 
 const KIND_LABEL: Record<BackupDTO['kind'], MessageKey> = {
   manual: 'fileops.backups.kind.manual',
@@ -285,7 +285,7 @@ export function BackupsSettings() {
                 </div>
               </div>
               {b.canUndo && (
-                <Button size="sm" onClick={() => void undoRenameBatch(b.id)}>
+                <Button size="sm" onClick={() => void undoFileBatch(b.id)}>
                   <Undo2 size={12} /> {t('common.undo')}
                 </Button>
               )}

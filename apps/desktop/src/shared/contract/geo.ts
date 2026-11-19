@@ -139,6 +139,75 @@ const packArea = {
 }
 const PackId = z.string().regex(/^p[a-z0-9]{4,24}$/)
 
+/** Why a photo got no position from the track logs (GEO-09). */
+export type GpxMissReason = 'noTime' | 'beforeTrack' | 'afterTrack' | 'gap' | 'hasLocation' | 'manual'
+export const GPX_MISS_REASONS: readonly GpxMissReason[] = ['beforeTrack', 'afterTrack', 'gap', 'noTime', 'hasLocation', 'manual']
+/** Matches at least this many apply as a job-center job (pause/cancel, progress). */
+export const GPX_JOB_MIN = 200
+
+export interface GpxFileDTO {
+  name: string
+  /** Points with coordinates / with a valid time. */
+  points: number
+  timed: number
+  segments: number
+  /** UTC ms of the first / last timed point. */
+  start: number | null
+  end: number | null
+  /** Why the file was not used (not GPX, unreadable, too large). */
+  error: string | null
+}
+
+/** Track logs loaded for geotagging; kept in Core under `id` until closed. */
+export interface GpxTrackDTO {
+  id: string
+  files: GpxFileDTO[]
+  /** Timed points used for matching. */
+  timed: number
+  start: number | null
+  end: number | null
+  /** Decimated polylines ([lon, lat] per point) for drawing the track. */
+  lines: [number, number][][]
+  /** [west, south, east, north] of all points. */
+  bounds: [number, number, number, number] | null
+}
+
+export const GpxOptionsSchema = z
+  .object({
+    /** Camera clock zone for photos without a stored offset: IANA name or `UTC±hh:mm`. */
+    zone: z.string().min(1).max(64),
+    /** Use the photo's own UTC offset (EXIF OffsetTime…) when it has one. */
+    useEmbeddedOffset: z.boolean().default(true),
+    /** Added to the camera clock (positive: the camera was behind the GPS time). At most ±7 days. */
+    clockOffsetSec: z.number().int().min(-604800).max(604800).default(0),
+    /** Largest time between trackpoints to interpolate across, and from a photo to the nearest point. */
+    maxGapSec: z.number().int().min(1).max(86400).default(300),
+    /** Replace camera / earlier GPX locations (skipped by default). */
+    replaceExisting: z.boolean().default(false),
+    /** With `replaceExisting`: locations set by hand too. */
+    replaceManual: z.boolean().default(false)
+  })
+  .strict()
+export type GpxOptions = z.infer<typeof GpxOptionsSchema>
+
+export interface GpxPreviewDTO {
+  total: number
+  matched: number
+  /** Of `matched`: positions between two trackpoints. */
+  interpolated: number
+  unmatched: Record<GpxMissReason, number>
+  /** Matched positions for the map (capped). */
+  points: { photoId: number; lat: number; lon: number }[]
+  /** Unmatched photos, earliest first (capped); `local` is the camera's wall-clock time (ms as if UTC). */
+  misses: { photoId: number; name: string; local: number | null; reason: GpxMissReason }[]
+  /** UTC range of the photo times after zone and clock offset, to compare with the track. */
+  photoStart: number | null
+  photoEnd: number | null
+}
+
+const GpxTrackId = z.string().regex(/^g[a-f0-9]{16}$/)
+const gpxRun = { trackId: GpxTrackId, selection: SelectionSchema, options: GpxOptionsSchema }
+
 export const geoMethods = {
   /** Clustered markers for the current spec (source + filters + search) within a viewport. */
   'geo.clusters': def<ClustersDTO>()(z.object({ spec: QuerySpecSchema, bbox: BBoxSchema, zoom: z.number().min(0).max(24) }).strict()),
@@ -177,5 +246,13 @@ export const geoMethods = {
   /** Download the missing resources of an interrupted pack. */
   'geo.packs.resume': def<MapPackDTO>()(z.object({ id: PackId }).strict()),
   'geo.packs.cancel': def<void>()(z.object({ id: PackId }).strict()),
-  'geo.packs.delete': def<void>()(z.object({ id: PackId }).strict())
+  'geo.packs.delete': def<void>()(z.object({ id: PackId }).strict()),
+  /** Read GPX files picked with `dialog.openFiles` (tokens); with `trackId`, add them to that loaded set. */
+  'geo.gpx.load': def<GpxTrackDTO>()(z.object({ tokens: z.array(z.string().min(1).max(64)).min(1).max(100), trackId: GpxTrackId.optional() }).strict()),
+  /** What applying would do: matched / unmatched counts with reasons, positions for the map. */
+  'geo.gpx.preview': def<GpxPreviewDTO>()(z.object(gpxRun).strict()),
+  /** Write the matched positions (source 'gpx', XMP GPS sync, one undo step; job center for large selections). */
+  'geo.gpx.apply': def<{ count: number; cancelled: boolean }>()(z.object(gpxRun).strict()),
+  /** Forget a loaded track set. */
+  'geo.gpx.close': def<void>()(z.object({ trackId: GpxTrackId }).strict())
 }

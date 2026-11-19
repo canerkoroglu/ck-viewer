@@ -77,12 +77,18 @@ export const SETTINGS_SCHEMA = {
   /** Online place search (GEO-08): off by default; search text is sent to the provider below only when enabled. */
   'geo.onlineSearch': z.boolean().default(false),
   'geo.onlineProvider': z.enum(['photon', 'nominatim']).default('photon'),
+  /** Geotag from GPX (GEO-09): last camera time zone (IANA or `UTC±hh:mm`; '' = this Mac's) and max gap, in minutes. */
+  'geo.gpxTimeZone': z.string().max(64).default(''),
+  'geo.gpxMaxGapMin': z.number().int().min(1).max(1440).default(5),
   'events.gapHours': z.number().min(1).max(168).default(8),
   'events.tripKm': z.number().min(10).max(5000).default(100),
   'privacy.offline': z.boolean().default(false),
   'backup.schedule': z.enum(['off', 'daily', 'weekly']).default('daily'),
   'backup.keep': z.number().int().min(1).max(50).default(5),
   'fileops.renameTemplate': z.string().min(1).max(300).default('{date:YYYY-MM-DD}_{time:HHmmss}_{seq:3}'),
+  /** Organize into Folders (LIB-09): last folder template and "remove empty folders" choice. */
+  'fileops.organizeTemplate': z.string().min(1).max(300).default('{date:YYYY}/{date:YYYY-MM-DD}'),
+  'fileops.organizeRemoveEmpty': z.boolean().default(true),
   'export.defaults': z
     .object({
       mode: z.enum(['original', 'jpeg']).default('jpeg'),
@@ -105,6 +111,12 @@ export const SETTINGS_SCHEMA = {
   'semantic.minScore': z.number().min(0).max(0.3).default(0.07),
   /** On-device zero-shot tag suggestions from the semantic model (AI-04); runs while semantic search is on. */
   'ai.tagSuggestions': z.boolean().default(true),
+  /** AI-05: caption every photo on this computer in the background (Florence-2; needs the model). Off by default. */
+  'ai.localCaptions': z.boolean().default(false),
+  /** Length of local captions: one sentence (`<CAPTION>`) or a paragraph (`<MORE_DETAILED_CAPTION>`). */
+  'ai.captionDetail': z.enum(['short', 'detailed']).default('detailed'),
+  /** AI-06: recognise text in every photo on this computer in the background (Florence-2; needs the model). Off by default. */
+  'ai.ocr': z.boolean().default(false),
   /** "Accept all ≥ N%" floor for AI tag suggestions in the Tags panel (TAG-05), 0–1. */
   'tags.acceptAllMin': z.number().min(0.5).max(1).default(0.8),
   /** Rescan duplicates automatically when hashes, thumbnails or embeddings change. */

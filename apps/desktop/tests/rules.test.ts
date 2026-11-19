@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { BUILTIN_KEYS, RULE_FIELDS, and, type RuleField, type RuleLeaf, type RuleNode } from '@shared/query'
 import { parseSearch } from '@shared/search-syntax'
 import { builtinRule, compileRule } from '../src/core/rules-sql'
+import { foldText, showRule } from '@shared/event-details'
 
 /** Rule AST → SQL compiler and structured search syntax, executed against a real catalog schema. */
 
@@ -119,12 +120,55 @@ const SAMPLES: Record<RuleField, RuleLeaf[]> = {
     { field: 'ai_label', cmp: '=', value: 'dog' },
     { field: 'ai_label', cmp: '=', value: ['dog', 0.8] }
   ],
+  has_text: [
+    { field: 'has_text', cmp: '=', value: true },
+    { field: 'has_text', cmp: '=', value: false }
+  ],
   custom_label: [
     { field: 'custom_label', cmp: 'has', value: ['Client A', 2] },
     { field: 'custom_label', cmp: 'not_has', value: ['client a'] },
     { field: 'custom_label', cmp: 'not_null', value: null }
   ],
   missing: [{ field: 'missing', cmp: '=', value: true }],
+  event_type: [
+    { field: 'event_type', cmp: '=', value: 'concert' },
+    { field: 'event_type', cmp: 'in', value: ['theatre', 'festival'] },
+    { field: 'event_type', cmp: '!=', value: 'sport' },
+    { field: 'event_type', cmp: 'is_null', value: null }
+  ],
+  event_name: [
+    { field: 'event_name', cmp: '=', value: 'Şebnem Ferah' },
+    { field: 'event_name', cmp: 'contains', value: 'sebnem' },
+    { field: 'event_name', cmp: 'starts', value: 'SEB' },
+    { field: 'event_name', cmp: '!=', value: 'x' },
+    { field: 'event_name', cmp: 'not_null', value: null }
+  ],
+  event_cast: [
+    { field: 'event_cast', cmp: 'has', value: ['Şebnem Ferah', 'Kim'] },
+    { field: 'event_cast', cmp: 'contains', value: 'ferah' },
+    { field: 'event_cast', cmp: 'not_has', value: 'Kim' },
+    { field: 'event_cast', cmp: 'is_null', value: null }
+  ],
+  event_venue: [
+    { field: 'event_venue', cmp: 'contains', value: 'KUCUK CIFTLIK' },
+    { field: 'event_venue', cmp: '=', value: 'Küçük Çiftlik Park' },
+    { field: 'event_venue', cmp: 'is_null', value: null }
+  ],
+  event_city: [
+    { field: 'event_city', cmp: '=', value: 'istanbul' },
+    { field: 'event_city', cmp: 'contains', value: 'stan' }
+  ],
+  event_date: [
+    { field: 'event_date', cmp: 'day', value: '2026-11-17' },
+    { field: 'event_date', cmp: '=', value: '2026-11-17' },
+    { field: 'event_date', cmp: 'month', value: '2026-11' },
+    { field: 'event_date', cmp: 'year', value: 2026 },
+    { field: 'event_date', cmp: 'between', value: [Date.UTC(2026, 10, 1), Date.UTC(2026, 10, 30, 23, 59)] },
+    { field: 'event_date', cmp: 'within_days', value: 30 },
+    { field: 'event_date', cmp: '>=', value: '2026-01-01' },
+    { field: 'event_date', cmp: '!=', value: '2026-11-17' },
+    { field: 'event_date', cmp: 'is_null', value: null }
+  ],
   ids: [{ field: 'ids', cmp: 'in', value: [1, 2, 3] }]
 }
 
@@ -136,7 +180,7 @@ function count(rule: RuleNode): number {
 beforeAll(() => {
   db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
-  for (const f of ['0001_init.sql', '0005_organize.sql', '0010_metadata_safety.sql', '0014_ai_quality.sql'])
+  for (const f of ['0001_init.sql', '0005_organize.sql', '0010_metadata_safety.sql', '0014_ai_quality.sql', '0017_event_details.sql'])
     db.exec(readFileSync(join(APP, 'migrations', f), 'utf8'))
   const now = Date.now()
   db.exec(`
@@ -223,6 +267,12 @@ describe('rules compiler', () => {
     expect(count({ field: 'exposure_quality', cmp: '!=', value: 'under' })).toBe(2)
     expect(count(and(...parseSearch('is:underexposed').rules))).toBe(1)
     expect(count(and(...parseSearch('is:overexposed').rules))).toBe(0)
+    // Recognised text (AI-06): dismissed OCR rows and captions do not count.
+    db.exec(`INSERT INTO ai_descriptions(photo_id, kind, text, origin, model_id, status, created_at) VALUES
+      (1, 'ocr_text', 'EXIT 7', 'local', 'florence2-base-ft', 'suggested', 0), (2, 'ocr_text', 'junk', 'local', 'florence2-base-ft', 'rejected', 0),
+      (3, 'detailed', 'A sign.', 'local', 'florence2-base-ft', 'suggested', 0)`)
+    expect(count(and(...parseSearch('has:text').rules))).toBe(1)
+    expect(count(and(...parseSearch('no:text').rules))).toBe(2)
   })
 
   it('maps English country names to ISO codes (case-insensitive) with a text fallback', () => {
@@ -274,6 +324,8 @@ describe('search syntax', () => {
     expect(r.rules).toContainEqual({ field: 'text', cmp: 'not_has', value: 'sunset' })
     expect(() => count(and(...r.rules))).not.toThrow()
     expect(count(and(...parseSearch('rating:>=4 place:Italy').rules))).toBe(1)
+    expect(parseSearch('has:text').rules).toEqual([{ field: 'has_text', cmp: '=', value: true }])
+    expect(parseSearch('no:text').rules).toEqual([{ field: 'has_text', cmp: '=', value: false }])
   })
 
   it('combines people with OR (keyword and comma list), AND and NOT', () => {
@@ -303,5 +355,53 @@ describe('search syntax', () => {
     // Dangling / free-text operators stay text.
     expect(parseSearch('beach OR sunset').text).toBe('beach OR sunset')
     expect(parseSearch('person:Alice OR').text).toBe('OR')
+  })
+})
+
+describe('event details rules (Shows)', () => {
+  beforeAll(() => {
+    const d = db.prepare(
+      `INSERT INTO photo_event_details(photo_id, event_type, event_name, event_date, event_venue, event_city, event_country, name_fold, venue_fold, city_fold, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,0)`
+    )
+    const c = db.prepare('INSERT INTO photo_event_cast(photo_id, position, name, name_fold) VALUES (?,?,?,?)')
+    const add = (id: number, type: string | null, name: string, date: string | null, venue: string | null, city: string | null, cast: string[]) => {
+      d.run(id, type, name, date, venue, city, 'TR', foldText(name), venue && foldText(venue), city && foldText(city))
+      cast.forEach((n, i) => c.run(id, i, n, foldText(n)))
+    }
+    add(1, 'concert', 'Şebnem Ferah', '2026-11-17', 'Küçük Çiftlik Park', 'İSTANBUL', ['Şebnem Ferah', 'Işık Kaya'])
+    add(2, 'theatre', 'Hamlet', null, null, 'Ankara', ['Haluk Bilginer'])
+  })
+  const n = (q: string) => count(and(...parseSearch(q).rules))
+
+  it('folds Turkish letters and diacritics in tokens and rules', () => {
+    expect(foldText('KÜÇÜK ÇİFTLİK Park')).toBe('kucuk ciftlik park')
+    expect(foldText('Işık  İSTANBUL')).toBe('isik istanbul')
+    expect(n('show:sebnem')).toBe(1)
+    expect(n('show:ŞEBNEM')).toBe(1)
+    expect(n('venue:"KUCUK CIFTLIK"')).toBe(1)
+    expect(n('cast:isik')).toBe(1)
+    expect(n('cast:haluk,ferah')).toBe(2)
+    expect(n('-show:hamlet')).toBe(2)
+    expect(count({ field: 'event_city', cmp: '=', value: 'istanbul' })).toBe(1)
+    expect(count({ field: 'event_cast', cmp: 'has', value: ['ŞEBNEM FERAH'] })).toBe(1)
+    expect(count({ field: 'event_cast', cmp: 'not_has', value: ['Haluk Bilginer'] })).toBe(2)
+    expect(count({ field: 'event_type', cmp: '=', value: 'theatre' })).toBe(1)
+    expect(count({ field: 'event_type', cmp: 'is_null', value: null })).toBe(1)
+  })
+
+  it('compares event dates as calendar days', () => {
+    expect(count({ field: 'event_date', cmp: 'day', value: '2026-11-17' })).toBe(1)
+    expect(count({ field: 'event_date', cmp: 'month', value: '2026-11' })).toBe(1)
+    expect(count({ field: 'event_date', cmp: 'year', value: 2025 })).toBe(0)
+    expect(count({ field: 'event_date', cmp: 'between', value: [Date.UTC(2026, 10, 17), Date.UTC(2026, 10, 17, 23, 59)] })).toBe(1)
+    expect(count({ field: 'event_date', cmp: 'is_null', value: null })).toBe(2)
+    expect(count({ field: 'event_date', cmp: '!=', value: '2026-11-17' })).toBe(2)
+  })
+
+  it('a Shows entry selects its name + date + venue', () => {
+    expect(count(showRule({ name: 'şebnem ferah', date: '2026-11-17', venue: 'Küçük Çiftlik Park' }))).toBe(1)
+    expect(count(showRule({ name: 'Şebnem Ferah', date: '2026-11-18', venue: 'Küçük Çiftlik Park' }))).toBe(0)
+    expect(count(showRule({ name: 'Hamlet', date: null, venue: null }))).toBe(1)
   })
 })

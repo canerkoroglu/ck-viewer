@@ -34,6 +34,7 @@ const ACKS: { name: string; note: MessageKey; href: string }[] = [
     href: 'https://huggingface.co/fal/AuraFace-v1'
   },
   { name: 'SigLIP 2 by Google', note: 'settings.about.ackNotes.siglip', href: 'https://huggingface.co/google/siglip2-base-patch16-224' },
+  { name: 'Florence-2 by Microsoft', note: 'settings.about.ackNotes.florence', href: 'https://huggingface.co/microsoft/Florence-2-base-ft' },
   { name: 'ONNX Runtime', note: 'settings.about.ackNotes.onnx', href: 'https://onnxruntime.ai' },
   {
     name: 'libvips via sharp',

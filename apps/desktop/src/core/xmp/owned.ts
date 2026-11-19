@@ -1,11 +1,13 @@
 import type { Flag } from '@shared/types'
 import { OWNED_FIELDS, type Owned, type OwnedField, type OwnedTags, type OwnedValue } from '@shared/xmp-owned'
+import { EMPTY_EVENT_DETAILS, countryFromTags, normCast, normCountry } from '@shared/event-details'
 import { core } from '../ctx'
 import { SEP, assignTags, recountTags, unassignTags, type AssignSource } from '../tags/model'
 import { planKeywords, tagIdsForPlan } from '../tags/keywords'
 import { notifyOrganize } from '../tags-api'
 import { mapLabel } from '../tasks/media-tasks'
 import { loadXmpState } from './state'
+import { readDetails, writeDetails } from '../shows/store'
 
 /**
  * Sidecar data safety (META-06) and source differences (META-02): normalised values of the fields CK owns in the
@@ -60,7 +62,12 @@ export function ownedFromFile(o: OwnedTags): Owned {
     caption: text(o.caption),
     creator: text(o.creator),
     copyright: text(o.copyright),
-    keywords: keywordPaths(o.keywords, o.hierarchical)
+    keywords: keywordPaths(o.keywords, o.hierarchical),
+    event_name: text(o.event),
+    event_cast: normCast(o.cast),
+    event_venue: text(o.venue),
+    event_city: text(o.city),
+    event_country: countryFromTags(o.country, o.countryCode)
   }
 }
 
@@ -79,7 +86,12 @@ export function ownedFromCatalog(photoId: number): Owned | null {
     keywords: keywordPaths(
       [],
       s.tags.map((t) => t.join(SEP))
-    )
+    ),
+    event_name: text(s.event.name),
+    event_cast: normCast(s.event.cast),
+    event_venue: text(s.event.venue),
+    event_city: text(s.event.city),
+    event_country: normCountry(s.event.country)
   }
 }
 
@@ -213,6 +225,7 @@ function setKeywords(photoId: number, paths: string[], source: AssignSource): vo
 }
 
 const TEXT_COLUMN = { title: 'title', caption: 'caption', creator: 'creator', copyright: 'copyright' } as const
+const EVENT_KEY = { event_name: 'name', event_venue: 'venue', event_city: 'city', event_country: 'country' } as const
 
 /**
  * Store a normalised value in the catalog. Returns false when the catalog cannot represent it (a label name that
@@ -241,6 +254,21 @@ export function applyToCatalog(photoId: number, field: OwnedField, value: OwnedV
       setKeywords(photoId, Array.isArray(value) ? value : [], userEdit ? 'user' : 'xmp')
       if (userEdit) core.sql.q(`UPDATE photos SET user_rev = user_rev + 1, updated_at = ? WHERE id = ?`).run(now, photoId)
       return true
+    case 'event_name':
+    case 'event_cast':
+    case 'event_venue':
+    case 'event_city':
+    case 'event_country': {
+      const cur = readDetails(core.sql.db, photoId) ?? EMPTY_EVENT_DETAILS
+      const v = value ?? null
+      const next =
+        field === 'event_cast'
+          ? { ...cur, cast: normCast(Array.isArray(v) ? v : []) }
+          : { ...cur, [EVENT_KEY[field]]: field === 'event_country' ? normCountry(typeof v === 'string' ? v : null) : typeof v === 'string' ? text(v) : null }
+      writeDetails(core.sql.db, photoId, next, now)
+      core.sql.q(`UPDATE photos SET updated_at = ?${rev} WHERE id = ?`).run(now, photoId)
+      return true
+    }
     default:
       core.sql.q(`UPDATE photos SET ${TEXT_COLUMN[field]} = ?, updated_at = ?${rev} WHERE id = ?`).run(typeof value === 'string' ? value : null, now, photoId)
       return true

@@ -6,15 +6,17 @@ import { core } from '../ctx'
 import { log } from '../../node/log'
 // oxlint-disable-next-line import/no-unassigned-import -- intentional: the module registers the `labels` task and its settings hook on load.
 import '../search/labels'
+import { afterFlorenceInstall } from '../vision'
 
 /** Model manager handlers. Downloads run in the background; progress arrives as `ai.models.progress` events. */
 
-/** Work that waited for a model: AuraFace re-embeds faces, SigLIP indexes photos (then zero-shot labels). */
+/** Work that waited for a model: AuraFace re-embeds faces, SigLIP indexes photos (then zero-shot labels), Florence captions/reads photos. */
 function afterInstall(id: string): void {
   const task = modelSpec(id).task
   // enqueue() is a no-op while the feature using the model is turned off.
   if (task === 'face_embed') enqueue('faces_hq', undefined, true)
   if (task === 'image_text_embed') enqueue('embed')
+  if (task === 'caption') afterFlorenceInstall()
 }
 
 export const handlers: HandlerModule = {
@@ -35,7 +37,11 @@ export const handlers: HandlerModule = {
     return r
   },
   'ai.models.setActive': ({ id }) => setActiveModel(id),
-  'ai.models.remove': ({ id }) => removeModel(id)
+  async 'ai.models.remove'({ id }) {
+    // Close the AI process's sessions on the files first (Windows cannot delete open files).
+    if (modelSpec(id).task === 'caption') await core.ai.call('florence.release').catch((err: unknown) => log.warn('florence release failed', String(err)))
+    removeModel(id)
+  }
 }
 
 export function init(): void {

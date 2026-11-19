@@ -1,8 +1,9 @@
 import { RpcError } from '@shared/rpc'
 import { isLeaf, type RuleLeaf, type RuleNode, type BuiltinKey } from '@shared/query'
 import { EXPOSURE_FLAG } from '@shared/exposure'
+import { foldText } from '@shared/event-details'
 import { fold, nameKey, qs } from './util'
-import { asBool, asList, asNum, asStr, bad, countryCodes, dateField, ftsQuery, numeric, textCmp, type Compiled } from './rules-sql-base'
+import { asBool, asList, asNum, asStr, bad, countryCodes, dateField, dayCmp, ftsQuery, likeEscape, numeric, textCmp, type Compiled } from './rules-sql-base'
 
 /**
  * Whitelist compiler: rule AST → parameterised SQL over `photos p` (DATABASE_DESIGN §8.3).
@@ -12,6 +13,42 @@ import { asBool, asList, asNum, asStr, bad, countryCodes, dateField, ftsQuery, n
 const META = (col: string) => `(SELECT m.${col} FROM photo_metadata m WHERE m.photo_id = p.id)`
 const LOC = (col: string) => `(SELECT l.${col} FROM photo_location l WHERE l.photo_id = p.id)`
 const PRIMARY_FILE = (col: string) => `(SELECT f.${col} FROM files f WHERE f.photo_id = p.id AND f.role = 'primary' LIMIT 1)`
+
+/**
+ * Event details (photo_event_details / photo_event_cast, keys folded with foldText): `cond` filters the details (d) or
+ * cast (c) rows; negated forms select photos without a matching row, so photos without any details match them too.
+ */
+const EVENT_SUB = { d: 'SELECT d.photo_id FROM photo_event_details d WHERE ', c: 'SELECT c.photo_id FROM photo_event_cast c WHERE ' } as const
+const inEvent = (t: keyof typeof EVENT_SUB, cond: Compiled, negate = false): Compiled => ({
+  sql: `p.id ${negate ? 'NOT IN' : 'IN'} (${EVENT_SUB[t]}${cond.sql})`,
+  params: cond.params
+})
+
+/** Folded text comparison on an event column (`d.name_fold`, `c.name_fold`, …); Turkish- and diacritics-insensitive. */
+function eventText(t: keyof typeof EVENT_SUB, col: string, l: RuleLeaf): Compiled {
+  const key = () => foldText(asStr(l))
+  switch (l.cmp) {
+    case 'is_null':
+    case 'not_null':
+      return inEvent(t, { sql: `${col} IS NOT NULL`, params: [] }, l.cmp === 'is_null')
+    case '=':
+    case '!=':
+      return inEvent(t, { sql: `${col} = ?`, params: [key()] }, l.cmp === '!=')
+    case 'has':
+    case 'not_has':
+    case 'in':
+    case 'not_in': {
+      const keys = asList(l).map((v) => foldText(String(v)))
+      return inEvent(t, { sql: `${col} IN (${qs(keys.length)})`, params: keys }, l.cmp === 'not_has' || l.cmp === 'not_in')
+    }
+    case 'contains':
+      return inEvent(t, { sql: `${col} LIKE ? ESCAPE '\\'`, params: [`%${likeEscape(key())}%`] })
+    case 'starts':
+      return inEvent(t, { sql: `${col} LIKE ? ESCAPE '\\'`, params: [`${likeEscape(key())}%`] })
+    default:
+      return bad(l)
+  }
+}
 
 /**
  * Tag ids by id, folded name, full path ('A|B' or 'A/B', compared segment-wise on name_fold so non-ASCII
@@ -160,6 +197,11 @@ function leaf(l: RuleLeaf): Compiled {
         sql: `${asBool(l) ? '' : 'NOT '}EXISTS (SELECT 1 FROM faces fa WHERE fa.photo_id = p.id AND fa.person_id IS NULL AND fa.assignment IN ('none','suggested'))`,
         params: []
       }
+    case 'has_text':
+      return {
+        sql: `${asBool(l) ? '' : 'NOT '}EXISTS (SELECT 1 FROM ai_descriptions ad WHERE ad.photo_id = p.id AND ad.kind = 'ocr_text' AND ad.status <> 'rejected')`,
+        params: []
+      }
     case 'country': {
       const v = asStr(l)
       if (l.cmp === 'is_null' || l.cmp === 'not_null') return textCmp(LOC('country_cc'), l)
@@ -208,6 +250,25 @@ function leaf(l: RuleLeaf): Compiled {
     }
     case 'event':
       return { sql: 'p.event_id = ?', params: [asNum(l)] }
+    case 'event_type': {
+      if (l.cmp === 'is_null' || l.cmp === 'not_null') return inEvent('d', { sql: 'd.event_type IS NOT NULL', params: [] }, l.cmp === 'is_null')
+      const types = asList(l).map(String)
+      const neg = l.cmp === '!=' || l.cmp === 'not_in'
+      if (!neg && l.cmp !== '=' && l.cmp !== 'in') bad(l)
+      return inEvent('d', { sql: `d.event_type IN (${qs(types.length)})`, params: types }, neg)
+    }
+    case 'event_name':
+      return eventText('d', 'd.name_fold', l)
+    case 'event_venue':
+      return eventText('d', 'd.venue_fold', l)
+    case 'event_city':
+      return eventText('d', 'd.city_fold', l)
+    case 'event_cast':
+      return eventText('c', 'c.name_fold', l)
+    case 'event_date': {
+      const c = dayCmp('d.event_date', l)
+      return inEvent('d', c, c.negate)
+    }
     case 'text': {
       const q = ftsQuery(asStr(l))
       if (!q) return { sql: '1', params: [] }

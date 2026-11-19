@@ -62,6 +62,9 @@ function nextQuery(prev: string | null): Promise<string | null> {
   return promise
 }
 
+/** The grid query reopening after a lookup dropped the area; concurrent lookups (a double-click's clicks) share it. */
+let dropping: Promise<string | null> | null = null
+
 /**
  * Position of a photo in the grid query; a photo outside the map's drawn area drops the area (the map shows
  * everything, so any marker/strip photo must stay reachable) and is looked up again in the reopened query.
@@ -70,13 +73,17 @@ async function locate(photoId: number): Promise<number> {
   const queryId = useApp.getState().queryId
   if (!queryId) return -1
   const pos = await rpc('query.positionOf', { queryId, photoId })
+  if (pos >= 0) return pos
   const st = useApp.getState()
-  if (pos >= 0 || st.queryId !== queryId || !areaOf(st.filters)) return pos
-  const pending = nextQuery(queryId)
-  st.setFilters(withoutArea(st.filters))
-  const next = await pending
-  if (!next) return -1
-  return rpc('query.positionOf', { queryId: next, photoId })
+  // Another lookup dropped the area (or the query changed) meanwhile: look again in the current query.
+  if (st.queryId !== queryId) return st.queryId ? rpc('query.positionOf', { queryId: st.queryId, photoId }) : -1
+  if (!dropping) {
+    if (!areaOf(st.filters)) return -1
+    dropping = nextQuery(queryId).finally(() => (dropping = null))
+    st.setFilters(withoutArea(st.filters))
+  }
+  const next = await dropping
+  return next ? rpc('query.positionOf', { queryId: next, photoId }) : -1
 }
 
 /** Select a photo of the current query and open it in the viewer. */

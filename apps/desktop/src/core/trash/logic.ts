@@ -2,7 +2,9 @@ import type { Database } from 'better-sqlite3'
 import { lstat, readdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { z } from 'zod'
+import { EVENT_TYPES, normDetails } from '@shared/event-details'
 import { nameKey } from '../util'
+import { readDetails, writeDetails } from '../shows/store'
 
 /**
  * Recently Deleted building blocks without Core context (unit-tested): the user-data snapshot taken when a photo is
@@ -20,6 +22,15 @@ const TagRef = z.object({
   confidence: z.number().nullable()
 })
 const AlbumRef = z.object({ id: z.number().int(), uuid: z.string(), position: z.number() })
+const EventRef = z.object({
+  type: z.enum(EVENT_TYPES).nullable(),
+  name: z.string().nullable(),
+  cast: z.array(z.string()),
+  date: z.string().nullable(),
+  venue: z.string().nullable(),
+  city: z.string().nullable(),
+  country: z.string().nullable()
+})
 
 export const TrashSnapshotSchema = z.object({
   v: z.literal(1),
@@ -33,7 +44,14 @@ export const TrashSnapshotSchema = z.object({
   /** Capture time, only when the user set it (otherwise metadata re-reads it). */
   taken: z.object({ local: z.number().nullable(), offsetMin: z.number().nullable() }).nullable(),
   tags: z.array(TagRef),
-  albums: z.array(AlbumRef)
+  albums: z.array(AlbumRef),
+  // Added after the first release of Recently Deleted: optional so older snapshots still parse.
+  creator: z.string().nullable().optional(),
+  copyright: z.string().nullable().optional(),
+  /** Custom label names (labels resolve by name on Put Back). */
+  customLabels: z.array(z.string()).optional(),
+  /** Event details ("Shows"). */
+  event: EventRef.nullable().optional()
 })
 export type TrashSnapshot = z.infer<typeof TrashSnapshotSchema>
 
@@ -46,6 +64,8 @@ interface PhotoRow {
   hidden: number
   title: string | null
   caption: string | null
+  creator: string | null
+  copyright: string | null
   taken_local: number | null
   taken_offset_min: number | null
   taken_source: string | null
@@ -55,7 +75,8 @@ interface PhotoRow {
 export function captureSnapshots(db: Database, ids: number[]): Map<number, TrashSnapshot> {
   const out = new Map<number, TrashSnapshot>()
   const photo = db.prepare<unknown[], PhotoRow>(
-    `SELECT id, rating, color_label, flag, favorite, hidden, title, caption, taken_local, taken_offset_min, taken_source FROM photos WHERE id = ?`
+    `SELECT id, rating, color_label, flag, favorite, hidden, title, caption, creator, copyright, taken_local, taken_offset_min, taken_source
+     FROM photos WHERE id = ?`
   )
   const tags = db.prepare<unknown[], TrashSnapshot['tags'][number]>(
     `SELECT t.id, t.path, pt.status, pt.source, pt.confidence FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
@@ -64,6 +85,9 @@ export function captureSnapshots(db: Database, ids: number[]): Map<number, Trash
   const albums = db.prepare<unknown[], TrashSnapshot['albums'][number]>(
     `SELECT a.id, a.uuid, ap.position FROM album_photos ap JOIN albums a ON a.id = ap.album_id WHERE ap.photo_id = ? ORDER BY a.id`
   )
+  const labels = db
+    .prepare<unknown[], string>('SELECT l.name FROM photo_custom_labels pl JOIN custom_labels l ON l.id = pl.label_id WHERE pl.photo_id = ? ORDER BY l.name')
+    .pluck()
   for (const id of ids) {
     const p = photo.get(id)
     if (!p) continue
@@ -78,7 +102,11 @@ export function captureSnapshots(db: Database, ids: number[]): Map<number, Trash
       caption: p.caption,
       taken: p.taken_source === 'user' ? { local: p.taken_local, offsetMin: p.taken_offset_min } : null,
       tags: tags.all(id),
-      albums: albums.all(id)
+      albums: albums.all(id),
+      creator: p.creator,
+      copyright: p.copyright,
+      customLabels: labels.all(id),
+      event: readDetails(db, id)
     })
   }
   return out
@@ -97,16 +125,18 @@ export function parseSnapshot(json: string): TrashSnapshot | null {
 export interface ApplyResult {
   tags: number
   albums: number
-  /** Tags / albums deleted since the photo was trashed. */
+  labels: number
+  /** Tags / albums / custom labels deleted since the photo was trashed. */
   missing: number
 }
 
 /**
  * Re-apply a snapshot to the (new) photo row for a put-back file. Tags resolve by id when the id still names the same
- * path, else by path; albums by uuid. `user_rev` is bumped so a later first metadata read never overrides the edits.
+ * path, else by path; albums by uuid; custom labels by name. `user_rev` is bumped so a later first metadata read never
+ * overrides the edits.
  */
 export function applySnapshot(db: Database, photoId: number, s: TrashSnapshot, now = Date.now()): ApplyResult {
-  const res: ApplyResult = { tags: 0, albums: 0, missing: 0 }
+  const res: ApplyResult = { tags: 0, albums: 0, labels: 0, missing: 0 }
   const tagById = db.prepare<unknown[], { id: number }>('SELECT id FROM tags WHERE id = ? AND path = ?')
   const tagByPath = db.prepare<unknown[], { id: number }>('SELECT id FROM tags WHERE path = ? ORDER BY id LIMIT 1')
   const insTag = db.prepare(
@@ -115,11 +145,13 @@ export function applySnapshot(db: Database, photoId: number, s: TrashSnapshot, n
   )
   const album = db.prepare<unknown[], { id: number }>('SELECT id FROM albums WHERE uuid = ?')
   const insAlbum = db.prepare(`INSERT INTO album_photos(album_id, photo_id, position, added_at) VALUES (?,?,?,?) ON CONFLICT(album_id, photo_id) DO NOTHING`)
+  const label = db.prepare<unknown[], { id: number }>('SELECT id FROM custom_labels WHERE name = ?')
+  const insLabel = db.prepare('INSERT INTO photo_custom_labels(photo_id, label_id) VALUES (?,?) ON CONFLICT(photo_id, label_id) DO NOTHING')
   db.transaction(() => {
     db.prepare(
       `UPDATE photos SET rating = ?, color_label = ?, flag = ?, favorite = ?, hidden = ?, title = coalesce(?, title), caption = coalesce(?, caption),
-         user_rev = user_rev + 1, updated_at = ? WHERE id = ?`
-    ).run(s.rating, s.colorLabel, s.flag, s.favorite ? 1 : 0, s.hidden ? 1 : 0, s.title, s.caption, now, photoId)
+         creator = coalesce(?, creator), copyright = coalesce(?, copyright), user_rev = user_rev + 1, updated_at = ? WHERE id = ?`
+    ).run(s.rating, s.colorLabel, s.flag, s.favorite ? 1 : 0, s.hidden ? 1 : 0, s.title, s.caption, s.creator ?? null, s.copyright ?? null, now, photoId)
     if (s.taken) {
       db.prepare(`UPDATE photos SET taken_local = ?, taken_offset_min = ?, taken_source = 'user' WHERE id = ?`).run(s.taken.local, s.taken.offsetMin, photoId)
     }
@@ -139,6 +171,15 @@ export function applySnapshot(db: Database, photoId: number, s: TrashSnapshot, n
       }
       res.albums += insAlbum.run(hit.id, photoId, a.position, now).changes
     }
+    for (const name of s.customLabels ?? []) {
+      const hit = label.get(name)
+      if (!hit) {
+        res.missing++
+        continue
+      }
+      res.labels += insLabel.run(photoId, hit.id).changes
+    }
+    if (s.event) writeDetails(db, photoId, normDetails(s.event), now)
   })()
   return res
 }

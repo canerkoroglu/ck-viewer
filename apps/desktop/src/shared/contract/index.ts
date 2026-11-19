@@ -20,6 +20,7 @@ import { memoriesMethods } from './memories'
 import { stacksMethods } from './stacks'
 import { metadataMethods } from './metadata'
 import { cacheMethods } from './cache'
+import { showsMethods } from './shows'
 
 /** Per-feature method groups (merged into `contract`); tests assert no method name is defined twice. */
 export const contractGroups = {
@@ -41,7 +42,8 @@ export const contractGroups = {
   memories: memoriesMethods,
   stacks: stacksMethods,
   metadata: metadataMethods,
-  cache: cacheMethods
+  cache: cacheMethods,
+  shows: showsMethods
 }
 
 export { CONTRACT_VERSION } from './version'
@@ -65,7 +67,8 @@ export const contract = {
   ...memoriesMethods,
   ...stacksMethods,
   ...metadataMethods,
-  ...cacheMethods
+  ...cacheMethods,
+  ...showsMethods
 }
 
 export type Contract = typeof contract
@@ -99,7 +102,7 @@ export interface EventMap {
   toast: { message: string; kind?: 'info' | 'error' | 'success' }
   'settings.changed': { key: string; value: unknown }
   'contract.hello': { version: number }
-  'fileops.progress': { op: 'rename' | 'undo' | 'export' | 'backup'; done: number; total: number; message: string }
+  'fileops.progress': { op: 'rename' | 'organize' | 'undo' | 'export' | 'backup'; done: number; total: number; message: string }
   'fileops.changed': Record<string, never>
   'llm.progress': { purpose: string; done: number; total: number; message: string }
   'llm.changed': Record<string, never>

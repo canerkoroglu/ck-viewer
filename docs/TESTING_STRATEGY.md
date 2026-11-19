@@ -86,6 +86,7 @@ Full (nightly): every user story in PRODUCT_REQUIREMENTS §7 scripted, including
 - Model manager: install model from local file (no network), checksum failure is rejected.
 - Provider consent: mock OpenAI-compatible server on localhost classified Local; mock "cloud" host (via hosts mapping) triggers consent sheet; declining sends nothing (asserted by mock server log).
 - Security: renderer attempts `fetch('file:///etc/passwd')`, `window.require`, navigation to external URL, `window.open` — all blocked.
+- Renderer flows (`apps/desktop/tests/e2e/flows.e2e.ts`, own app instance): map live area vs. opening/selecting photos outside it (strip click/double-click, marker click), online place search with out-of-order responses (main stubs the `ck-gateway` session's `https` protocol, so nothing reaches the network), photos dropped onto a person → face pick mode across photos, grid marquee incl. a layout switch mid-drag.
 
 Visual regression (nightly): Playwright screenshots of key screens in light/dark at 1× and 2× DPR, threshold-compared; updated only via reviewed PRs.
 

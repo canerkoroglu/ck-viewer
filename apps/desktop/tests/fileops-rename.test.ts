@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadMigrations, migrate, Sql } from '../src/core/db'
 import { core } from '../src/core/ctx'
-import { applyRename, listBatches, previewRename, undoBatch } from '../src/core/fileops/rename'
+import { applyRename, previewRename } from '../src/core/fileops/rename'
+import { listBatches, undoBatch } from '../src/core/fileops/batches'
 
 /** Rename planning + execution against a real catalog schema and a temp library folder. */
 

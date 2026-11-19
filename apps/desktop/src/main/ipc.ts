@@ -50,6 +50,10 @@ const impl: Impl = {
     })
     return r.canceled || !r.filePaths[0] ? null : issueToken(r.filePaths[0], !!a.directory)
   },
+  async 'dialog.openFiles'(a, e) {
+    const r = await dialog.showOpenDialog(winOf(e)!, { title: a.title, filters: a.filters, properties: ['openFile', 'multiSelections'] })
+    return r.canceled ? [] : r.filePaths.slice(0, 100).map((p) => issueToken(p, false))
+  },
   async 'dialog.confirm'(a, e) {
     const buttons = a.buttons ?? [t('common.ok'), t('common.cancel')]
     const r = await dialog.showMessageBox(winOf(e)!, {

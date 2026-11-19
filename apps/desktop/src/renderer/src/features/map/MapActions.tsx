@@ -1,6 +1,6 @@
 import { t } from '@shared/i18n'
-import { useEffect, useState, type RefObject } from 'react'
-import { Download, MapPin, Search } from 'lucide-react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Download, MapPin, Route, Search } from 'lucide-react'
 import type { BBox, PlaceDTO } from '@shared/contract/geo'
 import { rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
@@ -8,16 +8,20 @@ import { IconButton, Input } from '../../components/ui'
 import type { MlMap } from './maplibre'
 import { OnlineRows, useOnlineSearch } from './OnlineSearch'
 import { openOfflineArea } from './OfflineAreaSheet'
+import { openGeotagGpx } from './GeotagGpxSheet'
 
 /**
  * Map view overlay (top right): place search that flies the map (offline GeoNames as you type, online results on
- * Enter when enabled — GEO-08) and "Download This Area for Offline Use" for the selected area or the view (GEO-07).
+ * Enter when enabled — GEO-08), "Geotag from GPX…" (GEO-09) and "Download This Area for Offline Use" for the selected
+ * area or the view (GEO-07).
  */
 export function MapActions({ mapRef, area }: { mapRef: RefObject<MlMap | null>; area: BBox | null }) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [results, setResults] = useState<PlaceDTO[]>([])
   const online = useOnlineSearch()
+  /** The delayed close after a blur (lets a result click land); focus coming back cancels it. */
+  const closing = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     if (!q.trim()) return
@@ -60,8 +64,13 @@ export function MapActions({ mapRef, area }: { mapRef: RefObject<MlMap | null>; 
             online.reset()
             if (!e.target.value.trim()) setResults([])
           }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onFocus={() => {
+            window.clearTimeout(closing.current)
+            setOpen(true)
+          }}
+          onBlur={() => {
+            closing.current = window.setTimeout(() => setOpen(false), 150)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setOpen(false)
             else if (e.key === 'Enter') {
@@ -93,6 +102,9 @@ export function MapActions({ mapRef, area }: { mapRef: RefObject<MlMap | null>; 
           </div>
         )}
       </div>
+      <IconButton label={t('map.menu.geotagGpx')} className="bg-panel/95 shadow" onClick={() => void openGeotagGpx('query')}>
+        <Route size={14} />
+      </IconButton>
       <IconButton label={t(area ? 'map.downloadSelected' : 'map.downloadView')} className="bg-panel/95 shadow" onClick={downloadArea}>
         <Download size={14} />
       </IconButton>

@@ -1,4 +1,4 @@
-/** Core text for the LLM, importer, geo and search areas: sections `llm`, `importers`, `geo`, `search` only. */
+/** Core text for the LLM, importer, geo, search and on-device vision areas: sections `llm`, `importers`, `geo`, `search`, `vision` only. */
 export const coreIntel = {
   llm: {
     /** Payload fields listed in the consent dialog. */
@@ -152,12 +152,14 @@ export const coreIntel = {
   geo: {
     jobs: {
       geocode: 'Finding places',
-      downloadPack: 'Downloading offline map: {name}'
+      downloadPack: 'Downloading offline map: {name}',
+      geotagGpx: 'Geotagging from GPX'
     },
     undo: {
       setLocation: '{count, plural, one {Set Location} other {Set Location of # Photos}}',
       removeLocation: '{count, plural, one {Remove Location} other {Remove Location of # Photos}}',
-      revertLocation: 'Revert Location'
+      revertLocation: 'Revert Location',
+      geotagGpx: '{count, plural, one {Geotag Photo from GPX} other {Geotag # Photos from GPX}}'
     },
     attribution: 'Contains data from GeoNames (geonames.org), CC BY 4.0',
     packs: {
@@ -165,6 +167,15 @@ export const coreIntel = {
       cancelled: 'Offline map “{name}” download cancelled',
       incomplete: 'Offline map “{name}” incomplete ({reason})',
       itemsFailed: '{count, number} items failed'
+    },
+    gpx: {
+      notGpx: 'Not a GPX file',
+      malformed: 'Not readable as XML',
+      tooLarge: 'Larger than {mb, number} MB',
+      unreadable: 'Could not be read',
+      noTimes: 'No track points with times: GPX logs need timestamps to match photos',
+      expired: 'The track logs are no longer loaded; choose the GPX files again',
+      badZone: 'Unknown time zone {zone}'
     },
     errors: {
       noPhotos: 'No photos selected',
@@ -205,6 +216,19 @@ export const coreIntel = {
     errors: {
       noThumbnail: 'The photo has no thumbnail yet; try again in a moment',
       semanticOff: 'Semantic search is off. Turn it on in Settings → Semantic search.'
+    }
+  },
+  vision: {
+    jobs: {
+      describe: 'Describing photos on this computer',
+      ocr: 'Recognizing text'
+    },
+    result: {
+      failed: '{count, plural, one {# photo} other {# photos}} could not be processed: {error}'
+    },
+    errors: {
+      notInstalled: 'Install the Florence-2 model in Settings › AI Models first.',
+      noImages: 'No photos to process (videos are skipped).'
     }
   }
 } as const

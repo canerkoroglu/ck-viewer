@@ -1,14 +1,11 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { setTimeout as sleep } from 'node:timers/promises'
-import { RpcError } from '@shared/rpc'
-import type { FileOpResultDTO, FileOpsBatchDTO, RenameItemDTO, RenameOptions, RenamePreviewDTO } from '@shared/contract/fileops'
+import { t } from '@shared/i18n'
+import type { FileOpResultDTO, RenameItemDTO, RenameOptions, RenamePreviewDTO } from '@shared/contract/fileops'
 import { core } from '../ctx'
-import { isScanning } from '../scanner'
-import { notifyChanged } from '../tasks/media-tasks'
-import { pushUndo } from '../undo'
 import { chunks, qs } from '../util'
-import { createBatch, runBatch, type PlannedOp, type RunOutcome } from './journal'
+import { afterRun, exclusive, registerUndo, result } from './batches'
+import { createBatch, runBatch, type PlannedOp } from './journal'
 import { assignSequence, parseTemplate, planNames, renderStem, splitName, TemplateError, type PlanInput, type PlanOutput } from './template'
 
 /** Batch rename (LIB-08): planning from the catalog, journaled execution, undo/redo. */
@@ -162,49 +159,6 @@ export function previewRename(ids: number[], opts: RenameOptions, limit = 50): R
   return out
 }
 
-let busy = false
-async function exclusive<T>(fn: () => T | Promise<T>): Promise<T> {
-  if (busy) throw new RpcError('CONFLICT', 'Another file operation is running')
-  busy = true
-  try {
-    // Let a running scan settle so it doesn't race renamed names (bounded wait).
-    for (let i = 0; i < 150 && isScanning(); i++) await sleep(200)
-    return await fn()
-  } finally {
-    busy = false
-  }
-}
-
-function afterRun(o: RunOutcome, op: 'rename' | 'undo'): void {
-  if (o.photoIds.length) {
-    const ins = core.sql.q('INSERT OR IGNORE INTO fts_dirty(photo_id) VALUES (?)')
-    core.sql.tx(() => {
-      for (const id of o.photoIds) ins.run(id)
-    })
-    notifyChanged(o.photoIds)
-    core.emit('query.invalidated', { reason: 'rename' })
-  }
-  core.emit('fileops.progress', { op, done: o.done, total: o.done + o.failed, message: o.state })
-  core.emit('fileops.changed', {})
-}
-
-function result(o: RunOutcome, skipped: number, label: string): FileOpResultDTO {
-  return { batchId: o.batchId, done: o.done, failed: o.failed, skipped, state: o.state, errors: o.errors.slice(0, 50), label }
-}
-
-function registerUndo(batchId: number, label: string): void {
-  let current = batchId
-  pushUndo({
-    label,
-    undo: async () => {
-      await undoBatch(current)
-    },
-    redo: async () => {
-      current = (await redoBatch(current)).batchId ?? current
-    }
-  })
-}
-
 export function applyRename(ids: number[], opts: RenameOptions): Promise<FileOpResultDTO> {
   return exclusive(() => {
     const plan = planRename(ids, opts)
@@ -219,8 +173,9 @@ export function applyRename(ids: number[], opts: RenameOptions): Promise<FileOpR
       for (const s of o.sidecars) ops.push({ fileId: s.key, photoId: r.photo_id, role: 'sidecar_xmp', from: join(dir, s.from), to: join(dir, s.to) })
     }
     const skipped = plan.outputs.length - photos
-    if (!ops.length) return { batchId: null, done: 0, failed: 0, skipped, state: 'noop', errors: [], label: 'Nothing to rename' }
-    const label = `Rename ${photos} ${photos === 1 ? 'file' : 'files'}`
+    if (!ops.length)
+      return { batchId: null, done: 0, failed: 0, skipped, state: 'noop', errors: [], label: t('core.fileops.nothingToRename'), cancelled: false }
+    const label = t('core.fileops.renameLabel', { count: photos })
     const batchId = createBatch(core.sql.db, { label, template: opts.template, ops })
     core.emit('fileops.progress', { op: 'rename', done: 0, total: ops.length, message: label })
     const o = runBatch(core.sql.db, batchId, 'forward')
@@ -228,85 +183,4 @@ export function applyRename(ids: number[], opts: RenameOptions): Promise<FileOpR
     if (o.done) registerUndo(batchId, label)
     return result(o, skipped, label)
   })
-}
-
-export function undoBatch(batchId: number): Promise<FileOpResultDTO> {
-  return exclusive(() => {
-    const b = core.sql.get<{ label: string; state: string }>(`SELECT label, state FROM file_ops_batches WHERE id = ?`, batchId)
-    if (!b) throw new RpcError('NOT_FOUND', 'File operation not found')
-    if (b.state !== 'applied' && b.state !== 'partial') throw new RpcError('CONFLICT', `This operation can't be undone (${b.state})`)
-    const label = `Undo ${b.label.charAt(0).toLowerCase()}${b.label.slice(1)}`
-    const o = runBatch(core.sql.db, batchId, 'reverse')
-    afterRun(o, 'undo')
-    return result(o, 0, label)
-  })
-}
-
-interface UndoneRow {
-  file_id: number | null
-  photo_id: number | null
-  role: string | null
-  from_path: string
-  to_path: string
-}
-
-/** Redo after undo: a new batch replaying the undone renames. */
-export function redoBatch(batchId: number): Promise<FileOpResultDTO> {
-  return exclusive(() => {
-    const b = core.sql.get<{ label: string; template: string | null }>(`SELECT label, template FROM file_ops_batches WHERE id = ?`, batchId)
-    if (!b) throw new RpcError('NOT_FOUND', 'File operation not found')
-    const rows = core.sql.all<UndoneRow>(
-      `SELECT file_id, photo_id, role, from_path, to_path FROM file_ops_journal WHERE batch_id = ? AND op = 'rename' AND status = 'undone' ORDER BY id`,
-      batchId
-    )
-    const ops: PlannedOp[] = rows
-      .filter((r) => r.file_id !== null && r.photo_id !== null)
-      .map((r) => ({ fileId: r.file_id!, photoId: r.photo_id!, role: r.role === 'sidecar_xmp' ? 'sidecar_xmp' : 'primary', from: r.from_path, to: r.to_path }))
-    if (!ops.length) return { batchId: null, done: 0, failed: 0, skipped: 0, state: 'noop', errors: [], label: 'Nothing to redo' }
-    const id = createBatch(core.sql.db, { label: b.label, template: b.template, ops })
-    const o = runBatch(core.sql.db, id, 'forward')
-    afterRun(o, 'rename')
-    return result(o, 0, b.label)
-  })
-}
-
-interface BatchRow {
-  id: number
-  label: string
-  template: string | null
-  item_count: number
-  state: string
-  error: string | null
-  created_at: number
-  finished_at: number | null
-  undone_at: number | null
-  applied: number
-}
-
-export function listBatches(limit = 50): FileOpsBatchDTO[] {
-  const rows = core.sql.all<BatchRow>(
-    `SELECT b.*, (SELECT count(*) FROM file_ops_journal j WHERE j.batch_id = b.id AND j.op = 'rename' AND j.status = 'applied') AS applied
-     FROM file_ops_batches b ORDER BY b.created_at DESC, b.id DESC LIMIT ?`,
-    limit
-  )
-  const samples = core.sql.q<{ from_path: string; to_path: string }>(
-    `SELECT from_path, to_path FROM file_ops_journal WHERE batch_id = ? AND op = 'rename' AND role = 'primary' ORDER BY id LIMIT 3`
-  )
-  return rows.map((r) => ({
-    id: r.id,
-    label: r.label,
-    template: r.template,
-    count: r.item_count,
-    state: r.state,
-    error: r.error,
-    createdAt: r.created_at,
-    finishedAt: r.finished_at,
-    undoneAt: r.undone_at,
-    applied: r.applied,
-    canUndo: (r.state === 'applied' || r.state === 'partial') && r.applied > 0,
-    samples: samples.all(r.id).map((s) => ({
-      from: s.from_path.split(/[\\/]/).pop() ?? s.from_path,
-      to: s.to_path.split(/[\\/]/).pop() ?? s.to_path
-    }))
-  }))
 }

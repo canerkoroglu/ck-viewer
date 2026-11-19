@@ -18,6 +18,8 @@ import { feature as trash } from './trash'
 import { feature as finder } from './finder'
 import { feature as missing } from './missing'
 import { feature as metadata } from './metadata'
+import { feature as vision } from './vision'
+import { feature as shows } from './shows'
 
 /** All renderer feature modules. Order here only affects init order. */
 export const features: FeatureModule[] = [
@@ -39,6 +41,8 @@ export const features: FeatureModule[] = [
   finder,
   missing,
   metadata,
+  vision,
+  shows,
   settings
 ]
 

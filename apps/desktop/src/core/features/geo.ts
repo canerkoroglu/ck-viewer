@@ -1,5 +1,6 @@
 import type { HandlerModule } from '@shared/contract'
 import type { PlaceTreeCountry } from '@shared/contract/geo'
+import type { SelectionDTO } from '@shared/types'
 import { RpcError } from '@shared/rpc'
 import { core } from '../ctx'
 import { log } from '../../node/log'
@@ -15,6 +16,8 @@ import { areaIds, clusters, invalidateMapIndex, noLocationIds } from '../geo/clu
 import { clearLocation, revertLocation, setLocation } from '../geo/locations'
 import { cancelPack, deletePack, estimatePack, listPacks, resumePack, startPack } from '../geo/packs'
 import { searchOnline } from '../geo/online'
+import { applyTracks, closeTracks, loadTracks, previewTracks } from '../geo/geotag'
+import { t } from '@shared/i18n'
 import { setting } from '../settings'
 
 /** Map, places, geocoding — feature module (handlers + init). */
@@ -23,8 +26,8 @@ const countryLabel = (cc: string): string => countryNameOf(cc) ?? geocoder()?.co
 
 function tiles(ids: number[], offset: number, limit: number) {
   const page = ids.slice(offset, offset + limit)
-  const t = tilesFor(page)
-  return { total: ids.length, tiles: page.flatMap((id) => t.get(id) ?? []) }
+  const byId = tilesFor(page)
+  return { total: ids.length, tiles: page.flatMap((id) => byId.get(id) ?? []) }
 }
 
 interface PlaceCountRow {
@@ -106,7 +109,17 @@ export const handlers: HandlerModule = {
   'geo.packs.download': (spec) => startPack(spec),
   'geo.packs.resume': ({ id }) => resumePack(id),
   'geo.packs.cancel': ({ id }) => cancelPack(id),
-  'geo.packs.delete': ({ id }) => deletePack(id)
+  'geo.packs.delete': ({ id }) => deletePack(id),
+  'geo.gpx.load': ({ tokens, trackId }) => loadTracks(tokens, trackId),
+  'geo.gpx.preview': ({ trackId, selection, options }) => previewTracks(trackId, gpxIds(selection), options),
+  'geo.gpx.apply': ({ trackId, selection, options }) => applyTracks(trackId, gpxIds(selection), options),
+  'geo.gpx.close': ({ trackId }) => closeTracks(trackId)
+}
+
+function gpxIds(selection: SelectionDTO): number[] {
+  const ids = resolveSelection(selection)
+  if (!ids.length) throw new RpcError('VALIDATION', t('core.geo.errors.noPhotos'))
+  return ids
 }
 
 const GB = 1024 ** 3

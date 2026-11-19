@@ -4,6 +4,7 @@ import type { HandlerModule } from '@shared/contract'
 import type { SmartAlbumDTO } from '@shared/contract/tags'
 import { RuleNodeSchema, and, isLeaf, type RuleNode, type Source } from '@shared/query'
 import { parseSearch } from '@shared/search-syntax'
+import { showRule } from '@shared/event-details'
 import { log } from '../../node/log'
 import { core } from '../ctx'
 import { builtinRule, compileRule } from '../rules-sql'
@@ -102,6 +103,8 @@ function sourceAsRule(src: Source): { rule: RuleNode | null; note: string | null
       const name = core.sql.val<string>('SELECT name FROM custom_labels WHERE id = ?', src.id)
       return { rule: { field: 'custom_label', cmp: 'has', value: [name ?? src.id] }, note: null }
     }
+    case 'show':
+      return { rule: showRule(src), note: null }
     default:
       return {
         rule: null,

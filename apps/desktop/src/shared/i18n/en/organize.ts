@@ -204,7 +204,8 @@ export const organize = {
       camera: 'Camera',
       file: 'File',
       placesPeople: 'Places & people',
-      other: 'Other'
+      other: 'Other',
+      shows: 'Shows'
     },
     field: {
       rating: 'Rating',
@@ -242,7 +243,14 @@ export const organize = {
       faceCount: 'Number of faces',
       unnamedFaces: 'Has unnamed faces',
       aiLabel: 'AI label',
-      text: 'Any text'
+      hasText: 'Has recognized text',
+      text: 'Any text',
+      eventType: 'Show type',
+      eventName: 'Show name',
+      eventCast: 'Cast member',
+      eventVenue: 'Venue',
+      eventCity: 'Show city',
+      eventDate: 'Show date'
     },
     cmp: {
       gte: '≥',

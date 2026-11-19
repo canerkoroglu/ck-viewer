@@ -1,5 +1,6 @@
 import type { Database } from 'better-sqlite3'
 import { SEP } from '../tags/model'
+import { readDetails } from '../shows/store'
 import type { XmpState } from './sidecar'
 
 interface PhotoXmpRow {
@@ -45,6 +46,7 @@ export function loadXmpState(db: Database, photoId: number): { state: XmpState; 
     .all(photoId)
     .map((path) => path.split(SEP))
   const loc = db.prepare<unknown[], LocationRow>(`SELECT lat, lon, alt, source FROM photo_location WHERE photo_id = ?`).get(photoId)
+  const ev = readDetails(db, photoId)
   return {
     state: {
       rating: p.rating,
@@ -55,8 +57,10 @@ export function loadXmpState(db: Database, photoId: number): { state: XmpState; 
       creator: p.creator,
       copyright: p.copyright,
       tags,
-      gps: !loc ? null : loc.source === 'manual' ? { lat: loc.lat, lon: loc.lon, alt: loc.alt } : undefined,
-      taken: p.taken_source === 'user' && p.taken_local !== null ? { local: p.taken_local, offsetMin: p.taken_offset_min } : null
+      // User-assigned positions (manual, GPX track match) are written; camera GPS is left as the file has it.
+      gps: !loc ? null : loc.source === 'manual' || loc.source === 'gpx' ? { lat: loc.lat, lon: loc.lon, alt: loc.alt } : undefined,
+      taken: p.taken_source === 'user' && p.taken_local !== null ? { local: p.taken_local, offsetMin: p.taken_offset_min } : null,
+      event: { name: ev?.name ?? null, cast: ev?.cast ?? [], venue: ev?.venue ?? null, city: ev?.city ?? null, country: ev?.country ?? null }
     },
     userRev: p.user_rev,
     syncedRev: p.xmp_synced_rev

@@ -29,18 +29,33 @@ export interface Size {
   h: number
 }
 
-/** Client size of the element behind `ref` (measured on mount and kept current with a ResizeObserver). */
+/**
+ * Client size of the element behind `ref`, kept current with a ResizeObserver. The element may mount after the
+ * hook's component (the viewer renders its stage only once the focused tile is loaded), or be replaced: every commit
+ * checks which element the ref holds and observes that one.
+ */
 export function useElementSize(ref: RefObject<HTMLElement | null>, initial: Size): Size {
   const [size, setSize] = useState(initial)
+  const observed = useRef<{ el: HTMLElement; ro: ResizeObserver } | null>(null)
   useLayoutEffect(() => {
     const el = ref.current
+    if (observed.current?.el === el) return
+    observed.current?.ro.disconnect()
+    observed.current = null
     if (!el) return
     const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight })
     const ro = new ResizeObserver(measure)
     ro.observe(el)
+    observed.current = { el, ro }
     measure()
-    return () => ro.disconnect()
-  }, [ref])
+  })
+  useEffect(
+    () => () => {
+      observed.current?.ro.disconnect()
+      observed.current = null
+    },
+    []
+  )
   return size
 }
 

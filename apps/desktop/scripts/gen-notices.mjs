@@ -57,6 +57,7 @@ YuNet face detector (OpenCV Zoo) — MIT — https://github.com/opencv/opencv_zo
 SFace face recognition (OpenCV Zoo) — Apache-2.0 — https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface
 AuraFace-v1 by fal (downloaded on demand) — Apache-2.0 — https://huggingface.co/fal/AuraFace-v1 (cites ArcFace)
 SigLIP 2 base by Google (downloaded on demand) — Apache-2.0 — https://huggingface.co/google/siglip2-base-patch16-224
+Florence-2 base-ft by Microsoft (downloaded on demand; onnx-community ONNX export) — MIT — https://huggingface.co/microsoft/Florence-2-base-ft
 GeoNames cities1000 / admin1 / countryInfo — CC BY 4.0 — "Contains data from GeoNames (geonames.org)"
 Natural Earth II shaded relief 1:50m (bundled world map, world-lowzoom.pmtiles) — public domain — https://www.naturalearthdata.com
 Photon geocoder by Komoot / Nominatim (OpenStreetMap Foundation), only when online place search is turned on — results © OpenStreetMap contributors, ODbL 1.0

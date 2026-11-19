@@ -3,11 +3,12 @@ import { chunks, qs } from '../util'
 import { pushUndo } from '../undo'
 import { afterUserChange } from '../mutate'
 import { geocoder } from './service'
+import type { Place } from './geonames'
 import { invalidateMapIndex } from './clusters'
 
 /**
- * Manual location edits (GEO-06). Writes photo_location (source 'manual', camera location kept in
- * original_lat/lon), photo_geo, photos.has_gps; bumps user_rev so XMP sync writes GPS; undoable.
+ * Location edits: manual (GEO-06) and GPX track matches (GEO-09). Writes photo_location (source 'manual' / 'gpx',
+ * camera location kept in original_lat/lon), photo_geo, photos.has_gps; bumps user_rev so XMP sync writes GPS; undoable.
  */
 
 interface LocState {
@@ -108,15 +109,14 @@ async function done(ids: number[]): Promise<void> {
 
 const isCamera = (s: string) => s === 'exif' || s === 'xmp'
 
-export async function setLocation(ids: number[], lat: number, lon: number, alt: number | null): Promise<number> {
-  const place = geocoder()?.reverse(lat, lon) ?? null
-  const n = ids.length
-  return edit(ids, n === 1 ? 'Set Location' : `Set Location of ${n} Photos`, (prev, id) => ({
+/** New location row for a user-assigned position; a replaced camera location is kept for Revert. */
+function assigned(prev: LocState | null, id: number, lat: number, lon: number, alt: number | null, place: Place | null, source: 'manual' | 'gpx'): LocState {
+  return {
     photo_id: id,
     lat,
     lon,
     alt,
-    source: 'manual',
+    source,
     place_id: place?.id ?? null,
     country_cc: place?.cc ?? null,
     admin1: place?.admin1 ?? null,
@@ -124,7 +124,29 @@ export async function setLocation(ids: number[], lat: number, lon: number, alt: 
     geocoded: place ? 1 : 0,
     original_lat: prev ? (prev.original_lat ?? (isCamera(prev.source) ? prev.lat : null)) : null,
     original_lon: prev ? (prev.original_lon ?? (isCamera(prev.source) ? prev.lon : null)) : null
-  }))
+  }
+}
+
+export async function setLocation(ids: number[], lat: number, lon: number, alt: number | null): Promise<number> {
+  const place = geocoder()?.reverse(lat, lon) ?? null
+  const n = ids.length
+  return edit(ids, n === 1 ? 'Set Location' : `Set Location of ${n} Photos`, (prev, id) => assigned(prev, id, lat, lon, alt, place, 'manual'))
+}
+
+export interface TrackFix {
+  lat: number
+  lon: number
+  alt: number | null
+  /** Reverse-geocoded place (null: none or no dataset). */
+  place: Place | null
+}
+
+/** Per-photo positions from GPX track logs (GEO-09): source 'gpx', XMP GPS sync, one undo step. */
+export async function setTrackLocations(fixes: Map<number, TrackFix>, label: string): Promise<number> {
+  return edit([...fixes.keys()], label, (prev, id) => {
+    const f = fixes.get(id)!
+    return assigned(prev, id, f.lat, f.lon, f.alt, f.place, 'gpx')
+  })
 }
 
 export async function clearLocation(ids: number[]): Promise<number> {

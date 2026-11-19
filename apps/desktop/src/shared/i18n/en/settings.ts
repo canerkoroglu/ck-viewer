@@ -179,12 +179,14 @@ export const settings = {
     tasks: {
       face_detect: 'Face detection',
       face_embed: 'Face recognition',
-      image_text_embed: 'Semantic search'
+      image_text_embed: 'Semantic search',
+      caption: 'Captions & text'
     },
     tasksLower: {
       face_detect: 'face detection',
       face_embed: 'face recognition',
-      image_text_embed: 'semantic search'
+      image_text_embed: 'semantic search',
+      caption: 'captions and text recognition'
     },
     chooseFile: 'Choose {file} for {name}',
     chooseFolder: 'Choose the folder with {files}',
@@ -339,6 +341,7 @@ export const settings = {
       sface: 'Face recognition — Apache-2.0',
       auraface: 'High-accuracy face recognition (when installed) — Apache-2.0; cites ArcFace',
       siglip: 'Semantic search (when installed) — Apache-2.0',
+      florence: 'Captions and text recognition (when installed) — MIT',
       onnx: 'On-device inference — MIT',
       vips: 'Image processing — Apache-2.0 (sharp), LGPL-3.0-or-later (libvips, dynamically linked)',
       exiftool: 'Metadata — Artistic License, run unmodified as a separate process',

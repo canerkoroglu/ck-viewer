@@ -39,6 +39,7 @@ export interface ModelSpec {
 }
 
 const HF_SIGLIP = 'https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/main'
+const HF_FLORENCE = 'https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/main'
 
 export const MODELS: ModelSpec[] = [
   {
@@ -115,6 +116,52 @@ export const MODELS: ModelSpec[] = [
         url: `${HF_SIGLIP}/tokenizer.json`,
         sha256: 'cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322',
         bytes: 34363039
+      }
+    ]
+  },
+  {
+    // Mixed precision, chosen on fixture photos: the fp16 vision encoder reads text clearly better than the int8 one
+    // ("JOSH CASSADA" vs "HOSI CUSADA"); the int8 text parts lose nothing visible. The fp16 merged decoder does not
+    // load in ONNX Runtime 1.31 (subgraph output returned from the outer scope).
+    id: 'florence2-base-ft',
+    task: 'caption',
+    name: 'Florence-2 base (captions & text recognition)',
+    version: '2024-06 fp16/int8',
+    family: 'florence2',
+    license: 'MIT',
+    licenseUrl: 'https://huggingface.co/microsoft/Florence-2-base-ft',
+    description: 'Describes photos and reads the text in them, on this computer (Microsoft Florence-2 base, 0.23 B parameters).',
+    distribution: 'catalog',
+    files: [
+      {
+        name: 'vision_encoder_fp16.onnx',
+        url: `${HF_FLORENCE}/onnx/vision_encoder_fp16.onnx`,
+        sha256: 'a7abcd77199c5d0089cf985ede4dd8089acd84f30fb3fb1462d5930345c688b3',
+        bytes: 183930536
+      },
+      {
+        name: 'embed_tokens_quantized.onnx',
+        url: `${HF_FLORENCE}/onnx/embed_tokens_quantized.onnx`,
+        sha256: '6b2258db1c8ee9b160576ccde3cd3814d83a2edaed0dd1c6ca9ff3c38fa62214',
+        bytes: 39390433
+      },
+      {
+        name: 'encoder_model_quantized.onnx',
+        url: `${HF_FLORENCE}/onnx/encoder_model_quantized.onnx`,
+        sha256: 'f4ad7a68f1fb875d3bcf735ea14a7021b7ba7e83baf7cf10289881b4ed6d9b85',
+        bytes: 43651493
+      },
+      {
+        name: 'decoder_model_merged_quantized.onnx',
+        url: `${HF_FLORENCE}/onnx/decoder_model_merged_quantized.onnx`,
+        sha256: 'f22f52f980c33df0efa15932c2f3db6d9d3595ce6387eca938b8cfe23dc4c641',
+        bytes: 98177697
+      },
+      {
+        name: 'tokenizer.json',
+        url: `${HF_FLORENCE}/tokenizer.json`,
+        sha256: 'd69dcdb2323e124ac4f800cb9863ddccea0d7bb11e16125e8df3bd60f2f8aeac',
+        bytes: 2297961
       }
     ]
   }

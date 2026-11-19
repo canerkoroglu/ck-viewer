@@ -191,7 +191,10 @@ export async function revertPhoto(photoId: number): Promise<RevertResult> {
     const lon = typeof before.GPSLongitude === 'number' ? before.GPSLongitude : null
     if (lat !== null && lon !== null) await setLocation([photoId], lat, lon, typeof before.GPSAltitude === 'number' ? before.GPSAltitude : null)
     else {
-      const manual = core.sql.get<{ original_lat: number | null }>(`SELECT original_lat FROM photo_location WHERE photo_id = ? AND source = 'manual'`, photoId)
+      const manual = core.sql.get<{ original_lat: number | null }>(
+        `SELECT original_lat FROM photo_location WHERE photo_id = ? AND source IN ('manual', 'gpx')`,
+        photoId
+      )
       if (manual?.original_lat !== null && manual?.original_lat !== undefined) await revertLocation([photoId])
       else if (manual) await clearLocation([photoId])
     }

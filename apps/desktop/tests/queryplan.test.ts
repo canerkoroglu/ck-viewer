@@ -3,6 +3,7 @@ import { RULE_FIELDS, type QuerySpec, type RuleField } from '@shared/query'
 import { core } from '../src/core/ctx'
 import { openQuery } from '../src/core/query'
 import { createSyntheticCatalog, type SynthCatalog } from '../bench/synthetic'
+import { init as initShows } from '../src/core/features/shows'
 
 /**
  * Query plans of the grid query (`openQuery` → `SELECT p.id, p.taken_local FROM photos p WHERE … ORDER BY …`) on a
@@ -154,6 +155,47 @@ const INDEXED: Partial<Record<RuleField, Case[]>> = {
       uses: /SEARCH pcl USING COVERING INDEX ix_pcl_label \(label_id=\?\)/
     }
   ],
+  // Event details: the folded keys seek their partial indexes; matching photos are then looked up by id.
+  event_name: [
+    {
+      name: 'show name',
+      spec: () => rules({ field: 'event_name', cmp: '=', value: 'Şebnem Ferah' }),
+      uses: /SEARCH d USING COVERING INDEX ix_event_details_name \(name_fold=\?\)/
+    },
+    {
+      name: 'Shows source',
+      spec: () => ({ source: { kind: 'show', name: 'Şebnem Ferah', date: '2026-11-17' } }),
+      uses: /SEARCH d USING COVERING INDEX ix_event_details_name \(name_fold=\?\)/
+    }
+  ],
+  event_cast: [
+    {
+      name: 'cast member',
+      spec: () => rules({ field: 'event_cast', cmp: 'has', value: ['Şebnem Ferah'] }),
+      uses: /SEARCH c USING COVERING INDEX ix_event_cast_name \(name_fold=\?\)/
+    }
+  ],
+  event_venue: [
+    {
+      name: 'venue',
+      spec: () => rules({ field: 'event_venue', cmp: '=', value: 'Küçük Çiftlik Park' }),
+      uses: /SEARCH d USING (COVERING )?INDEX ix_event_details_venue \(venue_fold=\?\)/
+    }
+  ],
+  event_city: [
+    {
+      name: 'event city',
+      spec: () => rules({ field: 'event_city', cmp: '=', value: 'İstanbul' }),
+      uses: /SEARCH d USING (COVERING )?INDEX ix_event_details_city \(city_fold=\?\)/
+    }
+  ],
+  event_date: [
+    {
+      name: 'event month',
+      spec: () => rules({ field: 'event_date', cmp: 'month', value: '2026-11' }),
+      uses: /SEARCH d USING (COVERING )?INDEX ix_event_details_(date|name) \(event_date>\? AND event_date<\?\)/
+    }
+  ],
   // Stack members / selections.
   ids: [{ name: 'stack source', spec: () => ({ source: { kind: 'stack', id: 1 } }), uses: /SCAN json_each VIRTUAL TABLE/ }]
 }
@@ -182,12 +224,14 @@ const SCANS: Partial<Record<RuleField, string>> = {
   admin1: 'per-photo location lookup with text comparison',
   city: 'per-photo location lookup with text comparison',
   filename: 'LIKE contains on the primary file name',
+  event_type: 'six values; reads photo_event_details (photos with event details only), no index on the type',
   size: 'per-photo primary-file lookup',
   width: 'numeric comparison on a column without index',
   height: 'numeric comparison on a column without index',
   megapixels: 'computed from width × height',
   blur: 'numeric comparison on a column without index',
   exposure_quality: 'severity threshold on columns without index (filter-bar / search refinement)',
+  has_text: 'EXISTS probe per photo on ix_ai_desc_photo (photo_id, kind)',
   missing: 'EXISTS probe per photo; the Missing view is small and rare'
 }
 
@@ -204,6 +248,7 @@ async function gridPlan(spec: QuerySpec): Promise<string[]> {
 
 beforeAll(() => {
   cat = createSyntheticCatalog(':memory:', { photos: 10_000, seed: 7 })
+  initShows()
   const prepare = cat.db.prepare.bind(cat.db)
   vi.spyOn(cat.db, 'prepare').mockImplementation((source: string) => {
     const st = prepare(source)

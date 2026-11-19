@@ -67,7 +67,7 @@ const SYNTAX = `Search syntax (combine tokens with spaces; quote values containi
 rating:>=4  tag:"Beach"  person:"Alice"  year:2025  month:2024-07  date:2024-07-01..2024-07-14
 camera:"X-T5"  lens:50mm  iso:>3200  f:<2.8  focal:>=85  label:red|yellow|green|blue|purple  flag:pick|reject
 type:photo|raw|video  ext:heic  place:Italy  city:Rome  country:IT  is:fav  is:unrated  is:blurry  is:duplicate
-has:gps  no:gps  has:faces  faces:>2  size:>10mb  mp:>20`
+has:gps  no:gps  has:faces  faces:>2  has:text (photos with recognised text)  size:>10mb  mp:>20`
 
 export interface RewriteVocabulary {
   tags: string[]

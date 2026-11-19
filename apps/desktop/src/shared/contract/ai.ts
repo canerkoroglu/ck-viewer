@@ -1,7 +1,36 @@
 import { z } from 'zod'
 import { def } from './def'
+import { Id, SelectionSchema } from './common'
 
-export type ModelTask = 'face_detect' | 'face_embed' | 'image_text_embed'
+/** `caption`: on-device captions and text recognition (one Florence-2 model serves both). */
+export type ModelTask = 'face_detect' | 'face_embed' | 'image_text_embed' | 'caption'
+
+/** On-device vision runs (AI-05 captions, AI-06 OCR). */
+export const VisionTaskSchema = z.enum(['caption', 'ocr'])
+export type VisionTask = z.output<typeof VisionTaskSchema>
+
+/** A caption or recognised text of a photo produced on this computer (ai_descriptions, origin 'local'). */
+export interface LocalTextDTO {
+  id: number
+  kind: 'caption' | 'detailed' | 'ocr_text'
+  text: string
+  modelId: string
+  modelName: string
+  modelVersion: string | null
+  status: 'suggested' | 'accepted'
+  createdAt: number
+}
+
+export interface VisionStatusDTO {
+  installed: boolean
+  modelName: string
+  /** Photos with a local caption / with recognised text. */
+  captioned: number
+  withText: number
+  /** Photos still queued per background task. */
+  pendingCaptions: number
+  pendingOcr: number
+}
 
 export interface ModelStatusDTO {
   id: string
@@ -39,5 +68,10 @@ export const aiMethods = {
   /** Offline install from a file or folder the user picked (path token); every file is SHA-256 verified. */
   'ai.models.installFromFile': def<ModelFileInstallDTO>()(z.object({ id: z.string().max(80), pathToken: z.string().min(8).max(64) }).strict()),
   'ai.models.setActive': def<void>()(z.object({ id: z.string().max(80) }).strict()),
-  'ai.models.remove': def<void>()(z.object({ id: z.string().max(80) }).strict())
+  'ai.models.remove': def<void>()(z.object({ id: z.string().max(80) }).strict()),
+  /** Caption / recognise text of the selected photos now ("Describe on This Mac", "Recognize Text"); runs as a job. */
+  'ai.vision.run': def<{ queued: number }>()(z.object({ sel: SelectionSchema, task: VisionTaskSchema }).strict()),
+  /** Local caption and recognised text of a photo, newest first (rejected ones omitted). */
+  'ai.vision.texts': def<LocalTextDTO[]>()(z.object({ photoId: Id }).strict()),
+  'ai.vision.status': def<VisionStatusDTO>()(z.object({}).strict())
 }

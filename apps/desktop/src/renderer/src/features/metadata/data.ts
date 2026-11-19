@@ -45,7 +45,12 @@ export const FIELD_LABEL: Record<OwnedField, MessageKey> = {
   caption: 'metadata.field.caption',
   creator: 'metadata.field.creator',
   copyright: 'metadata.field.copyright',
-  keywords: 'metadata.field.keywords'
+  keywords: 'metadata.field.keywords',
+  event_name: 'metadata.field.eventName',
+  event_cast: 'metadata.field.eventCast',
+  event_venue: 'metadata.field.eventVenue',
+  event_city: 'metadata.field.eventCity',
+  event_country: 'metadata.field.eventCountry'
 }
 
 /** Display text of a normalised owned value (rating codes like '3:pick', label keys, keyword paths). */

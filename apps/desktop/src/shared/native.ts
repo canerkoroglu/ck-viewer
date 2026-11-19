@@ -78,6 +78,8 @@ export interface NativeOps {
     args: { title?: string; filters?: { name: string; extensions: string[] }[]; directory?: boolean }
     result: PathToken | null
   }
+  /** Multi-select file picker; [] when cancelled. */
+  'dialog.openFiles': { args: { title?: string; filters?: { name: string; extensions: string[] }[] }; result: PathToken[] }
   'dialog.confirm': { args: { message: string; detail?: string; buttons?: string[]; destructive?: boolean }; result: number }
   'drop.token': { args: { path: string }; result: PathToken | null }
   'shell.reveal': { args: { id: number }; result: void }

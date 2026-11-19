@@ -23,9 +23,10 @@ interface DescRow {
 }
 
 export function descriptions(photoId: number): AiDescriptionDTO[] {
+  // Provider answers only: on-device catalog-model rows (no provider) are listed by vision/index.ts localTexts.
   const rows = core.sql.all<DescRow>(
     `SELECT d.*, p.name AS provider_name FROM ai_descriptions d LEFT JOIN llm_providers p ON p.id = d.provider_id
-     WHERE d.photo_id = ? AND d.status <> 'rejected' ORDER BY d.created_at DESC LIMIT 20`,
+     WHERE d.photo_id = ? AND d.status <> 'rejected' AND d.provider_id IS NOT NULL ORDER BY d.created_at DESC LIMIT 20`,
     photoId
   )
   return rows.map((r) => ({

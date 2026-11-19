@@ -38,6 +38,14 @@ export const RULE_FIELDS = [
   /** GPS image direction (camera heading), degrees 0–360; `between` with min > max wraps through north. */
   'direction',
   'event',
+  /** Event details (shared/event-details.ts): type, name, cast member, venue, city (the shown place, not GPS), date. */
+  'event_type',
+  'event_name',
+  'event_cast',
+  'event_venue',
+  'event_city',
+  /** Calendar date 'YYYY-MM-DD': `=`/`day`, `month`, `year`, `between` (local-as-UTC ms), `within_days`, null tests. */
+  'event_date',
   'text',
   'filename',
   'size',
@@ -50,6 +58,8 @@ export const RULE_FIELDS = [
   'duplicate',
   /** AI-04 zero-shot label: 'label' or ['label', minScore 0–1]. */
   'ai_label',
+  /** AI-06: text was recognised in the photo on this computer (a non-dismissed OCR row). */
+  'has_text',
   /** RATE-05 user-defined labels: values are label ids or names. */
   'custom_label',
   'missing',
@@ -175,7 +185,20 @@ export const SourceSchema = z.discriminatedUnion('kind', [
   /** Members of one stack (RAW+JPEG pair, burst, manual), cover first. Never collapsed. */
   z.object({ kind: z.literal('stack'), id: z.number().int() }).strict(),
   /** Photos with one custom label (RATE-05). */
-  z.object({ kind: z.literal('label'), id: z.number().int() }).strict()
+  z.object({ kind: z.literal('label'), id: z.number().int() }).strict(),
+  /** One "Shows" entry: event name, plus date and venue (null = none, omitted = any); see shared/event-details.ts showRule. */
+  z
+    .object({
+      kind: z.literal('show'),
+      name: z.string().min(1).max(500),
+      date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .nullable()
+        .optional(),
+      venue: z.string().max(500).nullable().optional()
+    })
+    .strict()
 ])
 export type Source = z.infer<typeof SourceSchema>
 

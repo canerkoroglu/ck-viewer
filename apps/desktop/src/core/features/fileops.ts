@@ -4,7 +4,9 @@ import { resolveSelection } from '../query'
 import { log } from '../../node/log'
 import { notifyChanged } from '../tasks/media-tasks'
 import { recoverBatches } from '../fileops/journal'
-import { applyRename, listBatches, previewRename, undoBatch } from '../fileops/rename'
+import { applyRename, previewRename } from '../fileops/rename'
+import { listBatches, undoBatch } from '../fileops/batches'
+import { applyOrganize, organizeIds, previewOrganize } from '../fileops/organize'
 import { cancelExport, exportInfo, runExport } from '../fileops/export'
 import {
   backupLocation,
@@ -21,12 +23,14 @@ import {
   setDevicePrefs
 } from '../fileops/backup'
 
-/** Batch rename, export, catalog backup/restore — feature module (handlers + init). */
+/** Batch rename, organize into folders, export, catalog backup/restore — feature module (handlers + init). */
 export const handlers: HandlerModule = {
   'fileops.renamePreview': ({ sel, options, limit }) => previewRename(resolveSelection(sel), options, limit),
   'fileops.rename': ({ sel, options }) => applyRename(resolveSelection(sel), options),
   'fileops.batches': ({ limit }) => listBatches(limit),
   'fileops.undoBatch': ({ batchId }) => undoBatch(batchId),
+  'fileops.organizePreview': ({ scope, options, limit }) => previewOrganize(organizeIds(scope), options, limit),
+  'fileops.organize': ({ scope, options }) => applyOrganize(organizeIds(scope), options),
   'fileops.exportInfo': ({ sel }) => exportInfo(resolveSelection(sel)),
   'fileops.export': ({ sel, destToken, options }) => runExport(resolveSelection(sel), destToken, options),
   'fileops.cancelExport': () => cancelExport(),
@@ -44,7 +48,7 @@ export const handlers: HandlerModule = {
 }
 
 export function init(): void {
-  // Crash recovery for renames interrupted by a quit/crash/power loss (before watchers and scans start).
+  // Crash recovery for renames/moves interrupted by a quit/crash/power loss (before watchers and scans start).
   try {
     const r = recoverBatches(core.sql.db)
     if (r.batches.length) {

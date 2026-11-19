@@ -17,6 +17,8 @@ import * as memories from './features/memories'
 import * as stacks from './features/stacks'
 import * as labels from './features/labels'
 import * as cache from './features/cache'
+import * as vision from './features/vision'
+import * as shows from './features/shows'
 
 export interface CoreModule {
   handlers: HandlerModule
@@ -42,5 +44,7 @@ export const coreModules: Record<string, CoreModule> = {
   memories,
   stacks,
   labels,
-  cache
+  cache,
+  vision,
+  shows
 }

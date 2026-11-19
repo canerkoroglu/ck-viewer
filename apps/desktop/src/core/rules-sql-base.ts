@@ -1,5 +1,6 @@
 import { RpcError } from '@shared/rpc'
 import type { RuleLeaf } from '@shared/query'
+import { foldText } from '@shared/event-details'
 
 /** Pure building blocks of the rule compiler (rules-sql.ts): value coercion and per-type comparison SQL. */
 
@@ -25,7 +26,7 @@ export const asStr = (l: RuleLeaf): string => {
 }
 export const asBool = (l: RuleLeaf): boolean => l.value === true || l.value === 1 || l.value === 'true' || l.value === 'yes'
 export const asList = (l: RuleLeaf): (string | number)[] => (Array.isArray(l.value) ? l.value : [l.value as string | number])
-const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`)
+export const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`)
 
 export function numeric(expr: string, l: RuleLeaf): Compiled {
   if (l.cmp === 'between') {
@@ -90,6 +91,37 @@ export function dateField(expr: string, l: RuleLeaf, localTime: boolean): Compil
   return numeric(expr, l)
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+/** 'YYYY-MM-DD' from a date string or a local-as-UTC timestamp. */
+function dayValue(l: RuleLeaf, v: unknown): string {
+  if (typeof v === 'number' && Number.isFinite(v)) return new Date(v).toISOString().slice(0, 10)
+  if (typeof v === 'string' && DAY.test(v)) return v
+  return bad(l)
+}
+
+/**
+ * Condition on a 'YYYY-MM-DD' text column (event dates). Positive form only: callers negate `!=` / `is_null`
+ * (`negate: true`) so photos without a row are handled by their subquery.
+ */
+export function dayCmp(expr: string, l: RuleLeaf): Compiled & { negate?: boolean } {
+  if (l.cmp === 'is_null' || l.cmp === 'not_null') return { sql: `${expr} IS NOT NULL`, params: [], negate: l.cmp === 'is_null' }
+  if (l.cmp === '=' || l.cmp === '!=') return { sql: `${expr} = ?`, params: [dayValue(l, l.value)], negate: l.cmp === '!=' }
+  if (l.cmp === 'day') return { sql: `${expr} = ?`, params: [dayValue(l, String(l.value).replace(/-(\d)(?=-|$)/g, '-0$1'))] }
+  const r = l.cmp === 'year' || l.cmp === 'month' ? dateRange(l) : null
+  if (r) return { sql: `(${expr} >= ? AND ${expr} < ?)`, params: r.map((ms) => dayValue(l, ms)) }
+  if (l.cmp === 'between') {
+    const [a, b] = asList(l)
+    return { sql: `(${expr} BETWEEN ? AND ?)`, params: [dayValue(l, a), dayValue(l, b)] }
+  }
+  if (l.cmp === 'within_days') {
+    const now = Date.now() - new Date().getTimezoneOffset() * 60000
+    return { sql: `${expr} >= ?`, params: [dayValue(l, now - asNum(l) * 86400000)] }
+  }
+  const op = NUM_CMP[l.cmp]
+  if (!op || op === '<>') bad(l)
+  return { sql: `${expr} ${op} ?`, params: [dayValue(l, l.value)] }
+}
+
 let countryNames: [string, string][] | null = null
 /** ISO 3166 alpha-2 codes whose English (ICU) name matches `text`. */
 export function countryCodes(text: string, mode: 'equals' | 'contains' | 'starts'): string[] {
@@ -111,7 +143,11 @@ export function countryCodes(text: string, mode: 'equals' | 'contains' | 'starts
   return countryNames.filter(([, n]) => (mode === 'equals' ? n === t : mode === 'starts' ? n.startsWith(t) : n.includes(t))).map(([cc]) => cc)
 }
 
-/** FTS5 query from free text: each token quoted, prefix-matched, AND-ed. */
+/**
+ * FTS5 query from free text: each token quoted, prefix-matched, AND-ed. unicode61 folds case and diacritics but keeps
+ * the Turkish dotless ı / dotted İ apart from i, so such tokens also match their folded form ("Işık" → "isik"; event
+ * details are indexed folded too).
+ */
 export function ftsQuery(text: string): string | null {
   const tokens = text
     .normalize('NFC')
@@ -119,5 +155,5 @@ export function ftsQuery(text: string): string | null {
     .map((t) => t.replace(/["*^():]/g, '').trim())
     .filter(Boolean)
   if (!tokens.length) return null
-  return tokens.map((t) => `"${t}"*`).join(' AND ')
+  return tokens.map((t) => (/[ıİ]/.test(t) ? `("${t}"* OR "${foldText(t)}"*)` : `"${t}"*`)).join(' AND ')
 }

@@ -53,6 +53,24 @@ export async function scanSettled(rootId: number): Promise<void> {
   for (let p = scanning.get(rootId); p; p = scanning.get(rootId)) await p.catch(() => undefined)
 }
 
+/** Set while a file operation moves files between folders (LIB-09): new scans wait for it at their start. */
+let hold: PromiseWithResolvers<void> | null = null
+
+/**
+ * Hold scans until the returned release runs. Moves update the catalog chunk by chunk with awaits in between; a scan
+ * walking a folder meanwhile could see a moved file before its row follows and register it as new. Scans requested
+ * during the hold (watcher events of the moves) run after it and find every file where the catalog says it is.
+ * Callers wait for running scans to settle first (`isScanning`).
+ */
+export function holdScans(): () => void {
+  const h = (hold ??= Promise.withResolvers<void>())
+  return () => {
+    if (hold !== h) return
+    hold = null
+    h.resolve()
+  }
+}
+
 let invalidateTimer: ReturnType<typeof setTimeout> | null = null
 function invalidateSoon(): void {
   if (invalidateTimer) return
@@ -94,6 +112,7 @@ async function rootReachable(root: ScanRootRow): Promise<boolean> {
 }
 
 async function doScan(rootId: number, opts: { folders?: string[] }): Promise<ScanStats> {
+  await hold?.promise
   const root = scanRootRow(rootId)
   if (!root || root.status === 'removed') throw new Error('root not found')
   const stats: ScanStats = { added: 0, updated: 0, moved: 0, missing: 0, folders: 0 }

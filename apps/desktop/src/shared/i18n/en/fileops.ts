@@ -1,10 +1,11 @@
-/** File operations: batch rename, export, catalog backups & restore. */
+/** File operations: batch rename, organize into folders, export, catalog backups & restore. */
 export const fileops = {
   selectPhotosFirst: 'Select photos first',
   settingsTitle: 'Backups & File Operations',
   menu: {
     export: 'Export…',
-    rename: 'Rename Files…'
+    rename: 'Rename Files…',
+    organize: 'Organize into Folders…'
   },
   backups: {
     kind: {
@@ -64,7 +65,8 @@ export const fileops = {
     restoreThis: 'Restore this backup',
     deleteThis: 'Delete backup',
     historyHeading: 'File operation history',
-    historyIntro: 'Every rename is journaled; undo restores the previous names of the files and their XMP sidecars.',
+    historyIntro:
+      'Every rename and every move into folders is journaled; undo puts the files and their XMP sidecars back under their previous names and folders.',
     historyEmpty: 'No file operations yet.'
   },
   export: {
@@ -149,5 +151,59 @@ export const fileops = {
       '{total, number} selected · {changes, number} to rename{resolved, plural, =0 {} other { · # renumbered}}{skipped, plural, =0 {} other { · # skipped}}{blocked, plural, =0 {} other { · # blocked}}',
     xmp: '+xmp',
     more: '… {count, number} more'
+  },
+  organize: {
+    title: 'Organize into Folders',
+    scopeSelection: '{count, plural, one {# selected photo} other {# selected photos}}',
+    scopeFolder: 'All photos in “{name}” and its sub-folders',
+    target: 'Into library folder',
+    offline: '{name} (offline)',
+    template: 'Folder template',
+    templateHint: '“/” starts a sub-folder. Dates use the capture time; photos without one stay where they are.',
+    token: {
+      year: 'Year',
+      month: 'Year-Month',
+      day: 'Year-Month-Day',
+      camera: 'Camera',
+      city: 'City',
+      slash: 'Sub-folder /'
+    },
+    rename: 'Also rename the files',
+    renameHint: 'Uses a name template as in Rename Files; RAW+JPEG pairs keep a shared name.',
+    renameTemplate: 'Name template',
+    conflict: 'When a name is taken in the target folder',
+    addNumber: 'Add a number (-2, -3…)',
+    skipFile: 'Leave the photo where it is',
+    removeEmpty: 'Remove folders left empty',
+    removeEmptyHint: 'Source folders that no longer contain anything are deleted (they come back on undo).',
+    preview: 'Preview',
+    summary:
+      '{total, number} photos · {moves, number} to move{resolved, plural, =0 {} other { · # renumbered}}{skipped, plural, =0 {} other { · # skipped}}{blocked, plural, =0 {} other { · # blocked}}{unchanged, plural, =0 {} other { · # already in place}}',
+    status: {
+      unchanged: 'in place',
+      resolved: 'renumbered',
+      skipped: 'skipped',
+      blocked: 'blocked'
+    },
+    pair: 'pair',
+    sidecars: '+{count, number}',
+    sidecarsTitle: 'XMP sidecars and Live Photo motion files move along',
+    pairTitle: 'RAW+JPEG partner of a selected photo: moves along',
+    more: '… {count, number} more',
+    moveCount: 'Move {count, plural, one {# Photo} other {# Photos}}',
+    moving: 'Moving {done, number} of {total, number} files…',
+    stop: 'Stop',
+    confirmMessage: 'Move {count, plural, one {# photo} other {# photos}} into folders in “{root}”?',
+    confirmCounts: '{files, plural, one {# file} other {# files}} in total · {folders, plural, =0 {no new folders} one {# new folder} other {# new folders}}',
+    noteCompanions: '{count, number} RAW+JPEG partner(s) move along with the selection',
+    noteResolved: '{count, number} name conflict(s) get a numeric suffix',
+    noteSkipped: '{count, number} stay where they are (name taken or no capture date)',
+    noteBlocked: "{count, number} can''t be moved (offline, read-only or missing)",
+    noteUnchanged: '{count, number} already in place',
+    andMore: '… and {count, number} more',
+    confirmFooter:
+      'XMP sidecars and Live Photo motion files move with their photos; ratings, tags, people and albums stay attached. You can undo this from Edit › Undo or Settings › Backups & File Operations.',
+    move: 'Move',
+    doneToast: '{label}: {done, number} files moved{failed, plural, =0 {} other {, # failed}}{cancelled, select, yes { — stopped} other {}}'
   }
 } as const

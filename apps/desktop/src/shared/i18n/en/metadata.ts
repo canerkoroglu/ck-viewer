@@ -12,7 +12,12 @@ export const metadata = {
     caption: 'Caption',
     creator: 'Creator',
     copyright: 'Copyright',
-    keywords: 'Keywords'
+    keywords: 'Keywords',
+    eventName: 'Event name',
+    eventCast: 'Cast',
+    eventVenue: 'Venue',
+    eventCity: 'Event city',
+    eventCountry: 'Event country'
   },
   owned: {
     rejected: 'Rejected',

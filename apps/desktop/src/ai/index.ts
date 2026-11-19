@@ -8,10 +8,11 @@ import { ai } from './ctx'
 import { openVectors } from './vectors'
 import * as faces from './features/faces'
 import * as clip from './features/clip'
+import * as florence from './features/florence'
 import { configureOrt } from './ort'
 
 /**
- * AI utility process (ADR-002/006): ONNX sessions, face pipeline, image–text embeddings, vector store.
+ * AI utility process (ADR-002/006): ONNX sessions, face pipeline, image–text embeddings, captions/OCR, vector store.
  * Never writes the catalog and never touches the network.
  */
 
@@ -23,7 +24,7 @@ const checkpoint = () => ai.vectors.pragma('wal_checkpoint(TRUNCATE)')
 installCrashHandlers({ cleanup: checkpoint })
 ai.vectors = openVectors(ai.env.catalogDir)
 
-const modules = [faces, clip]
+const modules = [faces, clip, florence]
 const handlers: Record<string, Handler> = { ping: () => 'pong', 'ort.configure': (p: { gpu: boolean }) => configureOrt(p) }
 for (const m of modules) Object.assign(handlers, m.handlers)
 for (const m of modules) {

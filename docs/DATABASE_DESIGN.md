@@ -339,6 +339,30 @@ WHEN OLD.source IN ('user','xmp','iptc') AND NEW.source LIKE 'ai_%'
 BEGIN SELECT RAISE(ABORT, 'AI may not overwrite manual tag'); END;
 ```
 
+#### Event details ("Shows", 0017)
+
+Concerts, plays, festivals, matches and talks shown in a photo: name, cast, date, venue, city, country, type. These
+are the *shown* location texts, separate from the reverse-geocoded `photo_location`.
+
+```sql
+CREATE TABLE photo_event_details (
+  photo_id INTEGER PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
+  event_type TEXT CHECK (event_type IN ('concert','theatre','festival','sport','conference','other')),
+  event_name TEXT, event_date TEXT /* 'YYYY-MM-DD' */, event_venue TEXT, event_city TEXT, event_country TEXT /* ISO code or name */,
+  name_fold TEXT, venue_fold TEXT, city_fold TEXT,   -- Turkish-aware, diacritics-insensitive keys (foldText)
+  updated_at INTEGER NOT NULL
+) STRICT;                                            -- a row exists exactly while any field is set
+CREATE TABLE photo_event_cast (photo_id REFERENCES photo_event_details ON DELETE CASCADE, position, name, name_fold,
+  PRIMARY KEY (photo_id, position)) STRICT, WITHOUT ROWID;
+-- Partial indexes on name_fold(+event_date), venue_fold, city_fold, event_date; ix_event_cast_name(name_fold, photo_id).
+```
+
+XMP (three-way merge, owned fields `event_*`): name → `Iptc4xmpExt:Event`, cast → `Iptc4xmpExt:PersonInImage`, venue →
+`Iptc4xmpCore:Location`, city → `photoshop:City`, country → `photoshop:Country` (+ `Iptc4xmpCore:CountryCode` for ISO
+codes). Read back from XMP and IPTC-IIM (Sub-location, City, Country-PrimaryLocationName/Code) on first reads. Type and
+date are **catalog-only**: IPTC has no event-type field, and its date fields are the capture time. Free text includes
+name, cast, venue, city and country (plus their folded forms) through an FTS contributor.
+
 ### 5.4 People and faces
 
 ```sql
@@ -643,6 +667,8 @@ CREATE INDEX ix_fops_batch ON file_ops_journal(batch_id);
 
 File operations are two-phase: rows are inserted as `planned` in one transaction, then executed one by one, each flipping to `applied`/`failed`. On crash, startup recovery inspects `planned` rows and checks the filesystem to determine whether each op happened.
 
+Renames (LIB-08) and moves (LIB-09 "Organize into Folders") are grouped in `file_ops_batches` (op `rename`/`move`, a `state` that drives recovery: `applying` rolls back, `committing` rolls forward, `undoing`/`undo_committing` likewise for undo; `options` JSON for moves since 0016: `removeEmpty`, `createdDirs`). Phase 1 moves each source to a hidden temp name in its target folder (cross-volume moves copy + delete there), phase 2 renames temp → target. Moves run both phases per chunk of photos (job center progress, pause, cancel) while new scans are held, and update `files.folder_id`/`name` in place — target folders get catalog rows on demand, emptied source folders are optionally removed (and the folders a move created are removed again by its undo).
+
 ### 5.9 Settings, providers, privacy
 
 ```sql
@@ -852,6 +878,7 @@ The virtualized grid needs random access (scrollbar drag to row 40,000). Strateg
 | Root relocated | User picks new path or volume UUID auto-matches → `roots.current_path` updated; verification scan samples 1% of files by quick_hash before accepting. |
 | Model changed (face/embedding) | New `processing_state.version`; old embeddings retained until new pass completes (search keeps working), then dropped. Confirmed person assignments survive (assignments are on `faces`, re-embedding keeps face rows). |
 | "Delete all face data" | `DELETE FROM faces; DELETE FROM people; DELETE FROM face_clusters;` + `vec.face_embeddings`, `vec.person_prototypes`, face crop cache; then `VACUUM` both DBs and checkpoint WAL (`wal_checkpoint(TRUNCATE)`) so deleted biometric data does not linger in free pages/WAL. `secure_delete` is enabled for these statements. |
+| Photo moved to the Trash | `trash_items.snapshot` keeps rating, label, flag, favorite, hidden, title, caption, creator, copyright, a user-set capture time, accepted/rejected tags, albums, custom labels and event details; Put Back re-applies them to the re-registered photo (tags by id/path, albums by uuid, labels by name). |
 
 ## 10. Migrations
 

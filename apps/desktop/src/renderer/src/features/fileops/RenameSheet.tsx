@@ -7,6 +7,7 @@ import { logged, reportError, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { Button, Input, Sheet, cx } from '../../components/ui'
 import { Field, Select, ToggleRow } from './form'
+import { undoFileBatch } from './undo'
 
 /** Batch rename sheet (LIB-08): template, live preview, native confirmation, undo via journal. */
 
@@ -27,16 +28,6 @@ const STATUS: Record<string, { label: MessageKey | null; cls: string }> = {
   resolved: { label: 'fileops.rename.status.resolved', cls: 'text-warn' },
   skipped: { label: 'fileops.rename.status.skipped', cls: 'text-warn' },
   blocked: { label: 'fileops.rename.status.blocked', cls: 'text-err' }
-}
-
-export async function undoRenameBatch(batchId: number): Promise<void> {
-  const toast = useApp.getState().toast
-  try {
-    const r = await rpc('fileops.undoBatch', { batchId })
-    toast(t('fileops.rename.undoToast', { label: r.label, done: r.done, failed: r.failed }), r.failed ? 'error' : 'success')
-  } catch (e) {
-    toastError(e, 'fileops.undoBatch')
-  }
 }
 
 export function RenameSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () => void }) {
@@ -101,7 +92,7 @@ export function RenameSheet({ sel, onClose }: { sel: SelectionDTO; onClose: () =
       toast(
         t('fileops.rename.doneToast', { label: r.label, done: r.done, failed: r.failed }),
         r.failed ? 'error' : 'success',
-        batchId !== null && r.done ? { label: t('common.undo'), run: () => void undoRenameBatch(batchId) } : undefined
+        batchId !== null && r.done ? { label: t('common.undo'), run: () => void undoFileBatch(batchId) } : undefined
       )
       onClose()
     } catch (e) {

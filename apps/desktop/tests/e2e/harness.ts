@@ -179,6 +179,24 @@ export async function launch(opts: { library: string; profile?: string; verbose?
   }
 }
 
+/** Jobs list empty on two consecutive polls (tasks hand over to each other). */
+export async function waitIdle(ck: CkApp, timeout: number): Promise<void> {
+  const end = Date.now() + timeout
+  let quiet = 0
+  while (quiet < 2) {
+    if (Date.now() > end) throw new Error(`jobs still running after ${timeout} ms: ${JSON.stringify(await ck.rpc('jobs.list', {}))}`)
+    quiet = (await ck.rpc('jobs.list', {})).length ? 0 : quiet + 1
+    await ck.win.waitForTimeout(1000)
+  }
+}
+
+/** Escape out of overlays, then All Photos in the grid. */
+export async function showAll(ck: CkApp): Promise<void> {
+  await ck.win.keyboard.press('Escape')
+  await ck.win.locator('#ck-sidebar [data-label="All Photos"]').first().click()
+  await ck.win.locator('#ck-grid').waitFor({ timeout: 15_000 })
+}
+
 /** Saves a screenshot of the current window under ARTIFACTS (failure evidence; never asserted on). */
 export async function screenshot(ck: CkApp | null, name: string): Promise<string | null> {
   if (!ck || ck.win.isClosed()) return null

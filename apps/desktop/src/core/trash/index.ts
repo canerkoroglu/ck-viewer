@@ -12,7 +12,17 @@ import { afterUserChange } from '../mutate'
 import { scanRoot } from '../scanner'
 import { chunks, nameKey, qs } from '../util'
 import { log } from '../../node/log'
-import { applySnapshot, captureSnapshots, findInTrash, keepBothName, parseSnapshot, trashDirsFor, TRASH_KEEP_MS, type TrashLookup } from './logic'
+import {
+  applySnapshot,
+  captureSnapshots,
+  findInTrash,
+  keepBothName,
+  parseSnapshot,
+  trashDirsFor,
+  TRASH_KEEP_MS,
+  type ApplyResult,
+  type TrashLookup
+} from './logic'
 
 /**
  * Recently Deleted (Core side). `recordTrashed` runs inside asset.trashed before the photo rows go; Put Back moves the
@@ -282,7 +292,7 @@ export async function putBack(id: number, onConflict: 'ask' | 'keepBoth'): Promi
   }
 
   let photoId: number | null = null
-  let restored = { tags: 0, albums: 0, missing: 0 }
+  let restored: ApplyResult = { tags: 0, albums: 0, labels: 0, missing: 0 }
   const root = liveRoot(r.root_id)
   const rp = root?.path.replace(/\/+$/, '')
   if (root && rp && dest.startsWith(rp + '/')) {
@@ -295,6 +305,7 @@ export async function putBack(id: number, onConflict: 'ask' | 'keepBoth'): Promi
       await afterUserChange([photoId])
       if (restored.tags) core.emit('tags.changed', {})
       if (restored.albums) core.emit('albums.changed', {})
+      if (restored.labels) core.emit('labels.changed', {})
     }
   }
   core.sql.q(`UPDATE trash_items SET status = 'restored', restored_at = ?, restored_photo_id = ? WHERE id = ?`).run(Date.now(), photoId, id)

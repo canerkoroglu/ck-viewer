@@ -6,8 +6,8 @@ import { revealFocused, setFlag, setHidden, setRating, toggleFavorite, trashSele
 import { useApp } from '../stores/app'
 
 /**
- * Native context menu for photos (UI_UX §5). Feature modules contribute items through
- * `registerPhotoMenu` (e.g. Find Similar, Add to Album, Find Duplicates).
+ * Native context menus for photos (UI_UX §5) and sidebar folders. Feature modules contribute items through
+ * `registerPhotoMenu` (e.g. Find Similar, Add to Album, Find Duplicates) and `registerFolderMenu` (Organize into Folders).
  */
 
 export interface PhotoMenuExtension {
@@ -18,6 +18,37 @@ export interface PhotoMenuExtension {
 const extensions: PhotoMenuExtension[] = []
 export function registerPhotoMenu(ext: PhotoMenuExtension): void {
   extensions.push(ext)
+}
+
+/** A folder or library folder (root) in the sidebar's Folders tree. */
+export type FolderMenuTarget = { kind: 'folder'; id: number; rootId: number; name: string } | { kind: 'root'; id: number; name: string }
+
+/** Folder context menu items contributed by feature modules (e.g. Organize into Folders). */
+export interface FolderMenuExtension {
+  items(target: FolderMenuTarget): MenuItemSpec[]
+  /** Return true when the extension handled the chosen id. */
+  run(id: string, target: FolderMenuTarget): boolean
+}
+const folderExtensions: FolderMenuExtension[] = []
+export function registerFolderMenu(ext: FolderMenuExtension): void {
+  folderExtensions.push(ext)
+}
+
+export function folderMenuItems(target: FolderMenuTarget): MenuItemSpec[] {
+  return folderExtensions.flatMap((e) => e.items(target))
+}
+
+/** Runs an extension's item; false when no extension owns `id`. */
+export function runFolderMenu(id: string, target: FolderMenuTarget): boolean {
+  return folderExtensions.some((e) => e.run(id, target))
+}
+
+/** Context menu of a sub-folder (roots have their own menu in the sidebar, which includes these items). */
+export async function folderContextMenu(target: FolderMenuTarget): Promise<void> {
+  const items = folderMenuItems(target)
+  if (!items.length) return
+  const chosen = await native('menu.popup', { items })
+  if (chosen) runFolderMenu(chosen, target)
 }
 
 export async function photoContextMenu(): Promise<void> {

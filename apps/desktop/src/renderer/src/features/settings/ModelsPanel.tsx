@@ -11,6 +11,7 @@ import { Badge, Field, Group, externalLink } from './parts'
 import { setSetting, useSettings } from './useSettings'
 import { t, type MessageKey } from '@shared/i18n'
 import { rich } from '../../lib/rich'
+import { VisionSettings } from '../vision/VisionSettings'
 
 /**
  * Settings › AI Models: on-device models (version, license, size), install by download or from a local file
@@ -20,12 +21,14 @@ import { rich } from '../../lib/rich'
 const TASK_LABEL: Record<ModelStatusDTO['task'], MessageKey> = {
   face_detect: 'settings.models.tasks.face_detect',
   face_embed: 'settings.models.tasks.face_embed',
-  image_text_embed: 'settings.models.tasks.image_text_embed'
+  image_text_embed: 'settings.models.tasks.image_text_embed',
+  caption: 'settings.models.tasks.caption'
 }
 const TASK_LOWER: Record<ModelStatusDTO['task'], MessageKey> = {
   face_detect: 'settings.models.tasksLower.face_detect',
   face_embed: 'settings.models.tasksLower.face_embed',
-  image_text_embed: 'settings.models.tasksLower.image_text_embed'
+  image_text_embed: 'settings.models.tasksLower.image_text_embed',
+  caption: 'settings.models.tasksLower.caption'
 }
 
 export function ModelsPanel() {
@@ -188,6 +191,7 @@ export function ModelsPanel() {
           )
         })}
       </Group>
+      <VisionSettings />
       {s && (
         <Group title={t('settings.models.tags')}>
           <Field label={t('settings.models.suggest')} description={t('settings.models.suggestDesc', { count: VOCAB.length })}>

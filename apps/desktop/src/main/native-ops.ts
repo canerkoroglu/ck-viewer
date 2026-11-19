@@ -38,6 +38,15 @@ export const NATIVE_SCHEMAS: { [K in NativeOp]: z.ZodType<NativeOps[K]['args']> 
       directory: z.boolean().optional()
     })
     .strict(),
+  'dialog.openFiles': z
+    .object({
+      title: z.string().max(200).optional(),
+      filters: z
+        .array(z.object({ name: z.string().max(80), extensions: z.array(z.string().max(16)).max(20) }))
+        .max(10)
+        .optional()
+    })
+    .strict(),
   'dialog.confirm': z
     .object({
       message: z.string().max(500),

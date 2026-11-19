@@ -3,7 +3,21 @@
  * Pure: used by the Media process (per-source values on every read) and by Core (journal revert).
  */
 
-export const OWNED_FIELDS = ['rating', 'label', 'title', 'caption', 'creator', 'copyright', 'keywords'] as const
+export const OWNED_FIELDS = [
+  'rating',
+  'label',
+  'title',
+  'caption',
+  'creator',
+  'copyright',
+  'keywords',
+  // Event details (shared/event-details.ts); type and date are catalog-only.
+  'event_name',
+  'event_cast',
+  'event_venue',
+  'event_city',
+  'event_country'
+] as const
 export type OwnedField = (typeof OWNED_FIELDS)[number]
 
 /** Owned values of one source before label mapping / keyword planning. */
@@ -20,6 +34,18 @@ export interface OwnedTags {
   keywords: string[]
   /** 'A|B|C' paths (lr:HierarchicalSubject; digiKam TagsList / CatalogSets converted). */
   hierarchical: string[]
+  /** Iptc4xmpExt:Event. */
+  event: string | null
+  /** Iptc4xmpExt:PersonInImage, in file order. */
+  cast: string[]
+  /** Iptc4xmpCore:Location / IPTC Sub-location. */
+  venue: string | null
+  /** photoshop:City / IPTC City. */
+  city: string | null
+  /** photoshop:Country / IPTC Country-PrimaryLocationName. */
+  country: string | null
+  /** Iptc4xmpCore:CountryCode / IPTC Country-PrimaryLocationCode. */
+  countryCode: string | null
 }
 
 const str = (v: unknown): string | null => {
@@ -49,7 +75,13 @@ export function ownedFromTags(t: Record<string, unknown>): OwnedTags {
     keywords: [...new Set([...arr(t.Subject), ...arr(t.Keywords)])],
     hierarchical: [
       ...new Set([...arr(t.HierarchicalSubject), ...arr(t.TagsList).map((s) => s.replace(/\//g, '|')), ...arr(t.CatalogSets).map((s) => s.replace(/\//g, '|'))])
-    ]
+    ],
+    event: str(t.Event),
+    cast: arr(t.PersonInImage),
+    venue: str(t.Location ?? t['Sub-location']),
+    city: str(t.City),
+    country: str(t.Country ?? t['Country-PrimaryLocationName']),
+    countryCode: str(t.CountryCode ?? t['Country-PrimaryLocationCode'])
   }
 }
 

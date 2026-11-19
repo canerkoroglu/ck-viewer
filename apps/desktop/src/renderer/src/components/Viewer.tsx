@@ -187,6 +187,21 @@ export function Viewer() {
   }
   useViewerKeys({ isVideo, videoRef, shuttle, run, onLoupeRelease: () => setLoupeHeld(false) })
 
+  // A modal: keys must reach the viewer's window handlers, not a widget focused behind it (the sidebar tree takes
+  // arrows and letters), e.g. after photos were dropped onto a sidebar person. Focus goes back there on close.
+  const rootRef = useRef<HTMLDivElement>(null)
+  const shown = tileId !== null
+  useEffect(() => {
+    const root = rootRef.current
+    if (!shown || !root || root.contains(document.activeElement)) return
+    const before = document.activeElement
+    root.focus({ preventScroll: true })
+    return () => {
+      const lost = !document.activeElement || document.activeElement === document.body || root.contains(document.activeElement)
+      if (lost && before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true })
+    }
+  }, [shown])
+
   const onWheel = (e: WheelEvent) => {
     // Over the loupe the wheel adjusts its magnification instead of the zoom.
     if (loupe) return setLoupeZoom((z) => stepLoupeZoom(z, e.deltaY))
@@ -211,7 +226,13 @@ export function Viewer() {
   const thumb = thumbUrl(tile.id, 640, tile.tv)
   const navClass = cx('absolute top-0 flex w-16 items-center justify-center text-white/0 hover:text-white/80', isVideo ? 'h-[calc(100%-56px)]' : 'h-full')
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-black text-white" role="dialog" aria-label={t('shell.viewer.label')}>
+    <div
+      ref={rootRef}
+      tabIndex={-1}
+      className="fixed inset-0 z-40 flex flex-col bg-black text-white outline-none"
+      role="dialog"
+      aria-label={t('shell.viewer.label')}
+    >
       <ViewerToolbar
         name={tile.name}
         counter={stepCounter(steps, focusIndex, total)}

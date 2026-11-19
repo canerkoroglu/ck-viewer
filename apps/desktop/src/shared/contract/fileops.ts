@@ -16,6 +16,30 @@ export const RenameOptionsSchema = z
   .strict()
 export type RenameOptions = z.output<typeof RenameOptionsSchema>
 
+/** Organize into Folders (LIB-09): move photos into template folders inside a library folder. */
+export const OrganizeOptionsSchema = z
+  .object({
+    /** Target library folder (roots.id); files never leave the library. */
+    rootId: Id,
+    /** Folder path template, '/' separates folders: `{date:YYYY}/{date:YYYY-MM-DD}`. */
+    template: z.string().min(1).max(300),
+    /** Optional file name template (as in Rename Files); null keeps the names. */
+    rename: z.string().min(1).max(300).nullable().default(null),
+    onConflict: z.enum(['suffix', 'skip']).default('suffix'),
+    /** Remove source folders the move leaves empty. */
+    removeEmpty: z.boolean().default(true)
+  })
+  .strict()
+export type OrganizeOptions = z.output<typeof OrganizeOptionsSchema>
+
+/** What to organize: a photo selection, or every photo in a folder (with sub-folders) or library folder. */
+export const OrganizeScopeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('selection'), sel: SelectionSchema }).strict(),
+  z.object({ kind: z.literal('folder'), folderId: Id }).strict(),
+  z.object({ kind: z.literal('root'), rootId: Id }).strict()
+])
+export type OrganizeScope = z.output<typeof OrganizeScopeSchema>
+
 export const ExportOptionsSchema = z
   .object({
     mode: z.enum(['original', 'jpeg']).default('jpeg'),
@@ -52,6 +76,43 @@ export interface RenamePreviewDTO {
   error?: string
 }
 
+export interface OrganizeItemDTO {
+  photoId: number
+  /** Path inside its library folder (`Trip/IMG_1.JPG`). */
+  from: string
+  /** Path inside the target library folder (`2025/2025-05-01/IMG_1.JPG`). */
+  to: string
+  status: 'move' | 'unchanged' | 'resolved' | 'skipped' | 'blocked'
+  reason?: string
+  /** XMP sidecars and Live Photo motion files moving with it. */
+  sidecars: number
+  /** Not selected: moves along as the RAW+JPEG partner of a selected photo. */
+  companion: boolean
+}
+
+export interface OrganizePreviewDTO {
+  /** Photos in the plan (the selection plus RAW+JPEG partners). */
+  total: number
+  move: number
+  unchanged: number
+  resolved: number
+  skipped: number
+  blocked: number
+  /** Partners added to the selection. */
+  companions: number
+  /** Files that move (photos + sidecars + motion files). */
+  files: number
+  /** Folders the move creates. */
+  newFolders: number
+  /** Display name of the target library folder. */
+  rootName: string
+  /** Library folders the photos are in now (the sheet targets the only one by default). */
+  sourceRoots: number[]
+  /** First N items plus every conflict/blocked item (capped). */
+  items: OrganizeItemDTO[]
+  error?: string
+}
+
 export interface FileOpResultDTO {
   batchId: number | null
   done: number
@@ -60,10 +121,13 @@ export interface FileOpResultDTO {
   state: string
   errors: { path: string; error: string }[]
   label: string
+  /** Stopped from the job center before every file was handled (moves only). */
+  cancelled: boolean
 }
 
 export interface FileOpsBatchDTO {
   id: number
+  op: 'rename' | 'move'
   label: string
   template: string | null
   count: number
@@ -135,6 +199,11 @@ export const fileopsMethods = {
   'fileops.rename': def<FileOpResultDTO>()(z.object({ sel: SelectionSchema, options: RenameOptionsSchema }).strict()),
   'fileops.batches': def<FileOpsBatchDTO[]>()(z.object({ limit: z.number().int().min(1).max(200).optional() }).strict()),
   'fileops.undoBatch': def<FileOpResultDTO>()(z.object({ batchId: Id }).strict()),
+  'fileops.organizePreview': def<OrganizePreviewDTO>()(
+    z.object({ scope: OrganizeScopeSchema, options: OrganizeOptionsSchema, limit: z.number().int().min(1).max(500).optional() }).strict()
+  ),
+  /** Runs as the 'organize' job (job center: progress, pause, cancel); resolves when the move finished or stopped. */
+  'fileops.organize': def<FileOpResultDTO>()(z.object({ scope: OrganizeScopeSchema, options: OrganizeOptionsSchema }).strict()),
   'fileops.exportInfo': def<ExportInfoDTO>()(z.object({ sel: SelectionSchema }).strict()),
   'fileops.export': def<ExportResultDTO>()(z.object({ sel: SelectionSchema, destToken: z.string().min(1).max(64), options: ExportOptionsSchema }).strict()),
   'fileops.cancelExport': def<void>()(z.object({}).strict()),

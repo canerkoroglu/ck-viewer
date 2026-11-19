@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { loadMigrations, migrate } from '../src/core/db'
 import { applySnapshot, captureSnapshots, findInTrash, keepBothName, parseSnapshot, trashDirsFor, trashNameRank } from '../src/core/trash/logic'
+import { readDetails, writeDetails } from '../src/core/shows/store'
+import { normDetails } from '@shared/event-details'
 
 function catalog(): Database.Database {
   const db = new Database(':memory:')
@@ -64,7 +66,7 @@ describe('trash snapshot → restore mapping', () => {
     db.prepare(`UPDATE photos SET taken_local = 5, taken_source = 'exif' WHERE id = ?`).run(q)
 
     const r = applySnapshot(db, q, stored, 42)
-    expect(r).toEqual({ tags: 2, albums: 1, missing: 1 })
+    expect(r).toEqual({ tags: 2, albums: 1, labels: 0, missing: 1 })
     const row = db
       .prepare(
         'SELECT rating, color_label, flag, favorite, hidden, title, caption, taken_local, taken_offset_min, taken_source, user_rev FROM photos WHERE id = ?'
@@ -92,7 +94,7 @@ describe('trash snapshot → restore mapping', () => {
     expect(db.prepare('SELECT album_id, position FROM album_photos WHERE photo_id = ?').all(q)).toEqual([{ album_id: trip, position: 3.5 }])
 
     // Applying twice (watcher scan + Put Back) is harmless.
-    expect(applySnapshot(db, q, stored)).toEqual({ tags: 0, albums: 0, missing: 1 })
+    expect(applySnapshot(db, q, stored)).toEqual({ tags: 0, albums: 0, labels: 0, missing: 1 })
   })
 
   it('leaves metadata-derived capture times alone', () => {
@@ -104,6 +106,35 @@ describe('trash snapshot → restore mapping', () => {
     const q = addPhoto(db, 'b')
     applySnapshot(db, q, snap)
     expect(db.prepare('SELECT taken_local, taken_source FROM photos WHERE id = ?').get(q)).toEqual({ taken_local: null, taken_source: null })
+  })
+
+  it('keeps creator, copyright, custom labels and event details across Trash and Put Back', () => {
+    const db = catalog()
+    const p = addPhoto(db, 'show')
+    db.prepare(`UPDATE photos SET creator = 'Caner', copyright = '© 2026 Caner' WHERE id = ?`).run(p)
+    const label = Number(db.prepare(`INSERT INTO custom_labels(name, name_fold) VALUES ('Print', 'print')`).run().lastInsertRowid)
+    db.prepare('INSERT INTO photo_custom_labels(photo_id, label_id) VALUES (?, ?)').run(p, label)
+    const show = normDetails({
+      type: 'concert',
+      name: 'Şebnem Ferah',
+      cast: ['Şebnem Ferah'],
+      date: '2026-11-17',
+      venue: 'Küçük Çiftlik Park',
+      city: 'İstanbul',
+      country: 'TR'
+    })
+    writeDetails(db, p, show)
+    const snap = parseSnapshot(JSON.stringify(captureSnapshots(db, [p]).get(p)))!
+
+    db.prepare('DELETE FROM photos WHERE id = ?').run(p)
+    const q = addPhoto(db, 'show-back')
+    expect(applySnapshot(db, q, snap)).toEqual({ tags: 0, albums: 0, labels: 1, missing: 0 })
+    expect(db.prepare('SELECT creator, copyright FROM photos WHERE id = ?').get(q)).toEqual({ creator: 'Caner', copyright: '© 2026 Caner' })
+    expect(db.prepare('SELECT label_id FROM photo_custom_labels WHERE photo_id = ?').all(q)).toEqual([{ label_id: label }])
+    expect(readDetails(db, q)).toEqual(show)
+    // Snapshots written before these fields existed still parse and restore what they hold.
+    const { creator: _c, copyright: _r, customLabels: _l, event: _e, ...old } = snap
+    expect(parseSnapshot(JSON.stringify(old))).toEqual(old)
   })
 
   it('the trash_items table accepts a record', () => {

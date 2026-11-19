@@ -1,10 +1,10 @@
 import Database from 'better-sqlite3'
-import { existsSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { loadMigrations, migrate } from '../src/core/db'
-import { createBatch, recoverBatches, runBatch, type PlannedOp } from '../src/core/fileops/journal'
+import { createBatch, pruneEmptyFolders, recoverBatches, runBatch, runBatchInChunks, type PlannedOp } from '../src/core/fileops/journal'
 
 let dir: string
 let dbDir: string
@@ -198,5 +198,160 @@ describe('crash recovery', () => {
     recoverBatches(db)
     expect(state(batch)).toBe('failed')
     expect(onDisk()).toEqual(['a.jpg'])
+  })
+})
+
+describe('journaled moves (organize into folders)', () => {
+  type Files = Map<string, { fileId: number; photoId: number }>
+
+  /** Root `dir` with catalog folders '' and 'a'; the files live in a/. */
+  function setupMove(names: string[]): Files {
+    const now = Date.now()
+    const rootId = Number(db.prepare(`INSERT INTO roots(current_path, display_name, created_at) VALUES (?, 'lib', ?)`).run(dir, now).lastInsertRowid)
+    const top = Number(db.prepare(`INSERT INTO folders(root_id, rel_path, name) VALUES (?, '', '')`).run(rootId).lastInsertRowid)
+    const a = Number(db.prepare(`INSERT INTO folders(root_id, parent_id, rel_path, name) VALUES (?, ?, 'a', 'a')`).run(rootId, top).lastInsertRowid)
+    mkdirSync(join(dir, 'a'))
+    const out: Files = new Map()
+    let photoId = 0
+    for (const name of names) {
+      writeFileSync(join(dir, 'a', name), name)
+      const sidecar = name.endsWith('.xmp')
+      if (!sidecar)
+        photoId = Number(
+          db.prepare(`INSERT INTO photos(uuid, media_type, format, imported_at, updated_at, rating) VALUES (?, 'image', 'jpg', ?, ?, 4)`).run(name, now, now)
+            .lastInsertRowid
+        )
+      const fileId = Number(
+        db
+          .prepare(`INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (?,?,?,?,?,?,?,?,1)`)
+          .run(a, photoId, sidecar ? 'sidecar_xmp' : 'primary', name, name.toLowerCase(), name.split('.').pop(), name.length, now).lastInsertRowid
+      )
+      out.set(name, { fileId, photoId })
+    }
+    return out
+  }
+
+  const mv = (f: Files, name: string, to: string, role: PlannedOp['role'] = 'primary'): PlannedOp => ({
+    fileId: f.get(name)!.fileId,
+    photoId: f.get(name)!.photoId,
+    role,
+    from: join(dir, 'a', name),
+    to: join(dir, to)
+  })
+  /** Catalog location of a file row, relative to the library folder. */
+  const where = (fileId: number) =>
+    db
+      .prepare<unknown[], string>(
+        `SELECT CASE d.rel_path WHEN '' THEN f.name ELSE d.rel_path || '/' || f.name END FROM files f JOIN folders d ON d.id = f.folder_id WHERE f.id = ?`
+      )
+      .pluck()
+      .get(fileId)
+  const folderRow = (rel: string) =>
+    db.prepare('SELECT id, parent_id, name, photo_count FROM folders WHERE rel_path = ?').get(rel) as
+      { id: number; parent_id: number | null; name: string; photo_count: number } | undefined
+
+  it('moves files with sidecars into new folders in place in the catalog, and undoes', () => {
+    const f = setupMove(['x.jpg', 'x.xmp', 'y.jpg'])
+    const batch = createBatch(db, {
+      op: 'move',
+      label: 'Organize',
+      template: '{date:YYYY/MM}',
+      ops: [mv(f, 'x.jpg', '2025/05/x.jpg'), mv(f, 'x.xmp', '2025/05/x.xmp', 'sidecar_xmp'), mv(f, 'y.jpg', 'b/y.jpg')]
+    })
+    const r = runBatch(db, batch, 'forward')
+    expect(r).toMatchObject({ done: 3, failed: 0, state: 'applied' })
+    expect(readdirSync(join(dir, '2025', '05')).sort()).toEqual(['x.jpg', 'x.xmp'])
+    expect(readdirSync(join(dir, 'a'))).toEqual([])
+    expect(r.createdDirs.sort()).toEqual([join(dir, '2025'), join(dir, '2025', '05'), join(dir, 'b')])
+    expect(r.leftDirs).toEqual([join(dir, 'a')])
+    // Same rows (ids, photos, ratings), new folders with a parent chain and counts.
+    expect(where(f.get('x.jpg')!.fileId)).toBe('2025/05/x.jpg')
+    expect(where(f.get('x.xmp')!.fileId)).toBe('2025/05/x.xmp')
+    expect(where(f.get('y.jpg')!.fileId)).toBe('b/y.jpg')
+    expect(folderRow('2025/05')).toMatchObject({ name: '05', parent_id: folderRow('2025')!.id, photo_count: 1 })
+    expect(folderRow('2025')!.parent_id).toBe(folderRow('')!.id)
+    expect(folderRow('a')!.photo_count).toBe(0)
+    expect((db.prepare('SELECT count(*) AS n FROM photos WHERE rating = 4').get() as { n: number }).n).toBe(2)
+
+    // Emptied source folder goes (disk + catalog); undo brings it back.
+    expect(pruneEmptyFolders(db, r.leftDirs)).toEqual([join(dir, 'a')])
+    expect(existsSync(join(dir, 'a'))).toBe(false)
+    expect(folderRow('a')).toBeUndefined()
+    const u = runBatch(db, batch, 'reverse')
+    expect(u).toMatchObject({ done: 3, failed: 0, state: 'undone' })
+    expect(readdirSync(join(dir, 'a')).sort()).toEqual(['x.jpg', 'x.xmp', 'y.jpg'])
+    expect(where(f.get('x.jpg')!.fileId)).toBe('a/x.jpg')
+    expect(folderRow('a')).toMatchObject({ parent_id: folderRow('')!.id, photo_count: 2 })
+    // Undo removes the folders the move created (never the library folder itself).
+    expect(pruneEmptyFolders(db, u.leftDirs, new Set(r.createdDirs)).sort()).toEqual([join(dir, '2025'), join(dir, '2025', '05'), join(dir, 'b')])
+    expect(readdirSync(dir).sort()).toEqual(['a'])
+    expect(folderRow('2025')).toBeUndefined()
+  })
+
+  /** A move batch left in `phase` with its first `staged` files at their temp names; catalog rows not updated yet. */
+  function interruptedMove(phase: string, ops: PlannedOp[], staged: number): { batch: number; tmp: string[] } {
+    const batch = createBatch(db, { op: 'move', label: 'm', template: null, ops })
+    const rows = db.prepare('SELECT id FROM file_ops_journal WHERE batch_id = ? ORDER BY id').all(batch) as { id: number }[]
+    const tmp = rows.map((r, i) => join(dirname(ops[i].to), `.ck-${batch}-${r.id}.tmp`))
+    rows.forEach((r, i) => db.prepare('UPDATE file_ops_journal SET tmp_path = ? WHERE id = ?').run(tmp[i], r.id))
+    db.prepare('UPDATE file_ops_batches SET state = ? WHERE id = ?').run(phase, batch)
+    for (let i = 0; i < staged; i++) {
+      mkdirSync(dirname(ops[i].to), { recursive: true })
+      renameSync(ops[i].from, tmp[i])
+    }
+    return { batch, tmp }
+  }
+
+  it('rolls back an interrupted move phase 1', () => {
+    const f = setupMove(['x.jpg', 'y.jpg'])
+    const { batch, tmp } = interruptedMove('applying', [mv(f, 'x.jpg', '2025/x.jpg'), mv(f, 'y.jpg', '2025/y.jpg')], 1)
+    expect(recoverBatches(db).batches).toEqual([batch])
+    expect(readdirSync(join(dir, 'a')).sort()).toEqual(['x.jpg', 'y.jpg'])
+    expect(existsSync(tmp[0])).toBe(false)
+    expect(where(f.get('x.jpg')!.fileId)).toBe('a/x.jpg')
+    expect(state(batch)).toBe('failed')
+  })
+
+  it('rolls forward an interrupted move phase 2 and stays undoable', () => {
+    const f = setupMove(['x.jpg', 'x.xmp', 'y.jpg'])
+    const ops = [mv(f, 'x.jpg', '2025/x.jpg'), mv(f, 'x.xmp', '2025/x.xmp', 'sidecar_xmp'), mv(f, 'y.jpg', 'b/y.jpg')]
+    const { batch, tmp } = interruptedMove('committing', ops, 3)
+    // Phase 2 had moved the first file to its target when the app died.
+    renameSync(tmp[0], ops[0].to)
+    recoverBatches(db)
+    expect(readdirSync(join(dir, '2025')).sort()).toEqual(['x.jpg', 'x.xmp'])
+    expect(readdirSync(join(dir, 'b'))).toEqual(['y.jpg'])
+    expect(where(f.get('x.jpg')!.fileId)).toBe('2025/x.jpg')
+    expect(where(f.get('x.xmp')!.fileId)).toBe('2025/x.xmp')
+    expect(where(f.get('y.jpg')!.fileId)).toBe('b/y.jpg')
+    expect(state(batch)).toBe('applied')
+    expect(runBatch(db, batch, 'reverse').state).toBe('undone')
+    expect(readdirSync(join(dir, 'a')).sort()).toEqual(['x.jpg', 'x.xmp', 'y.jpg'])
+    expect(where(f.get('y.jpg')!.fileId)).toBe('a/y.jpg')
+  })
+
+  it('stops between chunks when cancelled; the moved part stays undoable', async () => {
+    const f = setupMove(['x.jpg', 'y.jpg'])
+    const batch = createBatch(db, { op: 'move', label: 'm', template: null, ops: [mv(f, 'x.jpg', 'b/x.jpg'), mv(f, 'y.jpg', 'b/y.jpg')] })
+    const progress: number[] = []
+    const r = await runBatchInChunks(db, batch, 'forward', {
+      size: 1,
+      checkpoint: () => Promise.reject(new Error('cancelled')),
+      progress: (done) => progress.push(done)
+    })
+    expect(r).toMatchObject({ done: 1, failed: 0, cancelled: true, state: 'partial' })
+    expect(progress).toEqual([0, 1])
+    expect(rowStatus(batch)).toEqual(['applied', 'failed'])
+    expect(readdirSync(join(dir, 'a'))).toEqual(['y.jpg'])
+    expect(runBatch(db, batch, 'reverse')).toMatchObject({ done: 1, state: 'undone' })
+    expect(readdirSync(join(dir, 'a')).sort()).toEqual(['x.jpg', 'y.jpg'])
+  })
+
+  it('keeps folders that still hold something and never removes the library folder', () => {
+    setupMove(['x.jpg'])
+    mkdirSync(join(dir, 'empty', 'deeper'), { recursive: true })
+    writeFileSync(join(dir, 'empty', 'deeper', '.DS_Store'), '')
+    expect(pruneEmptyFolders(db, [join(dir, 'a'), join(dir, 'empty', 'deeper'), dir]).sort()).toEqual([join(dir, 'empty'), join(dir, 'empty', 'deeper')])
+    expect(readdirSync(dir)).toEqual(['a'])
   })
 })

@@ -7,6 +7,7 @@ import type { MetadataRecord } from '../../media/metadata'
 import type { RenderResult } from '../../media'
 import { log } from '../../node/log'
 import { qs } from '../util'
+import { importFromFile } from '../shows/store'
 import { setting } from '../settings'
 import type { ColorLabel } from '@shared/types'
 import type { Exposure } from '@shared/exposure'
@@ -116,8 +117,9 @@ export function writeMetadata(photoId: number, r: MetadataRecord): boolean {
       now,
       photoId
     )
-  // XMP user state (rating/label/pick/title/caption/creator/copyright) is imported only while the catalog holds no user edits (META-06).
+  // XMP user state (rating/label/pick/title/caption/creator/copyright, event details) is imported only while the catalog holds no user edits (META-06).
   if (prev.user_rev === 0) {
+    importFromFile(photoId, r.owned)
     // digiKam PickLabel: 0 none, 1 rejected, 2 pending, 3 accepted.
     const reject = r.rating === -1 || r.pick === 1
     const label = r.label ? mapLabel(r.label) : null

@@ -14,10 +14,12 @@ import { mapLabel } from '../src/core/tasks/media-tasks'
 import { buildXmpTags, exifDate, sidecarNameFor, type XmpState } from '../src/core/xmp/sidecar'
 import { loadXmpState } from '../src/core/xmp/state'
 import { XMP_TASK, markXmpDirty, registerXmpContributor, registerXmpTask } from '../src/core/xmp/sync'
-import { ownedFromCatalog, reconcile, resolveField, saveSources } from '../src/core/xmp/owned'
+import { applyToCatalog, ownedFromCatalog, ownedFromFile, reconcile, resolveField, saveSources } from '../src/core/xmp/owned'
 import { revertInfo, revertPhoto } from '../src/core/xmp/revert'
 import { ensureTagPath } from '../src/core/tags/model'
 import { endExiftool, readMetadata, writeSidecar, type MetadataRecord } from '../src/media/metadata'
+import { readDetails, writeDetails } from '../src/core/shows/store'
+import { EMPTY_EVENT_DETAILS, countryName, normDetails } from '@shared/event-details'
 
 /** XMP sidecar naming, field mapping, ExifTool round trip on fixture copies, and the `xmp` sync task end to end. */
 
@@ -37,7 +39,8 @@ const STATE: XmpState = {
   copyright: '© 2025 Ann Example',
   tags: [['Places', 'Italy', 'Rome'], ['Vacation'], ['People', 'Ünïcode, comma']],
   gps: { lat: -41.25, lon: 12.5, alt: 30 },
-  taken: { local: Date.UTC(2025, 4, 3, 10, 11, 12), offsetMin: 120 }
+  taken: { local: Date.UTC(2025, 4, 3, 10, 11, 12), offsetMin: 120 },
+  event: { name: 'Şebnem Ferah', cast: ['Şebnem Ferah', 'Işık Kaya'], venue: 'Küçük Çiftlik Park', city: 'İstanbul', country: 'TR' }
 }
 
 beforeAll(() => {
@@ -91,6 +94,24 @@ describe('field mapping', () => {
     expect(buildXmpTags({ ...STATE, gps: null })['XMP-exif:GPSLatitude']).toBeNull()
     expect(exifDate(Date.UTC(2024, 0, 2, 3, 4, 5), -330)).toBe('2024:01:02 03:04:05-05:30')
   })
+
+  it('maps event details to IPTC Extension / Photoshop tags; type and date stay catalog-only', () => {
+    const t = buildXmpTags(STATE)
+    expect(t).toMatchObject({
+      'XMP-iptcExt:Event': 'Şebnem Ferah',
+      'XMP-iptcExt:PersonInImage': ['Şebnem Ferah', 'Işık Kaya'],
+      'XMP-iptcCore:Location': 'Küçük Çiftlik Park',
+      'XMP-photoshop:City': 'İstanbul',
+      'XMP-photoshop:Country': countryName('TR'),
+      'XMP-iptcCore:CountryCode': 'TR'
+    })
+    // A country name is written as is, without a code; empty fields clear their tags.
+    const named = buildXmpTags({ ...STATE, event: { name: null, cast: [], venue: null, city: null, country: 'Türkiye' } })
+    expect(named['XMP-photoshop:Country']).toBe('Türkiye')
+    expect(named['XMP-iptcCore:CountryCode']).toBeNull()
+    expect(named['XMP-iptcExt:Event']).toBeNull()
+    expect(named['XMP-iptcExt:PersonInImage']).toBeNull()
+  })
 })
 
 describe('ExifTool round trip', () => {
@@ -131,6 +152,33 @@ describe('ExifTool round trip', () => {
     // Originals are never written.
     expect(sha(img)).toBe(before)
   })
+
+  it('reads event details back from XMP and from IPTC-IIM (Sub-location, City, Country)', async () => {
+    const img = join(dir, 'event.jpg')
+    copyFileSync(FIXTURE, img)
+    const xmp = join(dir, 'event.xmp')
+    // No colour label: mapping label names needs the settings store, which this describe has no catalog for.
+    await writeSidecar(xmp, buildXmpTags({ ...STATE, label: null }) as WriteTags)
+    const side = ownedFromFile((await readMetadata(img, xmp)).owned.sidecar!)
+    expect(side).toMatchObject({
+      event_name: 'Şebnem Ferah',
+      event_cast: ['Şebnem Ferah', 'Işık Kaya'],
+      event_venue: 'Küçük Çiftlik Park',
+      event_city: 'İstanbul',
+      event_country: 'TR'
+    })
+    // IPTC-IIM in the file itself (a test copy; ASCII because IIM defaults to Latin-1).
+    await writeSidecar(img, {
+      'IPTC:Sub-location': 'Kucuk Ciftlik Park',
+      'IPTC:City': 'ISTANBUL',
+      'IPTC:Country-PrimaryLocationName': 'Turkey',
+      'IPTC:Country-PrimaryLocationCode': 'TR'
+    } as WriteTags) // group-prefixed keys are passed through by exiftool-vendored
+    const emb = ownedFromFile((await readMetadata(img, null)).owned.embedded)
+    expect(emb).toMatchObject({ event_venue: 'Kucuk Ciftlik Park', event_city: 'ISTANBUL' })
+    // Name + code: the code is kept when the name is that code's (ICU) name, otherwise the name.
+    expect(emb.event_country).toBe(countryName('TR') === 'Turkey' ? 'TR' : 'Turkey')
+  })
 })
 
 function pair(): [Endpoint, Endpoint] {
@@ -147,7 +195,10 @@ describe('xmp sync task', () => {
     const db = new Database(':memory:')
     db.pragma('foreign_keys = ON')
     const files = Object.fromEntries(
-      ['0001_init.sql', '0005_organize.sql', '0010_metadata_safety.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')])
+      ['0001_init.sql', '0005_organize.sql', '0010_metadata_safety.sql', '0017_event_details.sql'].map((f) => [
+        f,
+        readFileSync(join(APP, 'migrations', f), 'utf8')
+      ])
     )
     migrate(db, loadMigrations(files))
     core.sql = new Sql(db)
@@ -252,7 +303,10 @@ describe('sidecar data safety (META-06), revert (META-05), label names (RATE-02)
     db = new Database(':memory:')
     db.pragma('foreign_keys = ON')
     const files = Object.fromEntries(
-      ['0001_init.sql', '0005_organize.sql', '0010_metadata_safety.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')])
+      ['0001_init.sql', '0005_organize.sql', '0010_metadata_safety.sql', '0017_event_details.sql'].map((f) => [
+        f,
+        readFileSync(join(APP, 'migrations', f), 'utf8')
+      ])
     )
     migrate(db, loadMigrations(files))
     core.sql = new Sql(db)
@@ -376,7 +430,24 @@ describe('sidecar data safety (META-06), revert (META-05), label names (RATE-02)
       INSERT INTO photos(id, uuid, media_type, format, imported_at, updated_at, rating, title, user_rev) VALUES (11, 'p11', 'image', 'jpg', 0, 0, 4, 'Emb title', 1);
       INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (1, 11, 'primary', 'b.jpg', 'b.jpg', 'jpg', 1, 0, 0);
     `)
-    saveSources(11, { rating: '2', label: null, title: 'Emb title', caption: null, creator: null, copyright: null, keywords: [] }, null)
+    saveSources(
+      11,
+      {
+        rating: '2',
+        label: null,
+        title: 'Emb title',
+        caption: null,
+        creator: null,
+        copyright: null,
+        keywords: [],
+        event_name: null,
+        event_cast: [],
+        event_venue: null,
+        event_city: null,
+        event_country: null
+      },
+      null
+    )
     await run([11])
     expect((await readMetadata(join(lib, 'b.xmp'), null)).raw.Rating).toBe(4)
     await revertPhoto(11)
@@ -392,4 +463,62 @@ describe('sidecar data safety (META-06), revert (META-05), label names (RATE-02)
     expect(r.conflicts).toBe(1)
     expect(db.prepare('SELECT field FROM xmp_conflicts WHERE photo_id = 12').all()).toEqual([{ field: 'title' }])
   })
+
+  it('event details: written to the sidecar, merged three-way (conflict, adoption) and reverted from the journal', async () => {
+    const lib = dirname(xmp)
+    copyFileSync(FIXTURE, join(lib, 'd.jpg'))
+    const dx = join(lib, 'd.xmp')
+    db.exec(`
+      INSERT INTO photos(id, uuid, media_type, format, imported_at, updated_at, user_rev) VALUES (13, 'p13', 'image', 'jpg', 0, 0, 1);
+      INSERT INTO files(folder_id, photo_id, role, name, name_fold, ext, size, mtime_ms, seen_scan_id) VALUES (1, 13, 'primary', 'd.jpg', 'd.jpg', 'jpg', 1, 0, 0);
+    `)
+    const show = normDetails({
+      ...EMPTY_EVENT_DETAILS,
+      type: 'concert',
+      name: 'Şebnem Ferah',
+      cast: ['Şebnem Ferah', 'Işık Kaya'],
+      date: '2026-11-17',
+      venue: 'Küçük Çiftlik Park',
+      city: 'İstanbul',
+      country: 'tr'
+    })
+    writeDetails(core.sql.db, 13, show)
+    await run([13])
+    const raw = async () => (await readMetadata(dx, null)).raw
+    expect(await raw()).toMatchObject({
+      Event: 'Şebnem Ferah',
+      PersonInImage: ['Şebnem Ferah', 'Işık Kaya'],
+      Location: 'Küçük Çiftlik Park',
+      City: 'İstanbul',
+      Country: countryName('TR'),
+      CountryCode: 'TR'
+    })
+    expect(db.prepare(`SELECT count(*) n FROM metadata_journal WHERE photo_id = 13 AND field = 'XMP-iptcExt:PersonInImage'`).get()).toEqual({ n: 1 })
+
+    // Another app renames the event and changes the city; CK changes the city as well before the next sync.
+    await writeSidecar(dx, { 'XMP-photoshop:City': 'Istanbul (Avrupa)', 'XMP-iptcExt:Event': 'Şebnem Ferah · Kendi Kendime' } as WriteTags)
+    applyToCatalog(13, 'event_city', 'Beşiktaş', true)
+    await run([13])
+    expect((await raw()).City).toBe('Istanbul (Avrupa)')
+    expect(db.prepare('SELECT field, ck_val, file_val FROM xmp_conflicts WHERE photo_id = 13').all()).toEqual([
+      { field: 'event_city', ck_val: '"Beşiktaş"', file_val: '"Istanbul (Avrupa)"' }
+    ])
+    // The name was changed only elsewhere: adopted; the catalog-only type and date are untouched.
+    expect(readDetails(db, 13)).toMatchObject({ name: 'Şebnem Ferah · Kendi Kendime', city: 'Beşiktaş', type: 'concert', date: '2026-11-17' })
+    expect(resolveField(13, 'event_city', 'keep')).toBe(true)
+    markXmpDirty([13])
+    await run([13])
+    expect((await raw()).City).toBe('Beşiktaş')
+    expect(db.prepare('SELECT count(*) n FROM xmp_conflicts WHERE photo_id = 13').get()).toEqual({ n: 0 })
+
+    // Revert the latest write (a venue edit): sidecar and catalog get the previous venue back.
+    applyToCatalog(13, 'event_venue', 'Harbiye Açıkhava', true)
+    await run([13])
+    expect((await raw()).Location).toBe('Harbiye Açıkhava')
+    expect(revertInfo(13)?.fields).toEqual(['event_venue'])
+    const r = await revertPhoto(13)
+    expect(r.reverted).toEqual(['event_venue'])
+    expect((await raw()).Location).toBe('Küçük Çiftlik Park')
+    expect(readDetails(db, 13)?.venue).toBe('Küçük Çiftlik Park')
+  }, 60000)
 })

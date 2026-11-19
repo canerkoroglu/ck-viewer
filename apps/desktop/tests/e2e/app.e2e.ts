@@ -20,6 +20,8 @@ import {
   removeDir,
   requireBuildAndFixtures,
   screenshot,
+  showAll,
+  waitIdle,
   type CkApp,
   type FileFingerprint
 } from './harness'
@@ -47,24 +49,6 @@ async function countWhere(rules: RuleNode): Promise<number> {
   const q = await app().rpc('query.open', { spec: { source: { kind: 'builtin', key: 'all' }, rules } })
   await app().rpc('query.close', { queryId: q.queryId })
   return q.total
-}
-
-/** Jobs list empty on two consecutive polls (tasks hand over to each other). */
-async function waitIdle(timeout: number): Promise<void> {
-  const end = Date.now() + timeout
-  let quiet = 0
-  while (quiet < 2) {
-    if (Date.now() > end) throw new Error(`jobs still running after ${timeout} ms: ${JSON.stringify(await app().rpc('jobs.list', {}))}`)
-    quiet = (await app().rpc('jobs.list', {})).length ? 0 : quiet + 1
-    await app().win.waitForTimeout(1000)
-  }
-}
-
-async function showAll(): Promise<void> {
-  const { win } = app()
-  await win.keyboard.press('Escape')
-  await win.locator('#ck-sidebar [data-label="All Photos"]').first().click()
-  await win.locator('#ck-grid').waitFor(UI)
 }
 
 /** Go to bar: type a folder name, pick that destination, land in that folder. */
@@ -142,12 +126,12 @@ describe('CK Viewer end to end', () => {
     await expect.poll(loaded, { timeout: 90_000, interval: 1000 }).toBeGreaterThanOrEqual(8)
     expect(await tiles().count()).toBeGreaterThanOrEqual(8)
     // Later steps assume metadata (dates, EXIF) and thumbnails are done, so the grid order is stable.
-    await waitIdle(180_000)
+    await waitIdle(app(), 180_000)
   }, 300_000)
 
   it('rating and label keys change the selected photo in the catalog and on the tile', async () => {
     const { win, rpc } = app()
-    await showAll()
+    await showAll(app())
     // Read the id first: tiles re-render while background work lands, the id is what the keys act on.
     const id = await tileId(tiles().first())
     await win.locator(`#ck-grid [data-photo-id="${id}"]`).click()
@@ -162,7 +146,7 @@ describe('CK Viewer end to end', () => {
 
   it('a rating filter in the search box narrows the grid to the matching photos', async () => {
     const { win } = app()
-    await showAll()
+    await showAll(app())
     const expected = await countWhere({ field: 'rating', cmp: '>=', value: 4 })
     expect(expected).toBeGreaterThan(0)
     expect(expected).toBeLessThan(originals.size)
@@ -179,7 +163,7 @@ describe('CK Viewer end to end', () => {
 
   it('Enter opens the viewer on the focused photo and Escape closes it', async () => {
     const { win } = app()
-    await showAll()
+    await showAll(app())
     await tiles().nth(1).click()
     await win.keyboard.press('Enter')
     const viewer = win.locator('[role=dialog][aria-label="Viewer"]')
@@ -192,7 +176,7 @@ describe('CK Viewer end to end', () => {
 
   it('Space toggles Quick Look over the grid', async () => {
     const { win } = app()
-    await showAll()
+    await showAll(app())
     await tiles().nth(2).click()
     await win.keyboard.press(' ')
     const look = win.locator('[role=dialog][aria-label="Quick Look"]')
@@ -209,7 +193,7 @@ describe('CK Viewer end to end', () => {
 
   it('the map view renders a WebGL canvas (offline: cached world map)', async () => {
     const { win, command } = app()
-    await showAll()
+    await showAll(app())
     await command('view-map')
     const canvas = win.locator('.maplibregl-canvas').first()
     await canvas.waitFor({ timeout: 30_000 })
@@ -275,7 +259,7 @@ describe('CK Viewer end to end', () => {
 
   it('originals are never modified: only .xmp sidecars next to photos were added', async () => {
     const { rpc } = app()
-    await waitIdle(180_000)
+    await waitIdle(app(), 180_000)
     // Sidecars are allowed only because the first-run step chose the sidecar policy.
     expect((await rpc('settings.getAll', {}))['metadata.writePolicy']).toBe('sidecar')
     await app().close()

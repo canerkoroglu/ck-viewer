@@ -218,7 +218,7 @@ export function LocationPanel({ detail, count }: InspectorProps) {
             <MapPinOff size={12} /> {t('common.remove')}
           </Button>
         )}
-        {loc?.source === 'manual' && (
+        {(loc?.source === 'manual' || loc?.source === 'gpx') && (
           <Button size="sm" variant="ghost" onClick={() => void revert().catch((e) => toastError(e, 'map.revertLocation'))} title={t('map.places.revertHint')}>
             <RotateCcw size={12} /> {t('map.places.revert')}
           </Button>
