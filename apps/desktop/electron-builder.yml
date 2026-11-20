@@ -2,7 +2,8 @@
 # macOS Apple Silicon: `pnpm dist:mac` (scripts/dist-mac.mjs signs with Developer ID, notarizes and staples when the
 # identity and the `ck-notary` profile exist; otherwise Apple Development or ad-hoc).
 # Windows x64 Microsoft Store package (MSIX/.appx): `pnpm dist:win` on Windows (scripts/dist-win.mjs).
-# Platform `files` lists below are appended to this one: each drops the other platforms' native binaries.
+# A platform `files` list REPLACES this top-level one (it is not appended), so mac/win repeat the base patterns; a list
+# of only `!` excludes would make electron-builder pack the whole app folder (.cache, dist, fixtures…) into app.asar.
 appId: app.ckviewer.desktop
 productName: CK Viewer
 copyright: Copyright © 2026 CK
@@ -39,6 +40,8 @@ asarUnpack:
   - '**/exiftool-vendored.pl/**'
   - '**/exiftool-vendored.exe/**'
 npmRebuild: false
+# Runs before signing/notarization: fails when app.asar holds anything but out/, package.json and node_modules.
+afterPack: scripts/check-bundle.mjs
 mac:
   category: public.app-category.photography
   target:
@@ -75,6 +78,12 @@ mac:
         LSHandlerRank: Alternate
         LSItemContentTypes: [public.movie]
   files:
+    - out/**
+    - package.json
+    - '!**/*.map'
+    - '!**/{test,tests,__tests__,docs,example,examples}/**'
+    - '!**/*.{md,markdown,ts,tsx,d.ts,cts,mts}'
+    - '!**/better-sqlite3/{deps,src}/**'
     - '!**/onnxruntime-node/bin/napi-v6/{linux,win32}/**'
     - '!**/onnxruntime-node/bin/napi-v6/darwin/x64/**'
     - '!**/better-sqlite3/prebuilds/{linux*,win32*,darwin-x64*}'
@@ -86,6 +95,12 @@ win:
     - target: appx
       arch: [x64]
   files:
+    - out/**
+    - package.json
+    - '!**/*.map'
+    - '!**/{test,tests,__tests__,docs,example,examples}/**'
+    - '!**/*.{md,markdown,ts,tsx,d.ts,cts,mts}'
+    - '!**/better-sqlite3/{deps,src}/**'
     # x64 only: add win32/arm64 back with an arm64 target.
     - '!**/onnxruntime-node/bin/napi-v6/{darwin,linux}/**'
     - '!**/onnxruntime-node/bin/napi-v6/win32/arm64/**'
@@ -98,7 +113,7 @@ appx:
   applicationId: CKViewer
   displayName: CK Viewer
   backgroundColor: transparent
-  languages: [en-US]
+  languages: [en-US, tr-TR]
   minVersion: 10.0.17763.0
   maxVersionTested: 10.0.26100.0
 electronFuses:

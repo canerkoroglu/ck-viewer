@@ -1,7 +1,7 @@
 {
   "name": "@ck/desktop",
   "productName": "CK Viewer",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "description": "Fast, private, offline-first photo manager",
   "main": "out/main/index.js",
   "type": "module",
