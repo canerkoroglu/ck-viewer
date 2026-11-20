@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Sparkles, X } from 'lucide-react'
 import type { AiDescriptionDTO } from '@shared/contract/llm'
-import { t } from '@shared/i18n'
+import { getLocale, t } from '@shared/i18n'
 import type { InspectorProps } from '../types'
 import { onEvent, rpc } from '../../lib/rpc'
 import { reportError, toastError } from '../../lib/report'
@@ -66,7 +66,7 @@ export function AiDescriptionPanel({ detail, count }: InspectorProps) {
                   origin: d.origin,
                   confidence:
                     d.confidence === null ? t('llm.description.confidenceUnknown') : t('llm.description.confidence', { pct: Math.round(d.confidence * 100) }),
-                  date: new Date(d.createdAt).toLocaleString()
+                  date: new Date(d.createdAt).toLocaleString(getLocale())
                 })}
               >
                 {t(d.kind === 'detailed' ? 'llm.description.detailed' : 'llm.description.caption')} · {d.modelId}

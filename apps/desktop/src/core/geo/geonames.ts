@@ -90,7 +90,6 @@ export class Geocoder {
   private fts: Statement<unknown[], Row>
   private tz: Statement<unknown[], Row>
   private countryQ: Statement<unknown[], CountryRow>
-  readonly attribution: string
 
   constructor(file: string) {
     this.db = new Database(file, { readonly: true, fileMustExist: true })
@@ -107,8 +106,6 @@ export class Geocoder {
     )
     this.tz = this.db.prepare<unknown[], Row>(`SELECT ${COLS} FROM timezones t JOIN places p ON p.geoname_id = t.geoname_id ${JOINS} WHERE t.tz = ?`)
     this.countryQ = this.db.prepare<unknown[], CountryRow>('SELECT name, continent FROM countries WHERE cc = ?')
-    const attr = this.db.prepare<unknown[], string>(`SELECT value FROM meta WHERE key = 'attribution'`).pluck().get()
-    this.attribution = attr ?? 'Contains data from GeoNames (geonames.org), CC BY 4.0'
   }
 
   static open(file: string): Geocoder | null {

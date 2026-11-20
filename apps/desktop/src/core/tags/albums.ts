@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Database } from 'better-sqlite3'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { insertCollections, type CollectionRow } from './collections'
 
 /**
@@ -43,14 +44,14 @@ interface PositionRow {
 
 function mustAlbum(db: Database, id: number): AlbumRow {
   const a = getAlbum(db, id)
-  if (!a) throw new RpcError('NOT_FOUND', 'Album not found')
+  if (!a) throw new RpcError('NOT_FOUND', t('core.albums.notFound'))
   return a
 }
 
 function checkParent(db: Database, parentId: number | null): void {
   if (parentId === null) return
   const p = mustAlbum(db, parentId)
-  if (p.kind !== 'folder') throw new RpcError('VALIDATION', 'Albums can only be nested inside album folders')
+  if (p.kind !== 'folder') throw new RpcError('VALIDATION', t('core.albums.nestOnlyInFolders'))
 }
 
 export function createAlbum(
@@ -61,7 +62,7 @@ export function createAlbum(
   source: string | null = null
 ): number {
   const n = cleanName(name)
-  if (!n) throw new RpcError('VALIDATION', 'Album name is empty')
+  if (!n) throw new RpcError('VALIDATION', t('core.albums.nameEmpty'))
   checkParent(db, parentId)
   const now = Date.now()
   const last = db
@@ -77,7 +78,7 @@ export function createAlbum(
 
 export function renameAlbum(db: Database, id: number, name: string): void {
   const n = cleanName(name)
-  if (!n) throw new RpcError('VALIDATION', 'Album name is empty')
+  if (!n) throw new RpcError('VALIDATION', t('core.albums.nameEmpty'))
   db.prepare('UPDATE albums SET name = ?, updated_at = ? WHERE id = ?').run(n, Date.now(), mustAlbum(db, id).id)
 }
 
@@ -107,7 +108,7 @@ function slot(rows: PositionRow[], beforeId: number | null, count: number): { lo
 export function moveAlbum(db: Database, id: number, parentId: number | null, beforeId: number | null = null): void {
   mustAlbum(db, id)
   checkParent(db, parentId)
-  if (parentId !== null && albumSubtree(db, id).includes(parentId)) throw new RpcError('VALIDATION', 'A folder cannot be moved into itself')
+  if (parentId !== null && albumSubtree(db, id).includes(parentId)) throw new RpcError('VALIDATION', t('core.albums.folderIntoSelf'))
   const sibs = () =>
     db
       .prepare<unknown[], PositionRow>('SELECT id, position FROM albums WHERE ifnull(parent_id, 0) = ? AND id <> ? ORDER BY position, id')
@@ -126,7 +127,7 @@ export function moveAlbum(db: Database, id: number, parentId: number | null, bef
 /** Append photos (in the given order) to an album; existing members keep their position. Returns how many were added. */
 export function addToAlbum(db: Database, albumId: number, photoIds: number[]): number {
   const a = mustAlbum(db, albumId)
-  if (a.kind !== 'album') throw new RpcError('VALIDATION', 'Photos can only be added to albums, not folders')
+  if (a.kind !== 'album') throw new RpcError('VALIDATION', t('core.albums.addOnlyToAlbums'))
   let pos = db.prepare<unknown[], number | null>('SELECT max(position) AS m FROM album_photos WHERE album_id = ?').pluck().get(albumId) ?? 0
   const ins = db.prepare('INSERT OR IGNORE INTO album_photos(album_id, photo_id, position, added_at) VALUES (?,?,?,?)')
   const now = Date.now()

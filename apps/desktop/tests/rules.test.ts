@@ -275,7 +275,7 @@ describe('rules compiler', () => {
     expect(count(and(...parseSearch('no:text').rules))).toBe(2)
   })
 
-  it('maps English country names to ISO codes (case-insensitive) with a text fallback', () => {
+  it('maps country names in every UI language to ISO codes (case-insensitive) with a text fallback', () => {
     expect(count({ field: 'country', cmp: '=', value: 'italy' })).toBe(1)
     expect(count({ field: 'country', cmp: '=', value: 'ITALY' })).toBe(1)
     expect(count({ field: 'country', cmp: 'starts', value: 'Japa' })).toBe(1) // ≤ 3 characters are treated as ISO codes
@@ -283,6 +283,10 @@ describe('rules compiler', () => {
     // Search syntax routes long values through the same path.
     expect(count(and(...parseSearch('country:Italy').rules))).toBe(1)
     expect(count(and(...parseSearch('country:"Japan"').rules))).toBe(1)
+    // Turkish names match too, whatever the UI language (dotted İ and dotless ı fold to i).
+    expect(count(and(...parseSearch('country:İtalya').rules))).toBe(1)
+    expect(count({ field: 'country', cmp: '=', value: 'italya' })).toBe(1)
+    expect(count({ field: 'country', cmp: 'contains', value: 'Japonya' })).toBe(1)
     // No ISO name matches → previous behaviour (text match on the stored code / IPTC country); still valid SQL.
     const none = compileRule({ field: 'country', cmp: 'contains', value: 'Atlantis' })
     expect(none.params).toContain('%Atlantis%')

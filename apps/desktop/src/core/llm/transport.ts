@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import type { ChatRequest } from './adapters'
 import { egress } from './egress'
@@ -14,7 +15,7 @@ export const errText = (e: unknown): string => (e instanceof Error ? e.message :
 
 export async function ensureOnline(): Promise<void> {
   if (await core.main.call<boolean>('main.isOffline', {})) {
-    throw new RpcError('UNAVAILABLE', 'Offline mode is on. Turn it off in Settings › Privacy to use AI providers.')
+    throw new RpcError('UNAVAILABLE', t('core.llm.errors.offline'))
   }
 }
 

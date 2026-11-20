@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw, Sparkles, X } from 'lucide-react'
 import type { CollectionScope, CollectionSummaryDTO } from '@shared/contract/llm'
-import { t } from '@shared/i18n'
+import { getLocale, t } from '@shared/i18n'
 import { onEvent, rpc } from '../../lib/rpc'
 import { reportError, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
@@ -51,7 +51,7 @@ export function CollectionSummaryHeader() {
             model: s.modelId,
             origin: t(s.origin === 'cloud' ? 'llm.origin.cloud' : 'llm.origin.local'),
             count: s.photoCount,
-            date: new Date(s.createdAt).toLocaleDateString()
+            date: new Date(s.createdAt).toLocaleDateString(getLocale())
           })}
         </div>
       </div>

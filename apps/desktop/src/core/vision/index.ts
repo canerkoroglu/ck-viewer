@@ -119,7 +119,9 @@ registerTask({
   get version() {
     return `1-${setting('ai.captionDetail')}`
   },
-  label: 'Describing photos on this computer',
+  get label() {
+    return t('core.vision.jobs.describe')
+  },
   resource: 'ai',
   priority: 70,
   batch: 2,
@@ -133,7 +135,9 @@ registerTask({
 registerTask({
   name: OCR_TASK,
   version: '1',
-  label: 'Recognizing text in photos',
+  get label() {
+    return t('core.vision.jobs.ocrTask')
+  },
   resource: 'ai',
   priority: 71,
   batch: 2,

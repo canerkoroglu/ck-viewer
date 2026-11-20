@@ -1,5 +1,6 @@
 import { SETTINGS_SCHEMA, type Settings, type SettingsKey } from '@shared/contract'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { core } from './ctx'
 
 let cache: Settings | null = null
@@ -35,9 +36,9 @@ export function setting<K extends SettingsKey>(key: K): Settings[K] {
 const isKey = (k: string): k is SettingsKey => k in SETTINGS_SCHEMA
 
 export async function setSetting(key: string, value: unknown): Promise<Settings> {
-  if (!isKey(key)) throw new RpcError('VALIDATION', `Unknown setting ${key}`)
+  if (!isKey(key)) throw new RpcError('VALIDATION', t('core.catalog.unknownSetting', { key }))
   const r = SETTINGS_SCHEMA[key].safeParse(value)
-  if (!r.success) throw new RpcError('VALIDATION', `Invalid value for ${key}`, r.error.issues)
+  if (!r.success) throw new RpcError('VALIDATION', t('core.catalog.invalidSetting', { key }), r.error.issues)
   const prev = allSettings()[key]
   core.sql
     .q('INSERT INTO settings(key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')

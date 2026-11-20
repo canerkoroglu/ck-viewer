@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { t } from '@shared/i18n'
 import { extractJson, ProviderError, type ChatImage, type ChatRequest } from './adapters'
 
 /**
@@ -51,12 +52,12 @@ const TagsAnswer = z.object({
 /** Maps an answer onto vocabulary entries (case-insensitive); everything else is dropped. */
 export function parseTagsAnswer(text: string, vocabulary: string[], max: number): { name: string; confidence: number }[] {
   const r = TagsAnswer.safeParse(extractJson(text))
-  if (!r.success) throw new ProviderError('Answer did not match the expected format')
+  if (!r.success) throw new ProviderError(t('core.llm.provider.badFormat'))
   const byFold = new Map(vocabulary.map((v) => [v.toLowerCase(), v]))
   const out = new Map<string, number>()
-  for (const t of r.data.tags) {
-    const name = typeof t === 'string' ? t : t.name
-    const conf = typeof t === 'string' ? 0.6 : Math.max(0, Math.min(1, t.confidence ?? 0.6))
+  for (const tag of r.data.tags) {
+    const name = typeof tag === 'string' ? tag : tag.name
+    const conf = typeof tag === 'string' ? 0.6 : Math.max(0, Math.min(1, tag.confidence ?? 0.6))
     const v = byFold.get(name.trim().toLowerCase())
     if (v && !out.has(v)) out.set(v, conf)
   }
@@ -77,7 +78,7 @@ export interface RewriteVocabulary {
 
 /** `photos`: images the user explicitly attached (SRCH-06: never sent otherwise). */
 export function rewritePrompt(query: string, vocab: RewriteVocabulary, today: string, photos: ChatImage[] = []): ChatRequest {
-  const lines = [...vocab.tags.map((t) => `tag: ${t}`), ...vocab.places.map((p) => `place: ${p}`), ...vocab.people.map((p) => `person: ${p}`)]
+  const lines = [...vocab.tags.map((tag) => `tag: ${tag}`), ...vocab.places.map((p) => `place: ${p}`), ...vocab.people.map((p) => `person: ${p}`)]
   return {
     system:
       `You translate natural-language photo searches into structured filters plus a short description of what the photos should show. ` +
@@ -108,11 +109,11 @@ const oneLine = (s: string | null | undefined) => (s ?? '').replace(/[\u0000-\u0
 
 export function parseRewriteAnswer(text: string): { query: string; filters: string; text: string; explanation: string | null } {
   const r = RewriteAnswer.safeParse(extractJson(text))
-  if (!r.success) throw new ProviderError('Answer did not match the expected format')
+  if (!r.success) throw new ProviderError(t('core.llm.provider.badFormat'))
   const filters = oneLine(r.data.filters ?? r.data.query)
   const words = oneLine(r.data.text)
   const query = [filters, words].filter(Boolean).join(' ')
-  if (!query) throw new ProviderError('The provider returned an empty search')
+  if (!query) throw new ProviderError(t('core.llm.provider.emptySearch'))
   return { query, filters, text: words, explanation: r.data.explanation?.trim() || null }
 }
 

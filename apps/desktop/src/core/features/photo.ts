@@ -1,5 +1,6 @@
 import { inflateSync } from 'node:zlib'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { BROWSER_NATIVE } from '@shared/formats'
 import type { HandlerModule } from '@shared/contract'
 import type { MetadataGroupDTO } from '@shared/contract/photo'
@@ -127,7 +128,7 @@ function fullResOf(p: DetailRow): PhotoDetailDTO['fullRes'] {
   return 'full'
 }
 
-const plural = (n: number) => (n === 1 ? '1 photo' : `${n} photos`)
+const plural = (count: number) => t('common.photos', { count })
 
 export function faceDtos(photoId: number): FaceDTO[] {
   const rows = core.sql.all<FaceDtoRow>(
@@ -159,7 +160,7 @@ export function faceDtos(photoId: number): FaceDTO[] {
 export const handlers: HandlerModule = {
   'photo.detail'({ id }) {
     const p = core.sql.get<DetailRow>('SELECT * FROM photos WHERE id = ?', id)
-    if (!p) throw new RpcError('NOT_FOUND', 'photo not found')
+    if (!p) throw new RpcError('NOT_FOUND', t('core.photo.notFound'))
     const l = locate(id)
     const fileRow = l ? core.sql.get<FileStatRow>('SELECT size, mtime_ms, status FROM files WHERE id = ?', l.fileId) : null
     const m = core.sql.get<MetadataRow>('SELECT * FROM photo_metadata WHERE photo_id = ?', id)
@@ -278,40 +279,50 @@ export const handlers: HandlerModule = {
     const data = core.sql.val<Buffer>('SELECT data FROM metadata_raw WHERE photo_id = ?', id)
     if (!data) return { groups: [], live: false }
     const tags = JSON.parse(inflateSync(data).toString('utf8')) as Record<string, unknown> // ExifTool's JSON object, stored by writeMetadata
-    return { groups: [{ group: 'Catalog copy', tags }], live: false }
+    return { groups: [{ group: t('core.photo.catalogCopy'), tags }], live: false }
   },
 
   async 'photo.setRating'({ sel, rating }) {
     const ids = resolveSelection(sel)
-    const n = await setColumn(ids, 'rating', rating, `Rate ${plural(ids.length)} ${rating}★`)
-    return { count: n, undoable: true, label: `Rated ${plural(n)} ${'★'.repeat(rating) || '0★'}` }
+    const n = await setColumn(ids, 'rating', rating, t('core.photo.rateUndo', { photos: plural(ids.length), rating }))
+    return { count: n, undoable: true, label: t('core.photo.rated', { photos: plural(n), stars: '★'.repeat(rating) || '0★' }) }
   },
   async 'photo.setLabel'({ sel, label }) {
     const ids = resolveSelection(sel)
-    const n = await setColumn(ids, 'color_label', label, `Label ${plural(ids.length)}`)
-    return { count: n, undoable: true, label: label ? `Labeled ${plural(n)} ${label}` : `Cleared label on ${plural(n)}` }
+    const n = await setColumn(ids, 'color_label', label, t('core.photo.labelUndo', { photos: plural(ids.length) }))
+    return {
+      count: n,
+      undoable: true,
+      label: label
+        ? t('core.photo.labeled', { photos: plural(n), label: t(`core.photo.colors.${label}`) })
+        : t('core.photo.clearedLabel', { photos: plural(n) })
+    }
   },
   async 'photo.setFlag'({ sel, flag }) {
     const ids = resolveSelection(sel)
-    const n = await setColumn(ids, 'flag', flag, `Flag ${plural(ids.length)}`)
-    return { count: n, undoable: true, label: flag ? `${flag === 'pick' ? 'Picked' : 'Rejected'} ${plural(n)}` : `Unflagged ${plural(n)}` }
+    const n = await setColumn(ids, 'flag', flag, t('core.photo.flagUndo', { photos: plural(ids.length) }))
+    return {
+      count: n,
+      undoable: true,
+      label: t(flag ? (flag === 'pick' ? 'core.photo.picked' : 'core.photo.rejected') : 'core.photo.unflagged', { photos: plural(n) })
+    }
   },
   async 'photo.setFavorite'({ sel, favorite }) {
     const ids = resolveSelection(sel)
-    const n = await setColumn(ids, 'favorite', favorite ? 1 : 0, `Favorite ${plural(ids.length)}`)
-    return { count: n, undoable: true, label: favorite ? `Added ${plural(n)} to favorites` : `Removed ${plural(n)} from favorites` }
+    const n = await setColumn(ids, 'favorite', favorite ? 1 : 0, t('core.photo.favoriteUndo', { photos: plural(ids.length) }))
+    return { count: n, undoable: true, label: t(favorite ? 'core.photo.addedToFavorites' : 'core.photo.removedFromFavorites', { photos: plural(n) }) }
   },
   async 'photo.toggleFavorite'({ sel }) {
     const ids = resolveSelection(sel)
     const anyOff =
       ids.length > 0 && !!core.sql.val('SELECT 1 FROM photos WHERE favorite = 0 AND id IN (SELECT value FROM json_each(?)) LIMIT 1', JSON.stringify(ids))
-    const n = await setColumn(ids, 'favorite', anyOff ? 1 : 0, 'Toggle favorite')
-    return { count: n, undoable: true, label: anyOff ? `Added ${plural(n)} to favorites` : `Removed ${plural(n)} from favorites` }
+    const n = await setColumn(ids, 'favorite', anyOff ? 1 : 0, t('core.photo.toggleFavoriteUndo'))
+    return { count: n, undoable: true, label: t(anyOff ? 'core.photo.addedToFavorites' : 'core.photo.removedFromFavorites', { photos: plural(n) }) }
   },
   async 'photo.setHidden'({ sel, hidden }) {
     const ids = resolveSelection(sel)
-    const n = await setColumn(ids, 'hidden', hidden ? 1 : 0, hidden ? 'Hide' : 'Unhide')
-    return { count: n, undoable: true, label: hidden ? `Hid ${plural(n)}` : `Unhid ${plural(n)}` }
+    const n = await setColumn(ids, 'hidden', hidden ? 1 : 0, t(hidden ? 'core.photo.hideUndo' : 'core.photo.unhideUndo'))
+    return { count: n, undoable: true, label: t(hidden ? 'core.photo.hid' : 'core.photo.unhid', { photos: plural(n) }) }
   },
   async 'photo.setText'({ sel, title, caption, creator, copyright }) {
     const ids = resolveSelection(sel)
@@ -326,12 +337,18 @@ export const handlers: HandlerModule = {
     for (const [column, value] of fields) {
       if (value === undefined) continue
       // setColumn pushes its undo entry synchronously; the fields become one entry (one Undo reverts the whole edit).
-      const [done, entries] = captureUndo(() => setColumn(ids, column, value?.trim() || null, `Edit ${column} of ${plural(ids.length)}`))
+      const field = t(`core.photo.fields.${column}`)
+      const [done, entries] = captureUndo(() =>
+        setColumn(ids, column, value?.trim() || null, t('core.photo.editFieldUndo', { field, photos: plural(ids.length) }))
+      )
       parts.push(...entries)
       await done
-      changed.push(column)
+      changed.push(field)
     }
-    const label = `Updated ${changed.join(', ') || 'nothing'} of ${plural(ids.length)}`
+    const label = t('core.photo.updatedFields', {
+      fields: changed.join(t('core.photo.fieldSeparator')) || t('core.photo.noFields'),
+      photos: plural(ids.length)
+    })
     pushUndoGroup(label, parts)
     return { count: ids.length, undoable: true, label }
   },

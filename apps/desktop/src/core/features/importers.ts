@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { HandlerModule } from '@shared/contract'
 import type { ImportKind, ImportOptions, ImportPreviewDTO, ImportResultStats, ImportRunDTO, ImportRunStatus } from '@shared/contract/importers'
 import { core } from '../ctx'
@@ -59,15 +60,15 @@ function parseStats(json: string): StoredStats {
 
 function progress(job: JobHandle, kind: ImportKind, done: number, total: number, message: string): void {
   core.emit('import.progress', { kind, done, total, message })
-  job.update({ label: `Import from ${KIND_LABEL[kind]}`, done, total })
+  job.update({ label: t('core.importers.jobs.importFrom', { app: KIND_LABEL[kind] }), done, total })
 }
 
 async function resolveFile(token: string): Promise<string> {
   const path = await core.main.call<string | null>('main.resolvePathToken', { token })
-  if (!path) throw new RpcError('PERMISSION', 'File access token expired; choose the catalog again')
+  if (!path) throw new RpcError('PERMISSION', t('core.importers.errors.tokenExpired'))
   // Missing/unreadable path is reported as "not a catalog file" just below.
   const s = await stat(path).catch(() => null)
-  if (!s?.isFile()) throw new RpcError('VALIDATION', 'Not a catalog file')
+  if (!s?.isFile()) throw new RpcError('VALIDATION', t('core.importers.errors.notCatalog'))
   return path
 }
 
@@ -108,18 +109,18 @@ function runDto(r: RunRow): ImportRunDTO {
 
 const getRun = (id: number): ImportRunDTO => {
   const r = core.sql.get<RunRow>(`SELECT ${RUN_COLS} FROM import_runs WHERE id = ?`, id)
-  if (!r) throw new RpcError('NOT_FOUND', 'Import run not found')
+  if (!r) throw new RpcError('NOT_FOUND', t('core.importers.errors.runNotFound'))
   return runDto(r)
 }
 
 async function preview(job: JobHandle, kind: ImportKind, pathToken: string): Promise<ImportPreviewDTO> {
   const path = await resolveFile(pathToken)
-  progress(job, kind, 0, 0, 'Reading catalog…')
+  progress(job, kind, 0, 0, t('core.importers.progress.reading'))
   const src = openSourceSnapshot(path)
   let plan: ImportPlan
   try {
     const catalog = kind === 'lightroom' ? readLightroom(src.db, path) : readDigikam(src.db, path)
-    progress(job, kind, 0, 0, `Matching ${catalog.images.length.toLocaleString('en-US')} photos…`)
+    progress(job, kind, 0, 0, t('core.importers.progress.matching', { count: catalog.images.length }))
     plan = buildPlan(catalog, core.sql.db)
   } finally {
     src.close()
@@ -137,9 +138,9 @@ async function preview(job: JobHandle, kind: ImportKind, pathToken: string): Pro
 
 /** One import operation at a time, shown in the job center (pause between batches, cancel keeps what was applied undoable). */
 async function exclusive<T>(fn: (job: JobHandle) => Promise<T>): Promise<T> {
-  if (busy) throw new RpcError('CONFLICT', 'Another import is running')
+  if (busy) throw new RpcError('CONFLICT', t('core.importers.errors.busy'))
   busy = true
-  const job = startJob(JOB_KIND, { label: 'Import' })
+  const job = startJob(JOB_KIND, { label: t('core.importers.jobs.import') })
   try {
     return await fn(job)
   } finally {
@@ -174,7 +175,7 @@ async function applyRecorded(job: JobHandle, runId: number, plan: ImportPlan, op
 
 async function apply(job: JobHandle, runId: number, opts: ImportOptions): Promise<ImportRunDTO> {
   const plan = plans.get(runId)
-  if (!plan) throw new RpcError('NOT_FOUND', 'This preview has expired; choose the catalog again')
+  if (!plan) throw new RpcError('NOT_FOUND', t('core.importers.errors.previewExpired'))
   const { kind } = plan.catalog
   const base: StoredStats = { preview: { ...plan.preview, runId }, options: opts }
   setStatus(runId, 'running')
@@ -185,12 +186,12 @@ async function apply(job: JobHandle, runId: number, opts: ImportOptions): Promis
   } catch (err) {
     const cancelled = err instanceof JobCancelled
     if (!cancelled) log.error('import failed', err)
-    const error = cancelled ? 'Cancelled; the changes applied so far can be undone' : err instanceof Error ? err.message : String(err)
+    const error = cancelled ? t('core.importers.errors.cancelled') : err instanceof Error ? err.message : String(err)
     storeRun(runId, 'failed', { ...base, result: rec.stats, error }, true)
   }
   if (hasChanges(rec)) {
     pushUndo({
-      label: `Import from ${KIND_LABEL[kind]}`,
+      label: t('core.importers.jobs.importFrom', { app: KIND_LABEL[kind] }),
       // Same lock as redo and the history's Undo: never revert between another import's batches.
       undo: () =>
         exclusive(async () => {
@@ -206,7 +207,7 @@ async function apply(job: JobHandle, runId: number, opts: ImportOptions): Promis
         })
     })
   }
-  progress(job, kind, plan.items.length, plan.items.length, 'Done')
+  progress(job, kind, plan.items.length, plan.items.length, t('core.importers.progress.done'))
   return getRun(runId)
 }
 
@@ -216,9 +217,9 @@ async function undoRun(runId: number): Promise<ImportRunDTO> {
     `SELECT applied_json, status, stats_json FROM import_runs WHERE id = ?`,
     runId
   )
-  if (!row) throw new RpcError('NOT_FOUND', 'Import run not found')
+  if (!row) throw new RpcError('NOT_FOUND', t('core.importers.errors.runNotFound'))
   const rec = row.status === 'undone' ? null : parseRecord(row.applied_json)
-  if (!rec) throw new RpcError('CONFLICT', 'This import has nothing left to undo')
+  if (!rec) throw new RpcError('CONFLICT', t('core.importers.errors.nothingToUndo'))
   const kept = await revertApplied(rec, sinks)
   const stats: StoredStats = { ...parseStats(row.stats_json), undoKept: kept }
   core.sql.q(`UPDATE import_runs SET status = 'undone', applied_json = NULL, stats_json = ? WHERE id = ?`).run(JSON.stringify(stats), runId)

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { t } from '@shared/i18n'
 import { RuleNodeSchema, type QuerySpec, type RuleNode, type Source } from '@shared/query'
 import type { AskNavDTO, CollectionScope, PayloadFields } from '@shared/contract/llm'
 import { routeSearch } from '@shared/search-route'
@@ -351,7 +352,8 @@ async function searchPhotos(a: z.output<(typeof ARGS)['search_photos']>, ctx: To
     sent.add('date')
   }
   result.photos = photoSummaries(ids.slice(0, a.limit), ctx, sent)
-  return { content: json(result), summary: `Searched${q.label ? ` “${q.label}”` : ' all photos'}: ${ids.length} found`, sent: [...sent] }
+  const summary = q.label ? t('core.llm.steps.searched', { label: q.label, count: ids.length }) : t('core.llm.steps.searchedAll', { count: ids.length })
+  return { content: json(result), summary, sent: [...sent] }
 }
 
 async function countByTool(a: z.output<(typeof ARGS)['count_by']>, ctx: ToolContext): Promise<ToolOutcome> {
@@ -361,7 +363,9 @@ async function countByTool(a: z.output<(typeof ARGS)['count_by']>, ctx: ToolCont
   const need = COUNT_SQL[a.field].need
   return {
     content: json({ total: ids.length, field: a.field, groups, ...(truncated ? { truncated: true } : {}) }),
-    summary: `Counted ${ids.length} photos by ${a.field.replace('_', ' ')}${q.label ? ` (“${q.label}”)` : ''}`,
+    summary: q.label
+      ? t('core.llm.steps.countedLabel', { count: ids.length, field: a.field.replace('_', ' '), label: q.label })
+      : t('core.llm.steps.counted', { count: ids.length, field: a.field.replace('_', ' ') }),
     sent: ['photo_counts', ...(need ? [need] : [])]
   }
 }
@@ -373,7 +377,7 @@ function listPeople(limit: number, ctx: ToolContext): ToolOutcome {
      WHERE pe.hidden = 0 AND trim(pe.name) <> '' GROUP BY pe.id ORDER BY photos DESC, pe.name LIMIT ?`,
     limit
   )
-  return { content: json({ people: rows }), summary: `Listed ${rows.length} people`, sent: ['people', 'photo_counts'] }
+  return { content: json({ people: rows }), summary: t('core.llm.steps.people', { count: rows.length }), sent: ['people', 'photo_counts'] }
 }
 
 function listPlaces(limit: number, ctx: ToolContext): ToolOutcome {
@@ -384,7 +388,7 @@ function listPlaces(limit: number, ctx: ToolContext): ToolOutcome {
     limit
   )
   const places = rows.map((r) => ({ country: countryNameOf(r.cc!) ?? r.cc, city: r.city, photos: r.n }))
-  return { content: json({ places }), summary: `Listed ${places.length} places`, sent: ['place', 'photo_counts'] }
+  return { content: json({ places }), summary: t('core.llm.steps.places', { count: places.length }), sent: ['place', 'photo_counts'] }
 }
 
 function listTags(limit: number, ctx: ToolContext): ToolOutcome {
@@ -406,7 +410,7 @@ function listTags(limit: number, ctx: ToolContext): ToolOutcome {
     .filter((r) => keep.has(r.name))
     .slice(0, limit)
     .map((r) => ({ ...r, name: clean(r.name) }))
-  return { content: json({ tags }), summary: `Listed ${tags.length} tags`, sent: ['tags', 'photo_counts'] }
+  return { content: json({ tags }), summary: t('core.llm.steps.tags', { count: tags.length }), sent: ['tags', 'photo_counts'] }
 }
 
 function listAlbums(limit: number, ctx: ToolContext): ToolOutcome {
@@ -421,7 +425,7 @@ function listAlbums(limit: number, ctx: ToolContext): ToolOutcome {
       albums: albums.map((a) => ({ kind: 'album', id: a.id, name: clean(a.name), photos: a.photos })),
       smartAlbums: smart.map((s) => ({ kind: 'smart', id: s.id, name: clean(s.name) }))
     }),
-    summary: `Listed ${albums.length + smart.length} albums`,
+    summary: t('core.llm.steps.albums', { count: albums.length + smart.length }),
     sent: ['collection_names']
   }
 }
@@ -466,7 +470,7 @@ function listEvents(a: z.output<(typeof ARGS)['list_events']>, ctx: ToolContext)
     }
     return e
   })
-  return { content: json({ events }), summary: `Listed ${events.length} events`, sent: [...sent] }
+  return { content: json({ events }), summary: t('core.llm.steps.events', { count: events.length }), sent: [...sent] }
 }
 
 async function openResults(a: z.output<(typeof ARGS)['open_results']>, ctx: ToolContext): Promise<ToolOutcome> {
@@ -474,20 +478,20 @@ async function openResults(a: z.output<(typeof ARGS)['open_results']>, ctx: Tool
     const known = core.sql.col(`SELECT p.id FROM json_each(?) s JOIN photos p ON p.id = s.value`, JSON.stringify(a.ids))
     const order = new Map(a.ids.map((id, i) => [id, i]))
     known.sort((x, y) => order.get(x)! - order.get(y)!)
-    const label = a.label?.trim() || 'Assistant results'
+    const label = a.label?.trim() || t('core.llm.result.assistantResults')
     return {
       content: json({ shown: known.length }),
-      summary: `Showed ${known.length} photos`,
+      summary: t('core.llm.steps.showed', { count: known.length }),
       sent: [],
       open: { source: { kind: 'ids', ids: known, label }, rules: null, search: '', label, count: known.length }
     }
   }
   const q = buildQuery(a, ctx.semanticAvailable)
   const ids = await runQuery(q.spec, ctx.signal)
-  const label = a.label?.trim() || q.label || 'Assistant results'
+  const label = a.label?.trim() || q.label || t('core.llm.result.assistantResults')
   return {
     content: json({ shown: ids.length }),
-    summary: `Showed ${ids.length} photos`,
+    summary: t('core.llm.steps.showed', { count: ids.length }),
     sent: ['photo_counts'],
     open: { ...q.nav, label, count: ids.length }
   }

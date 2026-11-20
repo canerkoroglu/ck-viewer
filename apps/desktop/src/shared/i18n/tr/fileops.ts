@@ -1,0 +1,212 @@
+import type { Translation } from '../index'
+
+export const fileops = {
+  selectPhotosFirst: 'Önce fotoğrafları seçin',
+  settingsTitle: 'Yedekler ve Dosya İşlemleri',
+  menu: {
+    export: 'Dışa Aktar…',
+    rename: 'Dosyaları Yeniden Adlandır…',
+    organize: 'Klasörlere Düzenle…'
+  },
+  backups: {
+    kind: {
+      manual: 'Yedek',
+      preMigration: 'Güncellemeden önce',
+      beforeRestore: 'Geri yüklemeden önce',
+      imported: 'Geri yüklenen dosya',
+      other: 'Diğer'
+    },
+    state: {
+      applied: 'Tamamlandı',
+      partial: 'Kısmen tamamlandı',
+      failed: 'Başarısız',
+      undone: 'Geri alındı',
+      planned: 'Planlandı',
+      interrupted: 'Yarıda kesildi',
+      undoInterrupted: 'Geri alma yarıda kesildi'
+    },
+    backedUp: 'Katalog yedeklendi ({size})',
+    restartMessage: 'Geri yüklemeyi tamamlamak için CK Viewer’ı yeniden başlatın',
+    restartDetail:
+      'Uygulama yeniden başladığında katalog şununla değiştirilecek: {what}. CK Viewer’dan şimdi çıkıp yeniden açın ya da geri yüklemeyi Ayarlar’dan iptal edin.',
+    chooseBackupTitle: 'Bir CK Viewer katalog yedeği seçin',
+    backupFilter: 'Katalog yedeği',
+    restoreFromFileMessage: 'Katalog bu dosyadan geri yüklensin mi: {file}?',
+    restoreFromFileDetail:
+      'Dosya şimdi denetlenir ve uygulamanın yedekler klasörüne kopyalanır. Puanlar, etiketler, kişiler, albümler, ayarlar ve görünüm o yedekteki duruma döner; mevcut katalog “geri yüklemeden önce” yedeği olarak saklanır. Orijinal dosyalara dokunulmaz. Geri yükleme, CK Viewer bir sonraki açılışında gerçekleşir.',
+    restoreOnNextStart: 'Sonraki Açılışta Geri Yükle',
+    chooseFolderTitle: 'Katalog yedekleri için bir klasör seçin',
+    restoreMessage: 'Katalog bu tarihe geri yüklensin mi: {date}?',
+    restoreDetail:
+      'Puanlar, etiketler, kişiler, albümler ve ayarlar o ana döner. O zamandan beri yapılan değişiklikler ayrı bir “geri yüklemeden önce” yedeğinde saklanır; böylece işlem tersine çevrilebilir.\n\nOrijinal dosyalara dokunulmaz. Küçük resimler ve yapay zekâ dizinleri gerektiğinde yeniden oluşturulur. Geri yükleme, CK Viewer bir sonraki açılışında gerçekleşir.',
+    deleteMessage: 'Yedek silinsin mi: {name}?',
+    deleteDetail: '{size} · {date}',
+    heading: 'Katalog yedekleri',
+    restoreFromFile: 'Dosyadan Geri Yükle…',
+    backingUp: 'Yedekleniyor…',
+    backUpNow: 'Şimdi Yedekle',
+    intro:
+      'Yedekler tüm kataloğu içerir: puanlar, etiketler, kişiler ve yüz atamaları, albümler ve ayarlar ile bu Mac’in görünüm ve yerleşim tercihleri. Küçük resimler ve yapay zekâ vektörleri fotoğraflarınızdan yeniden oluşturulur ve yedeğe dahil edilmez. Disk arızasına karşı yedekleri başka bir sürücüde tutun; “Dosyadan Geri Yükle…” herhangi bir disk ya da Mac’teki yedeği kabul eder.',
+    savedIn: 'Yedeklerin kaydedildiği yer',
+    unreachable: '{path} erişilemiyor (sürücünün bağlantısı mı kesildi?): yeniden erişilebilir olana kadar yedekler uygulamanın klasörüne kaydedilir.',
+    chooseFolder: 'Klasör Seç…',
+    useDefault: 'Varsayılanı Kullan',
+    automatic: 'Otomatik yedekler',
+    off: 'Kapalı',
+    daily: 'Günlük',
+    weekly: 'Haftalık',
+    keepNewest: 'En yenilerden sakla',
+    pending: '{file} dosyasının geri yüklenmesi bekliyor — uygulamak için CK Viewer’ı yeniden başlatın.',
+    cancelRestore: 'Geri Yüklemeyi İptal Et',
+    restored: '{file} geri yüklendi ({date}).',
+    restoredSaved: '{file} geri yüklendi ({date}); önceki katalog şu adla kaydedildi: {savedAs}.',
+    restoreFailed: '{file} geri yüklenemedi: {error}. Mevcut katalog korundu.',
+    unknownError: 'bilinmeyen hata',
+    empty: 'Henüz yedek yok.',
+    chosenFolder: ' · seçilen klasör',
+    restoreThis: 'Bu yedeği geri yükle',
+    deleteThis: 'Yedeği sil',
+    historyHeading: 'Dosya işlemi geçmişi',
+    historyIntro:
+      'Her yeniden adlandırma ve klasörlere her taşıma günlüğe kaydedilir; geri alma, dosyaları ve XMP yan dosyalarını önceki adlarına ve klasörlerine geri koyar.',
+    historyEmpty: 'Henüz dosya işlemi yok.'
+  },
+  export: {
+    metadata: {
+      stripGps: 'Meta verileri dahil et, konumu kaldır',
+      stripGpsHint: 'Kamera verileri, tarih, puan, etiketler, başlık ve açıklama; GPS kaldırılır.',
+      all: 'Tüm meta verileri dahil et',
+      allHint: 'GPS koordinatları dahil her şey.',
+      none: 'Tüm meta verileri kaldır',
+      noneHint: 'Hiç EXIF/XMP/IPTC yok (RAW orijinaller kamera EXIF’ini korur).'
+    },
+    destTitle: 'Klasöre dışa aktar',
+    toast:
+      '{done, plural, other {# fotoğraf}} dışa aktarıldı ({size}){failed, plural, =0 {} other {, # başarısız}}{cancelled, select, yes { — iptal edildi} other {}}',
+    title: '{count, plural, other {# Fotoğrafı}} Dışa Aktar',
+    titleNoCount: 'Fotoğrafları Dışa Aktar',
+    cancelExport: 'Dışa Aktarmayı İptal Et',
+    chooseAndExport: 'Klasör Seç ve Dışa Aktar…',
+    summary:
+      '{count, number} seçili · {size} orijinal{offline, plural, =0 {} other { · # çevrimdışı (atlanacak)}}{raw, plural, =0 {} other { · # RAW}}{video, plural, =0 {} other { · # video}}',
+    format: 'Biçim',
+    jpeg: 'JPEG (yeniden boyutlandırılmış)',
+    original: 'Orijinal dosyalar',
+    longEdge: 'Uzun kenar (px)',
+    quality: 'Kalite: {quality, number}',
+    originalsNote: 'Orijinaller bayt bayt kopyalanır; aşağıdaki meta veri seçenekleri yalnızca kopyaları düzenler.',
+    metadataLabel: 'Meta veri',
+    sidecars: 'XMP yan dosyalarını kopyala',
+    sidecarsHint: 'RAW dosyalarının yanında saklanan düzenlemeler kopyalarla birlikte taşınır.',
+    fileNames: 'Dosya adları',
+    fileNamesHint: "Belirteçler: '{name} {date:YYYY-MM-DD} {time} {camera} {seq:3} {rating} {city}'",
+    existing: 'Klasördeki mevcut dosyalar',
+    keepBoth: 'İkisini de sakla (numara ekle)',
+    skip: 'Atla',
+    progress: 'Dışa aktarılıyor: {done, number} / {total, number}…',
+    result:
+      '{done, number} dosya <dest>{path}</dest> konumuna dışa aktarıldı · {size}{skipped, plural, =0 {} other { · # atlandı}}{failed, plural, =0 {} other { · # başarısız}}{cancelled, select, yes { · iptal edildi} other {}}'
+  },
+  rename: {
+    token: {
+      name: 'Orijinal ad',
+      date: 'Tarih',
+      time: 'Saat',
+      camera: 'Kamera',
+      seq: 'Sıra',
+      rating: 'Puan',
+      city: 'Şehir',
+      ext: 'Uzantı'
+    },
+    status: {
+      unchanged: 'değişmedi',
+      resolved: 'yeniden numaralandı',
+      skipped: 'atlandı',
+      blocked: 'engellendi'
+    },
+    undoToast: '{label}: {done, number} geri yüklendi{failed, plural, =0 {} other {, # başarısız}}',
+    noteResolved: '{count, number} ad çakışmasına sayısal sonek eklenecek',
+    noteSkipped: '{count, number} dosya atlandı (ad kullanımda)',
+    noteBlocked: '{count, number} dosya yeniden adlandırılamıyor (çevrimdışı, salt okunur ya da eksik)',
+    noteUnchanged: '{count, number} dosya zaten bu şekilde adlandırılmış',
+    confirmMessage: 'Diskteki {count, plural, other {# dosya}} yeniden adlandırılsın mı?',
+    andMore: '… ve {count, number} tane daha',
+    confirmFooter:
+      'XMP yan dosyaları fotoğraflarıyla birlikte yeniden adlandırılır. Bunu Düzen › Geri Al’dan ya da Ayarlar › Yedekler ve Dosya İşlemleri’nden geri alabilirsiniz.',
+    doneToast: '{label}: {done, number} yeniden adlandırıldı{failed, plural, =0 {} other {, # başarısız}}',
+    title: 'Dosyaları Yeniden Adlandır',
+    renaming: 'Yeniden adlandırılıyor…',
+    renameCount: '{count, number} Dosyayı Yeniden Adlandır',
+    template: 'Ad şablonu',
+    templateHint: 'Orijinal uzantı her zaman korunur. Tarih/saat çekim zamanını kullanır.',
+    order: 'Sıralama',
+    captureTime: 'Çekim zamanı',
+    fileName: 'Dosya adı',
+    selectionOrder: 'Seçim sırası',
+    start: 'Sıra başlangıcı',
+    conflict: 'Ad kullanımdaysa',
+    addNumber: 'Numara ekle (-2, -3…)',
+    skipFile: 'Dosyayı atla',
+    keepPairs: 'RAW+JPEG çiftlerini bir arada tut',
+    keepPairsHint: 'Bir klasörde aynı adı paylaşan dosyalar aynı sıra numarasını alır.',
+    preview: 'Önizleme',
+    summary:
+      '{total, number} seçili · {changes, number} yeniden adlandırılacak{resolved, plural, =0 {} other { · # yeniden numaralandı}}{skipped, plural, =0 {} other { · # atlandı}}{blocked, plural, =0 {} other { · # engellendi}}',
+    xmp: '+xmp',
+    more: '… {count, number} tane daha'
+  },
+  organize: {
+    title: 'Klasörlere Düzenle',
+    scopeSelection: '{count, plural, other {Seçili # fotoğraf}}',
+    scopeFolder: '“{name}” ve alt klasörlerindeki tüm fotoğraflar',
+    target: 'Hedef arşiv klasörü',
+    offline: '{name} (çevrimdışı)',
+    template: 'Klasör şablonu',
+    templateHint: '“/” bir alt klasör başlatır. Tarihler çekim zamanını kullanır; çekim zamanı olmayan fotoğraflar yerinde kalır.',
+    token: {
+      year: 'Yıl',
+      month: 'Yıl-Ay',
+      day: 'Yıl-Ay-Gün',
+      camera: 'Kamera',
+      city: 'Şehir',
+      slash: 'Alt klasör /'
+    },
+    rename: 'Dosyaları da yeniden adlandır',
+    renameHint: 'Dosyaları Yeniden Adlandır’daki gibi bir ad şablonu kullanır; RAW+JPEG çiftleri ortak bir ad alır.',
+    renameTemplate: 'Ad şablonu',
+    conflict: 'Hedef klasörde ad kullanımdaysa',
+    addNumber: 'Numara ekle (-2, -3…)',
+    skipFile: 'Fotoğrafı yerinde bırak',
+    removeEmpty: 'Boş kalan klasörleri kaldır',
+    removeEmptyHint: 'Artık hiçbir şey içermeyen kaynak klasörler silinir (geri almada geri gelirler).',
+    preview: 'Önizleme',
+    summary:
+      '{total, number} fotoğraf · {moves, number} taşınacak{resolved, plural, =0 {} other { · # yeniden numaralandı}}{skipped, plural, =0 {} other { · # atlandı}}{blocked, plural, =0 {} other { · # engellendi}}{unchanged, plural, =0 {} other { · # zaten yerinde}}',
+    status: {
+      unchanged: 'yerinde',
+      resolved: 'yeniden numaralandı',
+      skipped: 'atlandı',
+      blocked: 'engellendi'
+    },
+    pair: 'çift',
+    sidecars: '+{count, number}',
+    sidecarsTitle: 'XMP yan dosyaları ve Live Photo hareket dosyaları birlikte taşınır',
+    pairTitle: 'Seçili bir fotoğrafın RAW+JPEG eşi: birlikte taşınır',
+    more: '… {count, number} tane daha',
+    moveCount: '{count, plural, other {# Fotoğrafı}} Taşı',
+    moving: 'Dosyalar taşınıyor: {done, number} / {total, number}…',
+    stop: 'Durdur',
+    confirmMessage: '{count, plural, other {# fotoğraf}} “{root}” içindeki klasörlere taşınsın mı?',
+    confirmCounts: 'Toplam {files, plural, other {# dosya}} · {folders, plural, =0 {yeni klasör yok} other {# yeni klasör}}',
+    noteCompanions: '{count, number} RAW+JPEG eşi seçimle birlikte taşınacak',
+    noteResolved: '{count, number} ad çakışmasına sayısal sonek eklenecek',
+    noteSkipped: '{count, number} dosya yerinde kalacak (ad kullanımda ya da çekim tarihi yok)',
+    noteBlocked: '{count, number} dosya taşınamıyor (çevrimdışı, salt okunur ya da eksik)',
+    noteUnchanged: '{count, number} dosya zaten yerinde',
+    andMore: '… ve {count, number} tane daha',
+    confirmFooter:
+      'XMP yan dosyaları ve Live Photo hareket dosyaları fotoğraflarıyla birlikte taşınır; puanlar, etiketler, kişiler ve albümler bağlı kalır. Bunu Düzen › Geri Al’dan ya da Ayarlar › Yedekler ve Dosya İşlemleri’nden geri alabilirsiniz.',
+    move: 'Taşı',
+    doneToast: '{label}: {done, number} dosya taşındı{failed, plural, =0 {} other {, # başarısız}}{cancelled, select, yes { — durduruldu} other {}}'
+  }
+} as const satisfies Translation<'fileops'>

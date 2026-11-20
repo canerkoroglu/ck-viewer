@@ -1,6 +1,8 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { RuleLeaf } from '@shared/query'
 import { foldText } from '@shared/event-details'
+import { countryNamesAll } from './util'
 
 /** Pure building blocks of the rule compiler (rules-sql.ts): value coercion and per-type comparison SQL. */
 
@@ -12,7 +14,7 @@ export interface Compiled {
 const NUM_CMP: Record<string, string> = { '=': '=', '!=': '<>', '>': '>', '>=': '>=', '<': '<', '<=': '<=' }
 
 export function bad(l: RuleLeaf): never {
-  throw new RpcError('VALIDATION', `Unsupported rule ${l.field} ${l.cmp}`)
+  throw new RpcError('VALIDATION', t('core.search.rules.unsupported', { field: l.field, cmp: l.cmp }))
 }
 
 export const asNum = (l: RuleLeaf): number => {
@@ -123,24 +125,22 @@ export function dayCmp(expr: string, l: RuleLeaf): Compiled & { negate?: boolean
 }
 
 let countryNames: [string, string][] | null = null
-/** ISO 3166 alpha-2 codes whose English (ICU) name matches `text`. */
+/**
+ * ISO 3166 alpha-2 codes whose ICU name in any UI language matches `text` (`country:Italy` and `country:İtalya`),
+ * compared folded (case, diacritics, Turkish dotted/dotless i).
+ */
 export function countryCodes(text: string, mode: 'equals' | 'contains' | 'starts'): string[] {
   if (!countryNames) {
-    const dn = new Intl.DisplayNames(['en'], { type: 'region' })
     countryNames = []
     for (let a = 65; a <= 90; a++)
       for (let b = 65; b <= 90; b++) {
         const cc = String.fromCharCode(a, b)
-        try {
-          const name = dn.of(cc)
-          if (name && name !== cc) countryNames.push([cc, name.toLowerCase()])
-        } catch {
-          // Expected: ICU may throw RangeError for letter pairs that are not region codes; skip them.
-        }
+        for (const name of countryNamesAll(cc)) countryNames.push([cc, foldText(name)])
       }
   }
-  const t = text.toLowerCase().trim()
-  return countryNames.filter(([, n]) => (mode === 'equals' ? n === t : mode === 'starts' ? n.startsWith(t) : n.includes(t))).map(([cc]) => cc)
+  const key = foldText(text)
+  const codes = countryNames.filter(([, n]) => (mode === 'equals' ? n === key : mode === 'starts' ? n.startsWith(key) : n.includes(key))).map(([cc]) => cc)
+  return [...new Set(codes)]
 }
 
 /**
@@ -152,8 +152,8 @@ export function ftsQuery(text: string): string | null {
   const tokens = text
     .normalize('NFC')
     .split(/[\s,;]+/)
-    .map((t) => t.replace(/["*^():]/g, '').trim())
+    .map((tok) => tok.replace(/["*^():]/g, '').trim())
     .filter(Boolean)
   if (!tokens.length) return null
-  return tokens.map((t) => (/[ıİ]/.test(t) ? `("${t}"* OR "${foldText(t)}"*)` : `"${t}"*`)).join(' AND ')
+  return tokens.map((tok) => (/[ıİ]/.test(tok) ? `("${tok}"* OR "${foldText(tok)}"*)` : `"${tok}"*`)).join(' AND ')
 }

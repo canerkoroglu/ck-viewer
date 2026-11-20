@@ -8,7 +8,7 @@ import { addFtsContributor } from '../fts'
 import { resolveSelection } from '../query'
 import { tilesFor } from '../tiles'
 import { enqueue, registerTask } from '../scheduler'
-import { countryNameOf } from '../util'
+import { countryNameOf, countryNamesAll } from '../util'
 import { touchEvents } from '../events'
 import { resolveHome } from '../events/store'
 import { geocoder, geocodePhotos, placeDto } from '../geo/service'
@@ -17,12 +17,14 @@ import { clearLocation, revertLocation, setLocation } from '../geo/locations'
 import { cancelPack, deletePack, estimatePack, listPacks, resumePack, startPack } from '../geo/packs'
 import { searchOnline } from '../geo/online'
 import { applyTracks, closeTracks, loadTracks, previewTracks } from '../geo/geotag'
-import { t } from '@shared/i18n'
+import { LOCALES, t } from '@shared/i18n'
 import { setting } from '../settings'
 
 /** Map, places, geocoding — feature module (handlers + init). */
 
 const countryLabel = (cc: string): string => countryNameOf(cc) ?? geocoder()?.country(cc)?.name ?? cc
+/** UI languages whose country names are in photos_fts (internal `settings` row outside SETTINGS_SCHEMA). */
+const FTS_COUNTRY_LOCALES_KEY = 'internal.ftsCountryLocales'
 
 function tiles(ids: number[], offset: number, limit: number) {
   const page = ids.slice(offset, offset + limit)
@@ -79,7 +81,7 @@ export const handlers: HandlerModule = {
   },
   'geo.setLocation': async ({ selection, lat, lon, alt }) => {
     const ids = resolveSelection(selection)
-    if (!ids.length) throw new RpcError('VALIDATION', 'No photos selected')
+    if (!ids.length) throw new RpcError('VALIDATION', t('core.geo.errors.noPhotos'))
     const count = await setLocation(ids, lat, lon, alt ?? null)
     const p = geocoder()?.reverse(lat, lon)
     return { count, place: p ? placeDto(p) : null }
@@ -92,7 +94,7 @@ export const handlers: HandlerModule = {
     const ungeocoded = core.sql.val('SELECT count(*) AS n FROM photo_location WHERE geocoded = 0') ?? 0
     return {
       geonames: !!geo,
-      attribution: geo?.attribution ?? 'Contains data from GeoNames (geonames.org), CC BY 4.0',
+      attribution: t('core.geo.attribution'),
       home: home ? { lat: home.lat, lon: home.lon, label: home.label, source: home.source } : null,
       ungeocoded
     }
@@ -153,7 +155,7 @@ export function init(): void {
   registerTask({
     name: 'geocode',
     version: '1',
-    label: 'Finding places',
+    label: t('core.geo.jobs.geocode'),
     resource: 'io',
     priority: 40,
     batch: 500,
@@ -195,7 +197,7 @@ export function init(): void {
   })
   core.hooks.on('settings.changed', ({ key }) => key === 'map.cacheGB' && evictTileCache())
 
-  // FTS: country names (ISO code alone is not searchable as "Italy") plus city/region.
+  // FTS: country names in every UI language (ISO code alone is not searchable as "Italy"/"İtalya") plus city/region.
   addFtsContributor((ids) => {
     const out = new Map<number, string>()
     const rows = core.sql.all<LocationNamesRow>(
@@ -204,9 +206,20 @@ export function init(): void {
     )
     const geo = geocoder()
     for (const r of rows) {
-      const names = new Set([countryNameOf(r.country_cc), geo?.country(r.country_cc)?.name, r.city, r.admin1].filter((s): s is string => !!s))
+      const names = new Set([...countryNamesAll(r.country_cc), geo?.country(r.country_cc)?.name, r.city, r.admin1].filter((s): s is string => !!s))
       out.set(r.photo_id, [...names].join(' '))
     }
     return out
   })
+  // Photos indexed before a UI language was added lack its country names: reindex them once.
+  const locales = JSON.stringify(LOCALES)
+  if (core.sql.val<string>('SELECT value FROM settings WHERE key = ?', FTS_COUNTRY_LOCALES_KEY) !== locales)
+    core.sql.tx(() => {
+      core.sql.q('INSERT OR IGNORE INTO fts_dirty(photo_id) SELECT photo_id FROM photo_location WHERE country_cc IS NOT NULL').run()
+      core.sql
+        .q(
+          'INSERT INTO settings(key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'
+        )
+        .run(FTS_COUNTRY_LOCALES_KEY, locales, Date.now())
+    })
 }

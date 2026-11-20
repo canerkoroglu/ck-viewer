@@ -1,4 +1,4 @@
-import { t } from '@shared/i18n'
+import { getLocale, t } from '@shared/i18n'
 import type { LayerSpec, SourceSpec, StyleSpec } from './specs'
 
 /**
@@ -133,6 +133,12 @@ export async function buildStyle(look: MapLook): Promise<BuiltStyle> {
       style.layers.splice(at < 0 ? style.layers.length : at, 0, look.buildings ? buildings3d('hsl(35,8%,85%)', 0.85) : BUILDINGS_FLAT)
       // The style's Natural Earth relief layer comes from the bundled archive: same imagery, no network, works offline.
       if (style.sources.ne2_shaded) style.sources.ne2_shaded = WORLD_SOURCE
+      // Place labels in the UI language where OpenMapTiles has that name (`name:tr`), else the style's own choice.
+      const locale = getLocale()
+      if (locale !== 'en')
+        for (const l of style.layers)
+          if (l.type === 'symbol' && l.layout?.['text-field'] && JSON.stringify(l.layout['text-field']).includes('"name'))
+            l.layout['text-field'] = ['coalesce', ['get', `name:${locale}`], l.layout['text-field']] as (typeof l.layout)['text-field']
       attribution.push('OpenFreeMap', '© OpenMapTiles', OSM, NATURAL_EARTH)
     } else {
       style = fallbackStyle()

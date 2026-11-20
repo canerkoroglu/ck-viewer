@@ -25,6 +25,7 @@ export const inspector = {
     size: 'Size',
     modified: 'Modified',
     status: 'Status',
+    statusValue: '{status, select, present {Present} missing {Missing} unreadable {Unreadable} trashed {In the Trash} other {{status}}}',
     offline: 'Offline / missing',
     sharpness: 'Sharpness'
   },

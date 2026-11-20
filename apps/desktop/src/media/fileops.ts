@@ -3,6 +3,7 @@ import { copyFile, stat, writeFile, rm } from 'node:fs/promises'
 import type { WriteTags } from 'exiftool-vendored'
 import { openImage, type DecodeInput } from './decode'
 import { exiftool } from './metadata'
+import { t } from '@shared/i18n'
 
 /**
  * Media handlers for file export (LIB-10) and LLM uploads (AI_ARCHITECTURE §6.3). Stateless; never writes originals:
@@ -65,14 +66,14 @@ async function exif(file: string, tags: WriteTags, args: string[]): Promise<void
 
 /** MWG composites (exiftool-vendored default): Description/Keywords fan out to EXIF, IPTC and XMP in one tag each. */
 function catalogTags(c: CatalogFields): WriteTags {
-  const t: WriteTags = {}
-  if (c.rating > 0) t.Rating = c.rating
-  if (c.label) t.Label = c.label
-  if (c.title) t.Title = c.title
-  if (c.caption) t.Description = c.caption
-  if (c.keywords.length) t.Keywords = c.keywords
-  if (c.hierarchical.length) t.HierarchicalSubject = c.hierarchical
-  return t
+  const tags: WriteTags = {}
+  if (c.rating > 0) tags.Rating = c.rating
+  if (c.label) tags.Label = c.label
+  if (c.title) tags.Title = c.title
+  if (c.caption) tags.Description = c.caption
+  if (c.keywords.length) tags.Keywords = c.keywords
+  if (c.hierarchical.length) tags.HierarchicalSubject = c.hierarchical
+  return tags
 }
 
 async function exportOriginal(p: ExportFileParams, warnings: string[], created: string[]): Promise<void> {
@@ -90,7 +91,7 @@ async function exportOriginal(p: ExportFileParams, warnings: string[], created: 
     if (p.input.mt === 'raw') {
       // Deleting all tags can make RAW files unreadable: keep camera EXIF, drop location and descriptive metadata.
       await exif(p.out, {}, [...STRIP_GPS_ARGS, '-xmp:all=', '-iptc:all='])
-      warnings.push('RAW keeps camera EXIF; location, XMP and IPTC removed')
+      warnings.push(t('media.export.rawMetadataKept'))
     } else await exif(p.out, {}, [OW, '-all=', '--ICC_Profile:all'])
   }
 }
@@ -107,13 +108,13 @@ async function exportJpeg(p: ExportFileParams, warnings: string[], created: stri
     try {
       await exif(p.out, {}, [OW, '-tagsFromFile', p.input.path, '-all:all', ...NO_COPY])
     } catch (e) {
-      warnings.push(`metadata copy: ${errText(e)}`)
+      warnings.push(t('media.export.metadataCopyFailed', { error: errText(e) }))
     }
     if (p.sidecar) {
       try {
         await exif(p.out, {}, [OW, '-tagsFromFile', p.sidecar, '-xmp:all'])
       } catch (e) {
-        warnings.push(`sidecar merge: ${errText(e)}`)
+        warnings.push(t('media.export.sidecarMergeFailed', { error: errText(e) }))
       }
     }
     if (p.catalog) {

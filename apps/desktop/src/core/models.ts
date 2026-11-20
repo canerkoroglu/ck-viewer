@@ -3,6 +3,7 @@ import { createReadStream, existsSync, mkdirSync, rmSync, statSync } from 'node:
 import { copyFile, readdir, rename, stat, unlink } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { ModelFileInstallDTO, ModelStatusDTO, ModelTask } from '@shared/contract/ai'
 import { core } from './ctx'
 import { setSetting, setting } from './settings'
@@ -45,24 +46,32 @@ export const MODELS: ModelSpec[] = [
   {
     id: 'yunet-2023mar',
     task: 'face_detect',
-    name: 'YuNet face detector',
+    get name() {
+      return t('core.models.names.yunet')
+    },
     version: '2023mar',
     family: 'yunet',
     license: 'MIT',
     licenseUrl: 'https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE',
-    description: 'Fast face detector with 5 landmarks (OpenCV Zoo). Bundled.',
+    get description() {
+      return t('core.models.descriptions.yunet')
+    },
     distribution: 'bundled',
     files: [{ name: 'face_detection_yunet_2023mar.onnx', sha256: '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4', bytes: 232589 }]
   },
   {
     id: 'sface-2021dec',
     task: 'face_embed',
-    name: 'SFace (fast)',
+    get name() {
+      return t('core.models.names.sface')
+    },
     version: '2021dec',
     family: 'sface',
     license: 'Apache-2.0',
     licenseUrl: 'https://github.com/opencv/opencv_zoo/blob/main/models/face_recognition_sface/LICENSE',
-    description: '128-d face embeddings (OpenCV Zoo). Bundled; gives clusters within minutes.',
+    get description() {
+      return t('core.models.descriptions.sface')
+    },
     dim: 128,
     distribution: 'bundled',
     files: [{ name: 'face_recognition_sface_2021dec.onnx', sha256: '0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79', bytes: 38696353 }]
@@ -70,12 +79,16 @@ export const MODELS: ModelSpec[] = [
   {
     id: 'auraface-v1',
     task: 'face_embed',
-    name: 'AuraFace v1 (high accuracy)',
+    get name() {
+      return t('core.models.names.auraface')
+    },
     version: '1.0',
     family: 'arcface',
     license: 'Apache-2.0',
     licenseUrl: 'https://huggingface.co/fal/AuraFace-v1',
-    description: '512-d ArcFace-compatible embeddings (fal AuraFace, IResNet100). Re-embeds faces in the background for better recognition.',
+    get description() {
+      return t('core.models.descriptions.auraface')
+    },
     dim: 512,
     distribution: 'catalog',
     files: [
@@ -90,12 +103,16 @@ export const MODELS: ModelSpec[] = [
   {
     id: 'siglip2-base-224',
     task: 'image_text_embed',
-    name: 'SigLIP 2 base (semantic search)',
+    get name() {
+      return t('core.models.names.siglip2')
+    },
     version: '2025-02 int8',
     family: 'siglip2',
     license: 'Apache-2.0',
     licenseUrl: 'https://huggingface.co/google/siglip2-base-patch16-224',
-    description: 'Multilingual image–text embeddings for natural-language search, find similar, and near-duplicates (int8).',
+    get description() {
+      return t('core.models.descriptions.siglip2')
+    },
     dim: 768,
     distribution: 'catalog',
     files: [
@@ -125,12 +142,16 @@ export const MODELS: ModelSpec[] = [
     // load in ONNX Runtime 1.31 (subgraph output returned from the outer scope).
     id: 'florence2-base-ft',
     task: 'caption',
-    name: 'Florence-2 base (captions & text recognition)',
+    get name() {
+      return t('core.models.names.florence2')
+    },
     version: '2024-06 fp16/int8',
     family: 'florence2',
     license: 'MIT',
     licenseUrl: 'https://huggingface.co/microsoft/Florence-2-base-ft',
-    description: 'Describes photos and reads the text in them, on this computer (Microsoft Florence-2 base, 0.23 B parameters).',
+    get description() {
+      return t('core.models.descriptions.florence2')
+    },
     distribution: 'catalog',
     files: [
       {
@@ -219,9 +240,9 @@ export const modelVersion = (id: string): string => modelSpec(id).version
 /** Makes an installed model the active one for its task. */
 export async function setActiveModel(id: string): Promise<void> {
   const m = modelSpec(id)
-  if (!isInstalled(id)) throw new RpcError('VALIDATION', `Install ${m.name} first`)
+  if (!isInstalled(id)) throw new RpcError('VALIDATION', t('core.models.installFirst', { name: m.name }))
   const alternatives = MODELS.filter((o) => o.task === m.task && isInstalled(o.id))
-  if (alternatives.length < 2) throw new RpcError('VALIDATION', `${m.name} is the only installed model for this task`)
+  if (alternatives.length < 2) throw new RpcError('VALIDATION', t('core.models.onlyInstalled', { name: m.name }))
   // Only face recognition has alternatives in the catalog (see activeModelId).
   await setSetting('faces.highAccuracy', id === HQ_FACE)
   syncModelRegistry()
@@ -355,15 +376,15 @@ async function findIn(dir: string, name: string): Promise<string | null> {
  */
 export async function installFromPath(id: string, path: string): Promise<ModelFileInstallDTO> {
   const m = modelSpec(id)
-  if (m.distribution === 'bundled') throw new RpcError('VALIDATION', `${m.name} is bundled with the app`)
-  if (installing.has(id)) throw new RpcError('CONFLICT', `${m.name} is being installed`)
+  if (m.distribution === 'bundled') throw new RpcError('VALIDATION', t('core.models.bundled', { name: m.name }))
+  if (installing.has(id)) throw new RpcError('CONFLICT', t('core.models.installing', { name: m.name }))
   const st = await stat(path).catch(() => null)
-  if (!st) throw new RpcError('VALIDATION', 'The chosen file no longer exists')
+  if (!st) throw new RpcError('VALIDATION', t('core.models.fileGone'))
   const names = m.files.map((f) => f.name).join(', ')
   const sources: [ModelFile, string][] = []
   if (st.isFile()) {
     const f = m.files.find((x) => x.name === basename(path)) ?? (m.files.length === 1 ? m.files[0] : undefined)
-    if (!f) throw new RpcError('VALIDATION', `${basename(path)} is not a file of ${m.name} (${names})`)
+    if (!f) throw new RpcError('VALIDATION', t('core.models.notAFileOf', { file: basename(path), name: m.name, files: names }))
     sources.push([f, path])
   } else {
     for (const f of m.files) {
@@ -371,7 +392,7 @@ export async function installFromPath(id: string, path: string): Promise<ModelFi
       const p = await findIn(path, f.name)
       if (p) sources.push([f, p])
     }
-    if (!sources.length && !isInstalled(id)) throw new RpcError('VALIDATION', `None of ${names} is in ${basename(path)}`)
+    if (!sources.length && !isInstalled(id)) throw new RpcError('VALIDATION', t('core.models.noneIn', { files: names, folder: basename(path) }))
   }
   const p = (async () => {
     mkdirSync(fileDir(m), { recursive: true })
@@ -384,7 +405,7 @@ export async function installFromPath(id: string, path: string): Promise<ModelFi
       const ok = (await stat(tmp)).size === f.bytes && (await sha256File(tmp)) === f.sha256
       if (!ok) {
         await unlink(tmp).catch(() => undefined)
-        throw new RpcError('VALIDATION', `${basename(src)}: SHA-256 does not match the catalog entry for ${f.name}. Nothing was installed from it.`)
+        throw new RpcError('VALIDATION', t('core.models.shaMismatch', { file: basename(src), name: f.name }))
       }
       await rename(tmp, dest)
       done.push(f.name)
@@ -411,7 +432,7 @@ export async function installFromPath(id: string, path: string): Promise<ModelFi
 
 export function removeModel(id: string): void {
   const m = modelSpec(id)
-  if (m.distribution === 'bundled') throw new RpcError('VALIDATION', 'Bundled models cannot be removed')
+  if (m.distribution === 'bundled') throw new RpcError('VALIDATION', t('core.models.bundledNotRemovable'))
   rmSync(fileDir(m), { recursive: true, force: true })
   changed()
 }

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { t } from '@shared/i18n'
 
 /**
  * Pure NetGateway policy (no Electron imports, unit-tested in tests/main-gateway.test.ts): offline switch, https-only,
@@ -8,7 +9,7 @@ import { join } from 'node:path'
 
 export class OfflineError extends Error {
   constructor() {
-    super('Offline mode is on')
+    super(t('dialogs.offline'))
     this.name = 'OfflineError'
   }
 }

@@ -50,6 +50,7 @@ export const settings = {
     rememberedDesc:
       'Layout, sort, tile style and thumbnail size are remembered for each folder you change them in{count, plural, =0 {} other { ({countText} remembered)}}. Folders without their own options use {hasDefault, select, yes {the folder default} other {the same options as All Photos}}.',
     useAsDefault: 'Use current as default for all folders',
+    folderDefaultSet: 'These view options are now the default for all folders',
     resetFolderViews: 'Reset folder views',
     resetFolderViewsDesc: 'Forget every folder’s own options and the folder default.',
     viewer: 'Viewer',

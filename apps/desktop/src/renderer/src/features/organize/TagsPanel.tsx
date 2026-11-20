@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Sparkles, X } from 'lucide-react'
 import type { SelectionTagDTO, SuggestionDTO, TagDTO } from '@shared/contract/tags'
-import { t as tr } from '@shared/i18n'
+import { getLocale, t as tr } from '@shared/i18n'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
 import { selectionDto, useApp } from '../../stores/app'
@@ -62,7 +62,14 @@ function provenance(s: SuggestionGroup, multi: boolean): string {
   const origin = s.source === 'ai_cloud' ? tr('organize.panel.originCloud') : tr('organize.panel.originDevice')
   const model = s.modelId ? (s.modelVersion ? tr('organize.panel.model', { id: s.modelId, version: s.modelVersion }) : s.modelId) : null
   const conf = s.confidence === null ? tr('organize.panel.noConfidence') : tr('organize.panel.confidence', { value: Math.round(s.confidence * 100) / 100 })
-  const parts = [prettyPath(s.path), origin, model, conf, new Date(s.createdAt).toLocaleString(), multi ? tr('common.photos', { count: s.photos }) : null]
+  const parts = [
+    prettyPath(s.path),
+    origin,
+    model,
+    conf,
+    new Date(s.createdAt).toLocaleString(getLocale()),
+    multi ? tr('common.photos', { count: s.photos }) : null
+  ]
   return parts.filter((p) => p !== null).join(' · ')
 }
 

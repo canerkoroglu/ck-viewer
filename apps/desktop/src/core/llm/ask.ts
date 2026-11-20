@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { AskMessage, AskNavDTO, AskResultDTO, PayloadFields } from '@shared/contract/llm'
 import { core } from '../ctx'
 import type { ChatRequest, ChatTurn, ToolResult } from './adapters'
@@ -41,15 +42,11 @@ export function normalizeConversation(messages: AskMessage[]): AskMessage[] {
 export async function ask(providerId: number, messages: AskMessage[], fields: PayloadFields, signal: AbortSignal): Promise<AskResultDTO> {
   const p = provider(providerId)
   const conv = normalizeConversation(messages)
-  if (conv.at(-1)?.role !== 'user') throw new RpcError('VALIDATION', 'Ask a question first')
+  if (conv.at(-1)?.role !== 'user') throw new RpcError('VALIDATION', t('core.llm.errors.askFirst'))
   await ensureOnline()
   const fieldKeys = enabledFields(fields)
-  const extra = [
-    'Your question and the earlier messages of this chat',
-    'Answers to the model’s library lookups: photo counts, photo ids, and only the fields listed here',
-    'Names of albums and events it looks up (masked like captions)'
-  ]
-  const consent = await askConsent(p, 'ask', 'Ask about your library', { requests: MAX_ROUNDS, photos: 0, images: 0 }, fieldKeys, extra)
+  const extra = [t('core.llm.consent.chatHistory'), t('core.llm.consent.lookups'), t('core.llm.consent.collectionNames')]
+  const consent = await askConsent(p, 'ask', t('core.llm.purpose.ask'), { requests: MAX_ROUNDS, photos: 0, images: 0 }, fieldKeys, extra)
   if (!consent.granted || !consent.token) return { answer: '', denied: true, steps: [], open: null }
 
   current?.abort()
@@ -66,7 +63,7 @@ export async function ask(providerId: number, messages: AskMessage[], fields: Pa
   let open: AskNavDTO | null = null
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      if (signal.aborted) throw new RpcError('CANCELLED', 'Stopped')
+      if (signal.aborted) throw new RpcError('CANCELLED', t('core.llm.errors.stopped'))
       const last = round === MAX_ROUNDS - 1
       const chat: ChatRequest = { system, text: first.text, images: [], json: false, tools: LIBRARY_TOOLS, toolChoice: last ? 'none' : 'auto', turns }
       let res: LlmCallResult
@@ -76,16 +73,16 @@ export async function ask(providerId: number, messages: AskMessage[], fields: Pa
       } catch (e) {
         if (signal.aborted) {
           egress(p, 'ask', 0, [...sent], 0, consent.mode, 'cancelled')
-          throw new RpcError('CANCELLED', 'Stopped')
+          throw new RpcError('CANCELLED', t('core.llm.errors.stopped'))
         }
         // Logged, then surfaced to the chat.
         egress(p, 'ask', 0, [...sent], 0, consent.mode, `error: ${errText(e)}`)
         throw new RpcError('INTERNAL', errText(e))
       }
       // An answer that arrives after Stop is discarded.
-      if (signal.aborted) throw new RpcError('CANCELLED', 'Stopped')
+      if (signal.aborted) throw new RpcError('CANCELLED', t('core.llm.errors.stopped'))
       if (!res.toolCalls.length || last) {
-        const answer = res.text || 'I could not finish looking this up within the allowed number of steps. Try a more specific question.'
+        const answer = res.text || t('core.llm.result.askGaveUp')
         return { answer, denied: false, steps, open }
       }
       const calls = res.toolCalls.slice(0, MAX_CALLS_PER_ROUND)
@@ -100,7 +97,7 @@ export async function ask(providerId: number, messages: AskMessage[], fields: Pa
       }
       turns.push({ role: 'tool', results })
     }
-    throw new RpcError('INTERNAL', 'No answer')
+    throw new RpcError('INTERNAL', t('core.llm.errors.noAnswer'))
   } finally {
     if (current === stop) current = null
     core.emit('llm.changed', {})

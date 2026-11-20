@@ -5,6 +5,38 @@ import { parseAst } from 'vite'
 import { describe, expect, it } from 'vitest'
 import { catalogKeys, resolveLocale, setLocale, t, type MessageKey } from '@shared/i18n'
 import { en } from '@shared/i18n/en'
+import { tr } from '@shared/i18n/tr'
+
+type Tree = { readonly [k: string]: string | Tree }
+/** Every leaf of a catalog as `dotted.key → pattern`. */
+const leaves = (node: Tree, prefix = ''): Map<string, string> =>
+  new Map(Object.entries(node).flatMap(([k, v]) => (typeof v === 'string' ? [[`${prefix}${k}`, v] as const] : [...leaves(v, `${prefix}${k}.`)])))
+interface IcuNode {
+  type: number
+  value?: string
+  options?: Record<string, { value: IcuNode[] }>
+  children?: IcuNode[]
+}
+// @formatjs element types: 1 argument, 2 number, 3 date, 4 time, 5 select, 6 plural, 8 tag.
+const ARG_TYPES: Record<number, true> = { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true }
+/**
+ * What callers depend on: argument names, rich-text tags and select keys (the values code passes). Plural keys may
+ * differ by language (Turkish needs no `one`), so they are not compared.
+ */
+function slots(pattern: string, locale: string): string {
+  const out = new Set<string>()
+  const walk = (nodes: IcuNode[]) => {
+    for (const n of nodes) {
+      if (ARG_TYPES[n.type] && n.value) out.add(n.value)
+      if (n.type === 8 && n.value) out.add(`<${n.value}>`)
+      if (n.type === 5 && n.options) for (const k of Object.keys(n.options)) out.add(`${n.value}=${k}`)
+      for (const o of Object.values(n.options ?? {})) walk(o.value)
+      if (n.children) walk(n.children)
+    }
+  }
+  walk(new IntlMessageFormat(pattern, locale).getAst() as IcuNode[])
+  return [...out].sort().join(' ')
+}
 
 const RENDERER = join(__dirname, '../src/renderer/src')
 
@@ -24,6 +56,35 @@ describe('message catalog', () => {
     expect(resolveLocale('xx-YY')).toBe('en')
     expect(resolveLocale(undefined)).toBe('en')
     expect(t('common.cancel' satisfies MessageKey)).toBe('Cancel')
+  })
+})
+
+describe('Turkish catalog', () => {
+  const english = leaves(en)
+  const turkish = leaves(tr)
+
+  it('translates every English key and only those', () => {
+    expect([...turkish.keys()].filter((k) => !english.has(k))).toEqual([])
+    expect([...english.keys()].filter((k) => !turkish.has(k))).toEqual([])
+  })
+
+  it('every pattern parses and takes the same arguments and tags as English', () => {
+    const mismatched: string[] = []
+    for (const [key, pattern] of turkish) {
+      expect(() => new IntlMessageFormat(pattern, 'tr'), key).not.toThrow()
+      const want = slots(english.get(key) ?? '', 'en')
+      const got = slots(pattern, 'tr')
+      if (got !== want) mismatched.push(`${key}: ${want} → ${got}`)
+    }
+    expect(mismatched).toEqual([])
+  })
+
+  it('is used for Turkish system languages', () => {
+    expect(resolveLocale('tr-TR')).toBe('tr')
+    setLocale('tr')
+    expect(t('common.cancel')).toBe('Vazgeç')
+    expect(t('common.photos', { count: 1234 })).toBe('1.234 fotoğraf')
+    setLocale('en')
   })
 })
 

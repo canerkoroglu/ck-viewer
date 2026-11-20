@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import type { StackKind } from '@shared/types'
 import type { StackDTO, StacksSummaryDTO } from '@shared/contract/stacks'
 import { core } from '../ctx'
@@ -239,13 +240,13 @@ function undoable(label: string, ids: number[], op: () => number[]): number[] {
   return created
 }
 
-const plural = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`
+const plural = (count: number) => t('common.photos', { count })
 
 /** Stack the photos manually (they leave their current stacks). Cover = `coverId` or the first id. */
 export function createManual(ids: number[], coverId?: number): { stackId: number; count: number; label: string } {
   const list = [...new Set(ids)]
   const cover = coverId !== undefined && list.includes(coverId) ? coverId : list[0]
-  const label = `Stacked ${plural(list.length)}`
+  const label = t('core.stacks.stacked', { photos: plural(list.length) })
   const [stackId] = undoable(label, list, () => {
     let id = 0
     core.sql.tx(() => {
@@ -272,7 +273,7 @@ export function createManual(ids: number[], coverId?: number): { stackId: number
 export function unstack(ids: number[]): { count: number; label: string } {
   const stacks = stacksOf(ids)
   const members = membersOf(stacks)
-  const label = `Unstacked ${stacks.length} ${stacks.length === 1 ? 'stack' : 'stacks'}`
+  const label = t('core.stacks.unstacked', { count: stacks.length })
   if (!stacks.length) return { count: 0, label }
   undoable(label, ids, () => {
     core.sql.tx(() => {
@@ -289,7 +290,7 @@ export function unstack(ids: number[]): { count: number; label: string } {
 export function removeFromStack(ids: number[]): { count: number; label: string } {
   const stacks = stacksOf(ids)
   const inStack = ids.filter((id) => membership().has(id))
-  const label = `Removed ${plural(inStack.length)} from ${stacks.length === 1 ? 'stack' : 'stacks'}`
+  const label = t('core.stacks.removedFrom', { photos: plural(inStack.length), count: stacks.length })
   if (!inStack.length) return { count: 0, label }
   undoable(label, ids, () => {
     core.sql.tx(() => {
@@ -308,8 +309,8 @@ export function removeFromStack(ids: number[]): { count: number; label: string }
 
 export function setCover(photoId: number): { count: number; label: string } {
   const m = membership().get(photoId)
-  if (!m) return { count: 0, label: 'Not in a stack' }
-  const label = 'Set stack cover'
+  if (!m) return { count: 0, label: t('core.stacks.notInStack') }
+  const label = t('core.stacks.setCover')
   undoable(label, [photoId], () => {
     core.sql.q(`UPDATE stacks SET cover_photo_id = ?, cover_manual = 1 WHERE id = ?`).run(photoId, m.stackId)
     return []

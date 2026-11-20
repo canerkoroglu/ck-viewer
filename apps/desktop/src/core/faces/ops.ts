@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { pushUndo } from '../undo'
 import { chunks, fold, qs } from '../util'
@@ -191,18 +192,18 @@ function confirmTo(faceIds: number[], personId: number, rejectPrevious: boolean)
   )
   const rej = core.sql.q('INSERT OR IGNORE INTO face_rejections(face_id, person_id, created_at) VALUES (?,?,?)')
   const unrej = core.sql.q('DELETE FROM face_rejections WHERE face_id = ? AND person_id = ?')
-  const t = now()
+  const at = now()
   for (const f of rows) {
-    if (rejectPrevious && f.person_id && f.person_id !== personId) rej.run(f.id, f.person_id, t)
+    if (rejectPrevious && f.person_id && f.person_id !== personId) rej.run(f.id, f.person_id, at)
     unrej.run(f.id, personId)
-    set.run(personId, t, f.id)
+    set.run(personId, at, f.id)
   }
 }
 
 export async function assignFaces(faceIds: number[], target: { personId?: number; name?: string }): Promise<number> {
   let personId = target.personId ?? 0
   if (personId && !core.sql.q('SELECT 1 FROM people WHERE id = ?').get(personId)) throw new RpcError('NOT_FOUND', 'person not found')
-  await correction('Move faces', faceIds, personId ? [personId] : [], () => {
+  await correction(t('core.faces.moveUndo'), faceIds, personId ? [personId] : [], () => {
     if (!personId) personId = ensurePerson(target.name!)
     confirmTo(faceIds, personId, true)
     return { persons: [personId] }
@@ -212,7 +213,7 @@ export async function assignFaces(faceIds: number[], target: { personId?: number
 
 export async function createPerson(name: string, faceIds: number[]): Promise<number> {
   let id = 0
-  await correction(`New person “${name}”`, faceIds, [], () => {
+  await correction(t('core.faces.newPersonUndo', { name }), faceIds, [], () => {
     id = ensurePerson(name)
     if (faceIds.length) confirmTo(faceIds, id, true)
     return { persons: [id] }
@@ -222,21 +223,21 @@ export async function createPerson(name: string, faceIds: number[]): Promise<num
 
 export async function confirmFaces(faceIds: number[]): Promise<number> {
   let n = 0
-  await correction('Confirm faces', faceIds, [], () => {
-    const t = now()
+  await correction(t('core.faces.confirmUndo'), faceIds, [], () => {
+    const at = now()
     const q = core.sql.q(
       `UPDATE faces SET person_id = coalesce(person_id, suggested_person_id), assignment = 'confirmed', suggested_person_id = NULL,
          match_score = NULL, cluster_id = NULL, updated_at = ? WHERE id = ? AND assignment IN ('auto','suggested') AND coalesce(person_id, suggested_person_id) IS NOT NULL`
     )
-    for (const id of faceIds) n += q.run(t, id).changes
+    for (const id of faceIds) n += q.run(at, id).changes
   })
   return n
 }
 
 export async function rejectFaces(faceIds: number[], personId?: number): Promise<number> {
   let n = 0
-  await correction('Not this person', faceIds, personId ? [personId] : [], () => {
-    const t = now()
+  await correction(t('core.faces.notThisPersonUndo'), faceIds, personId ? [personId] : [], () => {
+    const at = now()
     const rej = core.sql.q('INSERT OR IGNORE INTO face_rejections(face_id, person_id, created_at) VALUES (?,?,?)')
     const clear = core.sql.q(
       `UPDATE faces SET person_id = NULL, suggested_person_id = NULL, assignment = 'none', match_score = NULL, updated_at = ? WHERE id = ?`
@@ -245,9 +246,9 @@ export async function rejectFaces(faceIds: number[], personId?: number): Promise
     for (const f of faceRows(faceIds)) {
       const p = personId ?? f.person_id ?? f.suggested_person_id
       if (!p || f.assignment === 'ignored') continue
-      rej.run(f.id, p, t)
+      rej.run(f.id, p, at)
       if (f.person_id === p || f.suggested_person_id === p) {
-        clear.run(t, f.id)
+        clear.run(at, f.id)
         reopened.push(f.id)
       }
       n++
@@ -259,17 +260,17 @@ export async function rejectFaces(faceIds: number[], personId?: number): Promise
 
 export async function ignoreFaces(faceIds: number[], ignored: boolean): Promise<number> {
   let n = 0
-  await correction(ignored ? 'Ignore faces' : 'Unignore faces', faceIds, [], () => {
-    const t = now()
+  await correction(t(ignored ? 'core.faces.ignoreUndo' : 'core.faces.unignoreUndo'), faceIds, [], () => {
+    const at = now()
     if (ignored) {
       const q = core.sql.q(
         `UPDATE faces SET assignment = 'ignored', person_id = NULL, suggested_person_id = NULL, match_score = NULL, cluster_id = NULL, updated_at = ? WHERE id = ?`
       )
-      for (const id of faceIds) n += q.run(t, id).changes
+      for (const id of faceIds) n += q.run(at, id).changes
       return
     }
     const q = core.sql.q(`UPDATE faces SET assignment = 'none', updated_at = ? WHERE id = ? AND assignment = 'ignored'`)
-    for (const id of faceIds) n += q.run(t, id).changes
+    for (const id of faceIds) n += q.run(at, id).changes
     return { reopened: faceIds }
   })
   return n
@@ -282,7 +283,7 @@ export async function acceptAbove(personId: number, minConfidence: number): Prom
   )
   const ids = rows.filter((r) => (confidence(r.match_score) ?? 0) >= minConfidence).map((r) => r.id)
   if (!ids.length) return 0
-  await correction('Accept suggestions', ids, [personId], () => {
+  await correction(t('core.faces.acceptUndo'), ids, [personId], () => {
     confirmTo(ids, personId, false)
   })
   return ids.length
@@ -294,17 +295,17 @@ export async function nameCluster(clusterId: number, target: { personId?: number
   const ex = new Set(exclude)
   const keep = members.filter((id) => !ex.has(id))
   let personId = target.personId ?? 0
-  await correction(`Name “${target.name ?? 'person'}”`, members, personId ? [personId] : [], () => {
+  await correction(t('core.faces.nameUndo', { name: target.name ?? t('core.faces.personFallback') }), members, personId ? [personId] : [], () => {
     if (!personId) personId = ensurePerson(target.name!)
     confirmTo(keep, personId, false)
     // Deselected outliers are not this person.
-    const t = now()
+    const at = now()
     const rej = core.sql.q('INSERT OR IGNORE INTO face_rejections(face_id, person_id, created_at) VALUES (?,?,?)')
     const out = core.sql.q('UPDATE faces SET cluster_id = NULL, updated_at = ? WHERE id = ?')
     for (const id of members) {
       if (!ex.has(id)) continue
-      rej.run(id, personId, t)
-      out.run(t, id)
+      rej.run(id, personId, at)
+      out.run(at, id)
     }
     return { persons: [personId] }
   })
@@ -320,12 +321,12 @@ export async function mergePeople(ids: number[], into: number): Promise<void> {
     .prepare<unknown[], number>(`SELECT id FROM faces WHERE person_id IN (${qs(from.length)}) OR suggested_person_id IN (${qs(from.length)})`)
     .pluck()
     .all(...from, ...from)
-  await correction(`Merge into “${name}”`, all, [into, ...from], () => {
-    const t = now()
+  await correction(t('core.faces.mergeUndo', { name }), all, [into, ...from], () => {
+    const at = now()
     for (const c of chunks(from)) {
       const ph = qs(c.length)
-      core.sql.db.prepare(`UPDATE faces SET person_id = ?, updated_at = ? WHERE person_id IN (${ph})`).run(into, t, ...c)
-      core.sql.db.prepare(`UPDATE faces SET suggested_person_id = ?, updated_at = ? WHERE suggested_person_id IN (${ph})`).run(into, t, ...c)
+      core.sql.db.prepare(`UPDATE faces SET person_id = ?, updated_at = ? WHERE person_id IN (${ph})`).run(into, at, ...c)
+      core.sql.db.prepare(`UPDATE faces SET suggested_person_id = ?, updated_at = ? WHERE suggested_person_id IN (${ph})`).run(into, at, ...c)
       core.sql.db
         .prepare(
           `INSERT OR IGNORE INTO face_rejections(face_id, person_id, created_at) SELECT face_id, ?, created_at FROM face_rejections WHERE person_id IN (${ph})`
@@ -352,13 +353,13 @@ export async function deletePerson(id: number): Promise<void> {
   const faceIds = core.sql.col('SELECT id FROM faces WHERE person_id = ? OR suggested_person_id = ?', id, id)
   const name = personName(id)
   if (!name) throw new RpcError('NOT_FOUND', 'person not found')
-  await correction(`Delete “${name}”`, faceIds, [id], () => {
-    const t = now()
+  await correction(t('core.faces.deleteUndo', { name }), faceIds, [id], () => {
+    const at = now()
     core.sql
       .q(
         `UPDATE faces SET person_id = NULL, suggested_person_id = NULL, assignment = 'none', match_score = NULL, updated_at = ? WHERE person_id = ? OR suggested_person_id = ?`
       )
-      .run(t, id, id)
+      .run(at, id, id)
     core.sql.q('DELETE FROM people WHERE id = ?').run(id)
     return { reopened: faceIds }
   })
@@ -391,7 +392,7 @@ export async function updatePerson(id: number, p: { name?: string; birthDate?: s
   }
   await after()
   pushUndo({
-    label: next.name !== before.name ? `Rename “${before.name}”` : 'Edit person',
+    label: next.name !== before.name ? t('core.faces.renameUndo', { name: before.name }) : t('core.faces.editUndo'),
     undo: async () => {
       apply(before)
       await after()
@@ -415,11 +416,11 @@ export async function mergeClusters(ids: number[], into: number): Promise<void> 
     .prepare<unknown[], number>(`SELECT id FROM faces WHERE cluster_id IN (${qs(groups.length)})`)
     .pluck()
     .all(...groups)
-  await correction('Merge groups', members, [], () => {
-    const t = now()
+  await correction(t('core.faces.mergeGroupsUndo'), members, [], () => {
+    const at = now()
     for (const c of chunks(from))
-      core.sql.db.prepare(`UPDATE faces SET cluster_id = ?, updated_at = ? WHERE cluster_id IN (${qs(c.length)})`).run(into, t, ...c)
-    core.sql.q('UPDATE face_clusters SET locked = 1, updated_at = ? WHERE id = ?').run(t, into)
+      core.sql.db.prepare(`UPDATE faces SET cluster_id = ?, updated_at = ? WHERE cluster_id IN (${qs(c.length)})`).run(into, at, ...c)
+    core.sql.q('UPDATE face_clusters SET locked = 1, updated_at = ? WHERE id = ?').run(at, into)
     refreshClusters()
   })
 }
@@ -448,6 +449,6 @@ export async function dropPhotos(personId: number, photoIds: number[]): Promise<
     if (open.length === 1 && !rejected.has(open[0].id)) assign.push(open[0].id)
     else ambiguous.push(photoId)
   }
-  if (assign.length) await correction(`Add to “${name}”`, assign, [personId], () => confirmTo(assign, personId, false))
+  if (assign.length) await correction(t('core.faces.addUndo', { name }), assign, [personId], () => confirmTo(assign, personId, false))
   return { assigned: assign.length, already, ambiguous }
 }

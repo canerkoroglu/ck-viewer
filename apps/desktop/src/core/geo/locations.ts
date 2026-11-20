@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { chunks, qs } from '../util'
 import { pushUndo } from '../undo'
@@ -129,8 +130,7 @@ function assigned(prev: LocState | null, id: number, lat: number, lon: number, a
 
 export async function setLocation(ids: number[], lat: number, lon: number, alt: number | null): Promise<number> {
   const place = geocoder()?.reverse(lat, lon) ?? null
-  const n = ids.length
-  return edit(ids, n === 1 ? 'Set Location' : `Set Location of ${n} Photos`, (prev, id) => assigned(prev, id, lat, lon, alt, place, 'manual'))
+  return edit(ids, t('core.geo.undo.setLocation', { count: ids.length }), (prev, id) => assigned(prev, id, lat, lon, alt, place, 'manual'))
 }
 
 export interface TrackFix {
@@ -150,13 +150,13 @@ export async function setTrackLocations(fixes: Map<number, TrackFix>, label: str
 }
 
 export async function clearLocation(ids: number[]): Promise<number> {
-  return edit(ids, ids.length === 1 ? 'Remove Location' : `Remove Location of ${ids.length} Photos`, (prev) => (prev ? null : prev))
+  return edit(ids, t('core.geo.undo.removeLocation', { count: ids.length }), (prev) => (prev ? null : prev))
 }
 
 /** Back to the camera location kept in original_lat/lon. */
 export async function revertLocation(ids: number[]): Promise<number> {
   const geo = geocoder()
-  return edit(ids, 'Revert Location', (prev, id) => {
+  return edit(ids, t('core.geo.undo.revertLocation'), (prev, id) => {
     if (!prev || prev.original_lat === null || prev.original_lon === null) return prev
     const place = geo?.reverse(prev.original_lat, prev.original_lon) ?? null
     return {

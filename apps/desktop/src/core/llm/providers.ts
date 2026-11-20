@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { PROVIDER_KINDS, ProviderParamsSchema, type LlmProviderDTO, type ProviderKind, type ProviderParams } from '@shared/contract/llm'
 import { core } from '../ctx'
 import { classifyEndpoint, localityOf } from './locality'
@@ -79,7 +80,7 @@ export const rowById = (id: number): ProviderRow | undefined => core.sql.get<Pro
 /** Row of a provider that must exist (just written, or re-read during a running request). */
 export function requireRow(id: number): ProviderRow {
   const row = rowById(id)
-  if (!row) throw new RpcError('NOT_FOUND', 'AI provider not found')
+  if (!row) throw new RpcError('NOT_FOUND', t('core.llm.errors.providerNotFound'))
   return row
 }
 
@@ -103,7 +104,7 @@ export function saveProvider(p: SaveProvider): LlmProviderDTO {
   const c = classifyEndpoint(p.kind, p.baseUrl)
   if (c.error) throw new RpcError('VALIDATION', c.error)
   const prev = p.id ? rowById(p.id) : undefined
-  if (p.id && !prev) throw new RpcError('NOT_FOUND', 'Provider not found')
+  if (p.id && !prev) throw new RpcError('NOT_FOUND', t('core.llm.errors.providerMissing'))
   const old = prev ? load(prev) : null
   const sameHost = !!old && classifyEndpoint(old.kind, old.baseUrl).host === c.host
   const lanConfirmed = p.lanConfirmed ?? (sameHost ? old!.params.lanConfirmed : false)
@@ -112,7 +113,7 @@ export function saveProvider(p: SaveProvider): LlmProviderDTO {
   if (p.secret === null) secret = null
   else if (typeof p.secret === 'string') {
     secret = Buffer.from(p.secret, 'base64')
-    if (!secret.length) throw new RpcError('VALIDATION', 'Invalid sealed key')
+    if (!secret.length) throw new RpcError('VALIDATION', t('core.llm.errors.invalidSealedKey'))
   }
   // A key sealed for one endpoint is never silently reused for another host.
   if (old && !sameHost && p.secret === undefined) secret = null
@@ -153,8 +154,8 @@ export function confirmLocalImages(p: Provider): void {
 /** An enabled provider with a valid endpoint, ready for a use case. */
 export function provider(id: number): Provider {
   const row = rowById(id)
-  if (!row) throw new RpcError('NOT_FOUND', 'AI provider not found')
-  if (!row.enabled) throw new RpcError('VALIDATION', `${row.name} is disabled`)
+  if (!row) throw new RpcError('NOT_FOUND', t('core.llm.errors.providerNotFound'))
+  if (!row.enabled) throw new RpcError('VALIDATION', t('core.llm.errors.disabled', { name: row.name }))
   const p = load(row)
   const c = classifyEndpoint(p.kind, p.baseUrl)
   if (c.error) throw new RpcError('VALIDATION', c.error)

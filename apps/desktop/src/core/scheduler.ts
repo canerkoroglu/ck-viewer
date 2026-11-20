@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { JobDTO } from '@shared/types'
 import { core } from './ctx'
 import { setting } from './settings'
@@ -18,6 +19,7 @@ export interface TaskDef {
   name: string
   /** Bump to re-run the task for every photo (stale rows become pending). */
   version: string
+  /** Job center label, read whenever the job list is published: resolve the text there (a getter), not at import. */
   label: string
   resource: Resource
   /** Lower runs first among tasks competing for the same resource. */
@@ -381,7 +383,7 @@ function publish(): void {
 /** Thrown by `JobHandle.checkpoint()` once the job was cancelled from the job center. */
 export class JobCancelled extends RpcError {
   constructor() {
-    super('CANCELLED', 'Cancelled')
+    super('CANCELLED', t('core.jobs.cancelled'))
   }
 }
 
@@ -474,14 +476,14 @@ export function startJob(kind: string, opts: JobOptions): JobHandle {
 export function cancelJob(kind: string): void {
   const ext = externalJobs.get(kind)
   if (ext) {
-    if (!ext.cancellable) throw new RpcError('VALIDATION', `${ext.progress.label} can't be cancelled`)
+    if (!ext.cancellable) throw new RpcError('VALIDATION', t('core.jobs.cannotCancel', { label: ext.progress.label }))
     ext.ac.abort()
     if (pausedKinds.delete(kind)) savePause(kind, false)
     for (const w of ext.wake.splice(0)) w()
     publish()
     return
   }
-  if (!tasks.has(kind)) throw new RpcError('NOT_FOUND', 'No such job')
+  if (!tasks.has(kind)) throw new RpcError('NOT_FOUND', t('core.jobs.noSuchJob'))
   core.sql.q(`DELETE FROM processing_state WHERE task = ? AND status = 'pending'`).run(kind)
   const acs = controllers.get(kind)!
   if (acs.size) cancelling.add(kind)

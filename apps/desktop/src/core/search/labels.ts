@@ -1,5 +1,6 @@
 import type { Database } from 'better-sqlite3'
 import { VOCAB, VOCAB_VERSION, tagNameOf, type VocabEntry } from '@shared/ai-vocab'
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { enqueue, registerTask } from '../scheduler'
 import { setting } from '../settings'
@@ -86,7 +87,9 @@ export function storeLabels(db: Database, rows: PhotoLabels[], modelId: string, 
 registerTask({
   name: 'labels',
   version: VOCAB_VERSION,
-  label: 'Suggesting tags',
+  get label() {
+    return t('core.search.jobs.labels')
+  },
   resource: 'ai',
   priority: 55,
   batch: 64,

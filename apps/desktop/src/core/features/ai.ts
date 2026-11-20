@@ -1,5 +1,6 @@
 import type { HandlerModule } from '@shared/contract'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { installFromPath, installModel, modelSpec, modelStatus, removeModel, setActiveModel, syncModelRegistry } from '../models'
 import { enqueue } from '../scheduler'
 import { core } from '../ctx'
@@ -26,12 +27,12 @@ export const handlers: HandlerModule = {
       .then(() => afterInstall(id))
       .catch((err: unknown) => {
         log.error('model install failed', err)
-        core.emit('toast', { message: `Model download failed: ${err instanceof Error ? err.message : String(err)}`, kind: 'error' })
+        core.emit('toast', { message: t('core.search.models.downloadFailed', { error: err instanceof Error ? err.message : String(err) }), kind: 'error' })
       })
   },
   async 'ai.models.installFromFile'({ id, pathToken }) {
     const path = await core.main.call<string | null>('main.resolvePathToken', { token: pathToken })
-    if (!path) throw new RpcError('PERMISSION', 'File access token expired; choose the file again')
+    if (!path) throw new RpcError('PERMISSION', t('core.search.models.tokenExpired'))
     const r = await installFromPath(id, path)
     if (!r.missing.length) afterInstall(id)
     return r

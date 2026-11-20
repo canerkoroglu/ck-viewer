@@ -1,3 +1,4 @@
+import { getLocale } from '@shared/i18n'
 import { core } from '../ctx'
 import { setting } from '../settings'
 import { countryNameOf } from '../util'
@@ -10,6 +11,12 @@ import { computeEvents, detectHome, TRIP_GAP_MS, type ComputedEvent, type EvPhot
  * the `events` table. Existing events are matched to new ones by photo overlap so ids (sidebar/nav
  * sources) and user renames stay stable across recomputes.
  */
+
+/**
+ * Language of the automatic titles (`events.auto_title`, `place_name`), kept as an internal `settings` row outside
+ * SETTINGS_SCHEMA and written after every full pass. Catalogs from before localization have none: English titles.
+ */
+export const TITLE_LOCALE_KEY = 'internal.eventTitleLocale'
 
 interface PhotoRow {
   id: number
@@ -148,6 +155,13 @@ export function recomputeEvents(range?: { from: number; to: number }): Recompute
     })
     const res = reconcile(rows, computed, lo, hi)
     log.info('events recomputed', { full, photos: rows.length, events: computed.length, changed: res.changed, ms: Date.now() - t0 })
+    // After a full pass every automatic title is in the current language.
+    if (full)
+      core.sql
+        .q(
+          'INSERT INTO settings(key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'
+        )
+        .run(TITLE_LOCALE_KEY, JSON.stringify(getLocale()), Date.now())
     if (res.changed) {
       core.emit('events.changed', {})
       core.emit('query.invalidated', { reason: 'events' })

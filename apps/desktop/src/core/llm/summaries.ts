@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { CollectionScope, CollectionSummaryDTO, PayloadFields, SummaryResultDTO } from '@shared/contract/llm'
 import type { SelectionDTO } from '@shared/types'
 import { core } from '../ctx'
@@ -55,7 +56,7 @@ export function collectionStats(ids: number[], fields: PayloadFields, names: str
     sent.add('text')
   }
   const types = countBy(ids, 'media_type', 5, ctx)
-  const videos = types.find((t) => t.value === 'video')?.photos ?? 0
+  const videos = types.find((r) => r.value === 'video')?.photos ?? 0
   lines.push(`Items: ${ids.length}${videos ? ` (${videos} videos)` : ''}`)
   const add = (field: FieldKey, label: string, rows: { value: string; photos: number }[]) => {
     if (!rows.length) return
@@ -84,7 +85,7 @@ export function collectionStats(ids: number[], fields: PayloadFields, names: str
       JSON.stringify(ids),
       MAX_TEXT_SAMPLES * 3
     )
-    const samples = [...new Set(texts.map((t) => clean(t).slice(0, 200)).filter(Boolean))].slice(0, MAX_TEXT_SAMPLES)
+    const samples = [...new Set(texts.map((s) => clean(s).slice(0, 200)).filter(Boolean))].slice(0, MAX_TEXT_SAMPLES)
     if (samples.length) {
       lines.push('Sample titles and captions:', ...samples.map((s) => `- ${s}`))
       sent.add('text')
@@ -119,27 +120,27 @@ type Target = CollectionScope | { kind: 'selection'; sel: SelectionDTO }
 
 export async function summarize(providerId: number, target: Target, fields: PayloadFields, images: number, lang?: string): Promise<SummaryResultDTO> {
   const p = provider(providerId)
-  if (images > 0 && !p.params.vision) throw new RpcError('VALIDATION', `${p.row.name} has vision turned off; summarize without photos`)
+  if (images > 0 && !p.params.vision) throw new RpcError('VALIDATION', t('core.llm.errors.visionOffSummary', { name: p.row.name }))
   const scope = target.kind === 'selection' ? null : target
   const title = scope ? collectionName(scope) : null
-  if (scope && !title) throw new RpcError('NOT_FOUND', 'Collection not found')
+  if (scope && !title) throw new RpcError('NOT_FOUND', t('core.llm.errors.collectionNotFound'))
   const ids = target.kind === 'selection' ? resolveSelection(target.sel, 100_000) : await idsOfScope(target)
-  if (!ids.length) throw new RpcError('VALIDATION', 'There are no photos to summarize')
+  if (!ids.length) throw new RpcError('VALIDATION', t('core.llm.errors.nothingToSummarize'))
   await ensureOnline()
   const names = fields.people ? [] : allPersonNames()
   const stats = collectionStats(ids, fields, names, title)
   const thumbs = locateMany(representative(ids, images)).filter((l) => l.rootStatus === 'online' && l.fileStatus === 'present')
-  const extra = ['Collection statistics (counts, date spread, top values) built only from the fields listed here']
+  const extra = [t('core.llm.consent.collectionStats')]
   const consent = await askConsent(
     p,
     'summary',
-    scope ? 'Summarize a collection' : 'Summarize selected photos',
+    scope ? t('core.llm.purpose.summarizeCollection') : t('core.llm.purpose.summarizeSelection'),
     { requests: 1, photos: thumbs.length, images: thumbs.length, maxEdge: THUMB_EDGE },
     stats.fields,
     extra
   )
   const base: SummaryResultDTO = { text: null, denied: false, saved: false, photoCount: ids.length, message: '' }
-  if (!consent.granted || !consent.token) return { ...base, denied: true, message: 'Nothing was sent' }
+  if (!consent.granted || !consent.token) return { ...base, denied: true, message: t('core.llm.result.nothingSent') }
   const sent = ['photo_counts', ...stats.fields, ...(thumbs.length ? ['image'] : [])]
   let bytes = 0
   try {
@@ -157,7 +158,7 @@ export async function summarize(providerId: number, target: Target, fields: Payl
         )
         .run(scopeKey(scope), text, lang ?? null, p.row.locality, res.model ?? p.row.model, p.row.id, ids.length, Date.now())
     }
-    return { ...base, text, saved: !!scope, message: scope ? 'Summary saved' : 'Summary ready' }
+    return { ...base, text, saved: !!scope, message: scope ? t('core.llm.result.summarySaved') : t('core.llm.result.summaryReady') }
   } catch (e) {
     // Logged in the egress log, then surfaced to the sheet.
     egress(p, 'summary', thumbs.length, sent, bytes, consent.mode, `error: ${errText(e)}`)

@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { EgressRowDTO } from '@shared/contract/llm'
 import { core } from '../ctx'
 import { stamp } from '../fileops/restore'
@@ -64,7 +65,7 @@ export function egressLog(limit: number, offset: number): { total: number; rows:
 
 export async function exportEgressLog(destToken: string): Promise<{ path: string; count: number }> {
   const dest = await core.main.call<string | null>('main.resolvePathToken', { token: destToken })
-  if (!dest) throw new RpcError('PERMISSION', 'The folder selection expired; choose the destination again')
+  if (!dest) throw new RpcError('PERMISSION', t('core.llm.errors.folderExpired'))
   const rows = core.sql.all<EgressRow>('SELECT * FROM ai_egress_log ORDER BY created_at, id').map(egressDto)
   const path = join(dest, `ck-viewer-ai-egress-${stamp()}.json`)
   writeFileSync(

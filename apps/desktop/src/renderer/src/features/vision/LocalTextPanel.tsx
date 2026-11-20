@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Cpu, ScanText, Sparkles, X } from 'lucide-react'
 import type { LocalTextDTO } from '@shared/contract/ai'
-import { t } from '@shared/i18n'
+import { getLocale, t } from '@shared/i18n'
 import type { InspectorProps } from '../types'
 import { onEvent, rpc } from '../../lib/rpc'
 import { reportError, toastError } from '../../lib/report'
@@ -60,7 +60,12 @@ export function LocalTextPanel({ detail, count }: InspectorProps) {
         {d.kind === 'ocr_text' ? <ScanText size={11} className="text-accent" /> : <Sparkles size={11} className="text-accent" />}
         <span
           className="min-w-0 flex-1 truncate"
-          title={t('ai.vision.provenance', { model: d.modelName, version: d.modelVersion ?? '—', date: new Date(d.createdAt).toLocaleString(), mac })}
+          title={t('ai.vision.provenance', {
+            model: d.modelName,
+            version: d.modelVersion ?? '—',
+            date: new Date(d.createdAt).toLocaleString(getLocale()),
+            mac
+          })}
         >
           {t(d.kind === 'ocr_text' ? 'ai.vision.kind.ocr' : d.kind === 'detailed' ? 'ai.vision.kind.detailed' : 'ai.vision.kind.caption')} · {d.modelName}
         </span>

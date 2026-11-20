@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Copy, Database, FolderInput, Loader2, Undo2 } from 'lucide-react'
 import type { ImportKind, ImportOptions, ImportPreviewDTO, ImportRunDTO } from '@shared/contract/importers'
-import { t, type MessageKey } from '@shared/i18n'
+import { getLocale, t, type MessageKey } from '@shared/i18n'
 import { native, rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { Button, HEADING, Progress, Sheet, Toggle, cx } from '../../components/ui'
 import { KIND_LABEL, applyImport, startImport, useImport } from './store'
 
-const n = (v: number) => v.toLocaleString()
+const n = (v: number) => v.toLocaleString(getLocale())
 
 async function copyLines(lines: string[]): Promise<void> {
   try {
@@ -217,7 +217,7 @@ const STATUS_LABEL: Record<ImportRunDTO['status'], MessageKey> = {
 /** Reverts a past run from its saved record (works after a restart, unlike Edit › Undo). */
 async function undoRun(r: ImportRunDTO): Promise<void> {
   const c = await native('dialog.confirm', {
-    message: t('importers.undoMessage', { source: t(KIND_LABEL[r.kind]), date: new Date(r.createdAt).toLocaleString() }),
+    message: t('importers.undoMessage', { source: t(KIND_LABEL[r.kind]), date: new Date(r.createdAt).toLocaleString(getLocale()) }),
     detail: t('importers.undoDetail'),
     buttons: [t('importers.undoImport'), t('importers.cancel')],
     destructive: true
@@ -251,7 +251,9 @@ function History() {
     <div className="divide-y divide-line rounded-md border border-line">
       {runs.map((r) => (
         <div key={r.id} className="flex items-center gap-3 px-3 py-1.5 text-[12px]">
-          <div className="w-28 shrink-0 text-muted tabular">{new Date(r.createdAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}</div>
+          <div className="w-28 shrink-0 text-muted tabular">
+            {new Date(r.createdAt).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' })}
+          </div>
           <div className="w-20 shrink-0">{t(KIND_LABEL[r.kind])}</div>
           <div className="min-w-0 flex-1 truncate text-muted" title={r.sourcePath}>
             {r.sourcePath}

@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { OnlinePlaceDTO } from '@shared/contract/geo'
 
 /**
@@ -99,8 +100,8 @@ let lastAt = 0
 
 /** Online search; refused (no request) while disabled or in offline mode. */
 export async function searchOnline(text: string, limit: number, deps: GeocodeDeps): Promise<OnlinePlaceDTO[]> {
-  if (!deps.enabled) throw new RpcError('PERMISSION', 'Online place search is off. Turn it on in Settings › Maps & Places.')
-  if (await deps.isOffline()) throw new RpcError('UNAVAILABLE', 'Offline mode is on: online place search is unavailable.')
+  if (!deps.enabled) throw new RpcError('PERMISSION', t('core.geo.errors.onlineSearchOff'))
+  if (await deps.isOffline()) throw new RpcError('UNAVAILABLE', t('core.geo.errors.onlineSearchOffline'))
   const q = text.trim()
   const key = `${deps.provider}|${limit}|${q.toLowerCase()}`
   const hit = cache.get(key)

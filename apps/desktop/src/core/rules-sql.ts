@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { isLeaf, type RuleLeaf, type RuleNode, type BuiltinKey } from '@shared/query'
 import { EXPOSURE_FLAG } from '@shared/exposure'
 import { foldText } from '@shared/event-details'
@@ -19,32 +20,32 @@ const PRIMARY_FILE = (col: string) => `(SELECT f.${col} FROM files f WHERE f.pho
  * cast (c) rows; negated forms select photos without a matching row, so photos without any details match them too.
  */
 const EVENT_SUB = { d: 'SELECT d.photo_id FROM photo_event_details d WHERE ', c: 'SELECT c.photo_id FROM photo_event_cast c WHERE ' } as const
-const inEvent = (t: keyof typeof EVENT_SUB, cond: Compiled, negate = false): Compiled => ({
-  sql: `p.id ${negate ? 'NOT IN' : 'IN'} (${EVENT_SUB[t]}${cond.sql})`,
+const inEvent = (table: keyof typeof EVENT_SUB, cond: Compiled, negate = false): Compiled => ({
+  sql: `p.id ${negate ? 'NOT IN' : 'IN'} (${EVENT_SUB[table]}${cond.sql})`,
   params: cond.params
 })
 
 /** Folded text comparison on an event column (`d.name_fold`, `c.name_fold`, …); Turkish- and diacritics-insensitive. */
-function eventText(t: keyof typeof EVENT_SUB, col: string, l: RuleLeaf): Compiled {
+function eventText(table: keyof typeof EVENT_SUB, col: string, l: RuleLeaf): Compiled {
   const key = () => foldText(asStr(l))
   switch (l.cmp) {
     case 'is_null':
     case 'not_null':
-      return inEvent(t, { sql: `${col} IS NOT NULL`, params: [] }, l.cmp === 'is_null')
+      return inEvent(table, { sql: `${col} IS NOT NULL`, params: [] }, l.cmp === 'is_null')
     case '=':
     case '!=':
-      return inEvent(t, { sql: `${col} = ?`, params: [key()] }, l.cmp === '!=')
+      return inEvent(table, { sql: `${col} = ?`, params: [key()] }, l.cmp === '!=')
     case 'has':
     case 'not_has':
     case 'in':
     case 'not_in': {
       const keys = asList(l).map((v) => foldText(String(v)))
-      return inEvent(t, { sql: `${col} IN (${qs(keys.length)})`, params: keys }, l.cmp === 'not_has' || l.cmp === 'not_in')
+      return inEvent(table, { sql: `${col} IN (${qs(keys.length)})`, params: keys }, l.cmp === 'not_has' || l.cmp === 'not_in')
     }
     case 'contains':
-      return inEvent(t, { sql: `${col} LIKE ? ESCAPE '\\'`, params: [`%${likeEscape(key())}%`] })
+      return inEvent(table, { sql: `${col} LIKE ? ESCAPE '\\'`, params: [`%${likeEscape(key())}%`] })
     case 'starts':
-      return inEvent(t, { sql: `${col} LIKE ? ESCAPE '\\'`, params: [`${likeEscape(key())}%`] })
+      return inEvent(table, { sql: `${col} LIKE ? ESCAPE '\\'`, params: [`${likeEscape(key())}%`] })
     default:
       return bad(l)
   }
@@ -147,11 +148,11 @@ function leaf(l: RuleLeaf): Compiled {
     case 'exposure':
       return numeric(META('exposure_s'), l)
     case 'tag': {
-      const t = tagIds(l)
+      const tags = tagIds(l)
       const sub = `SELECT pt.photo_id FROM photo_tags pt WHERE pt.status = 'accepted' AND pt.tag_id IN (${
-        l.cmp === 'has_exact' ? t.sql : `SELECT c.descendant_id FROM tag_closure c WHERE c.ancestor_id IN (${t.sql})`
+        l.cmp === 'has_exact' ? tags.sql : `SELECT c.descendant_id FROM tag_closure c WHERE c.ancestor_id IN (${tags.sql})`
       })`
-      return { sql: `p.id ${l.cmp === 'not_has' ? 'NOT IN' : 'IN'} (${sub})`, params: t.params }
+      return { sql: `p.id ${l.cmp === 'not_has' ? 'NOT IN' : 'IN'} (${sub})`, params: tags.params }
     }
     case 'person': {
       const pp = personIds(l)
@@ -209,7 +210,7 @@ function leaf(l: RuleLeaf): Compiled {
         const sql = `${LOC('country_cc')} = ? COLLATE NOCASE`
         return l.cmp === '!=' ? { sql: `NOT coalesce(${sql}, 0)`, params: [v] } : { sql, params: [v] }
       }
-      // Country names: match ISO codes whose English (ICU) name fits, plus the IPTC country field.
+      // Country names: match ISO codes whose ICU name in any UI language fits, plus the IPTC country field.
       // No matching code → previous behaviour (text comparison on the stored code).
       const positive: RuleLeaf = l.cmp === '!=' ? { ...l, cmp: '=' } : l
       const codes = countryCodes(v, l.cmp === 'contains' ? 'contains' : l.cmp === 'starts' ? 'starts' : 'equals')
@@ -353,7 +354,7 @@ function leaf(l: RuleLeaf): Compiled {
 }
 
 export function compileRule(node: RuleNode, depth = 0): Compiled {
-  if (depth > 20) throw new RpcError('VALIDATION', 'Rule nesting too deep')
+  if (depth > 20) throw new RpcError('VALIDATION', t('core.search.rules.tooDeep'))
   if (isLeaf(node)) return leaf(node)
   if (node.op === 'not') {
     const c = compileRule(node.rule, depth + 1)

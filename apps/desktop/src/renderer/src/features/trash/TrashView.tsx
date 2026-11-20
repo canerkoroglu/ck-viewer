@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Film, FolderOpen, RotateCcw, Trash2, X } from 'lucide-react'
 import type { TrashItemDTO } from '@shared/contract'
-import { t } from '@shared/i18n'
+import { getLocale, t } from '@shared/i18n'
 import { native, onEvent, rpc } from '../../lib/rpc'
 import { logged, reportError } from '../../lib/report'
 import { fmtBytes } from '../../lib/format'
@@ -190,7 +190,7 @@ export function TrashView() {
                   {folder || '/'}
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-faint tabular">
-                  <span title={new Date(it.deletedAt).toLocaleString()}>{fmtAgo(it.deletedAt, listedAt)}</span>
+                  <span title={new Date(it.deletedAt).toLocaleString(getLocale())}>{fmtAgo(it.deletedAt, listedAt)}</span>
                   <span>·</span>
                   <span>{t('trash.daysLeft', { count: left })}</span>
                   <span className="flex-1" />

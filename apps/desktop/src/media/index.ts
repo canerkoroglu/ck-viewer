@@ -5,7 +5,7 @@ import { parentEndpoint, portEndpoint, onPortHandoff } from '../node/endpoints'
 import { initLog, log } from '../node/log'
 import { installCrashHandlers } from '../node/crash'
 import { procEnv } from '../node/env'
-import { setLocale } from '@shared/i18n'
+import { setLocale, t } from '@shared/i18n'
 import {
   analysisImage,
   analysisWithInfo,
@@ -74,7 +74,7 @@ const handlers = {
   async render(p: { input: DecodeInput; tiers: number[]; wantAnalysis?: boolean }): Promise<RenderResult> {
     const { a, info } = await analysisWithInfo(p.input, 1280)
     const [tiers, thumbhash, dominant, phash, blur] = await Promise.all([
-      Promise.all(p.tiers.map((t) => encodeTier(a, t))),
+      Promise.all(p.tiers.map((tier) => encodeTier(a, tier))),
       thumbHashOf(a),
       dominantOf(a),
       dHashOf(a),
@@ -121,7 +121,7 @@ const handlers = {
    */
   async transcode(p: { path: string; out: string; key: string }, ctx: HandlerCtx): Promise<HelperTranscode> {
     const h = imageio()
-    if (!h) throw new Error('Video conversion needs the ck-imageio helper (macOS)')
+    if (!h) throw new Error(t('media.errors.videoNeedsHelper'))
     return h.transcode({ path: p.path, out: p.out }, (progress) => corePeer?.emit('media.transcode.progress', { key: p.key, progress }), ctx.signal)
   },
 

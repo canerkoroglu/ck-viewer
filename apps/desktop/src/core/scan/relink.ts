@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { extOf, mediaTypeOf } from '@shared/formats'
 import type { LocateFileDTO, MissingSelectionDTO } from '@shared/contract'
 import type { MediaType } from '@shared/types'
@@ -76,14 +77,14 @@ function placeInLibrary(path: string): { root: RootRow; rel: string } {
     .all<RootRow>(`SELECT id, current_path FROM roots WHERE status <> 'removed'`)
     .filter((r) => path.startsWith(r.current_path + '/'))
     .sort((a, b) => b.current_path.length - a.current_path.length)[0]
-  if (!root) throw new RpcError('VALIDATION', 'That file is outside your library folders. Add its folder to the library first, or choose a file inside it.')
+  if (!root) throw new RpcError('VALIDATION', t('core.scan.outsideLibrary'))
   const dir = dirname(path.slice(root.current_path.length + 1))
   const rel = dir === '.' ? '' : dir
   const filter = currentFilter()
   const segs = rel ? rel.split('/') : []
   const excluded =
     segs.some((_, i) => !filter.walkDir(segs.slice(0, i + 1).join('/'))) || !filter.takeFile(rel ? `${rel}/${basename(path)}` : basename(path), false)
-  if (excluded) throw new RpcError('VALIDATION', 'That file is skipped by the include/exclude patterns in Settings › Library.')
+  if (excluded) throw new RpcError('VALIDATION', t('core.scan.excluded'))
   return { root, rel }
 }
 
@@ -102,25 +103,25 @@ async function ensureFolder(rootId: number, rel: string): Promise<number> {
   }
   await scanRoot(rootId, { folders: [anc] })
   const id = folderIdAt(rootId, rel)
-  if (id === undefined) throw new RpcError('UNAVAILABLE', 'The folder of that file could not be catalogued')
+  if (id === undefined) throw new RpcError('UNAVAILABLE', t('core.scan.folderNotCatalogued'))
   return id
 }
 
 async function planRelink(photoId: number, path: string): Promise<RelinkPlan | 'done'> {
   const file = core.sql.get<MissingRow>(`${MISSING_SQL} AND f.photo_id = ? LIMIT 1`, photoId)
-  if (!file) throw new RpcError('VALIDATION', 'The original of this photo is not missing')
+  if (!file) throw new RpcError('VALIDATION', t('core.scan.notMissing'))
   const s = await stat(path).catch(() => null) // vanished since the dialog: reported below
-  if (!s?.isFile()) throw new RpcError('VALIDATION', 'Not a file')
+  if (!s?.isFile()) throw new RpcError('VALIDATION', t('core.scan.notAFile'))
   const name = basename(path)
   const mediaType = mediaTypeOf(extOf(name))
-  if (!mediaType) throw new RpcError('VALIDATION', 'Not a supported photo or video file')
+  if (!mediaType) throw new RpcError('VALIDATION', t('core.scan.unsupported'))
   const { root, rel } = placeInLibrary(path)
   const folderId = await ensureFolder(root.id, rel)
   // The folder scan may have recognised the file as this photo's original by itself (unique fingerprint).
   if (core.sql.val(`SELECT 1 FROM files WHERE id = ? AND folder_id = ? AND name = ? AND status = 'present'`, file.id, folderId, name) !== undefined)
     return 'done'
   const [found] = await statFiles(dirname(path), folderId, rel, [name])
-  if (!found) throw new RpcError('VALIDATION', 'Not a file')
+  if (!found) throw new RpcError('VALIDATION', t('core.scan.notAFile'))
   const { quickHash } = await fingerprint(path, found.size, false, false)
   const mismatch = !(file.quick_hash && found.size === file.size && quickHash.equals(file.quick_hash))
   const occupant = core.sql.get<Occupant>('SELECT id, photo_id, role, name FROM files WHERE folder_id = ? AND name = ? AND id <> ?', folderId, name, file.id)
@@ -204,7 +205,7 @@ export async function locateFile(photoId: number, path: string): Promise<LocateF
 export async function confirmLocate(confirm: string): Promise<LocateFileDTO> {
   const p = pending.get(confirm)
   pending.delete(confirm)
-  if (!p || Date.now() - p.at > CONFIRM_TTL) throw new RpcError('NOT_FOUND', 'This request expired; choose the file again')
+  if (!p || Date.now() - p.at > CONFIRM_TTL) throw new RpcError('NOT_FOUND', t('core.scan.requestExpired'))
   const plan = await planRelink(p.photoId, p.path)
   if (plan !== 'done') await applyRelink(plan)
   return { status: 'relinked' }

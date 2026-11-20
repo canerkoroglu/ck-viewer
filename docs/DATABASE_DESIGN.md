@@ -726,6 +726,8 @@ CREATE TABLE backup_target (
 
 Settings that main needs before Core is up (offline mode, crash reports, cache location, UI language) are mirrored per device in `userData/boot-prefs.json`, not in the catalog.
 
+Internal bookkeeping rows in `settings` (not user-editable, not in SETTINGS_SCHEMA): `internal.eventTitleLocale` — the UI language automatic event titles were generated in (a different language at startup triggers a full recompute; user-renamed titles are never touched); `internal.ftsCountryLocales` — the languages whose country names are in the full-text index (a change re-indexes once at startup).
+
 ### 5.10 Full-text search
 
 ```sql

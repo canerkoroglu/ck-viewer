@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import type { HandlerModule } from '@shared/contract'
 import type { XmpStatusDTO } from '@shared/contract/tags'
 import type { OwnedField } from '@shared/xmp-owned'
@@ -11,7 +12,7 @@ import { revertInfo, revertPhoto } from '../xmp/revert'
 
 /** XMP sidecar sync, conflicts (META-02/06) and revert (META-05) — feature module (handlers + init). */
 
-const plural = (n: number) => (n === 1 ? '1 photo' : `${n} photos`)
+const plural = (count: number) => t('common.photos', { count })
 
 function status(): XmpStatusDTO {
   const pending = core.sql.val('SELECT count(*) AS n FROM photos WHERE xmp_synced_rev < user_rev') ?? 0
@@ -64,14 +65,14 @@ export const handlers: HandlerModule = {
       if (touched) changed.push(id)
     }
     afterResolve(changed, [...new Set(rewrite)])
-    const what = action === 'keep' ? 'Kept CK values for' : action === 'file' ? 'Used file values for' : 'Merged keywords of'
-    return { count: changed.length, undoable: false, label: `${what} ${plural(changed.length)}` }
+    const key = action === 'keep' ? 'core.xmp.keptCatalog' : action === 'file' ? 'core.xmp.usedFile' : 'core.xmp.mergedKeywords'
+    return { count: changed.length, undoable: false, label: t(key, { photos: plural(changed.length) }) }
   },
 
   'xmp.useEmbedded'({ id, field }) {
     const rewrite = core.sql.tx(() => resolveField(id, field, 'embedded'))
     afterResolve([id], rewrite ? [id] : [])
-    return { count: 1, undoable: false, label: 'Using the embedded value' }
+    return { count: 1, undoable: false, label: t('core.xmp.usingEmbedded') }
   },
 
   'xmp.conflictPhotos': () => conflictPhotoIds(),
@@ -88,10 +89,10 @@ export const handlers: HandlerModule = {
       if (r.unavailable) unavailable++
     }
     if (reverted) core.emit('query.invalidated', { reason: 'edit' })
-    const parts = [`Reverted metadata of ${plural(reverted)}`]
-    if (skipped) parts.push(`${plural(skipped)} kept fields another app changed since`)
-    if (unavailable) parts.push(`${plural(unavailable)} had nothing to revert or are offline / read-only`)
-    return { count: reverted, undoable: false, label: parts.join(' · ') }
+    const parts = [t('core.xmp.reverted', { photos: plural(reverted) })]
+    if (skipped) parts.push(t('core.xmp.revertSkipped', { photos: plural(skipped) }))
+    if (unavailable) parts.push(t('core.xmp.revertUnavailable', { photos: plural(unavailable) }))
+    return { count: reverted, undoable: false, label: parts.join(t('core.xmp.summarySeparator')) }
   }
 }
 

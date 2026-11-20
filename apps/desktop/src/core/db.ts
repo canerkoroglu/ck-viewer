@@ -3,6 +3,7 @@ import type { Database as DB, Statement } from 'better-sqlite3'
 import { mkdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
+import { t } from '@shared/i18n'
 import { log } from '../node/log'
 import { applyPendingRestore } from './fileops/restore'
 
@@ -45,7 +46,7 @@ export function migrate(db: DB, migrations: Migration[], backupDir?: string): vo
     version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at INTEGER NOT NULL) STRICT`)
   const current = Number(db.pragma('user_version', { simple: true }))
   const latest = migrations.at(-1)?.version ?? 0
-  if (current > latest) throw new Error(`Catalog schema v${current} is newer than this app (v${latest}). Use a newer version.`)
+  if (current > latest) throw new Error(t('core.catalog.schemaNewer', { current, latest }))
   const pending = migrations.filter((m) => m.version > current)
   if (!pending.length) return
   if (current > 0 && backupDir) {

@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { setting } from '../settings'
 import { enqueue, registerTask } from '../scheduler'
@@ -270,7 +271,9 @@ async function indexPhotos(ids: number[]): Promise<Map<number, string | null>> {
 registerTask({
   name: 'faces',
   version: FACES_VERSION,
-  label: 'Detecting faces',
+  get label() {
+    return t('core.jobs.detectingFaces')
+  },
   resource: 'ai',
   priority: 40,
   batch: 4,
@@ -284,7 +287,9 @@ registerTask({
 registerTask({
   name: 'faces_hq',
   version: FACES_HQ_VERSION,
-  label: 'Improving face recognition',
+  get label() {
+    return t('core.jobs.improvingFaces')
+  },
   resource: 'ai',
   priority: 60,
   batch: 4,

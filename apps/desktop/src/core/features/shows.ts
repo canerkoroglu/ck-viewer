@@ -1,6 +1,7 @@
 import type { HandlerModule } from '@shared/contract'
 import type { ShowGroupDTO } from '@shared/contract/shows'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import {
   EMPTY_EVENT_DETAILS,
   countryTags,
@@ -25,7 +26,7 @@ import { pushUndo } from '../undo'
  * groups (`show` source) and free-text indexing. XMP sync of the owned fields runs through core/xmp (user_rev).
  */
 
-const plural = (n: number) => (n === 1 ? '1 photo' : `${n} photos`)
+const plural = (count: number) => t('common.photos', { count })
 
 /** Store `values` (null = no details); photos whose XMP-relevant fields change get a user edit so the sidecar follows. */
 function apply(values: Map<number, EventDetails | null>, current: Map<number, EventDetails | null>): void {
@@ -108,20 +109,20 @@ export const handlers: HandlerModule = {
         if (days && !d.date && !isEmptyDetails(d)) d.date = days.get(id) ?? null
         return d
       },
-      `Edit event details of ${plural(ids.length)}`
+      t('core.photo.eventDetails.editUndo', { photos: plural(ids.length) })
     )
-    return { count: n, undoable: n > 0, label: n ? `Updated event details of ${plural(n)}` : 'Event details unchanged' }
+    return { count: n, undoable: n > 0, label: n ? t('core.photo.eventDetails.updated', { photos: plural(n) }) : t('core.photo.eventDetails.unchanged') }
   },
 
   async 'shows.applyToEvent'({ photoId }) {
     const eventId = core.sql.val<number | null>('SELECT event_id FROM photos WHERE id = ?', photoId)
-    if (eventId === undefined) throw new RpcError('NOT_FOUND', 'Photo not found')
-    if (eventId === null) throw new RpcError('VALIDATION', 'The photo belongs to no event')
+    if (eventId === undefined) throw new RpcError('NOT_FOUND', t('core.photo.notFound'))
+    if (eventId === null) throw new RpcError('VALIDATION', t('core.photo.eventDetails.noEvent'))
     const src = readDetails(core.sql.db, photoId)
-    if (!src) throw new RpcError('VALIDATION', 'The photo has no event details to copy')
+    if (!src) throw new RpcError('VALIDATION', t('core.photo.eventDetails.nothingToCopy'))
     const ids = core.sql.col('SELECT id FROM photos WHERE event_id = ?', eventId)
-    const n = await change(ids, () => src, `Apply event details to ${plural(ids.length)}`)
-    return { count: n, undoable: n > 0, label: `Applied event details to ${plural(n)} of the event` }
+    const n = await change(ids, () => src, t('core.photo.eventDetails.applyUndo', { photos: plural(ids.length) }))
+    return { count: n, undoable: n > 0, label: t('core.photo.eventDetails.applied', { photos: plural(n) }) }
   },
 
   'shows.suggest'({ field, q, limit }) {

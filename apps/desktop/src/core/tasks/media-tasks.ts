@@ -1,4 +1,5 @@
 import { deflateSync } from 'node:zlib'
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { THUMB_TIERS } from '../db'
 import { registerTask } from '../scheduler'
@@ -200,7 +201,9 @@ export function mapLabel(v: string): ColorLabel | null {
 registerTask({
   name: 'metadata',
   version: METADATA_VERSION,
-  label: 'Reading metadata',
+  get label() {
+    return t('core.jobs.readingMetadata')
+  },
   resource: 'exif',
   priority: 10,
   batch: 24,
@@ -234,7 +237,9 @@ const ANALYSIS_TASKS = ['faces', 'embed']
 registerTask({
   name: 'thumb',
   version: THUMB_VERSION,
-  label: 'Generating thumbnails',
+  get label() {
+    return t('core.jobs.generatingThumbnails')
+  },
   resource: 'cpu',
   priority: 5,
   batch: 3,
@@ -287,7 +292,9 @@ const UPGRADE_SCOPE = `p.decoder IS NULL AND p.thumb_rev = 2 AND (p.media_type I
 registerTask({
   name: 'mediainfo',
   version: '1',
-  label: 'Upgrading RAW, HEIC and video previews',
+  get label() {
+    return t('core.jobs.upgradingPreviews')
+  },
   resource: 'cpu',
   priority: 7,
   batch: 3,
@@ -314,7 +321,7 @@ export function storeRender(photoId: number, r: RenderResult): void {
        height = excluded.height, data = excluded.data, last_access = excluded.last_access`
   )
   core.thumbs.tx(() => {
-    for (const t of r.tiers) ins.run(photoId, t.tier, Number(THUMB_VERSION), t.mime, t.w, t.h, Buffer.from(t.data), now)
+    for (const tier of r.tiers) ins.run(photoId, tier.tier, Number(THUMB_VERSION), tier.mime, tier.w, tier.h, Buffer.from(tier.data), now)
   })
   const i = r.info
   const measured = MEASURED[i.decoder] && !!i.width && !!i.height ? 1 : 0
@@ -363,7 +370,9 @@ const EXPOSURE_SCOPE = `p.exposure_under IS NULL AND p.thumb_rev >= 2`
 registerTask({
   name: 'exposure',
   version: '1',
-  label: 'Measuring exposure',
+  get label() {
+    return t('core.jobs.measuringExposure')
+  },
   resource: 'cpu',
   priority: 8,
   batch: 16,
@@ -378,14 +387,14 @@ registerTask({
     const errors = new Map<number, string | null>()
     const rerender: number[] = []
     for (const id of still) {
-      const t = thumbQ.get(id)
-      if (!t) {
+      const thumb = thumbQ.get(id)
+      if (!thumb) {
         rerender.push(id)
         continue
       }
       try {
         // The stored medium thumbnail keeps the histogram's clipped ends; no need to decode the original again.
-        const e = await core.media.call<Exposure>('exposureOfThumb', { data: new Uint8Array(t.data) })
+        const e = await core.media.call<Exposure>('exposureOfThumb', { data: new Uint8Array(thumb.data) })
         upd.run(e.under, e.over, id)
       } catch (err) {
         errors.set(id, err instanceof Error ? err.message : String(err))

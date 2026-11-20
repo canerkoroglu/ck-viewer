@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { enqueue, registerTask } from '../scheduler'
 import { getAnalysis } from '../photos'
@@ -17,7 +18,9 @@ export const EMBED_VERSION = '1'
 registerTask({
   name: 'embed',
   version: EMBED_VERSION,
-  label: 'Indexing for semantic search',
+  get label() {
+    return t('core.search.jobs.embed')
+  },
   resource: 'ai',
   priority: 50,
   batch: 4,

@@ -169,7 +169,7 @@ function FilePanel({ detail, count }: InspectorProps) {
       />
       <Row k={t('inspector.file.size')} v={fmtBytes(f?.size)} />
       <Row k={t('inspector.file.modified')} v={f ? new Date(f.mtime).toLocaleString(getLocale()) : '—'} />
-      <Row k={t('inspector.file.status')} v={detail.off ? t('inspector.file.offline') : (f?.status ?? '—')} />
+      <Row k={t('inspector.file.status')} v={detail.off ? t('inspector.file.offline') : f ? t('inspector.file.statusValue', { status: f.status }) : '—'} />
       {detail.blur !== null && <Row k={t('inspector.file.sharpness')} v={detail.blur.toFixed(0)} />}
     </Section>
   )

@@ -2,6 +2,7 @@ import { lstat } from 'node:fs/promises'
 import { dirname, join, basename } from 'node:path'
 import type { WriteTags } from 'exiftool-vendored'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { dequeue, enqueue, registerTask } from '../scheduler'
 import { locateMany, type PhotoLocator } from '../photos'
@@ -111,7 +112,7 @@ async function syncOne(l: PhotoLocator, batchId: number): Promise<boolean> {
   if (!loaded || loaded.syncedRev >= loaded.userRev) return true
 
   const folderId = core.sql.val('SELECT folder_id FROM files WHERE id = ?', l.fileId)
-  if (folderId === undefined) throw new RpcError('NOT_FOUND', `File ${l.fileId} not found`)
+  if (folderId === undefined) throw new RpcError('NOT_FOUND', t('core.xmp.fileNotFound', { id: l.fileId }))
   let path = l.sidecar
   if (!path) {
     const siblings = core.sql.col<string>(
@@ -179,7 +180,9 @@ export function registerXmpTask(): void {
   registerTask({
     name: XMP_TASK,
     version: XMP_VERSION,
-    label: 'Writing XMP sidecars',
+    get label() {
+      return t('core.jobs.writingXmp')
+    },
     resource: 'exif',
     priority: 40,
     batch: 16,

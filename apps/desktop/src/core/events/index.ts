@@ -1,7 +1,8 @@
+import { getLocale, t } from '@shared/i18n'
 import { core } from '../ctx'
 import { log } from '../../node/log'
 import { JobCancelled, startJob } from '../scheduler'
-import { invalidateHome, recomputeEvents, spanOf } from './store'
+import { invalidateHome, recomputeEvents, spanOf, TITLE_LOCALE_KEY } from './store'
 
 /**
  * When events are recomputed:
@@ -51,7 +52,7 @@ async function full(): Promise<void> {
   }
   fullRunning = true
   dirty = false
-  const job = startJob('events', { label: 'Finding events & trips' })
+  const job = startJob('events', { label: t('core.jobs.findingEvents') })
   try {
     await job.checkpoint()
     recomputeEvents()
@@ -80,11 +81,17 @@ export function initEventsAuto(): void {
   core.hooks.on('idle.tick', () => {
     if (dirty && !touched.size) void full()
   })
-  // First pass soon after startup when the library has photos but no events yet.
-  const t = setTimeout(() => {
-    const events = core.sql.val('SELECT count(*) AS n FROM events') ?? 0
-    const dated = core.sql.val('SELECT count(*) AS n FROM photos WHERE taken_local IS NOT NULL') ?? 0
-    if (!events && dated) void full()
-  }, 15000)
-  t.unref?.()
+  // First pass soon after startup when the library has photos but no events yet, or when the automatic titles are in
+  // another language than the UI (language changed since they were generated; user titles are kept).
+  const titlesLocale = core.sql.val<string>('SELECT value FROM settings WHERE key = ?', TITLE_LOCALE_KEY) ?? '"en"'
+  const relabel = titlesLocale !== JSON.stringify(getLocale())
+  const first = setTimeout(
+    () => {
+      const events = core.sql.val('SELECT count(*) AS n FROM events') ?? 0
+      const dated = core.sql.val('SELECT count(*) AS n FROM photos WHERE taken_local IS NOT NULL') ?? 0
+      if ((!events && dated) || (events && relabel)) void full()
+    },
+    relabel ? 2000 : 15000
+  )
+  first.unref?.()
 }

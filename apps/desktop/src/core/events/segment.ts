@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { haversineKm } from '../geo/geonames'
 
 /**
@@ -65,39 +66,46 @@ const DAY_SHIFT = 4 * HOUR
 export const TRIP_GAP_MS = 4 * DAY
 export const MIN_PHOTOS = 3
 
-export const dayOf = (t: number): number => Math.floor((t - DAY_SHIFT) / DAY)
+export const dayOf = (ms: number): number => Math.floor((ms - DAY_SHIFT) / DAY)
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const CONTINENTS: Record<string, string> = { EU: 'Europe', AS: 'Asia', AF: 'Africa', NA: 'North America', SA: 'South America', OC: 'Oceania', AN: 'Antarctica' }
+const CONTINENTS = ['EU', 'AS', 'AF', 'NA', 'SA', 'OC', 'AN'] as const
+type Continent = (typeof CONTINENTS)[number]
+const isContinent = (c: string | null): c is Continent => CONTINENTS.includes(c as Continent)
 
+/** Day parts for the catalog patterns: `month`/`endMonth` are mid-month dates (the pattern picks the month name width). */
 const ymd = (day: number) => {
   const d = new Date(day * DAY)
-  return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), wd: d.getUTCDay() }
+  const y = d.getUTCFullYear()
+  const m = d.getUTCMonth()
+  return { y, m, d: d.getUTCDate(), wd: d.getUTCDay(), month: new Date(Date.UTC(y, m, 15)) }
 }
 
-/** "24 Dec 2023", "10–16 May 2025", "28 Apr – 3 May 2025", "30 Dec 2023 – 2 Jan 2024". */
+/** "24 Dec 2023", "10–16 May 2025", "28 Apr – 3 May 2025", "30 Dec 2023 – 2 Jan 2024" (in the active locale). */
 export function formatDayRange(startDay: number, endDay: number): string {
   const a = ymd(startDay)
   const b = ymd(endDay)
-  if (startDay === endDay) return `${a.d} ${MONTHS[a.m]} ${a.y}`
-  if (a.y === b.y && a.m === b.m) return `${a.d}–${b.d} ${MONTHS[a.m]} ${a.y}`
-  if (a.y === b.y) return `${a.d} ${MONTHS[a.m]} – ${b.d} ${MONTHS[b.m]} ${a.y}`
-  return `${a.d} ${MONTHS[a.m]} ${a.y} – ${b.d} ${MONTHS[b.m]} ${b.y}`
+  const v = { day: a.d, month: a.month, year: a.y, endDay: b.d, endMonth: b.month, endYear: b.y }
+  if (startDay === endDay) return t('core.events.days.single', v)
+  if (a.y === b.y && a.m === b.m) return t('core.events.days.sameMonth', v)
+  if (a.y === b.y) return t('core.events.days.sameYear', v)
+  return t('core.events.days.span', v)
 }
 
-/** "May 2025", "Apr–May 2025", "Dec 2023 – Jan 2024". */
+/** "May 2025", "Apr–May 2025", "Dec 2023 – Jan 2024" (in the active locale). */
 export function formatMonthRange(startDay: number, endDay: number): string {
   const a = ymd(startDay)
   const b = ymd(endDay)
-  if (a.y === b.y && a.m === b.m) return `${MONTHS[a.m]} ${a.y}`
-  if (a.y === b.y) return `${MONTHS[a.m]}–${MONTHS[b.m]} ${a.y}`
-  return `${MONTHS[a.m]} ${a.y} – ${MONTHS[b.m]} ${b.y}`
+  const v = { month: a.month, year: a.y, endMonth: b.month, endYear: b.y }
+  if (a.y === b.y && a.m === b.m) return t('core.events.months.single', v)
+  if (a.y === b.y) return t('core.events.months.sameYear', v)
+  return t('core.events.months.span', v)
 }
 
-/** "A", "A & B", "A, B & C". */
+/** "A", "A & B", "A, B & C" (in the active locale). */
 export function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? ''
-  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`
+  const head = names.slice(1, -1).reduce((list, name) => t('core.events.names.list', { list, name }), names[0])
+  return t('core.events.names.last', { list: head, name: names[names.length - 1] })
 }
 
 const median = (xs: number[]): number => {
@@ -227,29 +235,35 @@ export function titleFor(kind: 'event' | 'trip', ps: EvPhoto[], p: EventParams):
   const countryCc = countries.reduce<PlaceCount | null>((best, c) => (!best || c.n > best.n ? c : best), null)?.key ?? null
   const cityNames = [...new Set(cities.map((c) => c.name))]
   const placeName = cityNames.length
-    ? joinNames(cityNames.slice(0, 3)) + (cityNames.length > 3 ? ` & ${cityNames.length - 3} more` : '')
+    ? cityNames.length > 3
+      ? t('core.events.names.andMore', { names: joinNames(cityNames.slice(0, 3)), count: cityNames.length - 3 })
+      : joinNames(cityNames)
     : (countries[0]?.name ?? null)
+  const at = (title: string) => ({ title, placeName, countryCc })
+  const tripTo = (place: string) => at(t('core.events.titles.tripTo', { place, months }))
+  const place = (name: string) => at(t('core.events.titles.place', { place: name, dates }))
+  const placesMore = () => at(t('core.events.titles.placesMore', { first: cityNames[0], second: cityNames[1], dates }))
 
   if (kind === 'trip') {
-    if (!countries.length) return { title: `Trip, ${dates}`, placeName: null, countryCc: null }
+    if (!countries.length) return { title: t('core.events.titles.trip', { dates }), placeName: null, countryCc: null }
     if (countries.length === 1) {
       const domestic = !!p.homeCc && countryCc === p.homeCc
-      if (cityNames.length === 1) return { title: isWeekend(days) ? `Weekend in ${cityNames[0]}` : `Trip to ${cityNames[0]}, ${months}`, placeName, countryCc }
-      if (!domestic) return { title: `Trip to ${countries[0].name}, ${months}`, placeName, countryCc }
-      if (cityNames.length === 2) return { title: `${joinNames(cityNames)}, ${dates}`, placeName, countryCc }
-      if (regions.length === 1) return { title: `Trip to ${regions[0].name}, ${months}`, placeName, countryCc }
-      return { title: `${cityNames[0]}, ${cityNames[1]} & more, ${dates}`, placeName, countryCc }
+      if (cityNames.length === 1) return isWeekend(days) ? at(t('core.events.titles.weekend', { place: cityNames[0] })) : tripTo(cityNames[0])
+      if (!domestic) return tripTo(countries[0].name)
+      if (cityNames.length === 2) return place(joinNames(cityNames))
+      if (regions.length === 1) return tripTo(regions[0].name)
+      return placesMore()
     }
-    if (countries.length <= 3) return { title: `Trip to ${joinNames(countries.map((c) => c.name))}, ${months}`, placeName, countryCc }
+    if (countries.length <= 3) return tripTo(joinNames(countries.map((c) => c.name)))
     const continents = new Set(countries.map((c) => p.continentOf?.(c.key) ?? null))
     const only = continents.size === 1 ? [...continents][0] : null
-    if (only && CONTINENTS[only]) return { title: `Trip to ${CONTINENTS[only]}, ${months}`, placeName, countryCc }
-    return { title: `Trip to ${countries[0].name}, ${countries[1].name} & ${countries.length - 2} more, ${months}`, placeName, countryCc }
+    if (isContinent(only)) return tripTo(t(`core.events.continents.${only}`))
+    return at(t('core.events.titles.tripToMany', { first: countries[0].name, second: countries[1].name, count: countries.length - 2, months }))
   }
-  if (!cityNames.length) return { title: countries.length ? `${countries[0].name}, ${dates}` : dates, placeName, countryCc }
-  if (cityNames.length <= 2) return { title: `${joinNames(cityNames)}, ${dates}`, placeName, countryCc }
-  if (regions.length === 1) return { title: `${regions[0].name}, ${dates}`, placeName, countryCc }
-  return { title: `${cityNames[0]}, ${cityNames[1]} & more, ${dates}`, placeName, countryCc }
+  if (!cityNames.length) return countries.length ? place(countries[0].name) : at(dates)
+  if (cityNames.length <= 2) return place(joinNames(cityNames))
+  if (regions.length === 1) return place(regions[0].name)
+  return placesMore()
 }
 
 function build(kind: 'event' | 'trip', ps: EvPhoto[], p: EventParams): ComputedEvent {
@@ -265,16 +279,16 @@ function build(kind: 'event' | 'trip', ps: EvPhoto[], p: EventParams): ComputedE
     }
   }
   if (coverScore <= 0) cover = ps[ps.length >> 1]
-  const t = titleFor(kind, ps, p)
+  const titled = titleFor(kind, ps, p)
   return {
     kind,
     photoIds: ps.map((x) => x.id),
     start: ps[0].t,
     end: ps[ps.length - 1].t,
     dayCount: days.size,
-    title: t.title,
-    placeName: t.placeName,
-    countryCc: t.countryCc,
+    title: titled.title,
+    placeName: titled.placeName,
+    countryCc: titled.countryCc,
     centerLat: center?.lat ?? null,
     centerLon: center?.lon ?? null,
     distanceKm: center && p.home ? Math.round(haversineKm(p.home.lat, p.home.lon, center.lat, center.lon)) : null,

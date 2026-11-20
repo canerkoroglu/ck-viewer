@@ -1,4 +1,5 @@
 import type { ReactNode, SelectHTMLAttributes } from 'react'
+import { getLocale } from '@shared/i18n'
 import { Toggle, cx } from '../../components/ui'
 
 /** Small form primitives shared by the file-operation and AI-provider sheets. */
@@ -48,4 +49,4 @@ export function ToggleRow({
   )
 }
 
-export const fmtDate = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+export const fmtDate = (ms: number) => new Date(ms).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' })

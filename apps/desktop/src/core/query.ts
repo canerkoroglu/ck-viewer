@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { RECENT_VIEWED_MAX, and, type QuerySpec, type RuleNode, type Source } from '@shared/query'
 import { parseSearch } from '@shared/search-syntax'
-import type { TileDTO, SelectionDTO } from '@shared/types'
+import type { StackKind, TileDTO, SelectionDTO } from '@shared/types'
 import type { DateBucket, QueryOpenResult } from '@shared/contract'
 import { core } from './ctx'
 import { builtinRule, compileRule } from './rules-sql'
@@ -64,14 +65,13 @@ interface OpenQuery extends StackView {
 
 /** Sources listing explicit photos: never collapsed (a stack's own members, a selection, a duplicate group). */
 const NO_COLLAPSE: Partial<Record<Source['kind'], true>> = { stack: true, ids: true, dupgroup: true }
-const STACK_LABEL = { raw_jpeg: 'RAW + JPEG', burst: 'Burst', manual: 'Stack' } as const
 
 interface SmartAlbumRow {
   rule_json: string
   name: string
 }
 interface StackSourceRow {
-  kind: keyof typeof STACK_LABEL
+  kind: StackKind
   cover_photo_id: number | null
 }
 
@@ -120,7 +120,7 @@ function sourceRule(src: Source): { rule: RuleNode | null; order?: string; label
       }
     case 'smart': {
       const row = core.sql.get<SmartAlbumRow>('SELECT rule_json, name FROM collections WHERE id = ?', src.id)
-      if (!row) throw new RpcError('NOT_FOUND', 'Smart album not found')
+      if (!row) throw new RpcError('NOT_FOUND', t('core.smart.notFound'))
       // rule_json holds RuleNodeSchema-validated rules (collections RPCs/restore); compileRule rejects unknown fields.
       return { rule: JSON.parse(row.rule_json) as RuleNode, label: row.name }
     }
@@ -144,19 +144,19 @@ function sourceRule(src: Source): { rule: RuleNode | null; order?: string; label
       return { rule: { field: 'bbox', cmp: 'in', value: [src.minLat, src.minLon, src.maxLat, src.maxLon] } }
     case 'stack': {
       const s = core.sql.get<StackSourceRow>('SELECT kind, cover_photo_id FROM stacks WHERE id = ?', src.id)
-      if (!s) throw new RpcError('NOT_FOUND', 'Stack not found')
+      if (!s) throw new RpcError('NOT_FOUND', t('core.stacks.notFound'))
       const ids = core.sql.col('SELECT id FROM photos WHERE stack_id = ?', src.id)
       const cover = s.cover_photo_id === null ? null : Math.trunc(Number(s.cover_photo_id))
       return {
         rule: { field: 'ids', cmp: 'in', value: ids },
         // cover is an integer read from the catalog, safe to inline
         order: `${cover === null ? '' : `CASE WHEN p.id = ${cover} THEN 0 ELSE 1 END, `}p.taken_local ASC, p.id ASC`,
-        label: `${STACK_LABEL[s.kind]} · ${ids.length} photos`
+        label: t('core.stacks.sourceLabel', { kind: t(`core.stacks.kinds.${s.kind}`), photos: t('common.photos', { count: ids.length }) })
       }
     }
     default: {
       const c = compilers.get(src.kind)
-      if (!c) throw new RpcError('VALIDATION', `Source ${src.kind} not available`)
+      if (!c) throw new RpcError('VALIDATION', t('core.catalog.sourceUnavailable', { kind: src.kind }))
       const r = c(src)
       return { rule: r.rule ?? null, order: r.order, label: r.label }
     }
@@ -347,7 +347,7 @@ export function isCollapsed(queryId: string): boolean {
 
 function get(queryId: string): OpenQuery {
   const q = open.get(queryId)
-  if (!q) throw new RpcError('NOT_FOUND', 'query expired')
+  if (!q) throw new RpcError('NOT_FOUND', t('core.catalog.queryExpired'))
   q.usedAt = Date.now()
   return q
 }
@@ -358,16 +358,16 @@ export function windowOf(queryId: string, start: number, count: number): TileDTO
   const tiles = tilesFor(slice)
   const out: TileDTO[] = []
   slice.forEach((id, i) => {
-    const t = tiles.get(id)
-    if (!t) return
-    if (q.scores) t.score = q.scores[start + i]
+    const tile = tiles.get(id)
+    if (!tile) return
+    if (q.scores) tile.score = q.scores[start + i]
     const head = q.heads.get(id)
     if (head) {
-      t.stackHead = true
-      t.stackCount = head.count
+      tile.stackHead = true
+      tile.stackCount = head.count
     }
-    if (q.open.has(id)) t.stackOpen = true
-    out.push(t)
+    if (q.open.has(id)) tile.stackOpen = true
+    out.push(tile)
   })
   return out
 }

@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { DupGroupDTO, DupKind, DupMemberDTO } from '@shared/contract/dupes'
 import { core } from '../ctx'
 import { chunks, qs, thumbHashToB64 } from '../util'
@@ -33,9 +34,9 @@ function filterSql(f: { kind?: DupKind; photoIds?: number[] }): { sql: string; p
 }
 
 /** Group ids addressed by a target (explicit ids, or every unresolved group matching the view filter). */
-function targetGroups(t: DupTarget): number[] {
-  if (t.groupIds) return [...new Set(t.groupIds)]
-  const w = filterSql(t.filter ?? {})
+function targetGroups(target: DupTarget): number[] {
+  if (target.groupIds) return [...new Set(target.groupIds)]
+  const w = filterSql(target.filter ?? {})
   return core.sql.db
     .prepare<unknown[], number>(`SELECT g.id FROM duplicate_groups g WHERE ${w.sql}`)
     .pluck()
@@ -153,7 +154,7 @@ export function listGroups(p: { kind?: DupKind; photoIds?: number[]; offset: num
 
 export function setKeeper(groupId: number, photoId: number): void {
   const member = core.sql.q('SELECT 1 FROM duplicate_members WHERE group_id = ? AND photo_id = ?').get(groupId, photoId)
-  if (!member) throw new RpcError('NOT_FOUND', 'Photo is not in this duplicate group')
+  if (!member) throw new RpcError('NOT_FOUND', t('core.dupes.notInGroup'))
   core.sql.q('UPDATE duplicate_groups SET keeper_photo_id = ?, keeper_manual = 1 WHERE id = ?').run(photoId, groupId)
   core.emit('dupes.changed', {})
 }
@@ -164,11 +165,11 @@ function changed(): void {
 }
 
 /** "Not duplicates" for the targeted groups, with undo. */
-export function resolveGroups(t: DupTarget): number {
-  const done = setResolved(targetGroups(t), true)
+export function resolveGroups(target: DupTarget): number {
+  const done = setResolved(targetGroups(target), true)
   if (!done.length) return 0
   pushUndo({
-    label: done.length === 1 ? 'Not Duplicates' : `Not Duplicates (${done.length} groups)`,
+    label: t('core.dupes.notDuplicatesUndo', { count: done.length }),
     undo: () => (setResolved(done, false), changed()),
     redo: () => (setResolved(done, true), changed())
   })
@@ -211,8 +212,8 @@ function groupMembers(groupIds: number[]): { keeper: number; others: number[] }[
  * rated other's), flag (keeper's, else pick when any other is picked; rejects never propagate), favourite (any),
  * accepted tags (keeper's own rejections are respected) and album memberships. One undo entry for the whole run.
  */
-export async function mergeIntoKeepers(t: DupTarget): Promise<{ groups: number; keepers: number }> {
-  const plan = groupMembers(targetGroups(t)).filter((g) => g.others.length)
+export async function mergeIntoKeepers(target: DupTarget): Promise<{ groups: number; keepers: number }> {
+  const plan = groupMembers(targetGroups(target)).filter((g) => g.others.length)
   if (!plan.length) return { groups: 0, keepers: 0 }
   const before = new Map<number, KeeperState>()
   const after = new Map<number, KeeperState>()
@@ -277,7 +278,7 @@ export async function mergeIntoKeepers(t: DupTarget): Promise<{ groups: number; 
     core.emit('dupes.changed', {})
   }
   pushUndo({
-    label: plan.length === 1 ? 'Merge Metadata into Keeper' : `Merge Metadata into ${keepers.length} Keepers`,
+    label: plan.length === 1 ? t('core.dupes.mergeIntoKeeperUndo') : t('core.dupes.mergeIntoKeepersUndo', { count: keepers.length }),
     undo: async () => {
       core.sql.tx(() => {
         applyState(before)
@@ -308,8 +309,8 @@ export async function mergeIntoKeepers(t: DupTarget): Promise<{ groups: number; 
 }
 
 /** Members to trash when keeping one photo per group; a keeper of any targeted group is always kept. */
-export function trashPlan(t: DupTarget): { trash: number[]; bytes: number; groups: number } {
-  const plan = groupMembers(targetGroups(t))
+export function trashPlan(target: DupTarget): { trash: number[]; bytes: number; groups: number } {
+  const plan = groupMembers(targetGroups(target))
   const keep = new Set(plan.map((g) => g.keeper))
   const trash = [...new Set(plan.flatMap((g) => g.others))].filter((id) => !keep.has(id))
   let bytes = 0

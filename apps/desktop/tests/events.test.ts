@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeEvents, detectHome, formatDayRange, formatMonthRange, joinNames, dayOf, type EvPhoto, type EventParams } from '../src/core/events/segment'
+import { setLocale } from '@shared/i18n'
 
 const H = 3600_000
 const D = 24 * H
@@ -169,6 +170,31 @@ describe('segmentation', () => {
     ps[3].rating = 4
     ps[1].fav = true
     expect(computeEvents(ps, params())[0].coverId).toBe(ps[1].id)
+  })
+})
+
+describe('localized titles', () => {
+  it('builds titles from the active catalog with its month names', () => {
+    const TR: Record<string, string> = { IT: 'İtalya', JP: 'Japonya', DE: 'Almanya' }
+    setLocale('tr')
+    try {
+      const d = (y: number, m: number, dd: number) => dayOf(at(y, m, dd))
+      expect(formatDayRange(d(2023, 12, 24), d(2023, 12, 24))).toBe('24 Aralık 2023')
+      expect(formatMonthRange(d(2025, 4, 28), d(2025, 5, 3))).toBe('Nisan–Mayıs 2025')
+      expect(joinNames(['A', 'B', 'C'])).toBe('A, B ve C')
+      const ps = [
+        ...shots(at(2023, 12, 24, 20, 28), 3, 185, BERLIN),
+        ...shots(at(2025, 5, 10, 10), 4, 185, ROME),
+        ...shots(at(2025, 5, 13, 11, 37), 3, 185, FLORENCE)
+      ]
+      const ev = computeEvents(ps, params({ countryName: (cc) => TR[cc] ?? cc }))
+      expect(ev.map((e) => [e.title, e.placeName])).toEqual([
+        ['Berlin, 24 Aralık 2023', 'Berlin'],
+        ['İtalya seyahati, Mayıs 2025', 'Rome ve Florence']
+      ])
+    } finally {
+      setLocale('en')
+    }
   })
 })
 

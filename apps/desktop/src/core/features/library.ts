@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname } from 'node:path'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { RECENT_VIEWED_MAX } from '@shared/query'
 import type { FolderHitDTO, HandlerModule } from '@shared/contract'
 import type { RootDTO, FolderDTO } from '@shared/types'
@@ -47,7 +48,7 @@ interface AspectRow {
 
 function rootDto(id: number): RootDTO {
   const r = core.sql.get<RootRow>(`SELECT r.*, (SELECT coalesce(sum(photo_count),0) FROM folders WHERE root_id = r.id) AS n FROM roots r WHERE r.id = ?`, id)
-  if (!r) throw new RpcError('NOT_FOUND', 'root not found')
+  if (!r) throw new RpcError('NOT_FOUND', t('core.library.rootNotFound'))
   return {
     id: r.id,
     path: r.current_path,
@@ -63,10 +64,11 @@ function rootDto(id: number): RootDTO {
 /** Redeem a path token from main; throws unless it names an existing folder (or file with `kind: 'file'`). */
 async function resolveToken(token: string, kind: 'folder' | 'file' = 'folder'): Promise<string> {
   const path = await core.main.call<string | null>('main.resolvePathToken', { token })
-  if (!path) throw new RpcError('PERMISSION', `${kind === 'file' ? 'File' : 'Folder'} access token expired; choose it again`)
+  if (!path) throw new RpcError('PERMISSION', t(kind === 'file' ? 'core.library.fileTokenExpired' : 'core.library.folderTokenExpired'))
   // Vanished/unreadable path: reported as "Not a folder/file" below.
   const s = await stat(path).catch(() => null)
-  if (kind === 'folder' ? !s?.isDirectory() : !s?.isFile()) throw new RpcError('VALIDATION', kind === 'file' ? 'Not a file' : 'Not a folder')
+  if (kind === 'folder' ? !s?.isDirectory() : !s?.isFile())
+    throw new RpcError('VALIDATION', t(kind === 'file' ? 'core.library.notAFile' : 'core.library.notAFolder'))
   return path
 }
 
@@ -93,10 +95,9 @@ export function init(): void {
 /** CONFLICT unless `path` is disjoint from every other library folder (not equal, inside or containing). */
 function assertNoOverlap(path: string, exceptId: number): void {
   for (const o of core.sql.all<{ id: number; current_path: string }>(`SELECT id, current_path FROM roots WHERE status <> 'removed' AND id <> ?`, exceptId)) {
-    if (o.current_path === path) throw new RpcError('CONFLICT', `${path} is already a library folder`)
-    if (path.startsWith(o.current_path + '/')) throw new RpcError('CONFLICT', `Already inside library folder ${o.current_path}`)
-    if (o.current_path.startsWith(path + '/'))
-      throw new RpcError('CONFLICT', `Contains library folder ${o.current_path}; remove it first or choose another folder`)
+    if (o.current_path === path) throw new RpcError('CONFLICT', t('core.library.alreadyRoot', { path }))
+    if (path.startsWith(o.current_path + '/')) throw new RpcError('CONFLICT', t('core.library.insideRoot', { path: o.current_path }))
+    if (o.current_path.startsWith(path + '/')) throw new RpcError('CONFLICT', t('core.library.containsRoot', { path: o.current_path }))
   }
 }
 
@@ -114,7 +115,7 @@ export const handlers: HandlerModule = {
     const overlap = core.sql.all<{ id: number; current_path: string }>(`SELECT id, current_path FROM roots WHERE status <> 'removed'`)
     for (const o of overlap) {
       if (o.current_path === path) return rootDto(o.id)
-      if (path.startsWith(o.current_path + '/')) throw new RpcError('CONFLICT', `Already inside library folder ${o.current_path}`)
+      if (path.startsWith(o.current_path + '/')) throw new RpcError('CONFLICT', t('core.library.insideRoot', { path: o.current_path }))
     }
     const id = Number(
       core.sql.q(`INSERT INTO roots(current_path, display_name, status, created_at) VALUES (?,?, 'online', ?)`).run(path, basename(path) || path, Date.now())

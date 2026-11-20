@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { HandlerModule } from '@shared/contract'
 import type { AlbumDTO } from '@shared/contract/tags'
 import { core } from '../ctx'
@@ -29,7 +30,7 @@ const albumDto = (a: AlbumListRow): AlbumDTO => ({
 
 function albumById(id: number): AlbumDTO {
   const a = core.sql.get<AlbumListRow>(`${ALBUM_LIST_SELECT} WHERE a.id = ?`, id)
-  if (!a) throw new RpcError('NOT_FOUND', 'Album not found')
+  if (!a) throw new RpcError('NOT_FOUND', t('core.albums.notFound'))
   return albumDto(a)
 }
 
@@ -47,7 +48,7 @@ export const albumHandlers: HandlerModule = {
     })
     let snap: A.AlbumSnapshot | null = null
     pushUndo({
-      label: `Create ${kind === 'folder' ? 'folder' : 'album'} “${name}”`,
+      label: t('core.albums.createUndo', { kind, name }),
       undo: () => {
         snap = A.snapshotAlbum(core.sql.db, id)
         core.sql.tx(() => A.deleteAlbum(core.sql.db, id))
@@ -69,28 +70,32 @@ export const albumHandlers: HandlerModule = {
       core.sql.tx(() => A.renameAlbum(core.sql.db, id, n))
       notifyOrganize('albums')
     }
-    pushUndo({ label: `Rename “${before}”`, undo: () => set(before), redo: () => set(name) })
+    pushUndo({ label: t('core.albums.renameUndo', { name: before }), undo: () => set(before), redo: () => set(name) })
     notifyOrganize('albums')
     return albumById(id)
   },
 
   'albums.setCover'({ id, photoId }) {
     const a = albumById(id)
-    if (a.kind !== 'album') throw new RpcError('VALIDATION', 'Folders have no cover')
+    if (a.kind !== 'album') throw new RpcError('VALIDATION', t('core.albums.foldersNoCover'))
     core.sql.q('UPDATE albums SET cover_photo_id = ?, updated_at = ? WHERE id = ?').run(photoId, Date.now(), id)
     notifyOrganize('albums')
   },
 
   'albums.move'({ id, parentId, beforeId }) {
     const prev = A.getAlbum(core.sql.db, id)
-    if (!prev) throw new RpcError('NOT_FOUND', 'Album not found')
+    if (!prev) throw new RpcError('NOT_FOUND', t('core.albums.notFound'))
     core.sql.tx(() => A.moveAlbum(core.sql.db, id, parentId, beforeId ?? null))
     const after = A.getAlbum(core.sql.db, id)!
     const put = (parent: number | null, position: number) => {
       core.sql.q('UPDATE albums SET parent_id = ?, position = ?, updated_at = ? WHERE id = ?').run(parent, position, Date.now(), id)
       notifyOrganize('albums')
     }
-    pushUndo({ label: `Move “${prev.name}”`, undo: () => put(prev.parent_id, prev.position), redo: () => put(after.parent_id, after.position) })
+    pushUndo({
+      label: t('core.albums.moveUndo', { name: prev.name }),
+      undo: () => put(prev.parent_id, prev.position),
+      redo: () => put(after.parent_id, after.position)
+    })
     notifyOrganize('albums')
   },
 
@@ -100,7 +105,7 @@ export const albumHandlers: HandlerModule = {
     const photos = [...new Set(snap.photos.map((p) => p.photo_id))]
     core.sql.tx(() => A.deleteAlbum(core.sql.db, id))
     pushUndo({
-      label: `Delete “${a.name}”`,
+      label: t('core.albums.deleteUndo', { name: a.name }),
       undo: () => {
         core.sql.tx(() => A.restoreAlbum(core.sql.db, snap))
         albumsChanged(photos)
@@ -111,7 +116,7 @@ export const albumHandlers: HandlerModule = {
       }
     })
     albumsChanged(photos)
-    return { count: photos.length, undoable: true, label: `Deleted ${a.kind === 'folder' ? 'folder' : 'album'} “${a.name}”` }
+    return { count: photos.length, undoable: true, label: t('core.albums.deleted', { kind: a.kind, name: a.name }) }
   },
 
   'albums.add'({ albumId, sel }) {
@@ -122,7 +127,7 @@ export const albumHandlers: HandlerModule = {
     const coverBefore = a.coverPhotoId
     core.sql.tx(() => A.addToAlbum(core.sql.db, albumId, added))
     pushUndo({
-      label: `Add to “${a.name}”`,
+      label: t('core.albums.addUndo', { name: a.name }),
       undo: () => {
         core.sql.tx(() => {
           A.removeFromAlbum(core.sql.db, albumId, added)
@@ -139,7 +144,7 @@ export const albumHandlers: HandlerModule = {
     return {
       count: added.length,
       undoable: true,
-      label: added.length ? `Added ${plural(added.length)} to “${a.name}”` : `Already in “${a.name}”`
+      label: added.length ? t('core.albums.added', { photos: plural(added.length), name: a.name }) : t('core.albums.alreadyIn', { name: a.name })
     }
   },
 
@@ -149,7 +154,7 @@ export const albumHandlers: HandlerModule = {
     const coverBefore = a.coverPhotoId
     const rows = core.sql.tx(() => A.removeFromAlbum(core.sql.db, albumId, ids))
     pushUndo({
-      label: `Remove from “${a.name}”`,
+      label: t('core.albums.removeUndo', { name: a.name }),
       undo: () => {
         core.sql.tx(() => {
           A.restoreAlbumPhotos(core.sql.db, rows)
@@ -163,7 +168,7 @@ export const albumHandlers: HandlerModule = {
       }
     })
     albumsChanged(ids)
-    return { count: rows.length, undoable: true, label: `Removed ${plural(rows.length)} from “${a.name}”` }
+    return { count: rows.length, undoable: true, label: t('core.albums.removed', { photos: plural(rows.length), name: a.name }) }
   },
 
   'albums.reorder'({ albumId, photoIds, beforeId }) {
@@ -175,7 +180,7 @@ export const albumHandlers: HandlerModule = {
       core.sql.tx(() => A.restoreAlbumPhotos(core.sql.db, rows))
       albumsChanged()
     }
-    pushUndo({ label: `Reorder “${a.name}”`, undo: () => put(before), redo: () => put(after) })
+    pushUndo({ label: t('core.albums.reorderUndo', { name: a.name }), undo: () => put(before), redo: () => put(after) })
     albumsChanged()
   }
 }

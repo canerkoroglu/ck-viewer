@@ -1,4 +1,5 @@
 import { dirname, resolve } from 'node:path'
+import { t } from '@shared/i18n'
 import type { UpdateSupport } from '@shared/native'
 
 /**
@@ -13,7 +14,7 @@ export const APP_BUNDLE_NAME = 'CK Viewer.app'
 export function updateSupport(platform: string, packaged: boolean): UpdateSupport | null {
   if (platform !== 'darwin') return null
   return {
-    disabled: packaged ? null : 'Available in the installed app only: this is a development build (not packaged), so there is no app bundle to replace.'
+    disabled: packaged ? null : t('dialogs.update.devBuild')
   }
 }
 
@@ -97,19 +98,25 @@ export function teamRequirement(teamId: string): string {
 export function parseSpctl(out: string, exitCode: number): { accepted: boolean; source: string | null; reason: string } {
   const source = /^source=(.+)$/m.exec(out)?.[1]?.trim() ?? null
   const accepted = exitCode === 0 && /: accepted\s*$/m.test(out)
-  if (accepted) return { accepted, source, reason: source ?? 'accepted' }
+  if (accepted) return { accepted, source, reason: source ?? t('dialogs.update.spctl.accepted') }
   const known: Record<string, string> = {
-    'Unnotarized Developer ID': 'it is signed with a Developer ID but not notarized by Apple',
-    'no usable signature': 'it has no usable code signature',
-    'Apple Development': 'it is signed for development only, not with a Developer ID',
-    Insufficient: 'its signature is not trusted'
+    'Unnotarized Developer ID': t('dialogs.update.spctl.unnotarized'),
+    'no usable signature': t('dialogs.update.spctl.noSignature'),
+    'Apple Development': t('dialogs.update.spctl.development'),
+    Insufficient: t('dialogs.update.spctl.untrusted')
   }
   const lastLine = out
     .trim()
     .split('\n')
     .filter((l) => l.trim())
     .pop()
-  return { accepted, source, reason: (source && known[source]) ?? (source ? `rejected (${source})` : (lastLine ?? `rejected (exit ${exitCode})`)) }
+  return {
+    accepted,
+    source,
+    reason:
+      (source && known[source]) ??
+      (source ? t('dialogs.update.spctl.rejectedSource', { source }) : (lastLine ?? t('dialogs.update.spctl.rejectedExit', { code: exitCode })))
+  }
 }
 
 const decodeXml = (s: string) =>
@@ -152,9 +159,9 @@ export function parseMountPoints(xml: string): string[] {
 export function findAppBundle(entries: readonly { name: string; isDir: boolean }[]): string {
   const apps = entries.filter((e) => e.isDir && e.name.endsWith('.app')).map((e) => e.name)
   if (apps.length === 1 && apps[0] === APP_BUNDLE_NAME) return apps[0]
-  if (!apps.length) throw new Error(`The file contains no app. Choose the “${APP_BUNDLE_NAME}” .dmg or .zip file you downloaded.`)
-  if (apps.length > 1) throw new Error(`The file contains ${apps.length} apps (${apps.join(', ')}); expected only “${APP_BUNDLE_NAME}”.`)
-  throw new Error(`The file contains “${apps[0]}”, not “${APP_BUNDLE_NAME}”.`)
+  if (!apps.length) throw new Error(t('dialogs.update.errors.noApp', { name: APP_BUNDLE_NAME }))
+  if (apps.length > 1) throw new Error(t('dialogs.update.errors.manyApps', { count: apps.length, apps: apps.join(', '), name: APP_BUNDLE_NAME }))
+  throw new Error(t('dialogs.update.errors.otherApp', { found: apps[0], name: APP_BUNDLE_NAME }))
 }
 
 /** `…/CK Viewer.app` for the running executable (`…/CK Viewer.app/Contents/MacOS/CK Viewer`); null when not in a bundle. */
@@ -180,14 +187,14 @@ export interface UpdatePrompt {
 
 /** Confirm text for `current → next`: Install for newer, Reinstall for equal, an explicit Downgrade for older. */
 export function updatePrompt(o: { current: string; next: string; order: -1 | 0 | 1; signer: string; gatekeeper: string; bundle: string }): UpdatePrompt {
-  const how = `CK Viewer quits, replaces “${o.bundle}” with version ${o.next} (the current app goes to the Trash) and opens again. Your library and settings are kept.`
-  const signed = `Signed by ${o.signer}\nGatekeeper: ${o.gatekeeper}`
+  const how = t('dialogs.update.prompt.how', { bundle: o.bundle, next: o.next })
+  const signed = t('dialogs.update.prompt.signed', { signer: o.signer, gatekeeper: o.gatekeeper })
   if (o.order > 0)
     return {
       type: 'question',
-      message: `Update CK Viewer from ${o.current} to ${o.next}?`,
+      message: t('dialogs.update.prompt.update', { current: o.current, next: o.next }),
       detail: `${signed}\n\n${how}`,
-      buttons: ['Install Update', 'Cancel'],
+      buttons: [t('dialogs.update.prompt.install'), t('common.cancel')],
       installId: 0,
       defaultId: 0,
       cancelId: 1
@@ -195,18 +202,18 @@ export function updatePrompt(o: { current: string; next: string; order: -1 | 0 |
   if (o.order === 0)
     return {
       type: 'question',
-      message: `This file contains CK Viewer ${o.next}, the version you are running. Reinstall it?`,
+      message: t('dialogs.update.prompt.same', { next: o.next }),
       detail: `${signed}\n\n${how}`,
-      buttons: ['Reinstall', 'Cancel'],
+      buttons: [t('dialogs.update.prompt.reinstall'), t('common.cancel')],
       installId: 0,
       defaultId: 1,
       cancelId: 1
     }
   return {
     type: 'warning',
-    message: `This file contains an older version: CK Viewer ${o.next} (you are running ${o.current}). Downgrade?`,
-    detail: `${signed}\n\nAn older version may not be able to open a library that a newer version has already upgraded. ${how}`,
-    buttons: ['Cancel', `Downgrade to ${o.next}`],
+    message: t('dialogs.update.prompt.older', { current: o.current, next: o.next }),
+    detail: `${signed}\n\n${t('dialogs.update.prompt.olderNote')} ${how}`,
+    buttons: [t('common.cancel'), t('dialogs.update.prompt.downgrade', { version: o.next })],
     installId: 1,
     defaultId: 0,
     cancelId: 0
@@ -246,6 +253,7 @@ export interface HelperPlan {
  */
 export function helperScript(p: HelperPlan): string {
   const open = shq(p.opener ?? '/usr/bin/open')
+  const [trashBefore, trashAfter = ''] = t('dialogs.update.helper.inTrash', { trash: '\u0000' }).split('\u0000')
   const trashDir = dirname(p.trashPath)
   const ticks = Math.max(1, Math.round((p.waitSeconds ?? 120) * 5))
   return `#!/bin/sh
@@ -263,20 +271,20 @@ say "waiting for CK Viewer (pid $pid) to quit"
 n=0
 while kill -0 "$pid" 2>/dev/null; do
   n=$((n + 1))
-  if [ "$n" -gt ${ticks} ]; then fail "CK Viewer did not quit, so the update was not installed."; exit 1; fi
+  if [ "$n" -gt ${ticks} ]; then fail ${shq(t('dialogs.update.helper.notQuit'))}; exit 1; fi
   /bin/sleep 0.2
 done
 /bin/mkdir -p ${shq(trashDir)}
 if ! /bin/mv "$app" "$trash"; then
-  fail "The current app could not be moved to the Trash, so the update was not installed."
+  fail ${shq(t('dialogs.update.helper.trashFailed'))}
   ${open} "$app"; exit 1
 fi
 if ! /bin/mv "$staged" "$app"; then
   if /bin/mv "$trash" "$app"; then
-    fail "The new version could not be moved into place; the installed version was kept."
+    fail ${shq(t('dialogs.update.helper.kept'))}
     ${open} "$app"
   else
-    fail "The new version could not be moved into place, and the previous app is in the Trash as $trash: put it back from the Trash."
+    fail ${shq(trashBefore)}"$trash"${shq(trashAfter)}
   fi
   exit 1
 fi

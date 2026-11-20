@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { SIMILAR_MIN_SCORE, type SemanticStatusDTO } from '@shared/contract/search'
 import { core } from '../ctx'
 import { registerSourceResolver } from '../query'
@@ -26,7 +27,7 @@ interface Ranked {
 
 function nameOf(id: number): string {
   const r = core.sql.get<{ name: string }>(`SELECT name FROM files WHERE photo_id = ? AND role = 'primary' LIMIT 1`, id)
-  return r?.name ?? `photo ${id}`
+  return r?.name ?? t('core.search.sources.photoFallback', { id: String(id) })
 }
 
 const VISUAL_SQL = `SELECT id, (phash >> 32) & 4294967295 AS hi, phash & 4294967295 AS lo, dominant_rgb AS rgb FROM photos WHERE phash IS NOT NULL`
@@ -35,7 +36,7 @@ function similarVisual(refIds: number[], minScore: number): Ranked {
   const rows = core.sql.all<VisualRow>(VISUAL_SQL)
   const want = new Set(refIds)
   const refs = rows.filter((r) => want.has(r.id))
-  if (!refs.length) throw new RpcError('NOT_FOUND', 'The photo has no thumbnail yet; try again in a moment')
+  if (!refs.length) throw new RpcError('NOT_FOUND', t('core.search.errors.noThumbnail'))
   return rankVisual(refs, rows, minScore, SIMILAR_LIMIT)
 }
 
@@ -43,7 +44,7 @@ export function initSearch(): void {
   registerSourceResolver('semantic', async (src, signal) => {
     if (src.kind !== 'semantic') throw new RpcError('VALIDATION', 'semantic source expected')
     const files = siglipFiles()
-    if (!setting('semantic.enabled') || !files) throw new RpcError('VALIDATION', 'Semantic search is off. Turn it on in Settings → Semantic search.')
+    if (!setting('semantic.enabled') || !files) throw new RpcError('VALIDATION', t('core.search.errors.semanticOff'))
     const r = await core.ai.call<Ranked>(
       'clip.search',
       {
@@ -56,13 +57,14 @@ export function initSearch(): void {
       },
       { signal, timeoutMs: 60_000 }
     )
-    return { ids: r.ids, scores: r.scores, label: `“${src.text}”` }
+    return { ids: r.ids, scores: r.scores, label: t('core.search.sources.semantic', { text: src.text }) }
   })
 
   registerSourceResolver('similar', async (src, signal) => {
     if (src.kind !== 'similar') throw new RpcError('VALIDATION', 'similar source expected')
     const refIds = src.photoIds?.length ? src.photoIds : [src.photoId]
-    const label = refIds.length > 1 ? `Similar to ${refIds.length} photos` : `Similar to ${nameOf(refIds[0])}`
+    const label =
+      refIds.length > 1 ? t('core.search.sources.similarMany', { count: refIds.length }) : t('core.search.sources.similarOne', { name: nameOf(refIds[0]) })
     const byEmbedding = await core.ai
       .call<Ranked | null>(
         'clip.similar',
@@ -116,11 +118,11 @@ export async function setSemanticEnabled(on: boolean): Promise<SemanticStatusDTO
     void installModel(SIGLIP)
       .then(() => {
         enqueue('embed')
-        core.emit('toast', { message: 'Semantic search model installed — indexing photos in the background', kind: 'success' })
+        core.emit('toast', { message: t('core.search.semantic.installed'), kind: 'success' })
       })
       .catch((err: unknown) => {
         log.warn('semantic model install failed', String(err))
-        core.emit('toast', { message: `Semantic search model download failed: ${err instanceof Error ? err.message : String(err)}`, kind: 'error' })
+        core.emit('toast', { message: t('core.search.semantic.installFailed', { error: err instanceof Error ? err.message : String(err) }), kind: 'error' })
       })
   }
   return semanticStatus()

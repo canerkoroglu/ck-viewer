@@ -21,6 +21,7 @@ import {
   updateSupport
 } from './update-file'
 import { log } from '../node/log'
+import { t } from '@shared/i18n'
 
 /**
  * "Install Update from File…" (SYS-07, macOS only): no update server and no automatic checks. The user picks a
@@ -71,29 +72,21 @@ interface RunningApp {
 
 async function readPlist(bundle: string): Promise<Record<string, string>> {
   const r = await run('/usr/bin/plutil', ['-convert', 'xml1', '-o', '-', join(bundle, 'Contents/Info.plist')], 30_000)
-  if (r.code !== 0) throw new UpdateError(`The app's Info.plist could not be read:\n${lastLines(r.out)}`)
+  if (r.code !== 0) throw new UpdateError(t('dialogs.update.errors.plist', { output: lastLines(r.out) }))
   return plistStrings(r.out)
 }
 
 /** The installed bundle, checked for what replacing it needs: a Developer ID signature and a writable location. */
 async function runningApp(): Promise<RunningApp> {
   const bundle = bundleOfExe(app.getPath('exe'))
-  if (!bundle) throw new UpdateError('CK Viewer is not running from an app bundle.')
-  if (bundle.includes('/AppTranslocation/'))
-    throw new UpdateError(
-      'macOS is running this copy of CK Viewer from a temporary, read-only location (App Translocation, used for apps opened straight from a download). Move CK Viewer to the Applications folder, open it from there and try again.'
-    )
+  if (!bundle) throw new UpdateError(t('dialogs.update.errors.noBundle'))
+  if (bundle.includes('/AppTranslocation/')) throw new UpdateError(t('dialogs.update.errors.translocated'))
   if (!(await writable(dirname(bundle))) || !(await writable(bundle)))
-    throw new UpdateError(
-      `CK Viewer can't replace itself in “${dirname(bundle)}”: your user account can't write there (the folder may belong to an administrator, or be on a read-only disk). Quit CK Viewer and drag the new version into that folder in the Finder instead (it asks for an administrator's password when needed).`
-    )
+    throw new UpdateError(t('dialogs.update.errors.notWritable', { folder: dirname(bundle) }))
   const sig = parseCodesignDetails((await run('/usr/bin/codesign', ['-dv', '--verbose=4', bundle], 60_000)).out)
-  if (!sig.teamId)
-    throw new UpdateError(
-      'This copy of CK Viewer is not signed with a Developer ID (it is an ad-hoc or unsigned build), so there is no developer identity to check an update against. Install the new version by dragging it to the Applications folder instead.'
-    )
+  if (!sig.teamId) throw new UpdateError(t('dialogs.update.errors.unsigned'))
   const plist = await readPlist(bundle)
-  if (!plist.CFBundleIdentifier) throw new UpdateError('The bundle identifier of this copy of CK Viewer could not be read.')
+  if (!plist.CFBundleIdentifier) throw new UpdateError(t('dialogs.update.errors.noBundleId'))
   return { bundle, teamId: sig.teamId, bundleId: plist.CFBundleIdentifier, version: app.getVersion() }
 }
 
@@ -106,17 +99,17 @@ async function openCandidate(file: string, tmp: string, mounts: string[]): Promi
     await mkdir(mnt)
     log.info('update: attaching disk image', { file })
     const r = await run('/usr/bin/hdiutil', ['attach', '-nobrowse', '-readonly', '-noautoopen', '-mountrandom', mnt, '-plist', file])
-    if (r.code !== 0) throw new UpdateError(`The disk image could not be opened:\n${lastLines(r.out)}`)
+    if (r.code !== 0) throw new UpdateError(t('dialogs.update.errors.dmgOpen', { output: lastLines(r.out) }))
     mounts.push(...parseMountPoints(r.out))
-    if (!mounts.length) throw new UpdateError('The disk image has no volume that can be opened.')
+    if (!mounts.length) throw new UpdateError(t('dialogs.update.errors.dmgEmpty'))
     roots = [...mounts]
   } else if (ext === '.zip') {
     const out = join(tmp, 'zip')
     log.info('update: extracting archive', { file })
     const r = await run('/usr/bin/ditto', ['-x', '-k', file, out])
-    if (r.code !== 0) throw new UpdateError(`The ZIP archive could not be extracted:\n${lastLines(r.out)}`)
+    if (r.code !== 0) throw new UpdateError(t('dialogs.update.errors.zipExtract', { output: lastLines(r.out) }))
     roots = [out]
-  } else throw new UpdateError(`Choose the CK Viewer .dmg or .zip file you downloaded (not “${basename(file)}”).`)
+  } else throw new UpdateError(t('dialogs.update.errors.wrongFile', { file: basename(file) }))
   const entries: { name: string; isDir: boolean; root: string }[] = []
   for (const root of roots) for (const d of await readdir(root, { withFileTypes: true })) entries.push({ name: d.name, isDir: d.isDirectory(), root })
   try {
@@ -139,26 +132,28 @@ interface Verified {
 async function verify(candidate: string, current: RunningApp): Promise<Verified> {
   log.info('update: verifying', { candidate })
   const deep = await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', candidate])
-  if (deep.code !== 0) throw new UpdateError(`The app in this file failed the code signature check (it may be damaged or modified):\n${lastLines(deep.out)}`)
+  if (deep.code !== 0) throw new UpdateError(t('dialogs.update.errors.signature', { output: lastLines(deep.out) }))
   const sig = parseCodesignDetails((await run('/usr/bin/codesign', ['-dv', '--verbose=4', candidate], 60_000)).out)
-  if (!sig.teamId) throw new UpdateError('The app in this file is not signed with a Developer ID.')
-  if (sig.teamId !== current.teamId)
-    throw new UpdateError(
-      `The app in this file is signed by a different developer (Team ID ${sig.teamId}) than this copy of CK Viewer (Team ID ${current.teamId}).`
-    )
+  if (!sig.teamId) throw new UpdateError(t('dialogs.update.errors.noDeveloperId'))
+  if (sig.teamId !== current.teamId) throw new UpdateError(t('dialogs.update.errors.otherTeam', { team: sig.teamId, current: current.teamId }))
   const anchored = await run('/usr/bin/codesign', ['--verify', '--strict', '-R', teamRequirement(current.teamId), candidate])
-  if (anchored.code !== 0) throw new UpdateError(`The app in this file is not signed with an Apple-issued certificate of team ${current.teamId}.`)
+  if (anchored.code !== 0) throw new UpdateError(t('dialogs.update.errors.notApple', { team: current.teamId }))
   const plist = await readPlist(candidate)
   if (plist.CFBundleIdentifier !== current.bundleId)
-    throw new UpdateError(`The file contains a different app (${plist.CFBundleIdentifier ?? 'no bundle identifier'}), not CK Viewer (${current.bundleId}).`)
+    throw new UpdateError(
+      t('dialogs.update.errors.otherBundleId', {
+        found: plist.CFBundleIdentifier ?? t('dialogs.update.errors.noBundleIdFound'),
+        expected: current.bundleId
+      })
+    )
   const version = plist.CFBundleShortVersionString ?? ''
   const order = compareVersions(version, current.version)
-  if (order === null) throw new UpdateError(`The version of the app in this file (“${version}”) could not be read.`)
+  if (order === null) throw new UpdateError(t('dialogs.update.errors.version', { version }))
   const gk = await run('/usr/sbin/spctl', ['--assess', '--type', 'execute', '--verbose=4', candidate], 120_000)
   const verdict = parseSpctl(gk.out, gk.code)
-  if (!verdict.accepted) throw new UpdateError(`macOS Gatekeeper rejects the app in this file: ${verdict.reason}.`)
+  if (!verdict.accepted) throw new UpdateError(t('dialogs.update.errors.gatekeeper', { reason: verdict.reason }))
   log.info('update: verified', { version, current: current.version, team: sig.teamId, gatekeeper: verdict.source })
-  return { version, order, signer: sig.authorities[0] ?? `Team ID ${sig.teamId}`, gatekeeper: verdict.reason }
+  return { version, order, signer: sig.authorities[0] ?? t('dialogs.update.teamId', { team: sig.teamId }), gatekeeper: verdict.reason }
 }
 
 /** Trash for `dir`: the user's (`~/.Trash`), or the volume's `.Trashes/<uid>` when the app lives on another volume. */
@@ -179,7 +174,7 @@ export async function installUpdateFromFile(win?: BrowserWindow): Promise<void> 
   const support = updateSupport(process.platform, app.isPackaged)
   if (!support || busy) return
   if (support.disabled) {
-    await show(win, { type: 'info', message: 'Install Update from File is not available', detail: support.disabled })
+    await show(win, { type: 'info', message: t('dialogs.update.unavailable'), detail: support.disabled })
     return
   }
   busy = true
@@ -198,10 +193,10 @@ export async function installUpdateFromFile(win?: BrowserWindow): Promise<void> 
   try {
     const current = await runningApp()
     const pickOpts: OpenDialogOptions = {
-      title: 'Install CK Viewer Update from File',
-      message: 'Choose the CK Viewer .dmg or .zip file you downloaded.',
+      title: t('dialogs.update.pickTitle'),
+      message: t('dialogs.update.pickMessage'),
       defaultPath: app.getPath('downloads'),
-      filters: [{ name: 'CK Viewer update (.dmg, .zip)', extensions: ['dmg', 'zip'] }],
+      filters: [{ name: t('dialogs.update.pickFilter'), extensions: ['dmg', 'zip'] }],
       properties: ['openFile']
     }
     const pick = win ? await dialog.showOpenDialog(win, pickOpts) : await dialog.showOpenDialog(pickOpts)
@@ -238,9 +233,9 @@ export async function installUpdateFromFile(win?: BrowserWindow): Promise<void> 
     const staged = join(staging, APP_BUNDLE_NAME)
     log.info('update: copying the new version', { staged })
     const copy = await run('/usr/bin/ditto', [candidate, staged])
-    if (copy.code !== 0) throw new UpdateError(`The new version could not be copied next to the installed app:\n${lastLines(copy.out)}`)
+    if (copy.code !== 0) throw new UpdateError(t('dialogs.update.errors.copy', { output: lastLines(copy.out) }))
     const recheck = await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R', teamRequirement(current.teamId), staged])
-    if (recheck.code !== 0) throw new UpdateError(`The copied app failed the code signature check:\n${lastLines(recheck.out)}`)
+    if (recheck.code !== 0) throw new UpdateError(t('dialogs.update.errors.copySignature', { output: lastLines(recheck.out) }))
     await cleanUp()
 
     const userData = app.getPath('userData')
@@ -276,8 +271,8 @@ export async function installUpdateFromFile(win?: BrowserWindow): Promise<void> 
     log.warn('update: not installed', { err: String(err), expected })
     await show(win, {
       type: 'warning',
-      message: 'The update was not installed',
-      detail: err instanceof UpdateError ? err.message : `Something unexpected went wrong: ${String(err)}\n\nThe installed app was not changed.`
+      message: t('dialogs.update.notInstalled'),
+      detail: err instanceof UpdateError ? err.message : t('dialogs.update.unexpected', { error: String(err) })
     })
   } finally {
     await cleanUp()
@@ -297,6 +292,6 @@ export async function reportUpdateResult(): Promise<void> {
   const line = status.trim()
   if (line.startsWith('failed: ')) {
     log.warn('update: helper failed', { status: line })
-    await show(undefined, { type: 'warning', message: 'The update was not installed', detail: line.slice('failed: '.length) })
+    await show(undefined, { type: 'warning', message: t('dialogs.update.notInstalled'), detail: line.slice('failed: '.length) })
   } else log.info('update: installed', { status: line, version: app.getVersion() })
 }

@@ -1,10 +1,11 @@
 import { create } from 'zustand'
+import { t } from '@shared/i18n'
 import type { Source, RuleNode, SortKey } from '@shared/query'
 import type { JobDTO, SelectionDTO } from '@shared/types'
 import type { ViewPrefs } from '@shared/contract/settings'
 import { rpc } from '../lib/rpc'
 import { logged, toastError } from '../lib/report'
-import { prefsFor, rememberPrefs, samePrefs, sourceKey, type SessionSnapshot, type ViewKey, type ViewMemory } from './session'
+import { localizedNavLabel, prefsFor, rememberPrefs, samePrefs, sourceKey, type SessionSnapshot, type ViewKey, type ViewMemory } from './session'
 import { parseUiPrefs, UI_PREFS_KEY, type Layout, type OverlayMode, type PreviewPane, type TileStyle } from './uiPrefs'
 
 /**
@@ -151,7 +152,14 @@ function prefsPatch(s: AppState, source: Source): Partial<AppState> {
 }
 
 export const useApp = create<AppState>((set, get) => ({
-  nav: { view: 'browse', source: ALL, label: 'All Photos' },
+  // Getter: the label is read after setLocale (this initializer runs at import).
+  nav: {
+    view: 'browse',
+    source: ALL,
+    get label() {
+      return t('shell.sidebar.builtin.all')
+    }
+  },
   back: [],
   forward: [],
   layout: initialGeneral.layout,
@@ -270,14 +278,14 @@ export const useApp = create<AppState>((set, get) => ({
     set({ toasts: [...get().toasts.slice(-2), { id, message, kind, action }] })
     setTimeout(() => get().dismissToast(id), action ? 6000 : 4000)
   },
-  dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
+  dismissToast: (id) => set({ toasts: get().toasts.filter((x) => x.id !== id) }),
   setTileStyle: (tileStyle) => set({ tileStyle, square: tileStyle !== 'fit' }),
   reveal: (rootId, folderIds) => set({ sidebarReveal: { rootId, folderIds, seq: revealSeq++ } }),
   restoreSession(snap) {
     const s = get()
     const p = prefsFor(snap.nav.source, s.viewMemory, s.folderDefault, s.generalView)
     set({
-      nav: { view: snap.nav.view, source: snap.nav.source, label: snap.nav.label, params: snap.nav.params },
+      nav: { view: snap.nav.view, source: snap.nav.source, label: localizedNavLabel(snap.nav), params: snap.nav.params },
       layout: snap.layout,
       sort: snap.sort,
       tileStyle: p.tileStyle,
@@ -296,8 +304,8 @@ export const useApp = create<AppState>((set, get) => ({
     const def = prefsOf(s)
     set({ folderDefault: def, viewMemory: {} })
     saveViewSettings({}, def)
-    s.toast('These view options are now the default for all folders', 'success', {
-      label: 'Undo',
+    s.toast(t('settings.general.folderDefaultSet'), 'success', {
+      label: t('common.undo'),
       run: () => {
         useApp.setState({ viewMemory: prev.memory, folderDefault: prev.folderDefault })
         saveViewSettings(prev.memory, prev.folderDefault)

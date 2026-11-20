@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { BBoxSchema, type BBox, type MapPackBase, type MapPackDTO, type MapPackEstimateDTO } from '@shared/contract/geo'
 import { core } from '../ctx'
 import { log } from '../../node/log'
@@ -197,7 +198,7 @@ const save = (p: MapPackDTO) => core.main.call<void>('main.mapPacks.save', { id:
 
 async function ensureOnline(): Promise<void> {
   if (await core.main.call<boolean>('main.isOffline', {})) {
-    throw new RpcError('UNAVAILABLE', 'Offline mode is on. Turn it off in Settings › Privacy to download map areas.')
+    throw new RpcError('UNAVAILABLE', t('core.geo.errors.packsOffline'))
   }
 }
 
@@ -290,8 +291,14 @@ async function run(p: MapPackDTO, a: Active): Promise<void> {
     await saving
     if (!a.deleted) {
       await save(p).catch((err: unknown) => log.warn('map pack manifest save failed', String(err)))
-      const what = p.state === 'complete' ? 'downloaded' : cancelled ? 'download cancelled' : `incomplete (${error ?? `${p.failed} items failed`})`
-      core.emit('toast', { message: `Offline map “${p.name}” ${what}`, kind: p.state === 'complete' ? 'success' : cancelled ? 'info' : 'error' })
+      const name = p.name
+      const message =
+        p.state === 'complete'
+          ? t('core.geo.packs.downloaded', { name })
+          : cancelled
+            ? t('core.geo.packs.cancelled', { name })
+            : t('core.geo.packs.incomplete', { name, reason: error ?? t('core.geo.packs.itemsFailed', { count: p.failed }) })
+      core.emit('toast', { message, kind: p.state === 'complete' ? 'success' : cancelled ? 'info' : 'error' })
     }
     // Only now: until here deletePack must wait for `finished` (a manifest write is still possible), and needs the job to cancel.
     job.end()
@@ -302,7 +309,7 @@ async function run(p: MapPackDTO, a: Active): Promise<void> {
 
 function launch(p: MapPackDTO): MapPackDTO {
   const { promise, resolve } = Promise.withResolvers<void>()
-  const job = startJob(JOB, { label: `Downloading offline map: ${p.name}`, total: p.total })
+  const job = startJob(JOB, { label: t('core.geo.jobs.downloadPack', { name: p.name }), total: p.total })
   const a: Active = { id: p.id, job, deleted: false, finished: promise }
   active = a
   void run(p, a).finally(resolve)
@@ -310,17 +317,17 @@ function launch(p: MapPackDTO): MapPackDTO {
 }
 
 function checkArea(a: PackArea): MapPackEstimateDTO {
-  if (a.minZoom > a.maxZoom) throw new RpcError('VALIDATION', 'The lowest zoom must not exceed the highest zoom')
-  if (a.bbox.north <= a.bbox.south || a.bbox.east <= a.bbox.west) throw new RpcError('VALIDATION', 'Empty area')
+  if (a.minZoom > a.maxZoom) throw new RpcError('VALIDATION', t('core.geo.errors.zoomRange'))
+  if (a.bbox.north <= a.bbox.south || a.bbox.east <= a.bbox.west) throw new RpcError('VALIDATION', t('core.geo.errors.emptyArea'))
   const est = estimatePack(a)
-  if (est.items > MAX_PACK_ITEMS) throw new RpcError('VALIDATION', 'This area is too large for one offline map; choose a smaller area or a lower zoom')
+  if (est.items > MAX_PACK_ITEMS) throw new RpcError('VALIDATION', t('core.geo.errors.areaTooLarge'))
   return est
 }
 
 export async function startPack(a: PackArea & { name: string }): Promise<MapPackDTO> {
   const est = checkArea(a)
   await ensureOnline()
-  if (active) throw new RpcError('CONFLICT', 'Another offline map is downloading')
+  if (active) throw new RpcError('CONFLICT', t('core.geo.errors.packBusy'))
   const p: MapPackDTO = {
     id: `p${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
     name: a.name,
@@ -343,9 +350,9 @@ export async function startPack(a: PackArea & { name: string }): Promise<MapPack
 
 export async function resumePack(id: string): Promise<MapPackDTO> {
   const p = (await listPacks()).find((x) => x.id === id)
-  if (!p) throw new RpcError('NOT_FOUND', 'Offline map not found')
+  if (!p) throw new RpcError('NOT_FOUND', t('core.geo.errors.packNotFound'))
   await ensureOnline()
-  if (active) throw new RpcError('CONFLICT', 'Another offline map is downloading')
+  if (active) throw new RpcError('CONFLICT', t('core.geo.errors.packBusy'))
   return launch({ ...p, state: 'downloading' })
 }
 

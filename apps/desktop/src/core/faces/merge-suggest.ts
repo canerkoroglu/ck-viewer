@@ -1,5 +1,6 @@
 import type { MergeSuggestionDTO } from '@shared/contract/people'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { pushUndo } from '../undo'
 import { activeModel, confidence, thresholds } from './state'
@@ -56,5 +57,5 @@ export function dismissMerge(a: number, b: number): void {
     announce()
   }
   add()
-  pushUndo({ label: 'Not the same person', undo: remove, redo: add })
+  pushUndo({ label: t('core.faces.notSamePersonUndo'), undo: remove, redo: add })
 }

@@ -1,0 +1,31 @@
+import type { Translation } from '../index'
+
+export const common = {
+  ok: 'Tamam',
+  cancel: 'Vazgeç',
+  close: 'Kapat',
+  done: 'Bitti',
+  save: 'Kaydet',
+  delete: 'Sil',
+  remove: 'Kaldır',
+  rename: 'Yeniden Adlandır',
+  edit: 'Düzenle',
+  undo: 'Geri Al',
+  retry: 'Yeniden Dene',
+  continue: 'Devam',
+  back: 'Geri',
+  next: 'İleri',
+  apply: 'Uygula',
+  reset: 'Sıfırla',
+  clear: 'Temizle',
+  show: 'Göster',
+  hide: 'Gizle',
+  none: 'Hiçbiri',
+  unknown: 'Bilinmiyor',
+  loading: 'Yükleniyor…',
+  restartNow: 'Şimdi Yeniden Başlat',
+  later: 'Daha Sonra',
+  photos: '{count, plural, other {# fotoğraf}}',
+  items: '{count, plural, other {# öğe}}',
+  selected: '{count, number} seçili'
+} as const satisfies Translation<'common'>

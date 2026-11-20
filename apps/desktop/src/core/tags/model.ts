@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Database } from 'better-sqlite3'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { chunks, fold } from '../util'
 
 /**
@@ -44,9 +45,9 @@ export function getTag(db: Database, id: number): TagRow | undefined {
 }
 
 function mustTag(db: Database, id: number): TagRow {
-  const t = getTag(db, id)
-  if (!t) throw new RpcError('NOT_FOUND', `Tag ${id} not found`)
-  return t
+  const tag = getTag(db, id)
+  if (!tag) throw new RpcError('NOT_FOUND', t('core.tags.idNotFound', { id }))
+  return tag
 }
 
 export function findChild(db: Database, parentId: number | null, name: string): TagRow | undefined {
@@ -65,7 +66,7 @@ export function isDescendant(db: Database, candidate: number, ancestor: number):
 /** Create a child tag (or return the existing sibling with the same folded name). */
 export function createTag(db: Database, parentId: number | null, rawName: string, kind: TagKind = 'user'): number {
   const name = cleanSegment(rawName)
-  if (!name) throw new RpcError('VALIDATION', 'Tag name is empty')
+  if (!name) throw new RpcError('VALIDATION', t('core.tags.nameEmpty'))
   const existing = findChild(db, parentId, name)
   if (existing) return existing.id
   const parent = parentId === null ? null : mustTag(db, parentId)
@@ -86,7 +87,7 @@ export function createTag(db: Database, parentId: number | null, rawName: string
 /** Find-or-create every segment of a hierarchical path; returns the leaf id. Existing tags keep their kind. */
 export function ensureTagPath(db: Database, segments: string[], kind: TagKind = 'user'): number {
   const segs = segments.map(cleanSegment).filter(Boolean)
-  if (!segs.length) throw new RpcError('VALIDATION', 'Tag path is empty')
+  if (!segs.length) throw new RpcError('VALIDATION', t('core.tags.pathEmpty'))
   let parent: number | null = null
   for (const s of segs) parent = createTag(db, parent, s, kind)
   return parent!
@@ -114,25 +115,25 @@ export function refreshPaths(db: Database, id: number): void {
 }
 
 export function renameTag(db: Database, id: number, rawName: string): void {
-  const t = mustTag(db, id)
+  const tag = mustTag(db, id)
   const name = cleanSegment(rawName)
-  if (!name) throw new RpcError('VALIDATION', 'Tag name is empty')
-  const clash = findChild(db, t.parent_id, name)
-  if (clash && clash.id !== id) throw new RpcError('CONFLICT', `A tag named “${clash.name}” already exists here`)
+  if (!name) throw new RpcError('VALIDATION', t('core.tags.nameEmpty'))
+  const clash = findChild(db, tag.parent_id, name)
+  if (clash && clash.id !== id) throw new RpcError('CONFLICT', t('core.tags.existsHere', { name: clash.name }))
   db.prepare('UPDATE tags SET name = ?, name_fold = ? WHERE id = ?').run(name, fold(name), id)
   refreshPaths(db, id)
 }
 
 /** Reparent a tag (null = top level). Rejects cycles and sibling-name clashes. */
 export function moveTag(db: Database, id: number, newParentId: number | null): void {
-  const t = mustTag(db, id)
-  if (t.parent_id === newParentId) return
+  const tag = mustTag(db, id)
+  if (tag.parent_id === newParentId) return
   if (newParentId !== null) {
     mustTag(db, newParentId)
-    if (isDescendant(db, newParentId, id)) throw new RpcError('VALIDATION', 'A tag cannot be moved into itself')
+    if (isDescendant(db, newParentId, id)) throw new RpcError('VALIDATION', t('core.tags.moveIntoSelf'))
   }
-  const clash = findChild(db, newParentId, t.name)
-  if (clash && clash.id !== id) throw new RpcError('CONFLICT', `A tag named “${clash.name}” already exists there`)
+  const clash = findChild(db, newParentId, tag.name)
+  if (clash && clash.id !== id) throw new RpcError('CONFLICT', t('core.tags.existsThere', { name: clash.name }))
   // Detach the subtree from its old ancestors, then attach it under the new parent's ancestors.
   db.prepare(
     `DELETE FROM tag_closure
@@ -169,7 +170,7 @@ export function mergeTag(db: Database, sourceId: number, targetId: number): void
   if (sourceId === targetId) return
   const src = mustTag(db, sourceId)
   const dst = mustTag(db, targetId)
-  if (isDescendant(db, targetId, sourceId)) throw new RpcError('VALIDATION', 'Cannot merge a tag into its own child')
+  if (isDescendant(db, targetId, sourceId)) throw new RpcError('VALIDATION', t('core.tags.mergeIntoChild'))
   db.prepare(
     `INSERT INTO photo_tags(photo_id, tag_id, status, source, confidence, model_id, created_at)
      SELECT photo_id, ?, status, source, confidence, model_id, created_at FROM photo_tags WHERE tag_id = ?
@@ -197,7 +198,7 @@ export function deleteTag(db: Database, id: number): void {
   const ids = subtreeIds(db, id)
   // Children first keeps the cascade shallow and avoids relying on recursive FK cascades.
   const del = db.prepare('DELETE FROM tags WHERE id = ?')
-  for (const t of ids.reverse()) del.run(t)
+  for (const tagId of ids.reverse()) del.run(tagId)
 }
 
 /** Photos that carry (accepted) any tag in the given tags' subtrees. */
@@ -253,7 +254,7 @@ export function snapshotTags(db: Database, ids: number[]): TagSnapshot {
 
 /** Restore a snapshot taken before a structural edit (tags reinserted with their original ids). */
 export function restoreTags(db: Database, snap: TagSnapshot): void {
-  const ids = JSON.stringify(snap.tags.map((t) => t.id))
+  const ids = JSON.stringify(snap.tags.map((tag) => tag.id))
   // Free sibling names first so swapped names can be restored without hitting the unique index.
   db.prepare(`UPDATE tags SET name_fold = name_fold || char(1) || id WHERE id IN (SELECT value FROM json_each(?))`).run(ids)
   const upd = db.prepare('UPDATE tags SET parent_id = ?, name = ?, name_fold = ?, path = ?, kind = ?, color = ?, synonyms = ?, exportable = ? WHERE id = ?')
@@ -261,9 +262,10 @@ export function restoreTags(db: Database, snap: TagSnapshot): void {
     `INSERT INTO tags(id, uuid, parent_id, name, name_fold, path, kind, color, synonyms, exportable, photo_count, created_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,0,?)`
   )
-  for (const t of snap.tags) {
-    const r = upd.run(t.parent_id, t.name, t.name_fold, t.path, t.kind, t.color, t.synonyms, t.exportable, t.id)
-    if (!r.changes) ins.run(t.id, t.uuid, t.parent_id, t.name, t.name_fold, t.path, t.kind, t.color, t.synonyms, t.exportable, t.created_at)
+  for (const tag of snap.tags) {
+    const r = upd.run(tag.parent_id, tag.name, tag.name_fold, tag.path, tag.kind, tag.color, tag.synonyms, tag.exportable, tag.id)
+    if (!r.changes)
+      ins.run(tag.id, tag.uuid, tag.parent_id, tag.name, tag.name_fold, tag.path, tag.kind, tag.color, tag.synonyms, tag.exportable, tag.created_at)
   }
   db.prepare('DELETE FROM tag_closure WHERE descendant_id IN (SELECT value FROM json_each(?))').run(ids)
   const insC = db.prepare('INSERT OR IGNORE INTO tag_closure(ancestor_id, descendant_id, depth) VALUES (?,?,?)')
@@ -273,7 +275,7 @@ export function restoreTags(db: Database, snap: TagSnapshot): void {
   for (const p of snap.photoTags) insP.run(p.photo_id, p.tag_id, p.status, p.source, p.confidence, p.model_id, p.created_at)
   recountTags(
     db,
-    snap.tags.map((t) => t.id)
+    snap.tags.map((tag) => tag.id)
   )
 }
 
@@ -295,10 +297,10 @@ export type PairSnapshot = { photo_id: number; tag_id: number; row: PhotoTagRow 
 export function snapshotPairs(db: Database, photoIds: number[], tagIds: number[]): PairSnapshot {
   const out: PairSnapshot = []
   const get = db.prepare<unknown[], PhotoTagRow>('SELECT * FROM photo_tags WHERE tag_id = ? AND photo_id IN (SELECT value FROM json_each(?))')
-  for (const t of tagIds) {
+  for (const tagId of tagIds) {
     for (const chunk of chunks(photoIds, 5000)) {
-      const rows = new Map(get.all(t, JSON.stringify(chunk)).map((r) => [r.photo_id, r]))
-      for (const p of chunk) out.push({ photo_id: p, tag_id: t, row: rows.get(p) ?? null })
+      const rows = new Map(get.all(tagId, JSON.stringify(chunk)).map((r) => [r.photo_id, r]))
+      for (const p of chunk) out.push({ photo_id: p, tag_id: tagId, row: rows.get(p) ?? null })
     }
   }
   return out
@@ -325,7 +327,7 @@ export function assignTags(db: Database, photoIds: number[], tagIds: number[], s
   )
   const now = Date.now()
   let n = 0
-  for (const t of new Set(tagIds)) for (const p of new Set(photoIds)) n += q.run(p, t, source, now).changes
+  for (const tagId of new Set(tagIds)) for (const p of new Set(photoIds)) n += q.run(p, tagId, source, now).changes
   return n
 }
 
@@ -334,10 +336,10 @@ export function unassignTags(db: Database, photoIds: number[], tagIds: number[])
   const del = db.prepare(`DELETE FROM photo_tags WHERE photo_id = ? AND tag_id = ? AND status = 'accepted' AND source NOT LIKE 'ai_%'`)
   const rej = db.prepare(`UPDATE photo_tags SET status = 'rejected' WHERE photo_id = ? AND tag_id = ? AND status = 'accepted' AND source LIKE 'ai_%'`)
   let n = 0
-  for (const t of new Set(tagIds))
+  for (const tagId of new Set(tagIds))
     for (const p of new Set(photoIds)) {
-      n += del.run(p, t).changes
-      n += rej.run(p, t).changes
+      n += del.run(p, tagId).changes
+      n += rej.run(p, tagId).changes
     }
   return n
 }

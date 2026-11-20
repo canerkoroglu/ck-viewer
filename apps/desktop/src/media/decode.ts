@@ -4,6 +4,7 @@ import { rm } from 'node:fs/promises'
 import { rgbaToThumbHash } from 'thumbhash'
 import { BROWSER_VIDEO, SHARP_DECODABLE, SHARP_FAST } from '@shared/formats'
 import type { MediaType } from '@shared/types'
+import { t } from '@shared/i18n'
 import { HelperError, imageio, type HelperRender } from './imageio'
 import { LIMIT, orient, placeholderPoster, quickLookPoster, rawPreview, rgbFile, sipsDecode, tmpFile } from './sources'
 
@@ -140,7 +141,7 @@ export async function openDecoded(input: DecodeInput, maxEdge: number): Promise<
     if (p) return { img: p, info: stillInfo('exiftool') }
     const s = await sipsDecode(input.path, maxEdge)
     if (s) return { img: s, info: stillInfo('sips') }
-    throw new Error('RAW without usable embedded preview')
+    throw new Error(t('media.errors.rawNoPreview'))
   }
   if (SHARP_FAST[ext]) {
     try {
@@ -164,7 +165,7 @@ export async function openDecoded(input: DecodeInput, maxEdge: number): Promise<
   }
   const s = await sipsDecode(input.path, maxEdge)
   if (s) return { img: s, info: stillInfo('sips') }
-  throw new Error(`Unsupported format: ${ext}`)
+  throw new Error(t('media.errors.unsupportedFormat', { ext }))
 }
 
 /** Returns an oriented sharp pipeline for any supported input; throws when no decoder handles it. */

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { getLocale } from '@shared/i18n'
 import type { DupKindStats } from '@shared/contract/dupes'
 import { PAGE, appendGroups, idsFromKey, idsParam, pageWindow, pruneChecked, reclaimable, toggled } from '../src/renderer/src/features/dupes/logic'
 import { KEEP_DAYS, daysLeft, fmtAgo, folderOf, pruneSelection, rangeIds } from '../src/renderer/src/features/trash/logic'
@@ -88,7 +89,7 @@ describe('events format', () => {
   })
 
   it('shows one day for events within a (4 am-shifted) day, else a range', () => {
-    const fmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    const fmt = new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
     const evening = Date.UTC(2025, 4, 10, 20)
     const night = Date.UTC(2025, 4, 11, 2)
     expect(eventDates({ start: evening, end: night })).toBe(fmt.format(new Date(Date.UTC(2025, 4, 10))))

@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { once } from 'node:events'
 import { finished } from 'node:stream/promises'
 import { gatewayFetch } from './net'
+import { t } from '@shared/i18n'
 
 /**
  * Resumable, verified download through the NetGateway (AI_ARCHITECTURE §7.2):
@@ -46,7 +47,7 @@ export async function download(
   const digest = hash.digest('hex')
   if (sha256 && digest !== sha256.toLowerCase()) {
     await rm(partial, { force: true })
-    throw new Error(`Checksum mismatch for ${url}`)
+    throw new Error(t('dialogs.download.checksumMismatch', { url }))
   }
   await rename(partial, dest)
   return { bytes: done, sha256: digest }

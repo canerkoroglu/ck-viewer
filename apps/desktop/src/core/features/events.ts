@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { HandlerModule } from '@shared/contract'
 import type { EventDTO } from '@shared/contract/events'
 import { core } from '../ctx'
@@ -80,9 +81,9 @@ export const handlers: HandlerModule = {
   'events.get': ({ id }) => getEvent(id),
   'events.rename': ({ id, title }) => {
     const row = core.sql.get<{ auto_title: string | null; title: string }>('SELECT auto_title, title FROM events WHERE id = ?', id)
-    if (!row) throw new RpcError('NOT_FOUND', 'Event not found')
-    const t = title.trim()
-    if (t) core.sql.q('UPDATE events SET title = ?, user_title = 1 WHERE id = ?').run(t, id)
+    if (!row) throw new RpcError('NOT_FOUND', t('core.events.notFound'))
+    const name = title.trim()
+    if (name) core.sql.q('UPDATE events SET title = ?, user_title = 1 WHERE id = ?').run(name, id)
     else core.sql.q('UPDATE events SET title = coalesce(auto_title, title), user_title = 0 WHERE id = ?').run(id)
     core.emit('events.changed', {})
     return getEvent(id)

@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { HandlerModule } from '@shared/contract'
 import { core } from '../ctx'
 import { setting } from '../settings'
@@ -25,7 +26,7 @@ const OPEN_UNASSIGNED = `f.person_id IS NULL AND f.assignment IN ('none','sugges
 
 function mustPerson(id: number) {
   const p = person(id)
-  if (!p) throw new RpcError('NOT_FOUND', 'person not found')
+  if (!p) throw new RpcError('NOT_FOUND', t('core.faces.personNotFound'))
   return p
 }
 
@@ -44,7 +45,7 @@ export const handlers: HandlerModule = {
     const total = stats?.models.reduce((s, m) => s + m.total, 0) ?? 0
     const encrypted = stats?.models.reduce((s, m) => s + (m.encrypted ?? 0), 0) ?? 0
     const model = activeModel()
-    const t = thresholds(model)
+    const limits = thresholds(model)
     return {
       enabled: setting('faces.enabled'),
       people: one('SELECT count(*) AS n FROM people WHERE hidden = 0'),
@@ -67,7 +68,7 @@ export const handlers: HandlerModule = {
         deferred: getState('hq.deferred') === '1'
       },
       encryption: { enabled: setting('faces.encryptVectors'), keyAvailable: !!stats?.keyAvailable, encrypted, plain: total - encrypted },
-      acceptThreshold: confidence(t.auto, model) ?? 0.8
+      acceptThreshold: confidence(limits.auto, model) ?? 0.8
     }
   },
 
@@ -89,7 +90,7 @@ export const handlers: HandlerModule = {
 
   'people.cluster'({ id }) {
     const [c] = clusters('c.id = ?', [id], 1)
-    if (!c) throw new RpcError('NOT_FOUND', 'cluster not found')
+    if (!c) throw new RpcError('NOT_FOUND', t('core.faces.groupNotFound'))
     return { cluster: c, faces: faceItems('f.cluster_id = ?', [id], 'coalesce(f.quality, 0) DESC, f.id') }
   },
 
@@ -150,7 +151,7 @@ export const handlers: HandlerModule = {
   async 'people.mergeClusters'({ ids, into }) {
     await ops.mergeClusters(ids, into)
     const [c] = clusters('c.id = ?', [into], 1)
-    if (!c) throw new RpcError('NOT_FOUND', 'group not found')
+    if (!c) throw new RpcError('NOT_FOUND', t('core.faces.groupNotFound'))
     return c
   },
 
@@ -175,7 +176,7 @@ export const handlers: HandlerModule = {
   'people.acceptAbove': ({ personId, minConfidence }) => ops.acceptAbove(personId, minConfidence),
 
   async 'people.addFace'({ photoId, x, y, w, h, personId, name }) {
-    if (!core.sql.q('SELECT 1 FROM photos WHERE id = ?').get(photoId)) throw new RpcError('NOT_FOUND', 'photo not found')
+    if (!core.sql.q('SELECT 1 FROM photos WHERE id = ?').get(photoId)) throw new RpcError('NOT_FOUND', t('core.photo.notFound'))
     const box = { x, y, w: Math.min(w, 1 - x), h: Math.min(h, 1 - y) }
     const now = Date.now()
     const id = inTx(() =>
@@ -209,7 +210,7 @@ export const handlers: HandlerModule = {
   },
 
   'people.reindex'({ sel }) {
-    if (!setting('faces.enabled')) throw new RpcError('VALIDATION', 'Face recognition is turned off')
+    if (!setting('faces.enabled')) throw new RpcError('VALIDATION', t('core.faces.disabled'))
     return { queued: reindexPhotos(resolveSelection(sel)) }
   },
 
@@ -233,7 +234,7 @@ function startHq(): void {
     })
     .catch((err: unknown) => {
       log.warn('AuraFace install failed', String(err))
-      core.emit('toast', { message: `High-accuracy face model download failed: ${err instanceof Error ? err.message : String(err)}`, kind: 'error' })
+      core.emit('toast', { message: t('core.faces.hqDownloadFailed', { error: err instanceof Error ? err.message : String(err) }), kind: 'error' })
     })
 }
 
@@ -243,7 +244,7 @@ async function convertVectors(): Promise<void> {
   converting = true
   // A single long AI call: there is no point in between where it could pause or stop.
   const job = startJob('faces_crypto', {
-    label: setting('faces.encryptVectors') ? 'Encrypting face data' : 'Decrypting face data',
+    label: t(setting('faces.encryptVectors') ? 'core.jobs.encryptingFaces' : 'core.jobs.decryptingFaces'),
     pausable: false,
     cancellable: false
   })
@@ -279,7 +280,7 @@ export function init(): void {
   registerSourceCompiler('cluster', (src) => {
     if (src.kind !== 'cluster') return {}
     const ids = core.sql.col('SELECT DISTINCT photo_id AS id FROM faces WHERE cluster_id = ?', src.id)
-    return { rule: { field: 'ids', cmp: 'in', value: ids }, label: 'Unknown person' }
+    return { rule: { field: 'ids', cmp: 'in', value: ids }, label: t('core.faces.unknownPerson') }
   })
 
   // Named faces from XMP regions (MWG / Microsoft Photo / ACDSee) seed recognition.

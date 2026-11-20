@@ -4,6 +4,7 @@ import { constants, copyFileSync, existsSync, mkdtempSync, rmSync, statSync } fr
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 
 /**
  * Read-only access to a foreign catalog (Lightroom/digiKam may have it open and locked).
@@ -21,7 +22,7 @@ export interface SourceDb {
 
 export function openSourceSnapshot(path: string): SourceDb {
   const st = statSync(path, { throwIfNoEntry: false })
-  if (!st?.isFile()) throw new RpcError('VALIDATION', 'Catalog file not found')
+  if (!st?.isFile()) throw new RpcError('VALIDATION', t('core.importers.errors.fileNotFound'))
   const dir = mkdtempSync(join(tmpdir(), 'ck-import-'))
   const copy = join(dir, basename(path))
   try {
@@ -44,10 +45,7 @@ export function openSourceSnapshot(path: string): SourceDb {
   } catch (err) {
     rmSync(dir, { recursive: true, force: true })
     if (err instanceof RpcError) throw err
-    throw new RpcError(
-      'VALIDATION',
-      `Cannot read catalog (${err instanceof Error ? err.message : String(err)}). If the other app is writing to it, close it and retry.`
-    )
+    throw new RpcError('VALIDATION', t('core.importers.errors.cannotRead', { error: err instanceof Error ? err.message : String(err) }))
   }
 }
 

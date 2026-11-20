@@ -54,9 +54,9 @@ export interface RenamePlan {
 const folderAbs = (r: ItemRow) => (r.rel_path ? join(r.root_path, r.rel_path) : r.root_path)
 
 function blockedReason(r: ItemRow): string | undefined {
-  if (r.root_status !== 'online') return 'Library folder is offline'
-  if (r.read_only) return 'Library folder is read-only'
-  if (r.file_status !== 'present') return 'File is missing'
+  if (r.root_status !== 'online') return t('core.fileops.sourceOffline')
+  if (r.read_only) return t('core.fileops.sourceReadOnly')
+  if (r.file_status !== 'present') return t('core.fileops.fileMissing')
   return undefined
 }
 

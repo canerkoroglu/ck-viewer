@@ -108,6 +108,8 @@ export const coreIntel = {
       empty: 'Provider returned an empty answer',
       noJson: 'Answer did not contain JSON',
       badJson: 'Answer contained malformed JSON',
+      badFormat: 'Answer did not match the expected format',
+      emptySearch: 'The provider returned an empty search',
       hintKey: 'check the API key',
       hintEndpoint: 'check the endpoint URL and model name',
       hintRateLimit: 'rate limited'
@@ -123,7 +125,8 @@ export const coreIntel = {
       matching: 'Matching {count, number} photos…',
       applying: 'Applying…',
       applyingCount: 'Applying… {done, number} of {total, number}',
-      creatingAlbums: 'Creating albums…'
+      creatingAlbums: 'Creating albums…',
+      done: 'Done'
     },
     /** Album folder that receives imported collections. */
     libraryFolder: 'Imported from {app}',
@@ -221,7 +224,8 @@ export const coreIntel = {
   vision: {
     jobs: {
       describe: 'Describing photos on this computer',
-      ocr: 'Recognizing text'
+      ocr: 'Recognizing text',
+      ocrTask: 'Recognizing text in photos'
     },
     result: {
       failed: '{count, plural, one {# photo} other {# photos}} could not be processed: {error}'

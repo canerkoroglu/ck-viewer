@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { core } from '../ctx'
 import { log } from '../../node/log'
-import { chunks, qs } from '../util'
+import { chunks, countryNameOf, qs } from '../util'
 import type { PlaceDTO } from '@shared/contract/geo'
 import { Geocoder, type Place } from './geonames'
 
@@ -55,7 +55,7 @@ export const placeDto = (p: Place): PlaceDTO => ({
   id: p.id,
   name: p.name,
   admin1: p.admin1,
-  country: p.country,
+  country: countryNameOf(p.cc) ?? p.country,
   cc: p.cc,
   lat: p.lat,
   lon: p.lon,

@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { ExportInfoDTO, ExportOptions, ExportResultDTO } from '@shared/contract/fileops'
 import { core } from '../ctx'
 import { decodeInput, locateMany, type PhotoLocator } from '../photos'
@@ -60,11 +61,11 @@ function catalogFields(ids: number[]): { meta: Map<number, MetaRow>; tags: Map<n
          WHERE pt.status = 'accepted' AND t.exportable = 1 AND t.kind <> 'category' AND pt.photo_id IN (${qs(c.length)})`
       )
       .all(...c)
-    for (const t of tr) {
-      let e = tags.get(t.photo_id)
-      if (!e) tags.set(t.photo_id, (e = { keywords: [], hierarchical: [] }))
-      e.keywords.push(t.name)
-      if (t.path.includes('|')) e.hierarchical.push(t.path)
+    for (const row of tr) {
+      let e = tags.get(row.photo_id)
+      if (!e) tags.set(row.photo_id, (e = { keywords: [], hierarchical: [] }))
+      e.keywords.push(row.name)
+      if (row.path.includes('|')) e.hierarchical.push(row.path)
     }
   }
   return { meta, tags }
@@ -77,14 +78,14 @@ export function cancelExport(): void {
 }
 
 export async function runExport(ids: number[], destToken: string, opts: ExportOptions): Promise<ExportResultDTO> {
-  if (running) throw new RpcError('CONFLICT', 'An export is already running')
+  if (running) throw new RpcError('CONFLICT', t('core.fileops.exportRunning'))
   const dest = await core.main.call<string | null>('main.resolvePathToken', { token: destToken })
-  if (!dest) throw new RpcError('PERMISSION', 'The folder selection expired; choose the destination again')
+  if (!dest) throw new RpcError('PERMISSION', t('core.fileops.exportFolderExpired'))
   mkdirSync(dest, { recursive: true })
-  if (!statSync(dest).isDirectory()) throw new RpcError('VALIDATION', 'Destination is not a folder')
+  if (!statSync(dest).isDirectory()) throw new RpcError('VALIDATION', t('core.fileops.exportNotFolder'))
   const parts = parseTemplate(opts.template)
   running = true
-  const job = startJob('export', { label: 'Preparing export…' })
+  const job = startJob('export', { label: t('core.jobs.preparingExport') })
   const out: ExportResultDTO = { done: 0, failed: 0, skipped: 0, bytes: 0, dest, cancelled: false, errors: [] }
   try {
     const locs = locateMany(ids)
@@ -112,13 +113,13 @@ export async function runExport(ids: number[], destToken: string, opts: ExportOp
         }),
         ext: outExt,
         sidecars: withSidecar && l.sidecar ? [{ key: l.photoId, from: `\u0000.${splitName(l.sidecar).ext || 'xmp'}` }] : [],
-        blocked: l.rootStatus !== 'online' ? 'Library folder is offline' : l.fileStatus !== 'present' ? 'File is missing' : undefined
+        blocked: l.rootStatus !== 'online' ? t('core.fileops.sourceOffline') : l.fileStatus !== 'present' ? t('core.fileops.fileMissing') : undefined
       }
     })
     const plan = planNames(inputs, () => readdirSync(dest), { onConflict: opts.onConflict })
     const byId = new Map<number, PhotoLocator>(locs.map((l) => [l.photoId, l]))
     const total = plan.length
-    const label = `Exporting ${total} ${total === 1 ? 'photo' : 'photos'}`
+    const label = t('core.jobs.exporting', { count: total })
     const started = Date.now()
     const progress = () => {
       const n = out.done + out.failed + out.skipped
@@ -145,11 +146,11 @@ export async function runExport(ids: number[], destToken: string, opts: ExportOp
           continue
         }
         const m = meta.get(l.photoId)
-        const t = tags.get(l.photoId)
+        const kw = tags.get(l.photoId)
         const catalog: CatalogFields | null =
           opts.metadata === 'none' || !m
             ? null
-            : { rating: m.rating, label: m.color_label, title: m.title, caption: m.caption, keywords: t?.keywords ?? [], hierarchical: t?.hierarchical ?? [] }
+            : { rating: m.rating, label: m.color_label, title: m.title, caption: m.caption, keywords: kw?.keywords ?? [], hierarchical: kw?.hierarchical ?? [] }
         const params: ExportFileParams = {
           input: decodeInput(l),
           sidecar: l.sidecar,

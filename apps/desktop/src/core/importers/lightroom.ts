@@ -2,6 +2,7 @@ import { inflateSync } from 'node:zlib'
 import type { Database as DB } from 'better-sqlite3'
 import { z } from 'zod'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { columnsOf, hasTable } from './open'
 import {
   cleanText,
@@ -43,7 +44,7 @@ const REQUIRED = ['Adobe_images', 'AgLibraryFile', 'AgLibraryFolder', 'AgLibrary
 const col = (cols: Set<string>, alias: string, name: string, as = name) => (cols.has(name) ? `${alias}.${name} AS ${as}` : `NULL AS ${as}`)
 
 export function readLightroom(db: DB, path: string): SourceCatalog {
-  for (const t of REQUIRED) if (!hasTable(db, t)) throw new RpcError('VALIDATION', 'Not a Lightroom Classic catalog (.lrcat)')
+  for (const table of REQUIRED) if (!hasTable(db, table)) throw new RpcError('VALIDATION', t('core.importers.errors.notLightroom'))
   const notes: string[] = []
   const ic = columnsOf(db, 'Adobe_images')
   const rows = db
@@ -88,7 +89,7 @@ export function readLightroom(db: DB, path: string): SourceCatalog {
       faces: []
     })
   }
-  if (virtualCopies) notes.push(`${virtualCopies} virtual ${virtualCopies === 1 ? 'copy' : 'copies'} skipped (they share their master's file).`)
+  if (virtualCopies) notes.push(t('core.importers.notes.virtualCopies', { count: virtualCopies }))
 
   readText(db, images)
   const keywords = readKeywords(db, images)
@@ -248,7 +249,7 @@ function readCollections(db: DB, images: Map<number, SourceImage>, notes: string
     const kind = r.creationId === 'com.adobe.ag.library.collection' ? 'album' : r.creationId === 'com.adobe.ag.library.group' ? 'folder' : null
     if (r.creationId === 'com.adobe.ag.library.smart_collection') smart++
     if (!kind) continue
-    out.set(r.id, { id: r.id, parent: r.parent, name: cleanText(r.name) ?? 'Untitled', kind, images: [] })
+    out.set(r.id, { id: r.id, parent: r.parent, name: cleanText(r.name) ?? t('core.importers.untitled'), kind, images: [] })
   }
   for (const c of out.values()) if (c.parent !== null && out.get(c.parent)?.kind !== 'folder') c.parent = null
   if (hasTable(db, 'AgLibraryCollectionImage')) {
@@ -261,6 +262,6 @@ function readCollections(db: DB, images: Map<number, SourceImage>, notes: string
       if (c?.kind === 'album' && images.has(r.image)) c.images.push(r.image)
     }
   }
-  if (smart) notes.push(`${smart} smart ${smart === 1 ? 'collection' : 'collections'} skipped (rules are Lightroom-specific; recreate them as smart albums).`)
+  if (smart) notes.push(t('core.importers.notes.smartCollections', { count: smart }))
   return [...out.values()]
 }

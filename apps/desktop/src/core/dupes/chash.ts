@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { enqueue, registerTask } from '../scheduler'
 import { locateMany } from '../photos'
@@ -18,7 +19,9 @@ const SIZE_MATE_SCOPE = `EXISTS (SELECT 1 FROM files f JOIN files f2 ON f2.size 
 registerTask({
   name: 'chash',
   version: CHASH_VERSION,
-  label: 'Hashing files for duplicates',
+  get label() {
+    return t('core.jobs.hashingDuplicates')
+  },
   resource: 'io',
   priority: 70,
   batch: 8,

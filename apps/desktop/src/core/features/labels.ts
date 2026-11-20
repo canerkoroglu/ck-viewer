@@ -1,6 +1,7 @@
 import type { HandlerModule } from '@shared/contract'
 import type { CustomLabelDTO } from '@shared/contract/metadata'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { registerSourceCompiler, resolveSelection } from '../query'
 import { notifyChanged } from '../tasks/media-tasks'
@@ -9,7 +10,7 @@ import { fold } from '../util'
 
 /** Custom labels (RATE-05): user-defined, catalog-only labels — CRUD, (un)assignment with undo, `label` source. */
 
-const plural = (n: number) => (n === 1 ? '1 photo' : `${n} photos`)
+const plural = (count: number) => t('common.photos', { count })
 
 function list(): CustomLabelDTO[] {
   return core.sql.all<CustomLabelDTO>(
@@ -20,13 +21,13 @@ function list(): CustomLabelDTO[] {
 
 function byId(id: number): CustomLabelDTO {
   const l = list().find((x) => x.id === id)
-  if (!l) throw new RpcError('NOT_FOUND', 'Label not found')
+  if (!l) throw new RpcError('NOT_FOUND', t('core.labels.notFound'))
   return l
 }
 
 function assertFree(name: string, except?: number): void {
   const other = core.sql.val('SELECT id FROM custom_labels WHERE name_fold = ? AND id IS NOT ?', fold(name), except ?? null)
-  if (other !== undefined) throw new RpcError('CONFLICT', `A label named “${name}” already exists`)
+  if (other !== undefined) throw new RpcError('CONFLICT', t('core.labels.exists', { name }))
 }
 
 function changed(photoIds: number[]): void {
@@ -67,7 +68,7 @@ export const handlers: HandlerModule = {
     const label = byId(id)
     const ids = apply(id, resolveSelection(sel), on)
     pushUndo({
-      label: `${on ? 'Label' : 'Unlabel'} ${plural(ids.length)}`,
+      label: t(on ? 'core.labels.assignUndo' : 'core.labels.unassignUndo', { photos: plural(ids.length) }),
       undo: () => changed(apply(id, ids, !on)),
       redo: () => changed(apply(id, ids, on))
     })
@@ -75,7 +76,7 @@ export const handlers: HandlerModule = {
     return {
       count: ids.length,
       undoable: true,
-      label: on ? `Labeled ${plural(ids.length)} “${label.name}”` : `Removed “${label.name}” from ${plural(ids.length)}`
+      label: t(on ? 'core.labels.assigned' : 'core.labels.unassigned', { photos: plural(ids.length), name: label.name })
     }
   },
   'labels.ofPhoto': ({ id }) => core.sql.col('SELECT label_id FROM photo_custom_labels WHERE photo_id = ? ORDER BY label_id', id)

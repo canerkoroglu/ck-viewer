@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { CacheLocationInfo, CrashReportsInfo } from '@shared/native'
 import { CACHE_FOLDER_NAME, clearOldCache, defaultCacheDir, readBootPrefs, resolveCacheDir, writeBootPrefs, type LoadedBootPrefs } from './boot-prefs'
 import { log } from '../node/log'
+import { t } from '@shared/i18n'
 
 /**
  * Launch-time device state (main only): local crash reports (SYS-01) and the cache location (SYS-04). Both are read from
@@ -50,8 +51,8 @@ export function cacheLocation(): CacheLocationInfo {
 
 export async function chooseCacheLocation(win: BrowserWindow | undefined): Promise<CacheLocationInfo | null> {
   const opts = {
-    title: 'Choose a folder for the cache',
-    message: `A “${CACHE_FOLDER_NAME}” folder is created inside the folder you choose.`,
+    title: t('dialogs.cache.chooseTitle'),
+    message: t('dialogs.cache.chooseMessage', { folder: CACHE_FOLDER_NAME }),
     properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[]
   }
   const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)

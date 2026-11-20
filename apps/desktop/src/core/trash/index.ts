@@ -3,6 +3,7 @@ import { mkdir, rename, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { PutBackDTO, TrashItemDTO } from '@shared/contract'
 import type { ColorLabel, MediaType } from '@shared/types'
 import { core } from '../ctx'
@@ -122,13 +123,13 @@ export function recordTrashed(locs: PhotoLocator[], batchId: number, now: number
       created.push({ trashId: id, photoId: l.photoId })
     }
   })
-  const t = thumbs()
-  const pick = t.q<TrashThumbRow>(
+  const thumbDb = thumbs()
+  const pick = thumbDb.q<TrashThumbRow>(
     `SELECT mime, data FROM thumbnails WHERE photo_id = ?
      ORDER BY CASE tier WHEN ${THUMB_TIERS.MEDIUM} THEN 0 WHEN ${THUMB_TIERS.SMALL} THEN 1 WHEN ${THUMB_TIERS.EXIF} THEN 2 ELSE 3 END LIMIT 1`
   )
-  const put = t.q('INSERT OR REPLACE INTO trash_thumbs(trash_id, mime, data, created_at) VALUES (?,?,?,?)')
-  t.tx(() => {
+  const put = thumbDb.q('INSERT OR REPLACE INTO trash_thumbs(trash_id, mime, data, created_at) VALUES (?,?,?,?)')
+  thumbDb.tx(() => {
     for (const c of created) {
       const row = pick.get(c.photoId)
       if (row) put.run(c.trashId, row.mime, row.data, now)
@@ -139,7 +140,7 @@ export function recordTrashed(locs: PhotoLocator[], batchId: number, now: number
 
 function item(id: number): ItemRow {
   const r = core.sql.get<ItemRow>('SELECT * FROM trash_items WHERE id = ?', id)
-  if (!r) throw new RpcError('NOT_FOUND', 'Item is no longer in Recently Deleted')
+  if (!r) throw new RpcError('NOT_FOUND', t('core.trash.gone'))
   return r
 }
 
@@ -161,9 +162,9 @@ export function listTrash(limit: number): { items: TrashItemDTO[]; total: number
     limit
   )
   const withThumb = new Set<number>()
-  const t = thumbs()
+  const thumbDb = thumbs()
   for (const c of chunks(rows.map((r) => r.id))) {
-    for (const trashId of t.db
+    for (const trashId of thumbDb.db
       .prepare<unknown[], number>(`SELECT trash_id FROM trash_thumbs WHERE trash_id IN (${qs(c.length)})`)
       .pluck()
       .all(...c))
@@ -201,8 +202,8 @@ export function trashThumb(id: number): string | null {
 }
 
 function dropThumbs(ids: number[]): void {
-  const t = thumbs()
-  for (const c of chunks(ids)) t.db.prepare(`DELETE FROM trash_thumbs WHERE trash_id IN (${qs(c.length)})`).run(...c)
+  const thumbDb = thumbs()
+  for (const c of chunks(ids)) thumbDb.db.prepare(`DELETE FROM trash_thumbs WHERE trash_id IN (${qs(c.length)})`).run(...c)
 }
 
 export function forgetTrash(ids: number[]): number {
@@ -266,7 +267,7 @@ export function photoAt(rootId: number, relDir: string, name: string): number | 
 /** Put Back: Trash → original folder (or "name 2.ext" with keepBoth), rescan, re-apply catalog edits. */
 export async function putBack(id: number, onConflict: 'ask' | 'keepBoth'): Promise<PutBackDTO> {
   const r = item(id)
-  if (r.status !== 'trashed') throw new RpcError('CONFLICT', 'Already put back')
+  if (r.status !== 'trashed') throw new RpcError('CONFLICT', t('core.trash.alreadyPutBack'))
   const dirs = trashDirsFor(r.original_path, homedir(), UID)
   const found: TrashLookup = await findInTrash(dirs, r.name, r.size, r.trashed_at)
   let dest = r.original_path

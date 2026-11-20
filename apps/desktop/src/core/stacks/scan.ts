@@ -1,5 +1,6 @@
 import { inflateSync } from 'node:zlib'
 import { setImmediate as nextTick } from 'node:timers/promises'
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { setting } from '../settings'
 import { JobCancelled, startJob, type JobHandle } from '../scheduler'
@@ -218,7 +219,7 @@ function signature(): string {
 async function runPass(showJob: boolean): Promise<void> {
   const t0 = Date.now()
   // Quiet passes (after small edits) are not shown and run straight through; shown passes can be paused/cancelled.
-  const job: JobHandle | null = showJob ? startJob(JOB, { label: 'Finding stacks', total: 3 }) : null
+  const job: JobHandle | null = showJob ? startJob(JOB, { label: t('core.jobs.findingStacks'), total: 3 }) : null
   const step = async (done: number) => {
     job?.update({ done })
     await job?.checkpoint()

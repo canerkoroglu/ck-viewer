@@ -1,12 +1,13 @@
+import { getLocale } from '@shared/i18n'
 import type { EventDTO } from '@shared/contract/events'
 
 /** Pure formatting / grouping of events (shared by the sidebar section, the Events view and memories). */
 
-const fmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const DAY_SHIFT = 4 * 3600_000
 
-/** "10 – 13 May 2025" in the user's locale (taken_local is wall clock stored as UTC; nights belong to the evening before). */
+/** "10–13 May 2025" in the UI language (taken_local is wall clock stored as UTC; nights belong to the evening before). */
 export function eventDates(e: Pick<EventDTO, 'start' | 'end'>): string {
+  const fmt = new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
   const a = new Date(e.start - DAY_SHIFT)
   const b = new Date(e.end - DAY_SHIFT)
   return a.toISOString().slice(0, 10) === b.toISOString().slice(0, 10) ? fmt.format(a) : fmt.formatRange(a, b)

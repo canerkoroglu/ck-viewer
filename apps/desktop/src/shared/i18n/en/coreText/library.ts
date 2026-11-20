@@ -22,9 +22,14 @@ export const coreLibrary = {
     exporting: 'Exporting {count, plural, one {# photo} other {# photos}}'
   },
   catalog: {
-    schemaNewer: 'Catalog schema v{current} is newer than this app (v{latest}). Use a newer version.'
+    schemaNewer: 'Catalog schema v{current} is newer than this app (v{latest}). Use a newer version.',
+    sourceUnavailable: 'Source {kind} not available',
+    queryExpired: 'This view expired; open it again',
+    unknownSetting: 'Unknown setting {key}',
+    invalidSetting: 'Invalid value for {key}'
   },
   library: {
+    rootNotFound: 'Library folder not found',
     rootOffline: 'Library folder is not connected',
     folderOffline: 'Library folder is offline',
     folderReadOnly: 'Library folder is read-only',
@@ -38,6 +43,8 @@ export const coreLibrary = {
     containsRoot: 'Contains library folder {path}; remove it first or choose another folder'
   },
   photo: {
+    notFound: 'Photo not found',
+    idNotFound: 'Photo {id} not found',
     catalogCopy: 'Catalog copy',
     rateUndo: 'Rate {photos} {rating}★',
     rated: 'Rated {photos} {stars}',
@@ -65,6 +72,24 @@ export const coreLibrary = {
       caption: 'caption',
       creator: 'creator',
       copyright: 'copyright'
+    },
+    /** Color label names inside result labels (“Labeled 3 photos red”). */
+    colors: {
+      red: 'red',
+      yellow: 'yellow',
+      green: 'green',
+      blue: 'blue',
+      purple: 'purple'
+    },
+    /** Event details (“Shows”) edits. */
+    eventDetails: {
+      editUndo: 'Edit event details of {photos}',
+      updated: 'Updated event details of {photos}',
+      unchanged: 'Event details unchanged',
+      noEvent: 'The photo belongs to no event',
+      nothingToCopy: 'The photo has no event details to copy',
+      applyUndo: 'Apply event details to {photos}',
+      applied: 'Applied event details to {photos} of the event'
     }
   },
   labels: {
@@ -170,7 +195,8 @@ export const coreLibrary = {
     editUndo: 'Edit smart album “{name}”',
     duplicateUndo: 'Duplicate “{name}”',
     deleteUndo: 'Delete smart album “{name}”',
-    deleted: 'Deleted smart album “{name}”'
+    deleted: 'Deleted smart album “{name}”',
+    copyName: '{name} copy'
   },
   dates: {
     adjustUndo: 'Adjust date of {photos}',
@@ -186,6 +212,8 @@ export const coreLibrary = {
     disabled: 'Face recognition is turned off',
     hqDownloadFailed: 'High-accuracy face model download failed: {error}',
     unknownPerson: 'Unknown person',
+    personNotFound: 'Person not found',
+    groupNotFound: 'Group not found',
     personFallback: 'person',
     moveUndo: 'Move faces',
     newPersonUndo: 'New person “{name}”',
@@ -243,6 +271,7 @@ export const coreLibrary = {
     exportRunning: 'An export is already running',
     exportFolderExpired: 'The folder selection expired; choose the destination again',
     exportNotFolder: 'Destination is not a folder',
+    notAFolder: 'Not a folder',
     backupFolderExpired: 'The folder selection expired; choose the folder again',
     backupCantWrite: "CK Viewer can''t write to {path}",
     backupRunning: 'A backup is already running',
@@ -253,6 +282,7 @@ export const coreLibrary = {
     backupFileExpired: 'The file selection expired; choose the backup again',
     chooseBackupFile: 'Choose a catalog backup file (.sqlite)',
     notBackup: 'not a CK Viewer catalog backup ({error})',
+    notBackupNoVersion: 'not a CK Viewer catalog backup (no schema version)',
     integrityFailed: 'backup failed integrity check ({result})',
     notCatalog: 'not a CK Viewer catalog',
     backupNewer: 'backup schema v{version} is newer than this app (v{latest})',
@@ -269,20 +299,23 @@ export const coreLibrary = {
     folderNotCatalogued: 'The folder of that file could not be catalogued',
     notMissing: 'The original of this photo is not missing',
     unsupported: 'Not a supported photo or video file',
-    requestExpired: 'This request expired; choose the file again'
+    requestExpired: 'This request expired; choose the file again',
+    notAFile: 'Not a file'
   },
   models: {
     names: {
       yunet: 'YuNet face detector',
       sface: 'SFace (fast)',
       auraface: 'AuraFace v1 (high accuracy)',
-      siglip2: 'SigLIP 2 base (semantic search)'
+      siglip2: 'SigLIP 2 base (semantic search)',
+      florence2: 'Florence-2 base (captions & text recognition)'
     },
     descriptions: {
       yunet: 'Fast face detector with 5 landmarks (OpenCV Zoo). Bundled.',
       sface: '128-d face embeddings (OpenCV Zoo). Bundled; gives clusters within minutes.',
       auraface: '512-d ArcFace-compatible embeddings (fal AuraFace, IResNet100). Re-embeds faces in the background for better recognition.',
-      siglip2: 'Multilingual image–text embeddings for natural-language search, find similar, and near-duplicates (int8).'
+      siglip2: 'Multilingual image–text embeddings for natural-language search, find similar, and near-duplicates (int8).',
+      florence2: 'Describes photos and reads the text in them, on this computer (Microsoft Florence-2 base, 0.23 B parameters).'
     },
     installFirst: 'Install {name} first',
     onlyInstalled: '{name} is the only installed model for this task',
@@ -302,18 +335,21 @@ export const coreLibrary = {
   },
   events: {
     notFound: 'Event not found',
-    /** Day ranges: "24 Dec 2023", "10–16 May 2025", "28 Apr – 3 May 2025", "30 Dec 2023 – 2 Jan 2024". */
+    /**
+     * Day ranges: "24 Dec 2023", "10–16 May 2025", "28 Apr – 3 May 2025", "30 Dec 2023 – 2 Jan 2024". `month`/`endMonth`
+     * are dates: the skeleton picks the month name width (`::MMM` short, `::MMMM` long).
+     */
     days: {
-      single: '{day} {month} {year}',
-      sameMonth: '{day}–{endDay} {month} {year}',
-      sameYear: '{day} {month} – {endDay} {endMonth} {year}',
-      span: '{day} {month} {year} – {endDay} {endMonth} {endYear}'
+      single: '{day} {month, date, ::MMM} {year}',
+      sameMonth: '{day}–{endDay} {month, date, ::MMM} {year}',
+      sameYear: '{day} {month, date, ::MMM} – {endDay} {endMonth, date, ::MMM} {year}',
+      span: '{day} {month, date, ::MMM} {year} – {endDay} {endMonth, date, ::MMM} {endYear}'
     },
     /** Month ranges: "May 2025", "Apr–May 2025", "Dec 2023 – Jan 2024". */
     months: {
-      single: '{month} {year}',
-      sameYear: '{month}–{endMonth} {year}',
-      span: '{month} {year} – {endMonth} {endYear}'
+      single: '{month, date, ::MMM} {year}',
+      sameYear: '{month, date, ::MMM}–{endMonth, date, ::MMM} {year}',
+      span: '{month, date, ::MMM} {year} – {endMonth, date, ::MMM} {endYear}'
     },
     /** Name lists: "A", "A & B", "A, B & C". */
     names: {

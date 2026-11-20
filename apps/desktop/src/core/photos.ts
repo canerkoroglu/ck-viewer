@@ -3,6 +3,7 @@ import { core } from './ctx'
 import type { DecodeInput, RgbImage } from '../media/decode'
 import type { MediaType } from '@shared/types'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { chunks, qs } from './util'
 
 export interface PhotoLocator {
@@ -85,9 +86,9 @@ export function locateMany(ids: number[]): PhotoLocator[] {
 /** Locator that must be readable now (root online, file present). */
 export function locateOnline(photoId: number): PhotoLocator {
   const l = locate(photoId)
-  if (!l) throw new RpcError('NOT_FOUND', `photo ${photoId} not found`)
-  if (l.rootStatus !== 'online') throw new RpcError('OFFLINE_ROOT', 'Library folder is not connected')
-  if (l.fileStatus !== 'present') throw new RpcError('NOT_FOUND', 'File is missing')
+  if (!l) throw new RpcError('NOT_FOUND', t('core.photo.idNotFound', { id: photoId }))
+  if (l.rootStatus !== 'online') throw new RpcError('OFFLINE_ROOT', t('core.library.rootOffline'))
+  if (l.fileStatus !== 'present') throw new RpcError('NOT_FOUND', t('core.library.fileMissing'))
   return l
 }
 

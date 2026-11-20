@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { decodeInput, locateMany } from '../photos'
 import { setting } from '../settings'
@@ -65,7 +66,7 @@ const DRAG_KEEP_MS = 15 * 60_000
  */
 export async function dragCopies({ ids }: { ids: number[] }): Promise<string[]> {
   if (ids.length > DRAG_MAX) {
-    core.emit('toast', { message: `Resized drag works with up to ${DRAG_MAX} photos — use Export for more`, kind: 'error' })
+    core.emit('toast', { message: t('core.assets.dragLimit', { count: DRAG_MAX }), kind: 'error' })
     return []
   }
   const order = new Map(ids.map((id, i) => [id, i]))
@@ -73,7 +74,7 @@ export async function dragCopies({ ids }: { ids: number[] }): Promise<string[]> 
     .filter((l) => l.rootStatus === 'online' && l.fileStatus === 'present' && l.mt !== 'video')
     .sort((a, b) => order.get(a.photoId)! - order.get(b.photoId)!)
   if (!locs.length) {
-    core.emit('toast', { message: 'Nothing to drag: videos and offline photos have no resized copy', kind: 'info' })
+    core.emit('toast', { message: t('core.assets.nothingToDrag'), kind: 'info' })
     return []
   }
   mkdirSync(DRAG_DIR, { recursive: true })
@@ -96,7 +97,7 @@ export async function dragCopies({ ids }: { ids: number[] }): Promise<string[]> 
     return { l, out: join(dir, name) }
   })
   const total = plan.length
-  if (total > 1) core.emit('toast', { message: `Preparing ${total} resized copies (${opts.longEdge} px) — keep holding…`, kind: 'info' })
+  if (total > 1) core.emit('toast', { message: t('core.assets.preparingDrag', { count: total, px: opts.longEdge }), kind: 'info' })
   let done = 0
   core.emit('drag.progress', { done, total })
   const out: (string | null)[] = plan.map(() => null)

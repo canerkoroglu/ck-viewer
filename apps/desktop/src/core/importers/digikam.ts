@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Database as DB } from 'better-sqlite3'
 import type { ColorLabel } from '@shared/types'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import { columnsOf, hasTable } from './open'
 import { cleanText, joinSource, wallClock, type SourceCatalog, type SourceImage, type SourceKeyword } from './model'
 
@@ -70,8 +71,9 @@ interface ImageRow {
 }
 
 export function readDigikam(db: DB, path: string, mounts?: string[]): SourceCatalog {
-  for (const t of ['AlbumRoots', 'Albums', 'Images', 'Tags']) if (!hasTable(db, t)) throw new RpcError('VALIDATION', 'Not a digiKam database (digikam4.db)')
-  const notes = ['digiKam albums are folders on disk, so they are not recreated as albums; tags, ratings, labels and faces are imported.']
+  for (const table of ['AlbumRoots', 'Albums', 'Images', 'Tags'])
+    if (!hasTable(db, table)) throw new RpcError('VALIDATION', t('core.importers.errors.notDigikam'))
+  const notes = [t('core.importers.notes.digikamAlbums')]
   const roots = new Map<number, string>()
   for (const r of db
     .prepare<unknown[], { id: number; identifier: string | null; specificPath: string | null }>(`SELECT id, identifier, specificPath FROM AlbumRoots`)

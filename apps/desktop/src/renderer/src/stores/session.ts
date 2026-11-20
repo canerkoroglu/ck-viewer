@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { catalogKeys, t, translations, type MessageKey } from '@shared/i18n'
 import { RuleNodeSchema, SORT_KEYS, SourceSchema, type RuleNode, type Source } from '@shared/query'
 import { VIEW_MEMORY_CAP, ViewPrefsSchema, type ViewPrefs } from '@shared/contract/settings'
 
@@ -78,6 +79,26 @@ export interface SessionInput {
 const ALL: Source = { kind: 'builtin', key: 'all' }
 const PlainParams = z.record(z.string(), z.unknown())
 
+/** Views whose label names user content (folder, album, person, stack…), never relabeled from the catalog. */
+const CONTENT_LABEL_VIEWS: Partial<Record<ViewKey, true>> = { browse: true, person: true, cull: true, culling: true, stack: true }
+let catalogText: Map<string, MessageKey> | null = null
+
+/**
+ * Label to show for a restored navigation entry. Built-in places (All Photos, Map, Events, Settings…) were saved as
+ * catalog text in the language of that session; they are shown in the current language. Labels of user content are
+ * kept as saved (only built-in sources and views whose label is not content are looked up).
+ */
+export function localizedNavLabel(nav: { view: ViewKey; source: Source; label: string }): string {
+  if (CONTENT_LABEL_VIEWS[nav.view] && !(nav.view === 'browse' && nav.source.kind === 'builtin')) return nav.label
+  if (!catalogText) {
+    catalogText = new Map()
+    for (const key of catalogKeys() as MessageKey[])
+      for (const text of translations(key)) if (!text.includes('{') && !catalogText.has(text)) catalogText.set(text, key)
+  }
+  const key = catalogText.get(nav.label)
+  return key ? t(key) : nav.label
+}
+
 /** JSON-safe copy of navigation params (non-serialisable params are dropped rather than breaking the save). */
 function plainParams(p: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
   if (!p) return undefined
@@ -98,7 +119,7 @@ export function serializeSession(s: SessionInput, now = Date.now()): SessionSnap
   return {
     v: 1,
     nav: bigIds
-      ? { view: 'browse', source: ALL, label: 'All Photos' }
+      ? { view: 'browse', source: ALL, label: t('shell.sidebar.builtin.all') }
       : { view: s.nav.view, source: s.nav.source, label: s.nav.label.slice(0, 500), params: plainParams(s.nav.params) },
     layout: s.layout,
     sort: s.sort,

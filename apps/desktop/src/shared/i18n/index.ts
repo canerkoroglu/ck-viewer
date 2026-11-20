@@ -1,5 +1,6 @@
 import { IntlMessageFormat } from 'intl-messageformat'
 import { en } from './en'
+import { tr } from './tr'
 
 /**
  * Localization (SYS-06). Every user-visible string lives in a message catalog (`./en/*.ts`, one module per
@@ -21,9 +22,14 @@ type DeepPartial<T> = { readonly [K in keyof T]?: T[K] extends string ? string :
 export type Messages = typeof en
 export type MessageKey = Leaves<Messages>
 export type MessageValues = Record<string, string | number | boolean | Date | null | undefined>
+/**
+ * Shape of a translated namespace, e.g. `export const shell = { … } as const satisfies Translation<'shell'>`: same keys
+ * as English, any subset (missing keys fall back to English).
+ */
+export type Translation<NS extends keyof Messages> = DeepPartial<Messages[NS]>
 
-/** Locales with a catalog, in display order. English is complete by construction. */
-const CATALOGS: Record<string, DeepPartial<Messages>> = { en }
+/** Locales with a catalog, in display order. English is complete by construction; Turkish falls back per key. */
+const CATALOGS: Record<string, DeepPartial<Messages>> = { en, tr }
 export const LOCALES = Object.keys(CATALOGS)
 export const FALLBACK_LOCALE = 'en'
 
@@ -86,6 +92,11 @@ export function t(key: MessageKey, values?: MessageValues): string {
 export function tRich<T>(key: MessageKey, values: Record<string, T | string | number | ((chunks: (T | string)[]) => T)>): (T | string)[] {
   const out = formatter(key)?.format<T>(values) ?? key
   return Array.isArray(out) ? out : [out as T | string]
+}
+
+/** A plain message's text in every catalog (English where a locale lacks it): recognizes labels saved under another language. */
+export function translations(key: MessageKey): string[] {
+  return [...new Set(LOCALES.map((l) => lookup(CATALOGS[l], key) ?? lookup(en, key) ?? key))]
 }
 
 /** Every key of the English catalog (tests: each pattern parses, other catalogs only use known keys). */

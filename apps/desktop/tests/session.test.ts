@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Source } from '@shared/query'
 import type { ViewPrefs } from '@shared/contract/settings'
+import { setLocale } from '@shared/i18n'
 import {
+  localizedNavLabel,
   parseSession,
   prefsFor,
   rememberPrefs,
@@ -133,5 +135,19 @@ describe('per-source view memory', () => {
     expect(samePrefs(prefs({ sort: { key: 'taken', dir: 'asc' } }), prefs({ sort: { key: 'taken', dir: 'desc' } }))).toBe(false)
     expect(samePrefs(prefs({ sort: null }), prefs({ sort: { key: 'taken', dir: 'desc' } }))).toBe(false)
     expect(samePrefs(prefs({ layout: 'list' }), prefs())).toBe(false)
+  })
+})
+
+describe('restored labels', () => {
+  it('shows built-in places in the current language and keeps user content labels', () => {
+    setLocale('tr')
+    try {
+      expect(localizedNavLabel({ view: 'browse', source: { kind: 'builtin', key: 'all' }, label: 'All Photos' })).toBe('Tüm Fotoğraflar')
+      expect(localizedNavLabel({ view: 'map', source: { kind: 'builtin', key: 'all' }, label: 'Map' })).toBe('Harita')
+      expect(localizedNavLabel({ view: 'browse', source: { kind: 'folder', id: 7, recursive: true }, label: 'Favorites' })).toBe('Favorites')
+    } finally {
+      setLocale('en')
+    }
+    expect(localizedNavLabel({ view: 'browse', source: { kind: 'builtin', key: 'all' }, label: 'Tüm Fotoğraflar' })).toBe('All Photos')
   })
 })

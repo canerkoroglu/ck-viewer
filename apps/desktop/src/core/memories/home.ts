@@ -1,6 +1,7 @@
 import type { EventDTO } from '@shared/contract/events'
 import type { ImportSessionDTO, MemoriesHomeDTO, MemoryCardDTO, PhotoPointDTO } from '@shared/contract/memories'
 import { and, type RuleNode } from '@shared/query'
+import { getLocale, t } from '@shared/i18n'
 import { core } from '../ctx'
 import { candidateYears, lastYearWindow, monthWindow, onThisDayWindow, parseDay, type Ymd } from './dates'
 import { pickCovers, rankPeople, type CoverCandidate, type PersonActivity } from './rank'
@@ -47,8 +48,6 @@ const rangeRule = ([a, b]: [number, number]): RuleNode => and({ field: 'taken', 
 
 const ALL = { kind: 'builtin', key: 'all' } as const
 
-const MONTH_FMT = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
-
 function onThisDay(today: Ymd, years: number[]): { cards: MemoryCardDTO[]; all: MemoryCardDTO | null } {
   const cards: MemoryCardDTO[] = []
   const pool: CoverCandidate[] = []
@@ -63,14 +62,14 @@ function onThisDay(today: Ymd, years: number[]): { cards: MemoryCardDTO[]; all: 
     cards.push({
       key: `otd:${y}`,
       kind: 'on_this_day',
-      title: ago === 1 ? '1 year ago' : `${ago} years ago`,
+      title: t('core.memories.yearsAgo', { count: ago }),
       start: w[0],
       end: w[1],
       count: n,
       covers: pickCovers(cands),
       source: ALL,
       rules: rangeRule(w),
-      label: `On this day · ${y}`,
+      label: t('core.memories.onThisDayYear', { year: String(y) }),
       yearsAgo: ago
     })
   }
@@ -78,14 +77,14 @@ function onThisDay(today: Ymd, years: number[]): { cards: MemoryCardDTO[]; all: 
   const all: MemoryCardDTO = {
     key: 'otd:all',
     kind: 'on_this_day',
-    title: 'On this day',
+    title: t('core.memories.onThisDay'),
     start: cards[cards.length - 1].start,
     end: cards[0].end,
     count: cards.reduce((s, c) => s + c.count, 0),
     covers: pickCovers(pool),
     source: ALL,
     rules: cards.length === 1 ? cards[0].rules : { op: 'or', rules: cards.map((c) => c.rules!) },
-    label: 'On this day'
+    label: t('core.memories.onThisDay')
   }
   return { cards, all }
 }
@@ -99,7 +98,7 @@ function months(today: Ymd, years: number[]): MemoryCardDTO[] {
     if (!n) continue
     const cands = coverCandidates('photos p', IN_RANGE, w[0], w[1])
     if (!cands.length) continue
-    const title = MONTH_FMT.format(new Date(w[0]))
+    const title = new Intl.DateTimeFormat(getLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(w[0]))
     out.push({
       key: `month:${y}`,
       kind: 'month',
@@ -173,7 +172,7 @@ function people(w: [number, number], year: number | null): MemoryCardDTO[] {
       covers: pickCovers(cands),
       source: { kind: 'person', id: r.id },
       rules: rangeRule(w),
-      label: year === null ? `${r.name} · last 12 months` : `${r.name} · ${year}`,
+      label: year === null ? t('core.memories.personLastYear', { name: r.name }) : t('core.memories.personYear', { name: r.name, year: String(year) }),
       faceId
     })
   }
@@ -185,7 +184,7 @@ function bestOf(w: [number, number], year: number | null): MemoryCardDTO | null 
   if (!n) return null
   const cands = coverCandidates('photos p', `${IN_RANGE} AND ${BEST}`, w[0], w[1])
   if (!cands.length) return null
-  const title = year === null ? 'Best of the last 12 months' : `Best of ${year}`
+  const title = year === null ? t('core.memories.bestLastYear') : t('core.memories.bestOfYear', { year: String(year) })
   return {
     key: 'best',
     kind: 'best',

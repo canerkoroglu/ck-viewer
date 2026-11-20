@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { HandlerModule } from '@shared/contract'
 import type { SmartAlbumDTO } from '@shared/contract/tags'
 import { RuleNodeSchema, and, isLeaf, type RuleNode, type Source } from '@shared/query'
@@ -45,14 +46,14 @@ const smartDto = (c: CollectionRow, count = true): SmartAlbumDTO => {
 
 function mustSmart(id: number): CollectionRow {
   const c = core.sql.get<CollectionRow>('SELECT * FROM collections WHERE id = ? AND builtin_key IS NULL', id)
-  if (!c) throw new RpcError('NOT_FOUND', 'Smart album not found')
+  if (!c) throw new RpcError('NOT_FOUND', t('core.smart.notFound'))
   return c
 }
 
 function checkFolder(parentId: number | null | undefined): void {
   if (parentId === null || parentId === undefined) return
   const a = A.getAlbum(core.sql.db, parentId)
-  if (!a || a.kind !== 'folder') throw new RpcError('VALIDATION', 'Smart albums can only be placed in album folders')
+  if (!a || a.kind !== 'folder') throw new RpcError('VALIDATION', t('core.smart.onlyInFolders'))
 }
 
 function createSmart(name: string, rule: RuleNode, parentAlbumId: number | null): CollectionRow {
@@ -106,10 +107,7 @@ function sourceAsRule(src: Source): { rule: RuleNode | null; note: string | null
     case 'show':
       return { rule: showRule(src), note: null }
     default:
-      return {
-        rule: null,
-        note: 'The current view (similar / semantic / cluster / duplicate group / selection) cannot be expressed as rules; only filters and search terms were kept.'
-      }
+      return { rule: null, note: t('core.smart.viewNotExpressible') }
   }
 }
 
@@ -139,7 +137,7 @@ export const smartHandlers: HandlerModule = {
     checkFolder(parentAlbumId)
     if (id === undefined) {
       const row = core.sql.tx(() => createSmart(name, rule, parentAlbumId ?? null))
-      smartUndo(`Create smart album “${name}”`, null, row)
+      smartUndo(t('core.smart.createUndo', { name }), null, row)
       albumsChanged()
       return smartDto(row)
     }
@@ -148,15 +146,15 @@ export const smartHandlers: HandlerModule = {
       .q('UPDATE collections SET name = ?, rule_json = ?, parent_album_id = ?, updated_at = ? WHERE id = ?')
       .run(name.trim(), JSON.stringify(rule), parentAlbumId === undefined ? before.parent_album_id : parentAlbumId, Date.now(), id)
     const after = mustSmart(id)
-    smartUndo(`Edit smart album “${before.name}”`, before, after)
+    smartUndo(t('core.smart.editUndo', { name: before.name }), before, after)
     albumsChanged()
     return smartDto(after)
   },
 
   'smart.duplicate'({ id }) {
     const src = mustSmart(id)
-    const row = core.sql.tx(() => createSmart(`${src.name} copy`, ruleOf(src), src.parent_album_id))
-    smartUndo(`Duplicate “${src.name}”`, null, row)
+    const row = core.sql.tx(() => createSmart(t('core.smart.copyName', { name: src.name }), ruleOf(src), src.parent_album_id))
+    smartUndo(t('core.smart.duplicateUndo', { name: src.name }), null, row)
     albumsChanged()
     return smartDto(row)
   },
@@ -164,9 +162,9 @@ export const smartHandlers: HandlerModule = {
   'smart.delete'({ id }) {
     const before = mustSmart(id)
     core.sql.q('DELETE FROM collections WHERE id = ?').run(id)
-    smartUndo(`Delete smart album “${before.name}”`, before, null)
+    smartUndo(t('core.smart.deleteUndo', { name: before.name }), before, null)
     albumsChanged()
-    return { count: 1, undoable: true, label: `Deleted smart album “${before.name}”` }
+    return { count: 1, undoable: true, label: t('core.smart.deleted', { name: before.name }) }
   },
 
   'smart.fromQuery'({ spec }) {

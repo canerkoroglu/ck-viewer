@@ -1,4 +1,5 @@
 import type { HostScope, Locality, ProviderKind } from '@shared/contract/llm'
+import { t } from '@shared/i18n'
 
 /**
  * Provider locality (AI_ARCHITECTURE §6.2): loopback = local; RFC 1918 / link-local / ULA / `.local` = LAN (local once
@@ -71,19 +72,18 @@ export interface Classified {
 /** Resolves the effective base URL for a kind and classifies it. Cloud endpoints must use HTTPS. */
 export function classifyEndpoint(kind: ProviderKind, baseUrl: string | null): Classified {
   const url = (baseUrl?.trim() || DEFAULT_BASE_URL[kind] || '').replace(/\/+$/, '')
-  if (!url) return { scope: 'cloud', host: '', baseUrl: '', error: 'An endpoint URL is required for this provider' }
+  if (!url) return { scope: 'cloud', host: '', baseUrl: '', error: t('core.llm.endpoint.required') }
   let u: URL
   try {
     u = new URL(url)
   } catch {
     // User-entered URL: reported as a validation error.
-    return { scope: 'cloud', host: '', baseUrl: url, error: 'Invalid URL' }
+    return { scope: 'cloud', host: '', baseUrl: url, error: t('core.llm.endpoint.invalidUrl') }
   }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:')
-    return { scope: 'cloud', host: u.hostname, baseUrl: url, error: 'Only http(s) endpoints are supported' }
-  if (u.username || u.password) return { scope: 'cloud', host: u.hostname, baseUrl: url, error: 'Put credentials in the API key field, not the URL' }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return { scope: 'cloud', host: u.hostname, baseUrl: url, error: t('core.llm.endpoint.protocol') }
+  if (u.username || u.password) return { scope: 'cloud', host: u.hostname, baseUrl: url, error: t('core.llm.endpoint.credentials') }
   const scope = hostScope(u.hostname)
-  if (scope === 'cloud' && u.protocol !== 'https:') return { scope, host: u.hostname, baseUrl: url, error: 'Cloud endpoints must use HTTPS' }
+  if (scope === 'cloud' && u.protocol !== 'https:') return { scope, host: u.hostname, baseUrl: url, error: t('core.llm.endpoint.https') }
   return { scope, host: u.hostname, baseUrl: url }
 }
 

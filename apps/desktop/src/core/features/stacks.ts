@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { HandlerModule } from '@shared/contract'
 import type { StacksSummaryDTO } from '@shared/contract/stacks'
 import { core } from '../ctx'
@@ -37,7 +38,7 @@ export const handlers: HandlerModule = {
   },
   'stacks.create'({ sel, coverId }) {
     const ids = resolveSelection(sel, 10000)
-    if (ids.length < 2) throw new RpcError('VALIDATION', 'Select at least two photos to stack')
+    if (ids.length < 2) throw new RpcError('VALIDATION', t('core.stacks.selectTwo'))
     const r = createManual(ids, coverId)
     return { count: r.count, undoable: true, label: r.label, stackId: r.stackId }
   },

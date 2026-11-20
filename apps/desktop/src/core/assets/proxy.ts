@@ -1,5 +1,6 @@
 import { rm } from 'node:fs/promises'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { ProxyStatusDTO } from '@shared/types'
 import { core } from '../ctx'
 import { absPath, locateOnline } from '../photos'
@@ -132,7 +133,7 @@ function startProxy(id: number, part: Part, src: VideoSource): ProxyJob {
 export async function proxyStatus(id: number, part: Part = 'media', start = false): Promise<ProxyStatusDTO> {
   const src = await videoSource(id, part)
   if (src.playable === 'native') return { state: 'native', progress: null, error: null }
-  if (src.playable === 'unsupported') return { state: 'unsupported', progress: null, error: 'This video format cannot be decoded on this Mac' }
+  if (src.playable === 'unsupported') return { state: 'unsupported', progress: null, error: t('core.assets.videoUnsupported') }
   if (proxyCache.hit(src.name)) return { state: 'ready', progress: 1, error: null }
   const key = jobKey(id, part)
   const job = proxyJobs.get(key) ?? (start ? startProxy(id, part, src) : null)

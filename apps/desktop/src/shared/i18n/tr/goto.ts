@@ -1,0 +1,61 @@
+import type { Translation } from '../index'
+
+export const goto = {
+  dialog: 'Git',
+  placeholder: 'Klasöre, albüme, kişiye, yere, etkinliğe, etikete, yıla, kayıtlı aramaya git — ya da bir yol yapıştır',
+  listRecent: 'Son gidilen yerler ve kayıtlı aramalar',
+  listResults: 'Hedefler',
+  typeToSearch: 'Arşivde aramak için yazın',
+  noMatches: 'Eşleşme yok',
+  renameLabel: 'Kayıtlı arama adı',
+  folderPath: 'Klasör yolu',
+  menu: { open: 'Aç', rename: 'Yeniden Adlandır…', delete: 'Sil…' },
+  group: {
+    Folder: 'Klasör',
+    Album: 'Albüm',
+    SmartAlbum: 'Akıllı Albüm',
+    Person: 'Kişi',
+    Place: 'Yer',
+    Event: 'Etkinlik',
+    Tag: 'Etiket',
+    Date: 'Tarih',
+    Path: 'Yol',
+    Search: 'Arama'
+  },
+  section: { recent: 'Son Kullanılanlar', libraryFolders: 'Arşiv klasörleri', saved: 'Kayıtlı aramalar' },
+  saveCurrent: 'Geçerli aramayı kaydet…',
+  saveSub: { quoted: '“{text}”', filters: 'süzgeçler' },
+  path: {
+    closest: '{label} (kataloglanmış en yakın klasör)',
+    notInLibrary: '{path} — “{rest}” arşivde değil',
+    add: '“{name}” klasörünü arşive ekle',
+    notFolder: 'Klasör değil',
+    noSuchFolder: 'Böyle bir klasör yok'
+  },
+  describe: { smart: 'Kayıtlı arama · akıllı albüm', plain: 'Kayıtlı arama', withParts: 'Kayıtlı arama · {parts}' },
+  end: { next: 'Sonraki klasör yok', prev: 'Önceki klasör yok', parent: 'Zaten bu klasör ağacının en üstündesiniz' },
+  notFolder: 'Bir klasör görüntülenmiyor',
+  builtin: {
+    ratedLabel: '4★ ve üzeri · {month}',
+    ratedName: 'Geçen ayın 4★ ve üzeri fotoğrafları',
+    picksWeek: 'Bu haftanın seçilenleri',
+    since: 'Başlangıç: {date}',
+    unratedImport: 'Son içe aktarmadan puansızlar',
+    importSub: '{count} fotoğraf eklendi · {date}',
+    videosLabel: 'Videolar · {year}',
+    videosYear: 'Bu yılın videoları',
+    personLabel: '{name} · {year}',
+    personYear: 'Bu yıl: {name}'
+  },
+  savedGone: 'Bu kayıtlı arama artık yok',
+  nothingImported: 'Henüz hiçbir şey içe aktarılmadı',
+  unavailable: 'Bu arama kullanılamıyor',
+  openToSave: 'Aramasını kaydetmek için bir fotoğraf görünümü açın',
+  saveTitle: 'Aramayı Kaydet',
+  saveName: 'Ad',
+  saved: '“{name}” araması kaydedildi',
+  savedSmart: '“{name}” araması kaydedildi (Akıllı Albümler’de de var)',
+  deleteConfirm: '“{name}” kayıtlı araması silinsin mi?',
+  deleteDetail: 'Akıllı albümü de silinir (Düzen ▸ Geri Al albümü geri getirir).',
+  deleted: '“{name}” kayıtlı araması silindi'
+} as const satisfies Translation<'goto'>

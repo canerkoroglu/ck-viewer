@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { HandlerModule } from '@shared/contract'
 import { core } from '../ctx'
 import { registerSourceCompiler } from '../query'
@@ -10,8 +11,6 @@ import { groupHead, visibleMemberIds } from '../dupes/queries'
 
 /** Duplicates and bulk resolution — feature module (handlers + init). */
 
-const KIND_LABEL = { exact: 'Exact copies', size: 'Same size', content: 'Visual duplicates', near: 'Similar shots' } as const
-
 export const handlers: HandlerModule = {
   'dupes.summary': ({ photoIds }) => summary(photoIds),
   'dupes.groups': (p) => listGroups(p),
@@ -20,9 +19,9 @@ export const handlers: HandlerModule = {
     return summary()
   },
   'dupes.setKeeper': ({ groupId, photoId }) => setKeeper(groupId, photoId),
-  'dupes.resolve': (t) => ({ groups: resolveGroups(t) }),
-  'dupes.merge': (t) => mergeIntoKeepers(t),
-  'dupes.trashPlan': (t) => trashPlan(t)
+  'dupes.resolve': (target) => ({ groups: resolveGroups(target) }),
+  'dupes.merge': (target) => mergeIntoKeepers(target),
+  'dupes.trashPlan': (target) => trashPlan(target)
 }
 
 export function init(): void {
@@ -30,14 +29,14 @@ export function init(): void {
   registerSourceCompiler('dupgroup', (src) => {
     if (src.kind !== 'dupgroup') throw new RpcError('VALIDATION', 'dupgroup source expected')
     const g = groupHead(src.id)
-    if (!g) throw new RpcError('NOT_FOUND', 'Duplicate group not found')
+    if (!g) throw new RpcError('NOT_FOUND', t('core.dupes.groupNotFound'))
     const ids = visibleMemberIds(src.id)
     const keeper = g.keeper_photo_id === null ? null : Math.trunc(Number(g.keeper_photo_id))
     return {
       rule: { field: 'ids', cmp: 'in', value: ids },
       // keeper is an integer read from the catalog, safe to inline
       order: `${keeper === null ? '' : `CASE WHEN p.id = ${keeper} THEN 0 ELSE 1 END, `}(p.width * p.height) DESC, p.id ASC`,
-      label: `${KIND_LABEL[g.kind]} (${ids.length})`
+      label: t('core.dupes.sourceLabel', { kind: t(`core.dupes.kinds.${g.kind}`), count: ids.length })
     }
   })
   core.hooks.on('photos.removed', ({ ids }) => {

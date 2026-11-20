@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import type { HandlerModule } from '@shared/contract'
 import { core } from '../ctx'
 import { resolveSelection } from '../query'
@@ -29,17 +30,23 @@ export function offsetLabel(offsetMin: number): string {
   return `UTC${offsetMin < 0 ? '−' : '+'}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`
 }
 
-/** Result label prefix for a relative shift, e.g. `Shifted +1d 2h:` / `Shifted −30m:`. */
-export function shiftLabel(deltaMinutes: number): string {
+/** Signed relative shift for result labels, e.g. `+1d 2h` / `−30m`. */
+function shiftDelta(deltaMinutes: number): string {
   const m = Math.abs(deltaMinutes)
-  const parts = [Math.floor(m / 1440) && `${Math.floor(m / 1440)}d`, Math.floor((m % 1440) / 60) && `${Math.floor((m % 1440) / 60)}h`, m % 60 && `${m % 60}m`]
-  return `Shifted ${deltaMinutes < 0 ? '−' : '+'}${parts.filter(Boolean).join(' ') || '0m'}:`
+  const days = Math.floor(m / 1440)
+  const hours = Math.floor((m % 1440) / 60)
+  const parts = [
+    days && t('core.dates.days', { count: days }),
+    hours && t('core.dates.hours', { count: hours }),
+    m % 60 && t('core.dates.minutes', { count: m % 60 })
+  ]
+  return `${deltaMinutes < 0 ? '−' : '+'}${parts.filter(Boolean).join(' ') || t('core.dates.minutes', { count: 0 })}`
 }
 
 export const dateHandlers: HandlerModule = {
   async 'organize.shiftDate'({ sel, deltaMinutes, setLocal, offsetMin, keepInstant }) {
     const ids = resolveSelection(sel)
-    if (!ids.length) return { count: 0, undoable: false, label: 'Nothing selected' }
+    if (!ids.length) return { count: 0, undoable: false, label: t('core.tags.nothingSelected') }
     const prev = core.sql.all<DateRow>(
       'SELECT id, taken_local, taken_offset_min, taken_source FROM photos WHERE id IN (SELECT value FROM json_each(?))',
       JSON.stringify(ids)
@@ -54,7 +61,7 @@ export const dateHandlers: HandlerModule = {
     writeDates(next)
     const changed = rows.map((r) => r.id)
     pushUndo({
-      label: `Adjust date of ${plural(changed.length)}`,
+      label: t('core.dates.adjustUndo', { photos: plural(changed.length) }),
       undo: async () => {
         writeDates(rows)
         await afterUserChange(changed)
@@ -65,14 +72,15 @@ export const dateHandlers: HandlerModule = {
       }
     })
     await afterUserChange(changed)
-    const what =
+    const photos = plural(changed.length)
+    const label =
       setLocal !== undefined
-        ? 'Set date of'
+        ? t('core.dates.setDate', { photos })
         : deltaMinutes !== undefined
-          ? shiftLabel(deltaMinutes)
+          ? t('core.dates.shifted', { delta: shiftDelta(deltaMinutes), photos })
           : offsetMin === null || offsetMin === undefined
-            ? 'Cleared the time zone of'
-            : `Set time zone ${offsetLabel(offsetMin)} on`
-    return { count: changed.length, undoable: true, label: `${what} ${plural(changed.length)}` }
+            ? t('core.dates.clearedZone', { photos })
+            : t('core.dates.setZone', { zone: offsetLabel(offsetMin), photos })
+    return { count: changed.length, undoable: true, label }
   }
 }

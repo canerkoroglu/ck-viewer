@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { setImmediate as yieldLoop } from 'node:timers/promises'
 import type { ImportOptions, ImportResultStats } from '@shared/contract/importers'
+import { t } from '@shared/i18n'
 import type { ColorLabel } from '@shared/types'
 import { core } from '../ctx'
 import { afterUserChange } from '../mutate'
@@ -150,7 +151,7 @@ export function parseRecord(json: string | null): AppliedRecord | null {
 export type Progress = (done: number, total: number, message: string) => void
 
 const CHUNK = 400
-const LIBRARY_FOLDER: Record<'lightroom' | 'digikam', string> = { lightroom: 'Imported from Lightroom', digikam: 'Imported from digiKam' }
+const APP_NAME: Record<'lightroom' | 'digikam', string> = { lightroom: 'Lightroom', digikam: 'digiKam' }
 type IdTable = 'tags' | 'faces' | 'people' | 'albums'
 const maxId = (table: IdTable): number => core.sql.val(`SELECT coalesce(max(id), 0) AS m FROM ${table}`) ?? 0
 /** Rows created since `maxId(table)` returned `after` (ids only grow within one run). */
@@ -173,7 +174,7 @@ export async function applyPlan(
   const total = items.length
   try {
     const tagOf = opts.keywords ? ensureKeywordTags(plan, sinks, rec) : new Map<number, number>()
-    progress(0, total, 'Applying…')
+    progress(0, total, t('core.importers.progress.applying'))
     let done = 0
     for (const batch of chunks(items, CHUNK)) {
       // A failing batch rolls back as a whole; anything it recorded in `rec` is then a no-op to revert.
@@ -187,12 +188,12 @@ export async function applyPlan(
         for (const { photo } of batch) if (rec.touched.has(photo.id) && !bumped.has(photo.id)) bump.run(now, photo.id)
       })
       done += batch.length
-      progress(done, total, `Applying… ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}`)
+      progress(done, total, t('core.importers.progress.applyingCount', { done, total }))
       await yieldLoop()
       await between?.()
     }
     if (opts.collections && catalog.collections.length) {
-      progress(done, total, 'Creating albums…')
+      progress(done, total, t('core.importers.progress.creatingAlbums'))
       core.sql.tx(() => applyCollections(plan, sinks, rec))
     }
   } finally {
@@ -349,7 +350,7 @@ function applyCollections(plan: ImportPlan, sinks: ImportSinks, rec: AppliedReco
     if (root !== null) return root
     const src = `${kind}:root`
     const hit = findBySource.get(src, 'folder')
-    root = hit ? hit.id : sinks.createAlbumFolder(LIBRARY_FOLDER[kind], null, src)
+    root = hit ? hit.id : sinks.createAlbumFolder(t('core.importers.libraryFolder', { app: APP_NAME[kind] }), null, src)
     return root
   }
   const ensure = (c: SourceCollection, depth = 0): number => {
@@ -397,7 +398,7 @@ export async function revertApplied(rec: AppliedRecord, sinks: ImportSinks): Pro
     for (const r of rec.prevUser) restore.run(r.rating, r.color_label, r.flag, r.title, r.caption, now, r.id)
 
     const delPair = core.sql.q(`DELETE FROM photo_tags WHERE photo_id = ? AND tag_id = ?`)
-    for (const [p, t] of rec.addedTags) delPair.run(p, t)
+    for (const [p, tagIdOf] of rec.addedTags) delPair.run(p, tagIdOf)
     const insPair = core.sql.q(`INSERT INTO photo_tags(photo_id, tag_id, status, source, confidence, model_id, created_at) VALUES (?,?,?,?,?,?,?)`)
     for (const r of rec.replacedTags) {
       delPair.run(r.photo_id, r.tag_id)
@@ -407,8 +408,8 @@ export async function revertApplied(rec: AppliedRecord, sinks: ImportSinks): Pro
     const delTag = core.sql.q(
       `DELETE FROM tags WHERE id = ? AND NOT EXISTS (SELECT 1 FROM photo_tags WHERE tag_id = ?) AND NOT EXISTS (SELECT 1 FROM tags c WHERE c.parent_id = ?)`
     )
-    for (const t of [...rec.createdTags].reverse()) {
-      const id = tagId.get(t.uuid)?.id
+    for (const tag of [...rec.createdTags].reverse()) {
+      const id = tagId.get(tag.uuid)?.id
       if (id === undefined) kept++
       else delTag.run(id, id, id)
     }

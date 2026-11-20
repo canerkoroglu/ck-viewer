@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import { nameKey } from '../util'
 
 /**
@@ -37,23 +38,23 @@ export class TemplateError extends Error {
 const isToken = (s: string): s is Token => (TOKENS as readonly string[]).includes(s)
 
 export function parseTemplate(template: string): Part[] {
-  let t = template.trim()
-  if (/\.\{ext\}$/i.test(t)) t = t.slice(0, -6)
+  let tpl = template.trim()
+  if (/\.\{ext\}$/i.test(tpl)) tpl = tpl.slice(0, -6)
   const parts: Part[] = []
   const re = /\{([a-zA-Z]+)(?::([^}]*))?\}/g
   let last = 0
   let m: RegExpExecArray | null
-  while ((m = re.exec(t))) {
-    if (m.index > last) parts.push({ lit: t.slice(last, m.index) })
+  while ((m = re.exec(tpl))) {
+    if (m.index > last) parts.push({ lit: tpl.slice(last, m.index) })
     const name = m[1].toLowerCase()
-    if (!isToken(name)) throw new TemplateError(`Unknown token {${m[1]}}`)
-    if (name === 'seq' && m[2] !== undefined && !/^[1-9]$/.test(m[2])) throw new TemplateError('{seq:N} needs a width from 1 to 9')
+    if (!isToken(name)) throw new TemplateError(t('core.fileops.unknownToken', { token: m[1] }))
+    if (name === 'seq' && m[2] !== undefined && !/^[1-9]$/.test(m[2])) throw new TemplateError(t('core.fileops.seqWidth'))
     parts.push({ tok: name, arg: m[2] ?? null })
     last = re.lastIndex
   }
-  if (last < t.length) parts.push({ lit: t.slice(last) })
-  if (parts.some((p) => 'lit' in p && /[{}]/.test(p.lit))) throw new TemplateError('Unbalanced braces in template')
-  if (!parts.length) throw new TemplateError('Template is empty')
+  if (last < tpl.length) parts.push({ lit: tpl.slice(last) })
+  if (parts.some((p) => 'lit' in p && /[{}]/.test(p.lit))) throw new TemplateError(t('core.fileops.unbalancedBraces'))
+  if (!parts.length) throw new TemplateError(t('core.fileops.templateEmpty'))
   return parts
 }
 
@@ -254,7 +255,7 @@ function assign(items: PlanInput[], occupied: (folder: string | number) => Itera
     const base = { key: it.key, folder: it.folder, from: it.from }
     const keep = { ...base, to: it.from, sidecars: it.sidecars.map((sc) => ({ ...sc, to: sc.from })) }
     if (it.blocked) return { ...keep, status: 'blocked', reason: it.blocked }
-    if (skipped.has(it.key)) return { ...keep, status: 'skipped', reason: 'Name already in use' }
+    if (skipped.has(it.key)) return { ...keep, status: 'skipped', reason: t('core.fileops.nameInUse') }
     const wanted = joinName(it.desiredStem, it.ext)
     if (wanted === it.from) return { ...keep, status: 'unchanged' }
     const s = setFor(it.folder)
@@ -272,11 +273,11 @@ function assign(items: PlanInput[], occupied: (folder: string | number) => Itera
     }
     s.add(nameKey(to))
     const sidecars = it.sidecars.map((sc) => {
-      const t = sidecarTarget(it.from, to, sc.from)
-      s.add(nameKey(t))
-      return { ...sc, to: t }
+      const target = sidecarTarget(it.from, to, sc.from)
+      s.add(nameKey(target))
+      return { ...sc, to: target }
     })
-    return { ...base, to, status, reason: status === 'resolved' ? `${wanted} already exists` : undefined, sidecars }
+    return { ...base, to, status, reason: status === 'resolved' ? t('core.fileops.alreadyExists', { name: wanted }) : undefined, sidecars }
   })
 }
 

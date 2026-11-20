@@ -2,6 +2,7 @@ import { accessSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync
 import { join } from 'node:path'
 import type { z } from 'zod'
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { BackupDTO, BackupLocationDTO, RestoreStatusDTO } from '@shared/contract/fileops'
 import { core } from '../ctx'
 import { loadMigrations } from '../db'
@@ -45,12 +46,12 @@ export async function setBackupLocation(token: string | null): Promise<BackupLoc
   if (token === null) core.sql.q('DELETE FROM backup_target').run()
   else {
     const path = await core.main.call<string | null>('main.resolvePathToken', { token })
-    if (!path) throw new RpcError('PERMISSION', 'The folder selection expired; choose the folder again')
-    if (!isDir(path)) throw new RpcError('VALIDATION', 'Not a folder')
+    if (!path) throw new RpcError('PERMISSION', t('core.fileops.backupFolderExpired'))
+    if (!isDir(path)) throw new RpcError('VALIDATION', t('core.fileops.notAFolder'))
     try {
       accessSync(path, constants.W_OK)
     } catch {
-      throw new RpcError('PERMISSION', `CK Viewer can't write to ${path}`)
+      throw new RpcError('PERMISSION', t('core.fileops.backupCantWrite', { path }))
     }
     core.sql.q('INSERT OR REPLACE INTO backup_target(id, path, set_at) VALUES (1, ?, ?)').run(path, Date.now())
     log.info('backup folder set', { path })
@@ -114,7 +115,7 @@ function prune(keep: number): void {
 let backingUp = false
 
 export function backupNow(): BackupDTO {
-  if (backingUp) throw new RpcError('CONFLICT', 'A backup is already running')
+  if (backingUp) throw new RpcError('CONFLICT', t('core.fileops.backupRunning'))
   backingUp = true
   try {
     const loc = backupLocation()
@@ -125,12 +126,12 @@ export function backupNow(): BackupDTO {
     for (let i = 2; existsSync(join(dir, name)); i++) name = `catalog-${stamp()}-${i}.sqlite`
     const tmp = join(dir, `.${name}.partial`)
     rmSync(tmp, { force: true })
-    core.emit('fileops.progress', { op: 'backup', done: 0, total: 1, message: 'Backing up catalog…' })
+    core.emit('fileops.progress', { op: 'backup', done: 0, total: 1, message: t('core.fileops.backingUp') })
     core.sql.db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`)
     renameSync(tmp, join(dir, name))
     prune(setting('backup.keep'))
     const s = statSync(join(dir, name))
-    core.emit('fileops.progress', { op: 'backup', done: 1, total: 1, message: 'Backup finished' })
+    core.emit('fileops.progress', { op: 'backup', done: 1, total: 1, message: t('core.fileops.backupFinished') })
     core.emit('fileops.changed', {})
     log.info('catalog backup written', { dir, name, bytes: s.size })
     return { name, bytes: s.size, createdAt: s.mtimeMs, kind: 'manual', inCustomFolder: dir !== appBackupDir() }
@@ -141,7 +142,7 @@ export function backupNow(): BackupDTO {
 
 export function deleteBackup(name: string): void {
   const file = findBackup(name)
-  if (!file) throw new RpcError('NOT_FOUND', 'Backup not found')
+  if (!file) throw new RpcError('NOT_FOUND', t('core.fileops.backupNotFound'))
   rmSync(file, { force: true })
   core.emit('fileops.changed', {})
 }
@@ -171,7 +172,7 @@ function validateOrThrow(file: string, label: string): void {
   try {
     validateBackup(file, loadMigrations().at(-1)?.version ?? 0)
   } catch (e) {
-    throw new RpcError('VALIDATION', `Can't restore ${label}: ${e instanceof Error ? e.message : String(e)}`)
+    throw new RpcError('VALIDATION', t('core.fileops.cantRestore', { name: label, error: e instanceof Error ? e.message : String(e) }))
   }
 }
 
@@ -198,7 +199,7 @@ function stage(src: string): string {
 /** Schedule a restore for the next start (validated now so the user isn't surprised after restarting). */
 export function requestRestore(name: string): RestoreStatusDTO {
   const file = findBackup(name)
-  if (!file) throw new RpcError('NOT_FOUND', 'Backup not found')
+  if (!file) throw new RpcError('NOT_FOUND', t('core.fileops.backupNotFound'))
   validateOrThrow(file, name)
   return schedule(file === join(appBackupDir(), name) ? name : stage(file))
 }
@@ -206,11 +207,11 @@ export function requestRestore(name: string): RestoreStatusDTO {
 /** Restore from any backup file (another disk, another Mac): validated, copied in, applied at the next start. */
 export async function restoreFromFile(token: string): Promise<RestoreStatusDTO> {
   const path = await core.main.call<string | null>('main.resolvePathToken', { token })
-  if (!path) throw new RpcError('PERMISSION', 'The file selection expired; choose the backup again')
+  if (!path) throw new RpcError('PERMISSION', t('core.fileops.backupFileExpired'))
   try {
     if (!statSync(path).isFile()) throw new Error('not a file')
   } catch {
-    throw new RpcError('VALIDATION', 'Choose a catalog backup file (.sqlite)')
+    throw new RpcError('VALIDATION', t('core.fileops.chooseBackupFile'))
   }
   validateOrThrow(path, path.split('/').pop() ?? path)
   return schedule(stage(path))

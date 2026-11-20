@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { t } from '@shared/i18n'
 import { log } from '../../node/log'
 
 /**
@@ -35,14 +36,14 @@ function quickCheck(path: string): number {
       qc = db.pragma('quick_check', { simple: true })
     } catch (err) {
       // e.g. SQLITE_NOTADB for an arbitrary file picked in the restore dialog.
-      throw new Error(`not a CK Viewer catalog backup (${err instanceof Error ? err.message : String(err)})`, { cause: err })
+      throw new Error(t('core.fileops.notBackup', { error: err instanceof Error ? err.message : String(err) }), { cause: err })
     }
-    if (qc !== 'ok') throw new Error(`backup failed integrity check (${String(qc)})`)
+    if (qc !== 'ok') throw new Error(t('core.fileops.integrityFailed', { result: String(qc) }))
     // `photos` alone is common to other apps' databases; `processing_state` is CK's own (0001_init).
     const tables = db.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('photos', 'processing_state')`).get() as {
       n: number
     }
-    if (tables.n < 2) throw new Error('not a CK Viewer catalog')
+    if (tables.n < 2) throw new Error(t('core.fileops.notCatalog'))
     // `pragma(…, { simple: true })` is typed unknown; user_version is always an integer.
     return db.pragma('user_version', { simple: true }) as number
   } finally {
@@ -54,8 +55,8 @@ function quickCheck(path: string): number {
 export function validateBackup(path: string, latestVersion: number): number {
   const v = quickCheck(path)
   // v0 would replay every migration over existing tables on the next start and leave Core without a catalog.
-  if (v < 1) throw new Error('not a CK Viewer catalog backup (no schema version)')
-  if (v > latestVersion) throw new Error(`backup schema v${v} is newer than this app (v${latestVersion})`)
+  if (v < 1) throw new Error(t('core.fileops.notBackupNoVersion'))
+  if (v > latestVersion) throw new Error(t('core.fileops.backupNewer', { version: String(v), latest: String(latestVersion) }))
   return v
 }
 
@@ -64,9 +65,9 @@ function clearThumbs(cacheDir: string): void {
   if (!existsSync(file)) return
   const db = new Database(file)
   try {
-    for (const t of ['thumbnails', 'previews', 'face_crops']) {
+    for (const table of ['thumbnails', 'previews', 'face_crops']) {
       try {
-        db.exec(`DELETE FROM ${t}`)
+        db.exec(`DELETE FROM ${table}`)
       } catch {
         // Table not created yet (older cache schema): nothing to clear.
       }
@@ -88,10 +89,10 @@ export function applyPendingRestore(catalogDir: string, backupDir: string, lates
     const raw: unknown = JSON.parse(readFileSync(marker, 'utf8'))
     result.file = raw && typeof raw === 'object' && 'file' in raw && typeof raw.file === 'string' ? raw.file : ''
     const parsed = RestoreMarkerSchema.safeParse(raw)
-    if (!parsed.success) throw new Error('invalid restore request')
+    if (!parsed.success) throw new Error(t('core.fileops.invalidRestoreRequest'))
     const { file } = parsed.data
     const src = join(backupDir, file)
-    if (!existsSync(src)) throw new Error('backup file not found')
+    if (!existsSync(src)) throw new Error(t('core.fileops.backupFileMissing'))
     validateBackup(src, latestVersion)
 
     const cur = join(catalogDir, 'catalog.sqlite')

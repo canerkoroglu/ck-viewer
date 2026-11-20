@@ -1,4 +1,5 @@
 import { DUP_KINDS, type DupKind, type DupSummaryDTO } from '@shared/contract/dupes'
+import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { setting } from '../settings'
 import { JobCancelled, startJob } from '../scheduler'
@@ -94,7 +95,7 @@ async function nearPairs(rows: RowSql[]): Promise<[number, number, number][]> {
 
 async function runScan(): Promise<void> {
   const t0 = Date.now()
-  const job = startJob(JOB, { label: 'Finding duplicates', total: 4 })
+  const job = startJob(JOB, { label: t('core.jobs.findingDuplicates'), total: 4 })
   try {
     await job.checkpoint()
     const sig = await signature()
@@ -183,7 +184,7 @@ export function summary(photoIds?: number[]): DupSummaryDTO {
   const pending = core.sql.all<{ task: string; n: number }>(
     `SELECT task, count(*) AS n FROM processing_state WHERE status = 'pending' AND task IN ('chash', 'embed') GROUP BY task`
   )
-  const n = (t: string) => pending.find((p) => p.task === t)?.n ?? 0
+  const n = (task: string) => pending.find((p) => p.task === task)?.n ?? 0
   return {
     kinds,
     groups: rows.reduce((s, r) => s + r.groups, 0),

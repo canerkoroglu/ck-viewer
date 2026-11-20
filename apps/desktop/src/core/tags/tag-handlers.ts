@@ -1,4 +1,5 @@
 import { RpcError } from '@shared/rpc'
+import { t } from '@shared/i18n'
 import type { HandlerModule } from '@shared/contract'
 import type { SelectionTagDTO, SuggestionDTO, TagDTO } from '@shared/contract/tags'
 import { core } from '../ctx'
@@ -12,24 +13,24 @@ import { plural, touched } from './changes'
 
 /** `tags.*` RPC handlers: hierarchy edits, photo assignments and AI suggestion review, all undoable. */
 
-function tagDto(t: T.TagRow): TagDTO {
+function tagDto(row: T.TagRow): TagDTO {
   return {
-    id: t.id,
-    parentId: t.parent_id,
-    name: t.name,
-    path: t.path,
-    kind: t.kind,
-    color: t.color,
-    synonyms: T.parseSynonyms(t.synonyms),
-    exportable: !!t.exportable,
-    count: t.photo_count
+    id: row.id,
+    parentId: row.parent_id,
+    name: row.name,
+    path: row.path,
+    kind: row.kind,
+    color: row.color,
+    synonyms: T.parseSynonyms(row.synonyms),
+    exportable: !!row.exportable,
+    count: row.photo_count
   }
 }
 
 function mustTag(id: number): T.TagRow {
-  const t = T.getTag(core.sql.db, id)
-  if (!t) throw new RpcError('NOT_FOUND', 'Tag not found')
-  return t
+  const tag = T.getTag(core.sql.db, id)
+  if (!tag) throw new RpcError('NOT_FOUND', t('core.tags.notFound'))
+  return tag
 }
 
 /**
@@ -103,7 +104,7 @@ export const tagHandlers: HandlerModule = {
 
   async 'tags.create'({ name, parentId }) {
     const segs = T.splitPath(name)
-    if (!segs.length) throw new RpcError('VALIDATION', 'Tag name is empty')
+    if (!segs.length) throw new RpcError('VALIDATION', t('core.tags.nameEmpty'))
     const created: number[] = []
     const leaf = core.sql.tx(() => {
       let parent: number | null = parentId ?? null
@@ -118,7 +119,7 @@ export const tagHandlers: HandlerModule = {
     if (created.length) {
       let snap: T.TagSnapshot | null = null
       pushUndo({
-        label: `Create tag ${segs.join(' › ')}`,
+        label: t('core.tags.createUndo', { path: segs.join(' › ') }),
         undo: () => {
           snap = T.snapshotTags(core.sql.db, [created[0]])
           core.sql.tx(() => T.deleteTag(core.sql.db, created[0]))
@@ -135,27 +136,27 @@ export const tagHandlers: HandlerModule = {
   },
 
   async 'tags.update'({ id, name, color, synonyms, exportable }) {
-    const t = mustTag(id)
-    const fields = { color: t.color, synonyms: t.synonyms, exportable: t.exportable }
+    const tag = mustTag(id)
+    const fields = { color: tag.color, synonyms: tag.synonyms, exportable: tag.exportable }
     const nextFields = {
-      color: color === undefined ? t.color : color,
-      synonyms: synonyms === undefined ? t.synonyms : JSON.stringify([...new Set(synonyms.map((s) => s.normalize('NFC').trim()).filter(Boolean))]),
-      exportable: exportable === undefined ? t.exportable : exportable ? 1 : 0
+      color: color === undefined ? tag.color : color,
+      synonyms: synonyms === undefined ? tag.synonyms : JSON.stringify([...new Set(synonyms.map((s) => s.normalize('NFC').trim()).filter(Boolean))]),
+      exportable: exportable === undefined ? tag.exportable : exportable ? 1 : 0
     }
     const setFields = (v: typeof fields) =>
       core.sql.q('UPDATE tags SET color = ?, synonyms = ?, exportable = ? WHERE id = ?').run(v.color, v.synonyms, v.exportable, id)
-    const renaming = name !== undefined && T.cleanSegment(name) !== t.name
-    const xmpRelevant = renaming || nextFields.exportable !== t.exportable
+    const renaming = name !== undefined && T.cleanSegment(name) !== tag.name
+    const xmpRelevant = renaming || nextFields.exportable !== tag.exportable
     const op = () => {
       if (renaming) T.renameTag(core.sql.db, id, name!)
       setFields(nextFields)
     }
     if (xmpRelevant) {
-      await structural(renaming ? `Rename tag “${t.name}”` : `Edit tag “${t.name}”`, [id], op)
+      await structural(t(renaming ? 'core.tags.renameUndo' : 'core.tags.editUndo', { name: tag.name }), [id], op)
     } else {
       core.sql.tx(op)
       pushUndo({
-        label: `Edit tag “${t.name}”`,
+        label: t('core.tags.editUndo', { name: tag.name }),
         undo: () => {
           setFields(fields)
           notifyOrganize('tags')
@@ -171,8 +172,8 @@ export const tagHandlers: HandlerModule = {
   },
 
   async 'tags.move'({ id, parentId }) {
-    const t = mustTag(id)
-    await structural(`Move tag “${t.name}”`, [id], () => T.moveTag(core.sql.db, id, parentId))
+    const tag = mustTag(id)
+    await structural(t('core.tags.moveUndo', { name: tag.name }), [id], () => T.moveTag(core.sql.db, id, parentId))
     return tagDto(mustTag(id))
   },
 
@@ -181,7 +182,7 @@ export const tagHandlers: HandlerModule = {
     const sources = sourceIds.filter((s) => s !== targetId)
     for (const s of sources) mustTag(s)
     await structural(
-      `Merge ${sources.length === 1 ? 'tag' : `${sources.length} tags`} into “${target.name}”`,
+      t('core.tags.mergeUndo', { count: sources.length, name: target.name }),
       [...sources, targetId],
       () => {
         for (const s of sources) if (T.getTag(core.sql.db, s)) T.mergeTag(core.sql.db, s, targetId)
@@ -196,7 +197,7 @@ export const tagHandlers: HandlerModule = {
     if (!existing.length) return { deleted: 0, photos: 0 }
     const deleted = new Set(existing.flatMap((i) => T.subtreeIds(core.sql.db, i))).size
     const names = existing.map((i) => mustTag(i).name)
-    const photos = await structural(existing.length === 1 ? `Delete tag “${names[0]}”` : `Delete ${existing.length} tags`, existing, () => {
+    const photos = await structural(t('core.tags.deleteUndo', { count: existing.length, name: names[0] }), existing, () => {
       for (const i of existing) if (T.getTag(core.sql.db, i)) T.deleteTag(core.sql.db, i)
     })
     return { deleted, photos: photos.length }
@@ -214,19 +215,19 @@ export const tagHandlers: HandlerModule = {
       })
     }
     const tags = [...all]
-    for (const t of tags) mustTag(t)
-    if (!ids.length || !tags.length) return { count: 0, undoable: false, label: 'Nothing to tag' }
-    const label = tags.length === 1 ? `“${mustTag(tags[0]).name}”` : `${tags.length} tags`
-    await changePairs(`Tag ${plural(ids.length)}`, ids, tags, () => T.assignTags(core.sql.db, ids, tags, 'user'))
-    return { count: ids.length, undoable: true, label: `Tagged ${plural(ids.length)} with ${label}` }
+    for (const tagId of tags) mustTag(tagId)
+    if (!ids.length || !tags.length) return { count: 0, undoable: false, label: t('core.tags.nothingToTag') }
+    const name = tags.length === 1 ? mustTag(tags[0]).name : ''
+    await changePairs(t('core.tags.tagUndo', { photos: plural(ids.length) }), ids, tags, () => T.assignTags(core.sql.db, ids, tags, 'user'))
+    return { count: ids.length, undoable: true, label: t('core.tags.tagged', { photos: plural(ids.length), count: tags.length, name }) }
   },
 
   async 'tags.remove'({ sel, tagIds }) {
     const ids = resolveSelection(sel)
-    if (!ids.length) return { count: 0, undoable: false, label: 'Nothing selected' }
-    const n = await changePairs(`Remove tags from ${plural(ids.length)}`, ids, tagIds, () => T.unassignTags(core.sql.db, ids, tagIds))
-    const label = tagIds.length === 1 ? `“${mustTag(tagIds[0]).name}”` : `${tagIds.length} tags`
-    return { count: n, undoable: true, label: `Removed ${label} from ${plural(n)}` }
+    if (!ids.length) return { count: 0, undoable: false, label: t('core.tags.nothingSelected') }
+    const n = await changePairs(t('core.tags.removeUndo', { photos: plural(ids.length) }), ids, tagIds, () => T.unassignTags(core.sql.db, ids, tagIds))
+    const name = tagIds.length === 1 ? mustTag(tagIds[0]).name : ''
+    return { count: n, undoable: true, label: t('core.tags.removed', { count: tagIds.length, name, photos: plural(n) }) }
   },
 
   'tags.forSelection'({ sel }) {
@@ -255,7 +256,7 @@ export const tagHandlers: HandlerModule = {
   async 'tags.review'({ sel, action, tagIds, minConfidence }) {
     const ids = resolveSelection(sel)
     const rows = core.sql.tx(() => T.reviewSuggestions(core.sql.db, ids, tagIds ?? null, action, minConfidence))
-    if (!rows.length) return { count: 0, undoable: false, label: 'No suggestions' }
+    if (!rows.length) return { count: 0, undoable: false, label: t('core.tags.noSuggestions') }
     const photos = [...new Set(rows.map((r) => r.photo_id))]
     const set = (status: string, from: string) => {
       const q = core.sql.q('UPDATE photo_tags SET status = ? WHERE photo_id = ? AND tag_id = ? AND status = ?')
@@ -272,7 +273,7 @@ export const tagHandlers: HandlerModule = {
       }
     }
     pushUndo({
-      label: action === 'accept' ? 'Accept suggestions' : 'Reject suggestions',
+      label: t(action === 'accept' ? 'core.tags.acceptUndo' : 'core.tags.rejectUndo'),
       undo: async () => {
         set('suggested', done)
         await refresh()
@@ -283,7 +284,6 @@ export const tagHandlers: HandlerModule = {
       }
     })
     await refresh()
-    const what = rows.length === 1 ? '1 suggestion' : `${rows.length} suggestions`
-    return { count: rows.length, undoable: true, label: action === 'accept' ? `Accepted ${what}` : `Rejected ${what}` }
+    return { count: rows.length, undoable: true, label: t(action === 'accept' ? 'core.tags.accepted' : 'core.tags.rejected', { count: rows.length }) }
   }
 }
