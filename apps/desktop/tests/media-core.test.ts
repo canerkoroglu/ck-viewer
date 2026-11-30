@@ -13,6 +13,7 @@ import { assetHandlers, proxyStatus, type PlayableAsset } from '../src/core/asse
 import { handlers as photoHandlers } from '../src/core/features/photo'
 import { orientBuffer, writeFull, type DecodeInput } from '../src/media/decode'
 import { closeImageio, imageio, HelperError } from '../src/media/imageio'
+import { sensorRawDecodeWorks } from './raw-probe'
 
 /**
  * Core-side media compatibility with a real ck-imageio helper behind an in-memory Media peer:
@@ -24,6 +25,8 @@ const APP = resolve(__dirname, '..')
 const BIN = join(APP, 'resources/bin/ck-imageio')
 const FX = join(APP, '.cache/fixtures/media')
 const ready = process.platform === 'darwin' && existsSync(BIN) && existsSync(join(FX, 'live'))
+/** CIRAWFilter needs a GPU; virtualized CI runners only get the embedded preview. */
+const sensorRaw = ready && sensorRawDecodeWorks(BIN, join(FX, 'raw/fuji-xt20.RAF'))
 
 function pair(): [Endpoint, Endpoint] {
   let a: ((m: unknown) => void) | null = null
@@ -184,20 +187,24 @@ describe.skipIf(!ready)('Live Photos, playable video and full-resolution assets'
     expect(byName('IMG_0001.HEIC')!.has_live).toBe(0)
   }, 60_000)
 
-  it('ck://full renders RAW at sensor resolution and caches it', async () => {
-    const root = Number(
-      core.sql.db.prepare(`INSERT INTO roots(current_path, display_name, created_at) VALUES (?, 'raw', 0)`).run(join(FX, 'raw')).lastInsertRowid
-    )
-    await scanRoot(root)
-    const id = byName('fuji-xt20.RAF')!.photo_id!
-    const f = await assetHandlers['asset.full']({ id })
-    expect(f.mime).toBe('image/jpeg')
-    const m = await sharp(f.path).metadata()
-    expect([m.width, m.height]).toEqual([6000, 4000])
-    const t0 = Date.now()
-    expect((await assetHandlers['asset.full']({ id })).path).toBe(f.path)
-    expect(Date.now() - t0).toBeLessThan(200)
-    const jpg = byName('pair.jpg')!.photo_id!
-    expect((await assetHandlers['asset.full']({ id: jpg })).path.endsWith('pair.jpg')).toBe(true)
-  }, 120_000)
+  it.skipIf(!sensorRaw)(
+    'ck://full renders RAW at sensor resolution and caches it',
+    async () => {
+      const root = Number(
+        core.sql.db.prepare(`INSERT INTO roots(current_path, display_name, created_at) VALUES (?, 'raw', 0)`).run(join(FX, 'raw')).lastInsertRowid
+      )
+      await scanRoot(root)
+      const id = byName('fuji-xt20.RAF')!.photo_id!
+      const f = await assetHandlers['asset.full']({ id })
+      expect(f.mime).toBe('image/jpeg')
+      const m = await sharp(f.path).metadata()
+      expect([m.width, m.height]).toEqual([6000, 4000])
+      const t0 = Date.now()
+      expect((await assetHandlers['asset.full']({ id })).path).toBe(f.path)
+      expect(Date.now() - t0).toBeLessThan(200)
+      const jpg = byName('pair.jpg')!.photo_id!
+      expect((await assetHandlers['asset.full']({ id: jpg })).path.endsWith('pair.jpg')).toBe(true)
+    },
+    120_000
+  )
 })

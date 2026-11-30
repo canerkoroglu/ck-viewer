@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { analysisWithInfo, encodeTier, writeFull, writePreview, type DecodeInput } from '../src/media/decode'
 import { closeImageio, imageio } from '../src/media/imageio'
 import { mediaTypeOf } from '@shared/formats'
+import { sensorRawDecodeWorks } from './raw-probe'
 
 /**
  * Media compatibility through the compiled ck-imageio helper (pure Node, no Electron):
@@ -18,6 +19,8 @@ const APP = resolve(__dirname, '..')
 const BIN = join(APP, 'resources/bin/ck-imageio')
 const FX = join(APP, '.cache/fixtures/media')
 const ready = process.platform === 'darwin' && existsSync(BIN) && existsSync(join(FX, 'raw'))
+/** CIRAWFilter needs a GPU; virtualized CI runners only get the embedded preview. */
+const sensorRaw = ready && sensorRawDecodeWorks(BIN, join(FX, 'raw/fuji-xt20.RAF'))
 
 /** Sensor sizes reported by the RAW engine (raw.pixls.us samples pinned in make-media-fixtures.mjs). */
 const SENSOR: Record<string, [number, number]> = {
@@ -79,32 +82,40 @@ describe.skipIf(!ready)('media decode via ck-imageio', () => {
     expect([heic.info.width, heic.info.height]).toEqual([1600, 1200])
   }, 60_000)
 
-  it('renders RAW from sensor data: Fuji X-Trans RAF, Canon CR3/CR2, Nikon NEF, DNG', async () => {
-    for (const [name, [sw, sh]] of Object.entries(SENSOR)) {
-      const path = join(FX, 'raw', name)
-      const { a, info } = await analysisWithInfo(input(path), 1280)
-      expect(info.decoder, name).toBe('raw')
-      expect([info.width, info.height], name).toEqual([sw, sh])
-      expect(Math.max(a.w, a.h), name).toBe(1280)
-      // Not a flat/black frame: real image content.
-      const stats = await sharp(Buffer.from(a.data), { raw: { width: a.w, height: a.h, channels: 3 } }).stats()
-      expect(stats.channels[1].stdev, name).toBeGreaterThan(10)
-    }
-  }, 180_000)
+  it.skipIf(!sensorRaw)(
+    'renders RAW from sensor data: Fuji X-Trans RAF, Canon CR3/CR2, Nikon NEF, DNG',
+    async () => {
+      for (const [name, [sw, sh]] of Object.entries(SENSOR)) {
+        const path = join(FX, 'raw', name)
+        const { a, info } = await analysisWithInfo(input(path), 1280)
+        expect(info.decoder, name).toBe('raw')
+        expect([info.width, info.height], name).toEqual([sw, sh])
+        expect(Math.max(a.w, a.h), name).toBe(1280)
+        // Not a flat/black frame: real image content.
+        const stats = await sharp(Buffer.from(a.data), { raw: { width: a.w, height: a.h, channels: 3 } }).stats()
+        expect(stats.channels[1].stdev, name).toBeGreaterThan(10)
+      }
+    },
+    180_000
+  )
 
-  it('full-resolution RAW render ≈ sensor size (larger than the embedded preview), preview capped at 2560', async () => {
-    const path = join(FX, 'raw/fuji-xt20.RAF')
-    const full = await writeFull(input(path), join(out, 'full.jpg'))
-    expect(full.decoder).toBe('raw')
-    expect(full.capped).toBe(false)
-    const m = await sharp(join(out, 'full.jpg')).metadata()
-    expect([m.width, m.height]).toEqual([6000, 4000])
-    expect(m.format).toBe('jpeg')
-    const prev = await writePreview(input(join(FX, 'raw/nikon-d3500.NEF')), join(out, 'prev.jpg'), 2560)
-    expect(Math.max(prev.w, prev.h)).toBe(2560)
-    const heicFull = await writeFull(input(join(FX, 'images/photo.heic')), join(out, 'heic.jpg'))
-    expect([heicFull.w, heicFull.h]).toEqual([1600, 1200])
-  }, 180_000)
+  it.skipIf(!sensorRaw)(
+    'full-resolution RAW render ≈ sensor size (larger than the embedded preview), preview capped at 2560',
+    async () => {
+      const path = join(FX, 'raw/fuji-xt20.RAF')
+      const full = await writeFull(input(path), join(out, 'full.jpg'))
+      expect(full.decoder).toBe('raw')
+      expect(full.capped).toBe(false)
+      const m = await sharp(join(out, 'full.jpg')).metadata()
+      expect([m.width, m.height]).toEqual([6000, 4000])
+      expect(m.format).toBe('jpeg')
+      const prev = await writePreview(input(join(FX, 'raw/nikon-d3500.NEF')), join(out, 'prev.jpg'), 2560)
+      expect(Math.max(prev.w, prev.h)).toBe(2560)
+      const heicFull = await writeFull(input(join(FX, 'images/photo.heic')), join(out, 'heic.jpg'))
+      expect([heicFull.w, heicFull.h]).toEqual([1600, 1200])
+    },
+    180_000
+  )
 
   it('video: poster with preferred transform, codec, playability', async () => {
     const mp4 = await analysisWithInfo(input(join(FX, 'video/clip-h264.mp4')), 640)
