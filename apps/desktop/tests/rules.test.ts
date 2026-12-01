@@ -1,6 +1,5 @@
 import Database from 'better-sqlite3'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { loadMigrations, migrate } from '../src/core/db'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { BUILTIN_KEYS, RULE_FIELDS, and, type RuleField, type RuleLeaf, type RuleNode } from '@shared/query'
 import { parseSearch } from '@shared/search-syntax'
@@ -9,7 +8,6 @@ import { foldText, showRule } from '@shared/event-details'
 
 /** Rule AST → SQL compiler and structured search syntax, executed against a real catalog schema. */
 
-const APP = join(__dirname, '..')
 let db: Database.Database
 
 /** Representative leaves for every field (several comparisons where the compiler branches). */
@@ -180,8 +178,7 @@ function count(rule: RuleNode): number {
 beforeAll(() => {
   db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
-  for (const f of ['0001_init.sql', '0005_organize.sql', '0010_metadata_safety.sql', '0014_ai_quality.sql', '0017_event_details.sql'])
-    db.exec(readFileSync(join(APP, 'migrations', f), 'utf8'))
+  migrate(db, loadMigrations())
   const now = Date.now()
   db.exec(`
     INSERT INTO roots(id, current_path, display_name, created_at) VALUES (1, '/lib', 'lib', 0);

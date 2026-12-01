@@ -1,5 +1,6 @@
 import type { Messages, Translation } from '../index'
 import { ai } from './ai'
+import { catalogs } from './catalogs'
 import { common } from './common'
 import { core } from './core'
 import { cull } from './cull'
@@ -19,6 +20,8 @@ import { menu } from './menu'
 import { metadata } from './metadata'
 import { missing } from './missing'
 import { organize } from './organize'
+import { privacy } from './privacy'
+import { ingest } from './ingest'
 import { people } from './people'
 import { search } from './search'
 import { settings } from './settings'
@@ -32,6 +35,7 @@ import { viewer } from './viewer'
 /** Turkish catalog: same namespaces as `../en`; a key missing here falls back to English. */
 export const tr = {
   ai,
+  catalogs,
   common,
   core,
   cull,
@@ -52,6 +56,8 @@ export const tr = {
   missing,
   organize,
   people,
+  privacy,
+  ingest,
   search,
   settings,
   shell,

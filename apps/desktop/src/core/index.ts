@@ -13,10 +13,11 @@ import { startScheduler, setPowerState } from './scheduler'
 import { setting } from './settings'
 import { startFtsIndexer, drainFts } from './fts'
 import { startWatchers, stopWatchers } from './watcher'
-import { scanRoot } from './scanner'
 import { renderNow } from './tasks/media-tasks'
 import { assetHandlers } from './assets'
+import { privacyMainHandlers } from './privacy'
 import { coreModules } from './modules'
+import { reconcileRootsAtStartup } from './roots'
 
 /**
  * Core utility process: catalog owner (single writer), domain logic, scheduler, scanner, watcher.
@@ -33,7 +34,7 @@ installCrashHandlers({
     for (const s of [core.sql, core.thumbs]) if (s) s.db.pragma('wal_checkpoint(PASSIVE)')
   }
 })
-core.sql = openCatalog(core.env.catalogDir, join(core.env.userData, 'backups'), core.env.cacheDir)
+core.sql = openCatalog(core.env.catalogDir, core.env.backupDir ?? join(core.env.userData, 'backups'), core.env.cacheDir)
 core.thumbs = openThumbs(core.env.cacheDir)
 
 const modules = Object.values(coreModules)
@@ -64,6 +65,7 @@ const mainPeer = new RpcPeer(
   parentEndpoint(),
   {
     ...assetHandlers,
+    ...privacyMainHandlers,
     'core.thumbNow': ({ id }: { id: number }) => renderNow(id),
     'core.setPower': (p: { onBattery?: boolean; idleSec?: number }) => setPowerState(p),
     'core.shutdown': async () => {
@@ -117,10 +119,8 @@ startScheduler()
 startFtsIndexer()
 void startWatchers()
 // Startup reconciliation (LIB-04): incremental rescan of every online root catches changes made while closed.
-setTimeout(() => {
-  for (const id of core.sql.col(`SELECT id FROM roots WHERE status <> 'removed'`))
-    void scanRoot(id).catch((err) => log.warn('startup scan failed', String(err)))
-}, 3000)
+// Roots whose folder moved (portable catalog on another Mac, disk at another mount point) are resolved first.
+setTimeout(() => void reconcileRootsAtStartup().catch((err: unknown) => log.warn('startup reconciliation failed', String(err))), 3000)
 setInterval(() => void core.hooks.emit('idle.tick', {}), 60000).unref?.()
 
 log.info('core ready', { photos: core.sql.val('SELECT count(*) FROM photos') })

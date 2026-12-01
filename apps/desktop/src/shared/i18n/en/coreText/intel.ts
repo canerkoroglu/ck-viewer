@@ -126,6 +126,7 @@ export const coreIntel = {
       applying: 'Applying…',
       applyingCount: 'Applying… {done, number} of {total, number}',
       creatingAlbums: 'Creating albums…',
+      scanning: 'Scanning the Photos library’s originals… {count, number} photos so far',
       done: 'Done'
     },
     /** Album folder that receives imported collections. */
@@ -135,11 +136,24 @@ export const coreIntel = {
       digikamAlbums: 'digiKam albums are folders on disk, so they are not recreated as albums; tags, ratings, labels and faces are imported.',
       virtualCopies: "{count, plural, one {# virtual copy} other {# virtual copies}} skipped (they share their master''s file).",
       smartCollections:
-        '{count, plural, one {# smart collection} other {# smart collections}} skipped (rules are Lightroom-specific; recreate them as smart albums).'
+        '{count, plural, one {# smart collection} other {# smart collections}} skipped (rules are Lightroom-specific; recreate them as smart albums).',
+      notDownloaded:
+        '{count, plural, one {# photo is} other {# photos are}} not downloaded: with “Optimize Mac Storage” their originals are only in iCloud. Turn on “Download Originals to this Mac” in Photos › Settings › iCloud, then import again.',
+      applePhotosTrashed: '{count, plural, one {# photo} other {# photos}} in Recently Deleted skipped.',
+      applePhotosShared: '{count, plural, one {# photo} other {# photos}} from shared albums skipped.',
+      applePhotosReferenced:
+        '{count, plural, one {# referenced photo is} other {# referenced photos are}} stored outside the Photos library: matched by file name, date and size if their folder is in your library.',
+      applePhotosAlbumsSkipped: '{count, plural, one {# shared or smart album} other {# shared or smart albums}} skipped.',
+      applePhotosEditedFaces:
+        '{count, plural, one {# named face} other {# named faces}} on cropped photos skipped (their position refers to the edited version).'
     },
     errors: {
       notLightroom: 'Not a Lightroom Classic catalog (.lrcat)',
       notDigikam: 'Not a digiKam database (digikam4.db)',
+      notApplePhotos: 'Not an Apple Photos library (.photoslibrary from macOS 10.15 or later)',
+      noOriginals: 'This Photos library has no originals folder on this Mac',
+      fullDiskAccess:
+        'macOS doesn’t allow CK Viewer to read this file. Grant Full Disk Access in System Settings › Privacy & Security › Full Disk Access, then try again.',
       fileNotFound: 'Catalog file not found',
       cannotRead: 'Cannot read catalog ({error}). If the other app is writing to it, close it and retry.',
       tokenExpired: 'File access token expired; choose the catalog again',

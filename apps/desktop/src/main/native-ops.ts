@@ -24,10 +24,13 @@ const MenuItemSchema: z.ZodType<MenuItemSpec> = z.lazy(() =>
 )
 
 const photoId = z.number().int().positive()
+/** `default` or a 16-hex-digit hash of a recent catalog's folder (catalogs.ts `catalogKey`). */
+const catalogKey = z.string().regex(/^(default|[0-9a-f]{16})$/)
 
 /** Argument schema per op; the keys are the op allowlist. */
 export const NATIVE_SCHEMAS: { [K in NativeOp]: z.ZodType<NativeOps[K]['args']> } = {
   'dialog.addFolder': z.object({}).strict(),
+  'dialog.openPhotosLibrary': z.object({}).strict(),
   'dialog.openFile': z
     .object({
       title: z.string().max(200).optional(),
@@ -80,7 +83,20 @@ export const NATIVE_SCHEMAS: { [K in NativeOp]: z.ZodType<NativeOps[K]['args']> 
   'cache.location': z.object({}).strict(),
   'cache.chooseLocation': z.object({}).strict(),
   'cache.resetLocation': z.object({}).strict(),
-  'update.installFromFile': z.object({}).strict()
+  'update.installFromFile': z.object({}).strict(),
+  'privacy.authInfo': z.object({}).strict(),
+  'finder.quickAction': z.object({}).strict(),
+  'ingest.cards': z.object({}).strict(),
+  'ingest.eject': z.object({ id: z.string().startsWith('/Volumes/').max(1024) }).strict(),
+  'finder.setQuickAction': z.object({ installed: z.boolean() }).strict(),
+  'privacy.unlockHidden': z.object({ password: z.boolean().optional() }).strict(),
+  'privacy.setHiddenLock': z.object({ on: z.boolean(), password: z.boolean().optional() }).strict(),
+  'catalog.info': z.object({}).strict(),
+  'catalog.new': z.object({}).strict(),
+  'catalog.open': z.object({}).strict(),
+  'catalog.switch': z.object({ key: catalogKey }).strict(),
+  'catalog.reveal': z.object({ key: catalogKey.optional() }).strict(),
+  'catalog.forget': z.object({ key: catalogKey }).strict()
 }
 
 /** Own keys only: `'toString' in NATIVE_SCHEMAS` is true, `Object.hasOwn` is not. */

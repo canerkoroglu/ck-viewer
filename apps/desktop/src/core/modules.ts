@@ -19,6 +19,7 @@ import * as labels from './features/labels'
 import * as cache from './features/cache'
 import * as vision from './features/vision'
 import * as shows from './features/shows'
+import * as ingest from './features/ingest'
 
 export interface CoreModule {
   handlers: HandlerModule
@@ -46,5 +47,6 @@ export const coreModules: Record<string, CoreModule> = {
   labels,
   cache,
   vision,
-  shows
+  shows,
+  ingest
 }

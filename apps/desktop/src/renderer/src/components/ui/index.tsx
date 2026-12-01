@@ -67,7 +67,8 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       onClick={() => onChange(!checked)}
       className={cx('relative h-[18px] w-8 shrink-0 rounded-full transition-colors disabled:opacity-40', checked ? 'bg-accent' : 'bg-line')}
     >
-      <span className={cx('absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white transition-all', checked ? 'left-[16px]' : 'left-[2px]')} />
+      {/* On the pastel fill a white knob would vanish: it takes the deep tone of the accent. */}
+      <span className={cx('absolute top-[2px] h-[14px] w-[14px] rounded-full transition-all', checked ? 'left-[16px] bg-accent-fg' : 'left-[2px] bg-white')} />
     </button>
   )
 }

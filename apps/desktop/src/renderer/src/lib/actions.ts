@@ -44,6 +44,15 @@ export const setHidden = (hidden: boolean) => {
   if (s) void mutate(() => rpc('photo.setHidden', { sel: s, hidden }))
 }
 
+/** Photo › Rotate (catalog-only, undoable): 90 = right, -90 = left; stills only. */
+export const rotateSelection = (by: 90 | -90 | 180) => {
+  const s = sel()
+  if (s) void mutate(() => rpc('photo.rotate', { sel: s, by }))
+}
+
+/** Rotate one photo (the viewer's R / Shift+R), whatever the selection. */
+export const rotatePhoto = (id: number, by: 90 | -90) => void mutate(() => rpc('photo.rotate', { sel: { include: [id] }, by }), true)
+
 export async function undoAction(): Promise<void> {
   try {
     const r = await rpc('edit.undo', {})

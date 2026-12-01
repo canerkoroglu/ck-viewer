@@ -32,6 +32,7 @@ import type { WriteTags } from 'exiftool-vendored'
 import { exportFile, jpegForUpload } from './fileops'
 import { cleanupTmp } from './sources'
 import { exposureOf, type Exposure } from '@shared/exposure'
+import { shotMeasure, type ShotMeasure } from './shot'
 
 /**
  * Media utility process: stateless decoders/encoders. Never writes the catalog; Core persists results.
@@ -176,6 +177,9 @@ const handlers = {
     const a = await analysisImage(p.input, 2048)
     return Promise.all(p.boxes.map((b) => regionSharpness(a, b)))
   },
+
+  /** Burst best-shot measures of an analysis image: region sharpness, motion anisotropy, Vision faces (shot_signals). */
+  shotSignals: (p: { img: RgbImage }): Promise<ShotMeasure> => shotMeasure(p.img),
 
   /** Crops of arbitrary regions from a higher-resolution decode (focus check zoom). */
   async regionCrops(p: { input: DecodeInput; boxes: Box[]; size: number; maxEdge?: number }): Promise<Uint8Array[]> {

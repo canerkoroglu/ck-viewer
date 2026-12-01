@@ -14,6 +14,7 @@ import { startCull } from './actions'
 import {
   focusedTile,
   openStack,
+  pickBestShots,
   removeSelectionFromStack,
   setAllExpanded,
   setCollapseStacks,
@@ -56,6 +57,7 @@ function menuItems(): MenuItemSpec[] {
       { id: 'cull:remove', label: tr('stacks.menu.remove') },
       { id: 'cull:unstack', label: tr('stacks.menu.unstack') }
     )
+    if (t.stackKind === 'burst') stack.push({ type: 'separator' }, { id: 'cull:pick-best', label: tr('stacks.menu.pickBest') })
     items.push({ label: tr('stacks.menu.stack'), submenu: stack })
   }
   if (n >= 2) items.push({ id: 'cull:stack', label: tr('stacks.menu.stackMany', { count: n }) })
@@ -89,6 +91,9 @@ function runMenu(id: string): boolean {
       break
     case 'cull:stack':
       stackSelection()
+      break
+    case 'cull:pick-best':
+      void pickBestShots('selection')
       break
   }
   return true
@@ -125,7 +130,8 @@ export const feature: FeatureModule = {
     'stack-selection': stackSelection,
     'unstack-selection': unstackSelection,
     'expand-stacks': () => void setAllExpanded(true),
-    'collapse-stacks': () => void setAllExpanded(false)
+    'collapse-stacks': () => void setAllExpanded(false),
+    'pick-best-shots': () => void pickBestShots('selection')
   },
   init() {
     registerPhotoMenu({ items: menuItems, run: runMenu })

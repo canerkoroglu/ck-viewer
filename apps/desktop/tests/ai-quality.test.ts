@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -22,10 +22,7 @@ let db: Database.Database
 beforeAll(() => {
   db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
-  const files = Object.fromEntries(
-    ['0001_init.sql', '0005_organize.sql', '0014_ai_quality.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')])
-  )
-  migrate(db, loadMigrations(files))
+  migrate(db, loadMigrations())
   core.sql = new Sql(db)
   db.exec(`INSERT INTO photos(id, uuid, media_type, format, imported_at, updated_at) VALUES (1, 'a', 'image', 'jpg', 0, 0), (2, 'b', 'image', 'jpg', 0, 0)`)
 })

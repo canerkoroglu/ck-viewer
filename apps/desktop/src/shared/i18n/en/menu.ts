@@ -13,13 +13,20 @@ export const menu = {
   file: {
     title: 'File',
     addFolder: 'Add Folder…',
+    newCatalog: 'New Catalog…',
+    openCatalog: 'Open Catalog…',
+    openRecentCatalog: 'Open Recent Catalog',
+    catalogSettings: 'Catalog Settings…',
+    showCatalog: 'Show Catalog in Finder',
     goToFolder: 'Go to Folder…',
     nextFolder: 'Next Folder',
     previousFolder: 'Previous Folder',
     enclosingFolder: 'Enclosing Folder',
     import: 'Import',
     importLightroom: 'From Lightroom Catalog (.lrcat)…',
+    importCard: 'From Card, Camera or Folder…',
     importDigikam: 'From digiKam Database…',
+    importApplePhotos: 'From Apple Photos Library…',
     closeWindow: 'Close Window',
     /** Windows: Electron's label for the quit role. */
     exit: 'Exit',
@@ -34,7 +41,9 @@ export const menu = {
     selectAll: 'Select All',
     selectNone: 'Select None',
     find: 'Find',
-    findDuplicates: 'Find Duplicates…'
+    findDuplicates: 'Find Duplicates…',
+    rotateRight: 'Rotate Right',
+    rotateLeft: 'Rotate Left'
   },
   view: {
     title: 'View',

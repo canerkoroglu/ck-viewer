@@ -10,6 +10,7 @@ import { SafetyIndicator } from './SafetyIndicator'
 import { JobCenter } from './JobCenter'
 import { TileStyleSegment } from '../features/viewer/BrowseControls'
 import { StacksMenuButton } from '../features/cull/StacksMenu'
+import { CatalogStatus } from '../features/catalogs'
 
 /** Status bar (UI_UX §2) with inline job progress, the job center popover (§4.11, SYS-08) and the "What's safe" indicator. */
 
@@ -42,6 +43,7 @@ export function StatusBar() {
         {s.photos > s.total && t('shell.status.inStacks', { count: fmtCount(s.photos - s.total) })}
         {count > 0 && t('shell.status.selected', { count: fmtCount(count) })}
       </span>
+      <CatalogStatus />
       <div className="flex-1" />
       {drag && (
         <span className="flex items-center gap-1 text-fg tabular">

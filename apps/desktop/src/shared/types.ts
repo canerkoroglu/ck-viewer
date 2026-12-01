@@ -41,11 +41,19 @@ export interface TileDTO {
   stackHead?: boolean
   /** Member of a stack expanded inline in a collapsed query (tinted). */
   stackOpen?: boolean
+  /** Suggested best shot of its burst, with why (core/stacks/best.ts). Absent on every other photo. */
+  best?: BestReason[]
   /** Custom label names (RATE-05). */
   cl?: string[]
 }
 
 export type StackKind = 'raw_jpeg' | 'burst' | 'manual'
+
+/**
+ * Why a frame is the suggested best shot of its burst: it leads the burst on that signal (core/stacks/best.ts);
+ * `overall` = no single signal decided it (best balance).
+ */
+export type BestReason = 'sharpest' | 'eyesOpen' | 'faceQuality' | 'exposure' | 'steady' | 'overall'
 
 export interface RootDTO {
   id: number
@@ -56,6 +64,8 @@ export interface RootDTO {
   facesEnabled: boolean
   photoCount: number
   lastScanAt: number | null
+  /** CK Viewer never writes here (e.g. the originals of an Apple Photos library): no sidecars, renames, moves or trash. */
+  readOnly?: boolean
 }
 
 export interface FolderDTO {
@@ -155,6 +165,8 @@ export interface PhotoDetailDTO {
   w: number | null
   h: number | null
   orientation: number | null
+  /** User rotation (clockwise degrees, catalog-only; Photo › Rotate) on top of `orientation`. */
+  rotation: number
   durationMs: number | null
   taken: number | null
   takenOffsetMin: number | null

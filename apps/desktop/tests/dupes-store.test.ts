@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -30,10 +30,7 @@ function pair(): [Endpoint, Endpoint] {
 function setup(): void {
   const db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
-  const files = Object.fromEntries(
-    ['0001_init.sql', '0004_dupes_semantic.sql', '0014_ai_quality.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')])
-  )
-  migrate(db, loadMigrations(files))
+  migrate(db, loadMigrations())
   core.sql = new Sql(db)
   core.env = { userData: '/tmp', resources: join(APP, 'resources'), catalogDir: '/tmp', cacheDir: '/tmp', modelsDir: '/tmp', logsDir: '/tmp', dev: false }
   ai.vectors = openVectors(mkdtempSync(join(tmpdir(), 'ck-vec-')))

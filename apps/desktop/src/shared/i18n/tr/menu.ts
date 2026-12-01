@@ -14,13 +14,20 @@ export const menu = {
   file: {
     title: 'Dosya',
     addFolder: 'Klasör Ekle…',
+    newCatalog: 'Yeni Katalog…',
+    openCatalog: 'Katalog Aç…',
+    openRecentCatalog: 'Son Kullanılan Kataloğu Aç',
+    catalogSettings: 'Katalog Ayarları…',
+    showCatalog: 'Kataloğu Finder’da Göster',
     goToFolder: 'Klasöre Git…',
     nextFolder: 'Sonraki Klasör',
     previousFolder: 'Önceki Klasör',
     enclosingFolder: 'Üst Klasör',
     import: 'İçe Aktar',
     importLightroom: 'Lightroom Kataloğundan (.lrcat)…',
+    importCard: 'Karttan, Kameradan veya Klasörden…',
     importDigikam: 'digiKam Veritabanından…',
+    importApplePhotos: 'Apple Fotoğraflar Arşivinden…',
     closeWindow: 'Pencereyi Kapat',
     exit: 'Çıkış',
     quit: 'Çık'
@@ -33,7 +40,9 @@ export const menu = {
     selectAll: 'Tümünü Seç',
     selectNone: 'Hiçbirini Seçme',
     find: 'Bul',
-    findDuplicates: 'Kopyaları Bul…'
+    findDuplicates: 'Kopyaları Bul…',
+    rotateRight: 'Sağa Döndür',
+    rotateLeft: 'Sola Döndür'
   },
   view: {
     title: 'Görüntü',

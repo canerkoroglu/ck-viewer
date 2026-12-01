@@ -1,3 +1,4 @@
+import { composeOrientation } from '@shared/rotation'
 import { core } from '../ctx'
 import { enqueue } from '../scheduler'
 import { boxStoredToDisplay, clampBox, iou, isRotated, parseAltBox, type Box } from './geom'
@@ -39,8 +40,10 @@ const DEDUPE_IOU = 0.3
 export function seedNamedFaces(photoId: number, regions: SeedRegion[]): void {
   const clean = regions.map((r) => ({ ...clampBox(r), name: r.name?.normalize('NFC').trim() || null })).filter((r) => r.w > 0.002 && r.h > 0.002)
   if (!clean.length) return
-  const photo = core.sql.get<{ orientation: number | null }>('SELECT orientation FROM photos WHERE id = ?', photoId)
-  if (!photo) return
+  const p = core.sql.get<{ orientation: number | null; rotation: number }>('SELECT orientation, rotation FROM photos WHERE id = ?', photoId)
+  if (!p) return
+  // CK's display orientation: the file's own plus Photo › Rotate.
+  const photo = { orientation: composeOrientation(p.orientation, p.rotation) }
   const persons = new Set<number>()
   let changed = false
   inTx(() => {

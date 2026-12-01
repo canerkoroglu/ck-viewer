@@ -194,13 +194,7 @@ describe('xmp sync task', () => {
   it('writes sidecars for dirty photos, registers them, journals, and respects read-only roots', async () => {
     const db = new Database(':memory:')
     db.pragma('foreign_keys = ON')
-    const files = Object.fromEntries(
-      ['0001_init.sql', '0005_organize.sql', '0010_metadata_safety.sql', '0017_event_details.sql'].map((f) => [
-        f,
-        readFileSync(join(APP, 'migrations', f), 'utf8')
-      ])
-    )
-    migrate(db, loadMigrations(files))
+    migrate(db, loadMigrations())
     core.sql = new Sql(db)
     const [ea, eb] = pair()
     // oxlint-disable-next-line no-new -- the peer lives on through its endpoint listener
@@ -302,13 +296,7 @@ describe('sidecar data safety (META-06), revert (META-05), label names (RATE-02)
   beforeAll(() => {
     db = new Database(':memory:')
     db.pragma('foreign_keys = ON')
-    const files = Object.fromEntries(
-      ['0001_init.sql', '0005_organize.sql', '0010_metadata_safety.sql', '0017_event_details.sql'].map((f) => [
-        f,
-        readFileSync(join(APP, 'migrations', f), 'utf8')
-      ])
-    )
-    migrate(db, loadMigrations(files))
+    migrate(db, loadMigrations())
     core.sql = new Sql(db)
     const [ea, eb] = pair()
     // oxlint-disable-next-line no-new -- the peer lives on through its endpoint listener

@@ -265,6 +265,29 @@ export function FacesSettings() {
         >
           <Toggle checked={s['faces.encryptVectors']} onChange={(v) => void setSetting('faces.encryptVectors', v)} label={t('people.settings.encrypt')} />
         </Field>
+        {summary?.enabled && summary.encryption.foreignKey && (
+          <Field
+            label={
+              <span className="flex items-center gap-2">
+                {t('people.settings.foreignKey')} <Badge tone="warn">{t('catalogs.settings.title')}</Badge>
+              </span>
+            }
+            description={t('people.settings.foreignKeyDesc')}
+          >
+            <Button
+              size="sm"
+              onClick={() =>
+                void act(
+                  () => rpc('people.reindexUnreadable', {}),
+                  (r) => t('people.settings.foreignKeyQueued', { count: r.photos }),
+                  false
+                )
+              }
+            >
+              {t('people.settings.foreignKeyButton')}
+            </Button>
+          </Field>
+        )}
         <Field label={t('people.settings.writeXmp')} description={sidecar ? t('people.settings.writeXmpDesc') : t('people.settings.writeXmpUnavailable')}>
           <Toggle
             checked={s['faces.writeXmpRegions']}

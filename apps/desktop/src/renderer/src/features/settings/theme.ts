@@ -1,6 +1,6 @@
 import { native } from '../../lib/rpc'
 import { logged, reportError } from '../../lib/report'
-import { DEFAULT_ACCENT, parseAccent, parseThemeMode, readableOn, type ThemeMode } from './appearance'
+import { DEFAULT_ACCENT, accentTones, parseAccent, parseThemeMode, type ThemeMode } from './appearance'
 
 /**
  * Theme (UI_UX §6): dark (default), light, or follow macOS live; accent colour from System Settings or an override.
@@ -37,9 +37,14 @@ export const accentChoice = (): string => parseAccent(localStorage.getItem(ACCEN
 function applyAccent(): void {
   const choice = accentChoice()
   const hex = choice === 'system' ? (systemAccent ?? DEFAULT_ACCENT) : choice
+  // Soft tones per theme (styles.css picks the set of the current theme); the raw colour is never painted.
+  const tones = accentTones(hex)
   const style = document.documentElement.style
-  style.setProperty('--ck-accent-base', hex)
-  style.setProperty('--ck-accent-fg', readableOn(hex))
+  for (const mode of ['dark', 'light'] as const) {
+    style.setProperty(`--ck-accent-${mode}`, tones[mode].text)
+    style.setProperty(`--ck-accent-fill-${mode}`, tones[mode].fill)
+    style.setProperty(`--ck-accent-on-${mode}`, tones[mode].on)
+  }
 }
 
 export function setAccentChoice(choice: string): void {

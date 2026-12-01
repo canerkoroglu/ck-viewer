@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { ColorLabel } from '@shared/types'
 import type { ImportKind } from '@shared/contract/importers'
 
-/** Source-neutral representation of a Lightroom / digiKam catalog (read once, then matched and applied). */
+/** Source-neutral representation of a Lightroom / digiKam catalog or Apple Photos library (read once, then matched and applied). */
 
 /** Normalised box (0..1, top-left origin). */
 export interface Box {
@@ -44,6 +44,15 @@ export interface SourceImage {
   /** Directly applied, non-person keyword ids. */
   keywords: number[]
   faces: SourceFace[]
+  /** Apple Photos: favorite / hidden (only `true` is applied: an import never clears them). */
+  favorite?: boolean
+  hidden?: boolean
+  /** GPS position (WGS84 degrees); applied only to photos without a location. */
+  location?: { lat: number; lon: number } | null
+  /** The original file is not on disk (Apple Photos "Optimize Mac Storage"): reported as not downloaded when unmatched. */
+  missingOriginal?: boolean
+  /** Name shown to the user when it differs from `name` (Apple Photos stores originals under UUID file names). */
+  displayName?: string
 }
 
 export interface SourceKeyword {

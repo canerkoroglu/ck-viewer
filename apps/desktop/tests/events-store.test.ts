@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { core } from '../src/core/ctx'
@@ -18,8 +18,7 @@ const HAS_DB = existsSync(join(RES, 'geo', 'geonames.sqlite'))
 function catalog(): Sql {
   const db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
-  const files = Object.fromEntries(['0001_init.sql', '0003_geo_events.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')]))
-  migrate(db, loadMigrations(files))
+  migrate(db, loadMigrations())
   return new Sql(db)
 }
 

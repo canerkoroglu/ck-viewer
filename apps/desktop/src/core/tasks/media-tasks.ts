@@ -12,6 +12,8 @@ import { importFromFile } from '../shows/store'
 import { setting } from '../settings'
 import type { ColorLabel } from '@shared/types'
 import type { Exposure } from '@shared/exposure'
+import { swapsAxes } from '@shared/rotation'
+import { flushAdoptions, noteSidecarOrientation } from '../rotation'
 
 /** Core tasks backed by the Media process: metadata extraction and thumbnail rendering. */
 
@@ -41,8 +43,14 @@ export function gpsDirection(dir: number | null | undefined): number | null {
 /** Store one extracted record (catalog columns, location, raw tags); true on the photo's first extraction. */
 export function writeMetadata(photoId: number, r: MetadataRecord): boolean {
   const now = Date.now()
-  const prev = core.sql.get<{ user_rev: number; taken_source: string | null }>('SELECT user_rev, taken_source FROM photos WHERE id = ?', photoId)
+  const prev = core.sql.get<{ user_rev: number; taken_source: string | null; rotation: number }>(
+    'SELECT user_rev, taken_source, rotation FROM photos WHERE id = ?',
+    photoId
+  )
   if (!prev) return false
+  noteSidecarOrientation(photoId, r.orientation, r.xmpOrientation)
+  // ExifTool sizes are the file's display size; the catalog keeps them in the user-rotated frame.
+  const [width, height] = swapsAxes(prev.rotation) ? [r.height, r.width] : [r.width, r.height]
   const first = !core.sql.val('SELECT 1 FROM photo_metadata WHERE photo_id = ?', photoId)
   core.sql
     .q(
@@ -105,8 +113,8 @@ export function writeMetadata(photoId: number, r: MetadataRecord): boolean {
         updated_at = ? WHERE id = ?`
     )
     .run(
-      r.width,
-      r.height,
+      width,
+      height,
       r.orientation,
       r.durationMs,
       keepTaken ? 1 : 0,
@@ -227,6 +235,7 @@ registerTask({
       })
     })
     for (const w of written) await core.hooks.emit('metadata.written', w)
+    await flushAdoptions()
     notifyChanged(written.map((w) => w.photoId))
     return errors
   }
@@ -309,7 +318,10 @@ registerTask({
   }
 })
 
-/** thumb_rev 3 = rendered with decoder provenance (a new value busts renderer caches for upgraded photos). */
+/**
+ * thumb_rev ≥ 3 = rendered with decoder provenance. Every re-render moves it on (a new value busts renderer caches,
+ * e.g. after Photo › Rotate); 0–2 are older/unrendered states.
+ */
 const RENDERED_REV = 3
 const MEASURED: Record<string, true> = { raw: true, imageio: true, video: true }
 
@@ -328,7 +340,8 @@ export function storeRender(photoId: number, r: RenderResult): void {
   const v = i.video
   core.sql
     .q(
-      `UPDATE photos SET dominant_rgb = ?, thumbhash = ?, phash = ?, blur_score = ?, exposure_under = ?, exposure_over = ?, thumb_rev = ?,
+      `UPDATE photos SET dominant_rgb = ?, thumbhash = ?, phash = ?, blur_score = ?, exposure_under = ?, exposure_over = ?,
+        thumb_rev = CASE WHEN thumb_rev >= ${RENDERED_REV} THEN thumb_rev + 1 ELSE ${RENDERED_REV} END,
         width = CASE WHEN ? THEN ? ELSE coalesce(width, ?, ?) END,
         height = CASE WHEN ? THEN ? ELSE coalesce(height, ?, ?) END,
         duration_ms = coalesce(?, duration_ms),
@@ -342,7 +355,6 @@ export function storeRender(photoId: number, r: RenderResult): void {
       r.blur,
       r.exposure.under,
       r.exposure.over,
-      RENDERED_REV,
       measured,
       i.width,
       i.width,

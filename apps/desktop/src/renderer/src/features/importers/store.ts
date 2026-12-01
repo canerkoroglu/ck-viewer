@@ -14,6 +14,8 @@ interface ImportState {
   preview: ImportPreviewDTO | null
   run: ImportRunDTO | null
   error: string | null
+  /** The error is macOS refusing access: offer to open System Settings › Full Disk Access. */
+  needsFullDiskAccess: boolean
   options: ImportOptions
   progress: { done: number; total: number; message: string }
   /** Bumped whenever history may have changed. */
@@ -22,7 +24,7 @@ interface ImportState {
   close(): void
 }
 
-export const DEFAULT_OPTIONS: ImportOptions = { metadata: true, overwrite: false, keywords: true, collections: true, faces: true }
+export const DEFAULT_OPTIONS: ImportOptions = { metadata: true, overwrite: false, keywords: true, collections: true, faces: true, location: true }
 
 export const useImport = create<ImportState>((set, get) => ({
   stage: 'idle',
@@ -31,35 +33,52 @@ export const useImport = create<ImportState>((set, get) => ({
   preview: null,
   run: null,
   error: null,
+  needsFullDiskAccess: false,
   options: DEFAULT_OPTIONS,
   progress: { done: 0, total: 0, message: '' },
   historyRev: 0,
   setOption: (k, v) => set({ options: { ...get().options, [k]: v } }),
   close: () => {
     if (get().stage === 'reading' || get().stage === 'applying') return
-    set({ stage: 'idle', preview: null, run: null, error: null })
+    set({ stage: 'idle', preview: null, run: null, error: null, needsFullDiskAccess: false })
   }
 }))
 
 export const KIND_LABEL: Record<ImportKind | 'xmp', MessageKey> = {
   lightroom: 'importers.kind.lightroom',
   digikam: 'importers.kind.digikam',
+  applephotos: 'importers.kind.applephotos',
   xmp: 'importers.kind.xmp'
 }
 
-const FILTERS: Record<ImportKind, { name: MessageKey; extensions: string[] }[]> = {
+const FILTERS: Record<Exclude<ImportKind, 'applephotos'>, { name: MessageKey; extensions: string[] }[]> = {
   lightroom: [{ name: 'importers.filterLightroom', extensions: ['lrcat'] }],
   digikam: [{ name: 'importers.filterDigikam', extensions: ['db'] }]
 }
 
-/** Pick a catalog file, then read + match it (dry run). The sheet shows the result. */
-export async function startImport(kind: ImportKind): Promise<void> {
-  const st = useImport.getState()
-  if (st.stage === 'reading' || st.stage === 'applying') return
-  const tok = await native('dialog.openFile', {
+/** macOS refused to read the source (core sends `details.fullDiskAccess`). */
+const needsFullDiskAccess = (e: unknown): boolean =>
+  !!e && typeof e === 'object' && 'details' in e && !!e.details && typeof e.details === 'object' && 'fullDiskAccess' in e.details
+
+function showError(op: string, e: unknown): void {
+  // Shown in the sheet (stage 'error').
+  reportError(op, e)
+  useImport.setState({ stage: 'error', error: errMessage(e), needsFullDiskAccess: needsFullDiskAccess(e), historyRev: useImport.getState().historyRev + 1 })
+}
+
+function pickSource(kind: ImportKind) {
+  if (kind === 'applephotos') return native('dialog.openPhotosLibrary', {})
+  return native('dialog.openFile', {
     title: kind === 'lightroom' ? t('importers.chooseLightroom') : t('importers.chooseDigikam'),
     filters: FILTERS[kind].map((f) => ({ ...f, name: t(f.name) }))
   })
+}
+
+/** Pick a catalog file (or Photos library), then read + match it (dry run). The sheet shows the result. */
+export async function startImport(kind: ImportKind): Promise<void> {
+  const st = useImport.getState()
+  if (st.stage === 'reading' || st.stage === 'applying') return
+  const tok = await pickSource(kind)
   if (!tok) return
   useImport.setState({
     stage: 'reading',
@@ -68,16 +87,31 @@ export async function startImport(kind: ImportKind): Promise<void> {
     preview: null,
     run: null,
     error: null,
-    options: { ...DEFAULT_OPTIONS, collections: kind === 'lightroom' },
+    needsFullDiskAccess: false,
+    options: { ...DEFAULT_OPTIONS, collections: kind !== 'digikam' },
     progress: { done: 0, total: 0, message: t('importers.reading') }
   })
   try {
     const preview = await rpc('importers.preview', { kind, pathToken: tok.token })
     useImport.setState({ stage: 'preview', preview, historyRev: useImport.getState().historyRev + 1 })
   } catch (e) {
-    // Shown in the sheet (stage 'error').
-    reportError('importers.preview', e)
-    useImport.setState({ stage: 'error', error: errMessage(e) })
+    showError('importers.preview', e)
+  }
+}
+
+/**
+ * Apple Photos preview: add the library's originals as a read-only library folder (`add`), or wait for its scan, then
+ * match again. The sheet shows the scan progress meanwhile.
+ */
+export async function refreshLibrary(add: boolean): Promise<void> {
+  const { preview, stage } = useImport.getState()
+  if (!preview || stage !== 'preview') return
+  useImport.setState({ stage: 'reading', progress: { done: 0, total: 0, message: t('importers.reading') } })
+  try {
+    const next = await rpc(add ? 'importers.addLibraryRoot' : 'importers.rematch', { runId: preview.runId })
+    useImport.setState({ stage: 'preview', preview: next, historyRev: useImport.getState().historyRev + 1 })
+  } catch (e) {
+    showError(add ? 'importers.addLibraryRoot' : 'importers.rematch', e)
   }
 }
 
@@ -94,8 +128,7 @@ export async function applyImport(): Promise<void> {
         run: () => void undoLastImport().catch((e: unknown) => toastError(e, 'importers.undo'))
       })
   } catch (e) {
-    reportError('importers.apply', e)
-    useImport.setState({ stage: 'error', error: errMessage(e), historyRev: useImport.getState().historyRev + 1 })
+    showError('importers.apply', e)
   }
 }
 

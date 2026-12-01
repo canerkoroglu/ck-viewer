@@ -282,6 +282,11 @@ export const people = {
     groupPrivacy: 'Gizlilik',
     encrypt: 'Yüz verilerini şifrele',
     encryptNoKey: 'macOS Anahtar Zinciri kullanılamıyor, bu nedenle yüz vektörleri şifrelenmeden saklanıyor.',
+    foreignKey: 'Başka bir Mac’ten gelen yüz verileri',
+    foreignKeyDesc:
+      'Bu kataloğun yüz verileri başka bir Mac’in Anahtar Zinciri anahtarıyla şifrelenmiş, bu yüzden yüz eşleştirme burada bu verileri kullanamaz. İsimler ve yüz atamaları korunur; yeniden dizinleme yüz verilerini bu Mac’in anahtarıyla yeniden oluşturur (diğer Mac de sırası gelince yeniden dizinler).',
+    foreignKeyButton: 'Yüzleri Yeniden Dizinle',
+    foreignKeyQueued: '{count, plural, =0 {Yeniden dizinlenmesi gereken yüz verisi yok} other {# fotoğraftaki yüzler yeniden dizinleniyor}}',
     encryptDesc: 'Yüz vektörleri, macOS Anahtar Zinciri’nde tutulan bir anahtarla AES-256-GCM kullanılarak şifrelenir.',
     encryptDescCounts:
       'Yüz vektörleri, macOS Anahtar Zinciri’nde tutulan bir anahtarla AES-256-GCM kullanılarak şifrelenir. {encrypted} şifreli · {plain} şifresiz.',

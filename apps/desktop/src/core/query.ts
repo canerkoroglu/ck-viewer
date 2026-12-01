@@ -9,6 +9,7 @@ import { core } from './ctx'
 import { builtinRule, compileRule } from './rules-sql'
 import type { Compiled } from './rules-sql-base'
 import { setting } from './settings'
+import { assertHiddenOpen, hiddenOpen } from './privacy'
 import { expandedStacks, membership } from './stacks/store'
 import { collapseStacks } from './stacks/collapse'
 import { tilesFor } from './tiles'
@@ -286,7 +287,9 @@ export async function openQuery(spec: QuerySpec, signal: AbortSignal, reuseId?: 
     if (parsed.text) rules.push({ field: 'text', cmp: 'has', value: parsed.text })
   }
   const hiddenSrc = src.kind === 'builtin' && src.key === 'hidden'
-  if (!spec.includeHidden && !hiddenSrc) rules.push({ field: 'hidden', cmp: '=', value: false })
+  if (hiddenSrc) assertHiddenOpen()
+  // A locked Hidden collection also keeps hidden photos out of includeHidden queries and `hidden:yes` rules.
+  if ((!spec.includeHidden && !hiddenSrc) || !hiddenOpen()) rules.push({ field: 'hidden', cmp: '=', value: false })
   const where = compileRule(and(...rules))
   if (signal.aborted) throw new RpcError('CANCELLED', 'cancelled')
   const rows = core.sql.db

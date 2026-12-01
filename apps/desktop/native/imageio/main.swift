@@ -1,4 +1,4 @@
-// ck-imageio — CK Viewer's macOS decoding helper (ImageIO, CoreImage, AVFoundation; no third-party code).
+// ck-imageio — CK Viewer's macOS decoding helper (ImageIO, CoreImage, AVFoundation, Vision; no third-party code).
 //
 // Long-running process speaking newline-delimited JSON:
 //   stdin   {"id": 1, "op": "render", "args": {...}}
@@ -10,7 +10,7 @@
 
 import Foundation
 
-let helperVersion = "1"
+let helperVersion = "2"
 
 struct HelperError: Error {
   let code: String
@@ -111,10 +111,16 @@ func handle(_ line: String) {
     imageQueue.addOperation { reply(id) { try opRender(args) } }
   case "liveId":
     imageQueue.addOperation { reply(id) { try opLiveId(args) } }
+  case "faces":
+    imageQueue.addOperation { reply(id) { try opFaces(args) } }
   case "video":
     videoQueue.addOperation { reply(id) { try opVideo(args) } }
   case "transcode":
     transcodeQueue.addOperation { reply(id) { try opTranscode(id, args) } }
+  case "authStatus":
+    controlQueue.addOperation { reply(id) { try opAuthStatus() } }
+  case "authenticate":
+    controlQueue.addOperation { reply(id) { try opAuthenticate(args) } }
   case "cancel":
     reply(id) { ["cancelled": cancelTranscode(args.optInt("target") ?? -1)] }
   default:

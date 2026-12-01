@@ -224,7 +224,7 @@ describe('geotag from GPX on a catalog', () => {
   let dir: string
   let file: string
   beforeAll(() => {
-    cat = createCatalog(true)
+    cat = createCatalog()
     core.env = {
       userData: '/tmp',
       resources: join(__dirname, '..', 'resources'),

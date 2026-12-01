@@ -15,6 +15,14 @@ export const settings = {
     about: 'Hakkında'
   },
   general: {
+    finder: 'Finder',
+    quickAction: '“CK Viewer’da Aç” Hızlı Eylemi',
+    quickActionDesc:
+      'Finder’ın sağ tık menüsüne (Hızlı Eylemler) ve Servisler menüsüne klasörler, fotoğraflar ve videolar için “CK Viewer’da Aç” ekler. Katalogdaki bir öğe arşivde gösterilir; yeni bir klasör eklenmek üzere önerilir. Sistem Ayarları › Genel › Giriş Öğeleri ve Uzantılar › Finder’dan da kapatabilirsiniz.',
+    quickActionInstall: 'Kur',
+    quickActionRemove: 'Kaldır',
+    quickActionInstalled: 'Hızlı Eylem kuruldu: Finder’da sağ tıklayın ▸ Hızlı Eylemler ▸ CK Viewer’da Aç',
+    quickActionRemoved: 'Hızlı Eylem kaldırıldı',
     appearance: 'Görünüm',
     theme: 'Tema',
     themeDark: 'Koyu',
@@ -24,7 +32,7 @@ export const settings = {
     themeSystem: 'Sistem',
     themeSystemDesc: 'Otomatik geçiş dahil macOS görünüm ayarını izler.',
     accent: 'Vurgu rengi',
-    accentDesc: 'Seçim, odak halkaları ve düğmeler. Sistem seçeneği Sistem Ayarları › Görünüm’ü izler.',
+    accentDesc: 'Seçim, odak halkaları ve düğmeler; koyu ve açık temaya uyan yumuşak tonlarda. Sistem seçeneği Sistem Ayarları › Görünüm’ü izler.',
     accentNames: {
       system: 'Sistem',
       blue: 'Mavi',
@@ -317,7 +325,9 @@ export const settings = {
     nextStart: 'Bir sonraki açılıştan itibaren: {path}',
     fallback: 'Seçilen klasör ({path}) açılışta kullanılamadığı için varsayılan klasör kullanılıyor.',
     choose: 'Seç…',
-    useDefault: 'Varsayılanı Kullan'
+    useDefault: 'Varsayılanı Kullan',
+    catalogManaged:
+      'Bu katalog küçük resim ve önizleme önbelleklerini kendisi tutar (bkz. Ayarlar › Kataloglar). Burada seçilen önbellek konumu varsayılan katalog için geçerlidir.'
   },
   about: {
     appName: 'CK Viewer',

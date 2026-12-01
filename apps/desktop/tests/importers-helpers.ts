@@ -2,7 +2,7 @@
 import Database from 'better-sqlite3'
 import type { Database as DB } from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { applyPragmas, loadMigrations, migrate, Sql } from '../src/core/db'
@@ -17,12 +17,12 @@ export interface TestCatalog {
   cleanup(): void
 }
 
-/** Fresh catalog from 0001_init.sql (or every migration with `all`), installed as core.sql. */
-export function createCatalog(all = false): TestCatalog {
+/** Fresh catalog (the full schema; `all` is kept for callers), installed as core.sql. */
+export function createCatalog(): TestCatalog {
   const dir = mkdtempSync(join(tmpdir(), 'ck-imp-test-'))
   const db = new Database(join(dir, 'catalog.sqlite'))
   applyPragmas(db)
-  migrate(db, all ? loadMigrations() : loadMigrations({ '0001_init.sql': readFileSync(resolve(__dirname, '../migrations/0001_init.sql'), 'utf8') }))
+  migrate(db, loadMigrations())
   core.sql = new Sql(db)
   return {
     dir,

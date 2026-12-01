@@ -11,6 +11,7 @@ import { detailOf, focusOne, useAsync } from './data'
 import { containPoint, zoomTarget, type Point } from './focus'
 import type { Mark } from './logic'
 import { stackLabel } from './stacks'
+import { BestBadge } from './BestBadge'
 
 const MARK_STYLE: Record<Mark, { label: MessageKey; cls: string }> = {
   pick: { label: 'cull.stage.mark.pick', cls: 'bg-ok text-white' },
@@ -120,6 +121,7 @@ export function Stage({
             {t.flag}
           </span>
         )}
+        {t?.best && <BestBadge reasons={t.best} />}
         {d?.mt === 'video' && (
           <span className="flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white">
             <Play size={10} fill="white" /> {tr('cull.stage.video')}

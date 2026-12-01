@@ -16,7 +16,7 @@
   --color-muted: var(--ck-muted);
   --color-faint: var(--ck-faint);
   --color-accent: var(--ck-accent);
-  --color-accent-fg: var(--ck-accent-fg);
+  --color-accent-fg: var(--ck-accent-on);
   --color-ok: var(--ck-ok);
   --color-warn: var(--ck-warn);
   --color-err: var(--ck-err);
@@ -28,14 +28,19 @@
 }
 
 /*
- * Tokens. `--ck-accent-base` is the macOS accent colour or the user's override (features/settings/theme.ts sets it
- * on <html>), `--ck-accent-fg` the readable text colour on it. Light mode darkens the accent and the status colours
- * so text in them meets WCAG AA (≥ 4.5:1) on every panel surface. `--ck-faint` (counts, hints, placeholders) also
+ * Tokens. The accent (macOS's or the user's swatch) is turned into soft per-theme tones by features/settings/theme.ts
+ * (`--ck-accent-{dark,light}` text, `--ck-accent-fill-*` fills, `--ck-accent-on-*` text on fills, set on <html>; the
+ * values below are the default blue's). Light mode also darkens the status colours so text in them meets WCAG AA
+ * (≥ 4.5:1) on every panel surface. `--ck-faint` (counts, hints, placeholders) also
  * meets AA on bg/panel/panel-2 in both themes: dark #909098 is 4.5–5.4:1, light #64646b 4.5–5.4:1.
  */
 :root {
-  --ck-accent-base: #0a84ff;
-  --ck-accent-fg: #ffffff;
+  --ck-accent-dark: #92c1fe;
+  --ck-accent-fill-dark: #93baee;
+  --ck-accent-on-dark: #122032;
+  --ck-accent-light: #295ea0;
+  --ck-accent-fill-light: #cce0fb;
+  --ck-accent-on-light: #13335b;
   --ck-bg: #1c1c1e;
   --ck-panel: #232325;
   --ck-panel-2: #2a2a2d;
@@ -44,7 +49,9 @@
   --ck-fg: #ececef;
   --ck-muted: #a1a1aa;
   --ck-faint: #909098;
-  --ck-accent: var(--ck-accent-base);
+  --ck-accent: var(--ck-accent-dark);
+  --ck-accent-fill: var(--ck-accent-fill-dark);
+  --ck-accent-on: var(--ck-accent-on-dark);
   --ck-ok: #46a758;
   --ck-warn: #f5a524;
   --ck-err: #e5484d;
@@ -59,7 +66,9 @@ html.light {
   --ck-fg: #1c1c1e;
   --ck-muted: #505057;
   --ck-faint: #64646b;
-  --ck-accent: color-mix(in oklab, var(--ck-accent-base) 80%, #000000);
+  --ck-accent: var(--ck-accent-light);
+  --ck-accent-fill: var(--ck-accent-fill-light);
+  --ck-accent-on: var(--ck-accent-on-light);
   --ck-ok: #1f7a34;
   --ck-warn: #975a00;
   --ck-err: #c22a30;
@@ -86,16 +95,23 @@ html.light
   --ck-fg: #ececef;
   --ck-muted: #a1a1aa;
   --ck-faint: #909098;
-  --ck-accent: var(--ck-accent-base);
+  --ck-accent: var(--ck-accent-dark);
+  --ck-accent-fill: var(--ck-accent-fill-dark);
+  --ck-accent-on: var(--ck-accent-on-dark);
   --ck-ok: #46a758;
   --ck-warn: #f5a524;
   --ck-err: #e5484d;
   color-scheme: dark;
 }
 
-/* Primary buttons and other accent fills: readable text on light accents (yellow, graphite). */
+/* Accent fills use the soft fill tone (unlayered, so it wins over the Tailwind utility). */
+.bg-accent {
+  background-color: var(--ck-accent-fill);
+}
+
+/* Text on accent fills: the deep tone of the same hue (white would vanish on the pastel fills). */
 .bg-accent.text-white {
-  color: var(--ck-accent-fg);
+  color: var(--ck-accent-on);
 }
 
 html,

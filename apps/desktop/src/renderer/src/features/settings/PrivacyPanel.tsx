@@ -8,6 +8,7 @@ import { Field, Group } from './parts'
 import { parseEgressRows, summarizeEgress, type Egress } from './privacy'
 import { setSetting, useSettings } from './useSettings'
 import { CrashReportsGroup } from './CrashReports'
+import { HiddenLockGroup } from '../privacy'
 import { getLocale, t } from '@shared/i18n'
 
 /** Settings › Privacy: offline mode, what stays local, and the network activity log. */
@@ -41,6 +42,7 @@ export function PrivacyPanel() {
           />
         </Field>
       </Group>
+      <HiddenLockGroup />
       <CrashReportsGroup />
       <Group title={t('settings.privacy.neverLeaves')}>
         <div className="flex gap-3 px-4 py-3 text-[12px] leading-[1.55] text-muted">

@@ -1,6 +1,4 @@
 import Database from 'better-sqlite3'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { core } from '../src/core/ctx'
 import { Sql, loadMigrations, migrate } from '../src/core/db'
@@ -14,13 +12,10 @@ import { ensureTagPath, assignTags, createAlbum, createAlbumFolder, addToAlbum }
 
 /** Tag closure maintenance, keyword import mapping, albums, and the organize handlers (undo included). */
 
-const APP = join(__dirname, '..')
-
 function catalog(): Sql {
   const db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
-  const files = Object.fromEntries(['0001_init.sql', '0005_organize.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')]))
-  migrate(db, loadMigrations(files))
+  migrate(db, loadMigrations())
   return new Sql(db)
 }
 

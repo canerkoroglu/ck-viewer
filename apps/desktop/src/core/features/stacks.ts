@@ -18,8 +18,9 @@ import {
   unstack
 } from '../stacks/store'
 import { passIfChanged, passNow, passState, recordBurstTags, requestPass } from '../stacks/scan'
+import { burstScope, pickBestPreview, pickBestShots } from '../stacks/best-store'
 
-/** Stacks — feature module: RAW+JPEG pairs, bursts, manual stacks; inline expansion of collapsed queries. */
+/** Stacks — feature module: RAW+JPEG pairs, bursts, manual stacks; inline expansion of collapsed queries; best shots. */
 
 const summary = (): StacksSummaryDTO => ({ ...summaryCounts(), ...passState() })
 
@@ -53,6 +54,10 @@ export const handlers: HandlerModule = {
   'stacks.setCover'({ photoId }) {
     const r = setCover(photoId)
     return { count: r.count, undoable: r.count > 0, label: r.label }
+  },
+  'stacks.bestPreview': ({ sel }) => pickBestPreview(burstScope(sel ? resolveSelection(sel, 100000) : null)),
+  async 'stacks.pickBest'({ sel, reject }) {
+    return pickBestShots(burstScope(sel ? resolveSelection(sel, 100000) : null), reject)
   },
   'stacks.rescan': async () => {
     await passNow(true)

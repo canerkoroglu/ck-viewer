@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -13,8 +13,6 @@ import { boxStoredToDisplay, iou, matchBoxes } from '../src/core/faces/geom'
 import { decide, mapClusters } from '../src/core/faces/recognize'
 import { planMerge } from '../src/core/faces/pipeline'
 import { seedNamedFaces } from '../src/core/faces/seed'
-
-const APP = join(__dirname, '..')
 
 /** Deterministic PRNG (mulberry32). */
 function rng(seed: number): () => number {
@@ -329,8 +327,7 @@ describe('imported regions', () => {
   it('seedNamedFaces creates confirmed faces by folded name and is idempotent', () => {
     const db = new Database(':memory:')
     db.pragma('foreign_keys = ON')
-    const files = Object.fromEntries(['0001_init.sql', '0002_faces.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')]))
-    migrate(db, loadMigrations(files))
+    migrate(db, loadMigrations())
     core.sql = new Sql(db)
     const photo = Number(
       db.prepare(`INSERT INTO photos(uuid, media_type, format, imported_at, updated_at, orientation) VALUES ('u1', 'image', 'jpeg', 0, 0, 6)`).run()

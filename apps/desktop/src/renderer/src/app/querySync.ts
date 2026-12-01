@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { QuerySpec, Source } from '@shared/query'
 import { onEvent, rpc } from '../lib/rpc'
-import { toastError } from '../lib/report'
+import { logged, toastError } from '../lib/report'
+import { isHiddenSource } from '../features/privacy'
 import { tiles } from '../lib/tiles'
 import { useApp, type AppState } from '../stores/app'
 import { applyRestore } from './session'
@@ -55,7 +56,8 @@ async function openQuery(spec: QuerySpec, keepFocus: boolean): Promise<void> {
   } catch (e) {
     if (n === openSeq) {
       useApp.getState().setQuery(null, 0, 0)
-      toastError(e, 'query.open')
+      // A locked Hidden collection shows its lock screen instead (Center).
+      if (!(isHiddenSource(spec.source) && (e as { code?: string } | null)?.code === 'PERMISSION')) toastError(e, 'query.open')
     }
   }
 }
@@ -77,6 +79,14 @@ export function useQuerySync() {
   useEffect(() => {
     if (booted) void openQuery(specOf({ source, filters, search, sort }), false)
   }, [source, filters, search, sort, booted])
+
+  // Leaving the Hidden collection locks it again (no-op when the lock is off or already closed).
+  const wasHidden = useRef(false)
+  useEffect(() => {
+    const hidden = isHiddenSource(source)
+    if (wasHidden.current && !hidden) void rpc('privacy.relock', {}).catch(logged('privacy.relock'))
+    wasHidden.current = hidden
+  }, [source])
 
   useEffect(() => {
     let timer = 0

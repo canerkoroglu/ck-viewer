@@ -9,6 +9,7 @@ export const coreLibrary = {
     upgradingPreviews: 'RAW, HEIC ve video önizlemeleri iyileştiriliyor',
     measuringExposure: 'Pozlama ölçülüyor',
     findingStacks: 'Yığınlar bulunuyor',
+    scoringBursts: 'Seri çekimlerdeki en iyi kare bulunuyor',
     findingDuplicates: 'Kopyalar bulunuyor',
     hashingDuplicates: 'Kopyalar için dosya özetleri hesaplanıyor',
     findingEvents: 'Etkinlikler ve seyahatler bulunuyor',
@@ -39,7 +40,8 @@ export const coreLibrary = {
     notAFolder: 'Klasör değil',
     alreadyRoot: '{path} zaten bir arşiv klasörü',
     insideRoot: 'Zaten bir arşiv klasörünün içinde: {path}',
-    containsRoot: 'Bir arşiv klasörü içeriyor: {path}. Önce onu kaldırın veya başka bir klasör seçin'
+    containsRoot: 'Bir arşiv klasörü içeriyor: {path}. Önce onu kaldırın veya başka bir klasör seçin',
+    rootFound: '“{name}” arşiv klasörü yeni konumunda bulundu: {path}'
   },
   photo: {
     notFound: 'Fotoğraf bulunamadı',
@@ -62,6 +64,12 @@ export const coreLibrary = {
     unhideUndo: 'Göster',
     hid: 'Gizlendi: {photos}',
     unhid: 'Gösterildi: {photos}',
+    rotateUndo: 'Döndür: {photos}',
+    rotatedRight: 'Sağa döndürüldü: {photos}',
+    rotatedLeft: 'Sola döndürüldü: {photos}',
+    rotated180: '180° döndürüldü: {photos}',
+    rotationReset: 'Döndürme sıfırlandı: {photos}',
+    rotateNone: 'Videolar döndürülmez',
     editFieldUndo: 'Düzenle ({field}): {photos}',
     updatedFields: 'Güncellendi ({fields}): {photos}',
     noFields: 'hiçbir şey',
@@ -88,6 +96,26 @@ export const coreLibrary = {
       applyUndo: 'Etkinlik Ayrıntılarını Uygula: {photos}',
       applied: 'Etkinlik ayrıntıları etkinliğin fotoğraflarına uygulandı: {photos}'
     }
+  },
+  ingest: {
+    folderExpired: 'Seçilen klasöre artık erişilemiyor: yeniden seçin.',
+    sessionExpired: 'Bu içe aktarmanın süresi doldu: Karttan veya Klasörden İçe Aktar’ı yeniden açın.',
+    sourceNotFolder: 'Kaynak bir klasör değil.',
+    destOverlapsSource: 'Hedef, içe aktardığınız kartın veya klasörün içinde olamaz.',
+    backupOverlapsDest: 'Yedek klasörü hedeften ayrı olmalı.',
+    destProtected: 'Fotoğraflar bir Apple Fotoğraflar veya Aperture arşivinin içine kopyalanamaz.',
+    noDest: 'Önce bir hedef klasör seçin.',
+    running: 'Zaten süren bir içe aktarma var.',
+    reading: 'Karttaki {count, plural, other {# dosya}} okunuyor',
+    preparing: 'İçe aktarma hazırlanıyor',
+    copying: '{count, plural, other {# dosya}} içe aktarılıyor',
+    sizeMismatch: 'Kopya eksik (boyutu orijinalden farklı).',
+    backupFailed: 'Yedek kopya oluşturulamadı: {error}',
+    settingReadOnly: 'Bu ayarı içe aktarma kendisi değiştirir.'
+  },
+  privacy: {
+    hiddenLocked: 'Gizli fotoğraflar kilitli. Touch ID veya parolanızla kilidi açın.',
+    lockNeedsAuth: 'Gizli fotoğraf kilidi yalnızca kimlik doğrulamasından sonra değiştirilebilir.'
   },
   labels: {
     notFound: 'Etiket bulunamadı',
@@ -116,6 +144,10 @@ export const coreLibrary = {
     setCover: 'Yığın kapağını ayarla',
     selectTwo: 'Yığın oluşturmak için en az iki fotoğraf seçin',
     notFound: 'Yığın bulunamadı',
+    pickedBest: 'En iyi kare kapak yapıldı: {count, plural, other {# seri çekim}}',
+    pickedBestRejected:
+      'En iyi kare seçildi: {count, plural, other {# seri çekim}} · {rejected, plural, =0 {başka kare reddedilmedi} other {# kare reddedildi}}',
+    pickBestNothing: 'Değişecek bir şey yok: en iyi kareler zaten kapak',
     kinds: {
       raw_jpeg: 'RAW + JPEG',
       burst: 'Seri çekim',

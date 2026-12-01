@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { StacksSummaryDTO } from '@shared/contract/stacks'
 import { t } from '@shared/i18n'
 import { onEvent, rpc } from '../../lib/rpc'
+import { pickBestShots } from './stacks'
 import { logged, toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { Button, Toggle } from '../../components/ui'
@@ -72,6 +73,16 @@ export function StacksSettings() {
             </span>
           </Field>
         )}
+      </Group>
+      <Group title={t('stacks.settings.best')}>
+        <Field label={t('stacks.settings.bestAsCover')} description={t('stacks.settings.bestAsCoverHint')}>
+          <Toggle checked={s['stacks.bestAsCover']} onChange={(v) => void setSetting('stacks.bestAsCover', v)} label={t('stacks.settings.bestAsCover')} />
+        </Field>
+        <Field label={t('stacks.settings.pickBest')} description={t('stacks.settings.pickBestHint')}>
+          <Button size="sm" disabled={!sum?.byKind.burst} onClick={() => void pickBestShots('all')}>
+            {t('stacks.settings.pickBest')}
+          </Button>
+        </Field>
       </Group>
       <Group title={t('stacks.settings.cover')}>
         <Choice

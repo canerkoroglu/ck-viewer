@@ -44,8 +44,7 @@ export function markerElement(item: MapItemDTO, thumbs: boolean, onClick: () => 
     el.style.height = `${size}px`
     el.className = 'group relative block cursor-pointer'
     face.className = cx(
-      'absolute inset-0 flex items-center justify-center rounded-full border-2 border-white/90 bg-accent/85 text-[11px] font-semibold text-white shadow-[0_1px_6px_rgba(0,0,0,0.5)] transition-transform group-hover:scale-110',
-      item.count === 1 && 'bg-accent'
+      'absolute inset-0 flex items-center justify-center rounded-full border-2 border-white/90 bg-accent text-[11px] font-semibold text-white shadow-[0_1px_6px_rgba(0,0,0,0.5)] transition-transform group-hover:scale-110'
     )
     if (item.count > 1) face.textContent = abbreviate(item.count)
   }

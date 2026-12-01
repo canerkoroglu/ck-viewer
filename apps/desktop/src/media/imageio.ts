@@ -59,6 +59,18 @@ export interface HelperVideo {
   outHeight?: number
 }
 
+/** One face found by Vision (`faces` op): box normalised with a top-left origin, eye-contour height/width ratios. */
+export interface HelperFace {
+  x: number
+  y: number
+  w: number
+  h: number
+  /** VNDetectFaceCaptureQualityRequest faceCaptureQuality, 0–1. */
+  quality: number | null
+  leftEye: number | null
+  rightEye: number | null
+}
+
 export interface HelperTranscode {
   path: string
   bytes: number
@@ -110,6 +122,7 @@ const TIMEOUTS: Record<string, number> = {
   thumb: 60_000,
   render: 180_000,
   liveId: 30_000,
+  faces: 60_000,
   video: 90_000,
   transcode: 0,
   cancel: 10_000
@@ -201,7 +214,7 @@ export class ImageIOHelper {
     const id = this.seq++
     const { promise, resolve, reject } = Promise.withResolvers<T>()
     const ms = TIMEOUTS[op] ?? 60_000
-    const slot = op === 'render' || op === 'thumb' || op === 'info' || op === 'liveId'
+    const slot = op === 'render' || op === 'thumb' || op === 'info' || op === 'liveId' || op === 'faces'
     const p: Pending = { resolve: resolve as (v: unknown) => void, reject, onProgress: opts.onProgress }
     if (ms) {
       p.timer = setTimeout(() => {
@@ -265,6 +278,10 @@ export class ImageIOHelper {
   }
   liveIds(paths: string[]): Promise<{ ids: (string | null)[] }> {
     return this.call('liveId', { paths })
+  }
+  /** Vision face capture quality + eye landmarks of an (already oriented) image file. */
+  faces(a: { path: string }): Promise<{ faces: HelperFace[] }> {
+    return this.call('faces', a)
   }
 
   /** Child pid (diagnostics / supervision tests). */

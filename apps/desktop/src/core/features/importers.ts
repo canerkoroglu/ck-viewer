@@ -1,24 +1,55 @@
+import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { RpcError } from '@shared/rpc'
 import { t } from '@shared/i18n'
 import type { HandlerModule } from '@shared/contract'
-import type { ImportKind, ImportOptions, ImportPreviewDTO, ImportResultStats, ImportRunDTO, ImportRunStatus } from '@shared/contract/importers'
+import type {
+  ImportKind,
+  ImportOptions,
+  ImportPreviewDTO,
+  ImportResultStats,
+  ImportRunDTO,
+  ImportRunStatus,
+  PhotosLibraryDTO
+} from '@shared/contract/importers'
 import { core } from '../ctx'
 import { pushUndo } from '../undo'
-import { JobCancelled, startJob, type JobHandle } from '../scheduler'
+import { enqueue, JobCancelled, startJob, type JobHandle } from '../scheduler'
+import { isScanning, scanSettled } from '../scanner'
 import { addToAlbum, assignTags, createAlbum, createAlbumFolder, ensureTagPath } from '../tags-api'
 import { refreshFaceCounts, seedNamedFaces } from '../faces/seed'
-import { openSourceSnapshot } from '../importers/open'
+import { locationsChanged } from '../geo/locations'
+import { insideLibraryBundle } from '../protected'
+import { fullDiskAccessError, isAccessDenied, openSourceSnapshot } from '../importers/open'
 import { readLightroom } from '../importers/lightroom'
 import { readDigikam } from '../importers/digikam'
+import { originalsDirOf, photosDatabaseOf, readApplePhotos } from '../importers/applephotos'
 import { buildPlan, type ImportPlan } from '../importers/plan'
 import { applyPlan, emptyRecord, parseRecord, revertApplied, serializeRecord, type AppliedRecord, type ImportSinks } from '../importers/apply'
+import { addRootAt, skippedBy } from './library'
 import { log } from '../../node/log'
 
-/** Lightroom/digiKam importers — feature module (handlers + init). */
+/** Lightroom / digiKam / Apple Photos importers — feature module (handlers + init). */
 
-const sinks: ImportSinks = { ensureTagPath, assignTags, createAlbum, createAlbumFolder, addToAlbum, seedNamedFaces, refreshFaceCounts }
-const KIND_LABEL: Record<ImportKind, string> = { lightroom: 'Lightroom', digikam: 'digiKam' }
+const sinks: ImportSinks = {
+  ensureTagPath,
+  assignTags,
+  createAlbum,
+  createAlbumFolder,
+  addToAlbum,
+  seedNamedFaces,
+  refreshFaceCounts,
+  locationsChanged(ids) {
+    locationsChanged(ids)
+    try {
+      enqueue('geocode', ids, true)
+    } catch (err) {
+      // No geocode task registered (no dataset): places are filled in by the next geocode sweep.
+      log.warn('geocode enqueue failed', String(err))
+    }
+  }
+}
+const KIND_LABEL: Record<ImportKind, string> = { lightroom: 'Lightroom', digikam: 'digiKam', applephotos: 'Apple Photos' }
 const JOB_KIND = 'import'
 /** Previewed plans kept in memory for `importers.apply({runId})` (a few: each holds the whole source catalog). */
 const plans = new Map<number, ImportPlan>()
@@ -63,13 +94,72 @@ function progress(job: JobHandle, kind: ImportKind, done: number, total: number,
   job.update({ label: t('core.importers.jobs.importFrom', { app: KIND_LABEL[kind] }), done, total })
 }
 
-async function resolveFile(token: string): Promise<string> {
+/** stat() that reports a macOS privacy refusal as the Full Disk Access error and anything else as "missing". */
+async function statOrNull(path: string) {
+  try {
+    return await stat(path)
+  } catch (err) {
+    if (isAccessDenied(err)) throw fullDiskAccessError()
+    return null // missing: reported as "not a catalog / Photos library" by the caller
+  }
+}
+
+/** Redeem a path token: a catalog file, or (Apple Photos) a `.photoslibrary` bundle folder. */
+async function resolveSource(token: string, kind: ImportKind): Promise<string> {
   const path = await core.main.call<string | null>('main.resolvePathToken', { token })
   if (!path) throw new RpcError('PERMISSION', t('core.importers.errors.tokenExpired'))
-  // Missing/unreadable path is reported as "not a catalog file" just below.
-  const s = await stat(path).catch(() => null)
+  const s = await statOrNull(path)
+  if (kind === 'applephotos') {
+    if (!s?.isDirectory() || !(await statOrNull(photosDatabaseOf(path)))?.isFile()) throw new RpcError('VALIDATION', t('core.importers.errors.notApplePhotos'))
+    return path
+  }
   if (!s?.isFile()) throw new RpcError('VALIDATION', t('core.importers.errors.notCatalog'))
   return path
+}
+
+/**
+ * Where the Photos library's originals are catalogued: a library folder at (or inside the bundle above) the originals
+ * folder, or an enclosing library folder whose scan patterns walk into the bundle. An enclosing folder that skips the
+ * bundle (`*.photoslibrary` is excluded by default) does not count: the originals can then be added as their own
+ * read-only library folder (`importers.addLibraryRoot`).
+ */
+function photosLibraryInfo(bundle: string): PhotosLibraryDTO {
+  const originalsPath = originalsDirOf(bundle)
+  const hit = core.sql
+    .all<{ id: number; current_path: string; display_name: string }>(`SELECT id, current_path, display_name FROM roots WHERE status <> 'removed'`)
+    .filter((r) => originalsPath === r.current_path || originalsPath.startsWith(r.current_path + '/'))
+    .sort((a, b) => b.current_path.length - a.current_path.length)[0]
+  const own = !!hit && insideLibraryBundle(hit.current_path)
+  const enclosing = !!hit && !own && !skippedBy(originalsPath.slice(hit.current_path.length + 1))
+  const root = own || enclosing ? hit : null
+  return {
+    originalsPath,
+    rootId: root?.id ?? null,
+    rootName: root?.display_name ?? null,
+    scanning: root ? isScanning(root.id) : false,
+    enclosingRoot: enclosing ? hit.display_name : null
+  }
+}
+
+function previewDto(plan: ImportPlan, runId: number): ImportPreviewDTO {
+  const dto: ImportPreviewDTO = { ...plan.preview, runId }
+  if (plan.catalog.kind === 'applephotos') dto.photosLibrary = photosLibraryInfo(plan.catalog.path)
+  return dto
+}
+
+/** Wait for a library folder's scan, reporting the photos found so far. */
+async function waitForScan(job: JobHandle, kind: ImportKind, rootId: number): Promise<void> {
+  const report = () => {
+    const count = core.sql.val(`SELECT coalesce(sum(photo_count), 0) AS n FROM folders WHERE root_id = ?`, rootId) ?? 0
+    progress(job, kind, 0, 0, t('core.importers.progress.scanning', { count }))
+  }
+  report()
+  const timer = setInterval(report, 1000)
+  try {
+    await scanSettled(rootId)
+  } finally {
+    clearInterval(timer)
+  }
 }
 
 function storeRun(id: number, status: ImportRunStatus, stats: StoredStats, finished: boolean): void {
@@ -114,12 +204,12 @@ const getRun = (id: number): ImportRunDTO => {
 }
 
 async function preview(job: JobHandle, kind: ImportKind, pathToken: string): Promise<ImportPreviewDTO> {
-  const path = await resolveFile(pathToken)
+  const path = await resolveSource(pathToken, kind)
   progress(job, kind, 0, 0, t('core.importers.progress.reading'))
-  const src = openSourceSnapshot(path)
+  const src = openSourceSnapshot(kind === 'applephotos' ? photosDatabaseOf(path) : path)
   let plan: ImportPlan
   try {
-    const catalog = kind === 'lightroom' ? readLightroom(src.db, path) : readDigikam(src.db, path)
+    const catalog = kind === 'lightroom' ? readLightroom(src.db, path) : kind === 'digikam' ? readDigikam(src.db, path) : readApplePhotos(src.db, path)
     progress(job, kind, 0, 0, t('core.importers.progress.matching', { count: catalog.images.length }))
     plan = buildPlan(catalog, core.sql.db)
   } finally {
@@ -129,11 +219,48 @@ async function preview(job: JobHandle, kind: ImportKind, pathToken: string): Pro
     core.sql.q(`INSERT INTO import_runs(kind, source_path, stats_json, status, created_at) VALUES (?, ?, '{}', 'preview', ?)`).run(kind, path, Date.now())
       .lastInsertRowid
   )
-  const dto: ImportPreviewDTO = { ...plan.preview, runId: id }
+  const dto = previewDto(plan, id)
   storeRun(id, 'preview', { preview: dto }, false)
   plans.set(id, plan)
   for (const k of plans.keys()) if (plans.size > MAX_PLANS) plans.delete(k)
   return dto
+}
+
+/** The in-memory plan of a run that is still a preview. */
+function previewPlan(runId: number): ImportPlan {
+  const plan = plans.get(runId)
+  if (!plan || getRun(runId).status !== 'preview') throw new RpcError('NOT_FOUND', t('core.importers.errors.previewExpired'))
+  return plan
+}
+
+/** Match a previewed source against the library again (after its library folder was added or scanned). */
+async function rematch(job: JobHandle, runId: number): Promise<ImportPreviewDTO> {
+  const { catalog } = previewPlan(runId)
+  if (catalog.kind === 'applephotos') {
+    const info = photosLibraryInfo(catalog.path)
+    if (info.rootId !== null) await waitForScan(job, catalog.kind, info.rootId)
+  }
+  progress(job, catalog.kind, 0, 0, t('core.importers.progress.matching', { count: catalog.images.length }))
+  const plan = buildPlan(catalog, core.sql.db)
+  plans.set(runId, plan)
+  const dto = previewDto(plan, runId)
+  storeRun(runId, 'preview', { preview: dto }, false)
+  return dto
+}
+
+/**
+ * Apple Photos: catalog the library's originals in place as a read-only library folder (no sidecars, renames, moves or
+ * trash inside the bundle: core/protected.ts), wait for its scan, and match again.
+ */
+async function addLibraryRoot(job: JobHandle, runId: number): Promise<ImportPreviewDTO> {
+  const { catalog } = previewPlan(runId)
+  if (catalog.kind !== 'applephotos') throw new RpcError('VALIDATION', t('core.importers.errors.notApplePhotos'))
+  const info = photosLibraryInfo(catalog.path)
+  if (info.rootId === null) {
+    if (!existsSync(info.originalsPath)) throw new RpcError('VALIDATION', t('core.importers.errors.noOriginals'))
+    await addRootAt(info.originalsPath, { nestedBundle: true })
+  }
+  return rematch(job, runId)
 }
 
 /** One import operation at a time, shown in the job center (pause between batches, cancel keeps what was applied undoable). */
@@ -174,10 +301,13 @@ async function applyRecorded(job: JobHandle, runId: number, plan: ImportPlan, op
 }
 
 async function apply(job: JobHandle, runId: number, opts: ImportOptions): Promise<ImportRunDTO> {
-  const plan = plans.get(runId)
-  if (!plan) throw new RpcError('NOT_FOUND', t('core.importers.errors.previewExpired'))
-  const { kind } = plan.catalog
-  const base: StoredStats = { preview: { ...plan.preview, runId }, options: opts }
+  const previewed = plans.get(runId)
+  if (!previewed) throw new RpcError('NOT_FOUND', t('core.importers.errors.previewExpired'))
+  const { kind } = previewed.catalog
+  // Apple Photos: the originals folder may have been added / scanned since the preview, so match what is there now.
+  const plan = kind === 'applephotos' ? buildPlan(previewed.catalog, core.sql.db) : previewed
+  plans.set(runId, plan)
+  const base: StoredStats = { preview: previewDto(plan, runId), options: opts }
   setStatus(runId, 'running')
   const rec = emptyRecord()
   try {
@@ -237,8 +367,14 @@ export const handlers: HandlerModule = {
       return apply(job, (await preview(job, kind, pathToken)).runId, options)
     }),
 
+  'importers.addLibraryRoot': ({ runId }) => exclusive((job) => addLibraryRoot(job, runId)),
+
+  'importers.rematch': ({ runId }) => exclusive((job) => rematch(job, runId)),
+
   'importers.history': ({ limit }) =>
-    core.sql.all<RunRow>(`SELECT ${RUN_COLS} FROM import_runs WHERE kind IN ('lightroom', 'digikam') ORDER BY id DESC LIMIT ?`, limit ?? 50).map(runDto),
+    core.sql
+      .all<RunRow>(`SELECT ${RUN_COLS} FROM import_runs WHERE kind IN ('lightroom', 'digikam', 'applephotos') ORDER BY id DESC LIMIT ?`, limit ?? 50)
+      .map(runDto),
 
   'importers.undo': ({ runId }) => exclusive(() => undoRun(runId))
 }

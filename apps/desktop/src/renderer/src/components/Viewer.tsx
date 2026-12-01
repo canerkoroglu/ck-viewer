@@ -11,6 +11,7 @@ import { cx } from './ui'
 import { nextInfoMode, stepCounter, zoomStep, type InfoMode } from '../features/viewer/logic'
 import { useUx, zoomBus } from '../features/viewer/store'
 import { toggleFullscreen } from '../features/viewer/actions'
+import { rotatePhoto } from '../lib/actions'
 import { fitUrl, hiResUrl } from '../features/viewer/media'
 import { LiveButton, LoadingIndicator, VideoPlayer, useLiveMotion } from '../features/viewer/MediaParts'
 import { warmAround } from '../features/viewer/prefetch'
@@ -169,9 +170,12 @@ export function Viewer() {
         return setInfo(nextInfoMode)
       case 'strip':
         return setStrip((v) => !v)
+      // Stills: Photo › Rotate (kept in the catalog, undoable); videos only turn in this view.
       case 'rotate-cw':
+        if (!isVideo && tileId !== null) return rotatePhoto(tileId, 90)
         return view.setRotation((r) => (r + 90) % 360)
       case 'rotate-ccw':
+        if (!isVideo && tileId !== null) return rotatePhoto(tileId, -90)
         return view.setRotation((r) => (r + 270) % 360)
       case 'bg-next':
         return setBg((b) => nextBackground(b, 1))

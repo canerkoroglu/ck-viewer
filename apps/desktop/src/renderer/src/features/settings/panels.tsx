@@ -12,13 +12,17 @@ import { setSetting, useSettings } from './useSettings'
 import { fmtDate } from '../fileops/form'
 import { ScanPatterns } from './ScanPatterns'
 import { LabelSettings } from '../metadata/LabelSettings'
-import { ACCENT_PRESETS, type ThemeMode } from './appearance'
+import { ACCENT_PRESETS, DEFAULT_ACCENT, accentTones, type ThemeMode } from './appearance'
 import { accentChoice, currentSystemAccent, setAccentChoice, setThemeMode, themeMode } from './theme'
 import { getLocale, resolveLocale, t, type MessageKey } from '@shared/i18n'
 import type { AppInfo } from '@shared/native'
 import { logged } from '../../lib/report'
+import { QuickActionGroup } from '../finder/QuickActionGroup'
 
 /** Built-in settings panels: General, Library, Metadata, Performance. */
+
+/** A swatch's pastel tone (the dark theme's fill: the light theme's pale fill would be too faint to tell apart). */
+const swatch = (hex: string) => accentTones(hex).dark.fill
 
 export function GeneralPanel() {
   const s = useSettings()
@@ -57,8 +61,10 @@ export function GeneralPanel() {
                   setAccent(p.id)
                 }}
                 className={cx('h-5 w-5 rounded-full border border-line', accent === p.id && 'ring-2 ring-fg/70 ring-offset-1 ring-offset-panel')}
+                // Swatches show the soft tone, not the raw colour.
                 style={{
-                  background: p.id === 'system' ? `conic-gradient(${currentSystemAccent() ?? '#0a84ff'} 0 50%, #8e8e93 50% 100%)` : p.id
+                  background:
+                    p.id === 'system' ? `conic-gradient(${swatch(currentSystemAccent() ?? DEFAULT_ACCENT)} 0 50%, ${swatch('#8e8e93')} 50% 100%)` : swatch(p.id)
                 }}
               />
             ))}
@@ -148,6 +154,7 @@ export function GeneralPanel() {
           ]}
         />
       </Group>
+      <QuickActionGroup />
     </>
   )
 }

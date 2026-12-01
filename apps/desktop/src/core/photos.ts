@@ -14,6 +14,8 @@ export interface PhotoLocator {
   ext: string
   mt: MediaType
   orientation: number | null
+  /** User rotation (clockwise degrees, catalog-only) on top of `orientation`. */
+  rotation: number
   rootId: number
   rootStatus: string
   fileStatus: string
@@ -31,6 +33,7 @@ interface LocatorRow {
   ext: string
   media_type: MediaType
   orientation: number | null
+  rotation: number
   root_id: number
   root_status: string
   file_status: string
@@ -41,7 +44,7 @@ interface LocatorRow {
 
 const LOCATOR_SQL = `
   SELECT p.id AS photo_id, f.id AS file_id, r.current_path AS root_path, d.rel_path, f.name, f.ext, p.media_type,
-         p.orientation, r.id AS root_id, r.status AS root_status, f.status AS file_status, f.quick_hash, f.size, d.id AS folder_id
+         p.orientation, p.rotation, r.id AS root_id, r.status AS root_status, f.status AS file_status, f.quick_hash, f.size, d.id AS folder_id
   FROM photos p
   JOIN files f ON f.photo_id = p.id AND f.role = 'primary'
   JOIN folders d ON d.id = f.folder_id
@@ -59,6 +62,7 @@ function toLocator(r: LocatorRow): PhotoLocator {
     ext: r.ext,
     mt: r.media_type,
     orientation: r.orientation,
+    rotation: r.rotation,
     rootId: r.root_id,
     rootStatus: r.root_status,
     fileStatus: r.file_status,
@@ -92,7 +96,7 @@ export function locateOnline(photoId: number): PhotoLocator {
   return l
 }
 
-export const decodeInput = (l: PhotoLocator): DecodeInput => ({ path: l.path, ext: l.ext, mt: l.mt, orientation: l.orientation })
+export const decodeInput = (l: PhotoLocator): DecodeInput => ({ path: l.path, ext: l.ext, mt: l.mt, orientation: l.orientation, rotation: l.rotation })
 
 // ---------------------------------------------------------------------------------------------
 // Shared analysis-image cache: thumbnails, faces and embeddings decode a photo once (SYSTEM_ARCHITECTURE §4.1).

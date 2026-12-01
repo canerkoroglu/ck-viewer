@@ -119,6 +119,7 @@ export const coreIntel = {
       applying: 'Uygulanıyor…',
       applyingCount: 'Uygulanıyor… {done, number} / {total, number}',
       creatingAlbums: 'Albümler oluşturuluyor…',
+      scanning: 'Fotoğraflar arşivinin orijinalleri taranıyor… şimdiye kadar {count, number} fotoğraf',
       done: 'Bitti'
     },
     libraryFolder: 'İçe aktarılan: {app}',
@@ -127,11 +128,23 @@ export const coreIntel = {
       digikamAlbums:
         'digiKam albümleri diskteki klasörlerdir, bu yüzden albüm olarak yeniden oluşturulmaz; etiketler, puanlar, renk etiketleri ve yüzler içe aktarılır.',
       virtualCopies: '{count, plural, other {# sanal kopya}} atlandı (ana kopyanın dosyasını paylaşırlar).',
-      smartCollections: '{count, plural, other {# akıllı koleksiyon}} atlandı (kurallar Lightroom’a özgüdür; bunları akıllı albüm olarak yeniden oluşturun).'
+      smartCollections: '{count, plural, other {# akıllı koleksiyon}} atlandı (kurallar Lightroom’a özgüdür; bunları akıllı albüm olarak yeniden oluşturun).',
+      notDownloaded:
+        '{count, plural, other {# fotoğraf}} indirilmemiş: “Mac Saklama Alanını Optimize Et” açıkken orijinalleri yalnızca iCloud’da durur. Fotoğraflar › Ayarlar › iCloud’da “Orijinalleri bu Mac’e indir”i açıp yeniden içe aktarın.',
+      applePhotosTrashed: 'Son Silinenler’deki {count, plural, other {# fotoğraf}} atlandı.',
+      applePhotosShared: 'Paylaşılan albümlerdeki {count, plural, other {# fotoğraf}} atlandı.',
+      applePhotosReferenced:
+        '{count, plural, other {# başvurulan fotoğraf}} Fotoğraflar arşivinin dışında duruyor: klasörleri arşivinizdeyse dosya adı, tarih ve boyuta göre eşleştirilir.',
+      applePhotosAlbumsSkipped: '{count, plural, other {# paylaşılan veya akıllı albüm}} atlandı.',
+      applePhotosEditedFaces: 'Kırpılmış fotoğraflardaki {count, plural, other {# adlandırılmış yüz}} atlandı (konumları düzenlenmiş sürüme göredir).'
     },
     errors: {
       notLightroom: 'Lightroom Classic kataloğu (.lrcat) değil',
       notDigikam: 'digiKam veritabanı (digikam4.db) değil',
+      notApplePhotos: 'Apple Fotoğraflar arşivi değil (macOS 10.15 veya sonrasından .photoslibrary)',
+      noOriginals: 'Bu Fotoğraflar arşivinin bu Mac’te orijinaller klasörü yok',
+      fullDiskAccess:
+        'macOS, CK Viewer’ın bu dosyayı okumasına izin vermiyor. Sistem Ayarları › Gizlilik ve Güvenlik › Tam Disk Erişimi’nden izin verip yeniden deneyin.',
       fileNotFound: 'Katalog dosyası bulunamadı',
       cannotRead: 'Katalog okunamıyor ({error}). Diğer uygulama ona yazıyorsa uygulamayı kapatıp yeniden deneyin.',
       tokenExpired: 'Dosya erişim izninin süresi doldu; kataloğu yeniden seçin',

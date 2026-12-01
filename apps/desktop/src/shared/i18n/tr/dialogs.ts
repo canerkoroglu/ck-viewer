@@ -4,6 +4,15 @@ export const dialogs = {
   addFolder: {
     title: 'Arşive klasör ekle'
   },
+  privacy: {
+    unlockReason: 'gizli fotoğrafları göstermek',
+    enableReason: 'gizli fotoğraf kilidini etkinleştirmek',
+    disableReason: 'gizli fotoğraf kilidini kapatmak'
+  },
+  photosLibrary: {
+    title: 'Bir Apple Fotoğraflar arşivi seçin',
+    filter: 'Fotoğraflar Arşivi'
+  },
   trash: {
     message: '{count, plural, other {# dosya}} ({size}) Çöp Sepeti’ne taşınsın mı?',
     more: '… ve {count, number} tane daha',

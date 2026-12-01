@@ -12,7 +12,7 @@ import { handlers } from '../src/core/features/importers'
 import { undo } from '../src/core/undo'
 import { LR_SCHEMA, buildSqlite, createCatalog, insert, registerPhotos, testSinks, type TestCatalog } from './importers-helpers'
 
-const ALL: ImportOptions = { metadata: true, overwrite: false, keywords: true, collections: true, faces: true }
+const ALL: ImportOptions = { metadata: true, overwrite: false, keywords: true, collections: true, faces: true, location: true }
 const noop = () => undefined
 const ctx = { signal: new AbortController().signal }
 
@@ -56,7 +56,7 @@ describe('applied import record persistence', () => {
 let cat: TestCatalog
 let lib: string
 beforeEach(() => {
-  cat = createCatalog(true)
+  cat = createCatalog()
   lib = mkdtempSync(join(tmpdir(), 'ck-imp-lib-'))
 })
 afterEach(() => {

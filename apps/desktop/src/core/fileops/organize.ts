@@ -4,6 +4,7 @@ import { t } from '@shared/i18n'
 import { RpcError } from '@shared/rpc'
 import type { FileOpResultDTO, OrganizeItemDTO, OrganizeOptions, OrganizePreviewDTO, OrganizeScope } from '@shared/contract/fileops'
 import { core } from '../ctx'
+import { insideLibraryBundle } from '../protected'
 import { resolveSelection } from '../query'
 import { currentFilter } from '../scan/patterns'
 import { chunks, nameKey, qs } from '../util'
@@ -90,7 +91,7 @@ const stemKey = (name: string) => nameKey(splitName(name).stem)
 
 function blockedReason(r: ItemRow): string | undefined {
   if (r.root_status !== 'online') return t('core.fileops.sourceOffline')
-  if (r.read_only) return t('core.fileops.sourceReadOnly')
+  if (r.read_only || insideLibraryBundle(r.root_path)) return t('core.fileops.sourceReadOnly')
   if (r.file_status !== 'present') return t('core.fileops.fileMissing')
   return undefined
 }
@@ -143,7 +144,7 @@ function targetRoot(rootId: number): TargetRoot {
   const root = core.sql.get<TargetRoot>(`SELECT id, current_path, display_name, status, read_only FROM roots WHERE id = ? AND status <> 'removed'`, rootId)
   if (!root) throw new RpcError('VALIDATION', t('core.fileops.targetNotFound'))
   if (root.status !== 'online') throw new RpcError('VALIDATION', t('core.fileops.targetOffline', { name: root.display_name }))
-  if (root.read_only) throw new RpcError('VALIDATION', t('core.fileops.targetReadOnly', { name: root.display_name }))
+  if (root.read_only || insideLibraryBundle(root.current_path)) throw new RpcError('VALIDATION', t('core.fileops.targetReadOnly', { name: root.display_name }))
   return root
 }
 

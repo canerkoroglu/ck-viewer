@@ -154,16 +154,18 @@ export function CachesSettings() {
           }
           description={
             <>
-              {t('settings.caches.locationDesc')}
+              {t(loc?.catalogManaged ? 'settings.caches.catalogManaged' : 'settings.caches.locationDesc')}
               {pending && <span className="mt-1 block text-warn">{t('settings.caches.nextStart', { path: loc.next })}</span>}
               {loc?.fallback && <span className="mt-1 block text-warn">{t('settings.caches.fallback', { path: loc.next })}</span>}
             </>
           }
         >
-          <Button size="sm" onClick={() => void choose()}>
-            <FolderOpen size={12} /> {t('settings.caches.choose')}
-          </Button>
-          {loc && !loc.isDefault && (
+          {!loc?.catalogManaged && (
+            <Button size="sm" onClick={() => void choose()}>
+              <FolderOpen size={12} /> {t('settings.caches.choose')}
+            </Button>
+          )}
+          {loc && !loc.isDefault && !loc.catalogManaged && (
             <Button size="sm" variant="ghost" onClick={() => void reset()}>
               <RotateCcw size={12} /> {t('settings.caches.useDefault')}
             </Button>

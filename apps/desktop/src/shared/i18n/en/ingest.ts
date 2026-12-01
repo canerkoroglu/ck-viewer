@@ -1,0 +1,36 @@
+/** File › Import from Card, Camera or Folder. */
+export const ingest = {
+  title: 'Import Photos',
+  titleFrom: 'Import from “{name}”',
+  source: 'From',
+  chooseFolder: 'Choose Folder…',
+  chooseSource: 'Choose the folder to import from',
+  noCards: 'No memory card or camera is connected. Insert a card, connect a camera, or choose a folder.',
+  dest: 'To',
+  noDest: 'No destination chosen',
+  choose: 'Choose…',
+  change: 'Change…',
+  chooseDest: 'Choose where to copy the photos',
+  destAdded: 'This folder will be added to your library after the import.',
+  folders: 'Subfolders',
+  foldersHint: "Tokens: '{date:YYYY}, {date:YYYY-MM-DD}, {camera}, {make}'… Leave empty to copy everything into the folder itself.",
+  rename: 'Rename files',
+  renameHint: "Off keeps the camera’s file names. Tokens: '{name}, {date:YYYYMMDD}, {time:HHmmss}, {camera}, {seq:4}'.",
+  skipDuplicates: 'Skip photos already imported',
+  skipDuplicatesHint: 'Leaves out files the library or the destination already has (same name and size).',
+  backup: 'Also copy to a backup folder',
+  backupHint: 'A second copy with the same subfolders, e.g. on another drive.',
+  chooseBackup: 'Choose the backup folder',
+  eject: 'Eject the card when done',
+  reading: 'Reading the card…',
+  summary:
+    '{files, plural, one {# file} other {# files}} ({size}): {copy, plural, =0 {nothing new to import} one {# to import} other {# to import}} ({copySize}) into {folders, plural, one {# folder} other {# folders}}; {inLibrary, number} already in the library, {atDest, number} already at the destination.',
+  range: 'Taken {from} – {to}',
+  import: 'Import',
+  importCount: 'Import {count, plural, one {# File} other {# Files}}',
+  progress: '{done, number} of {total, number} copied',
+  toast:
+    'Imported {copied, plural, one {# file} other {# files}} ({size}){skipped, plural, =0 {} other {, # skipped}}{failed, plural, =0 {} other {, # failed}}{ejected, select, yes {. The card was ejected.} other {}}',
+  detected: 'Card “{name}” connected',
+  importEllipsis: 'Import…'
+} as const

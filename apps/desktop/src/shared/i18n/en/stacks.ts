@@ -25,7 +25,36 @@ export const stacks = {
     remove: 'Remove from Stack',
     unstack: 'Unstack',
     stack: 'Stack',
-    stackMany: 'Stack {count, number} Photos'
+    stackMany: 'Stack {count, number} Photos',
+    pickBest: 'Pick Best Shots…',
+    pickBestAll: 'Pick Best Shots in All Bursts…'
+  },
+  best: {
+    badge: 'Best',
+    aria: 'Suggested best shot',
+    title: 'Suggested best shot: {reasons}',
+    separator: ', ',
+    reason: {
+      sharpest: 'sharpest',
+      eyesOpen: 'eyes open',
+      faceQuality: 'best face',
+      exposure: 'best exposure',
+      steady: 'least motion blur',
+      overall: 'best overall balance'
+    }
+  },
+  pick: {
+    noneInSelection: 'No bursts in the selection',
+    unscored: 'The best shots are still being measured — try again in a moment',
+    confirm: 'Pick the best shot in {count, plural, one {# burst} other {# bursts}}?',
+    covers:
+      '{count, plural, =0 {Every cover is already the best shot.} one {# cover will change to the best shot.} other {# covers will change to the best shot.}}',
+    skipped: '{count, plural, one {# burst keeps the cover you chose.} other {# bursts keep the covers you chose.}}',
+    unscoredDetail: '{count, plural, one {# burst is not scored yet and is left alone.} other {# bursts are not scored yet and are left alone.}}',
+    rejects:
+      '“Reject Others” also marks {count, plural, one {# unflagged frame} other {# unflagged frames}} as rejected (picks are kept). Undo reverts everything.',
+    setCovers: 'Set Covers',
+    rejectOthers: 'Set Covers and Reject Others'
   },
   navSettings: 'Settings',
   selectTwo: 'Select at least two photos to stack',
@@ -41,8 +70,7 @@ export const stacks = {
     rawJpeg: 'Stack RAW+JPEG pairs',
     rawJpegHint: 'A RAW and a JPEG/HEIC with the same name in the same folder become one stack. Each file keeps its own rating (Lightroom-compatible).',
     bursts: 'Stack bursts',
-    burstsHint:
-      'Consecutive, similar shots from the same camera (or an iPhone burst). The sharpest shot — by face and eye focus when faces were found — is the cover.',
+    burstsHint: 'Consecutive, similar shots from the same camera (or an iPhone burst). The suggested best shot (see Best shots below) is the cover.',
     burstGap: 'Burst gap',
     burstGapHint: 'Maximum time between two frames of a burst.',
     seconds: '{n, number} s',
@@ -52,6 +80,12 @@ export const stacks = {
     coverJpeg: 'JPEG / HEIC',
     coverJpegHint: 'The camera rendering: fast to show, matches what you saw on the camera.',
     coverRaw: 'RAW',
-    coverRawHint: 'The raw file (decoded from sensor data where supported).'
+    coverRawHint: 'The raw file (decoded from sensor data where supported).',
+    best: 'Best shots',
+    bestAsCover: 'Use best shot as burst cover automatically',
+    bestAsCoverHint:
+      'Each burst frame is scored on subject sharpness (faces when people are in it), open eyes, face quality, exposure and motion blur, measured on this Mac. Off: the sharpest frame is the cover. A cover you set yourself is never replaced.',
+    pickBest: 'Pick best shots…',
+    pickBestHint: 'Make every burst’s best shot its cover now, and optionally reject the other frames.'
   }
 } as const

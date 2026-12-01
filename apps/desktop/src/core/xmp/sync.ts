@@ -4,6 +4,7 @@ import type { WriteTags } from 'exiftool-vendored'
 import { RpcError } from '@shared/rpc'
 import { t } from '@shared/i18n'
 import { core } from '../ctx'
+import { insideLibraryBundle } from '../protected'
 import { dequeue, enqueue, registerTask } from '../scheduler'
 import { locateMany, type PhotoLocator } from '../photos'
 import { setting } from '../settings'
@@ -107,6 +108,8 @@ const KEY_FIELD = new Map<string, string>(OWNED_FIELDS.flatMap((f) => OWNED_XMP_
 async function syncOne(l: PhotoLocator, batchId: number): Promise<boolean> {
   const root = core.sql.get<RootRow>('SELECT write_policy, read_only, status FROM roots WHERE id = ?', l.rootId)
   if (!root || (root.write_policy ?? setting('metadata.writePolicy')) !== 'sidecar') return true
+  // Never inside a Photos/Aperture library bundle: the catalog keeps the metadata, nothing stays pending.
+  if (insideLibraryBundle(l.path)) return true
   if (root.status !== 'online' || root.read_only || l.fileStatus !== 'present') return false
   const loaded = loadXmpState(core.sql.db, l.photoId)
   if (!loaded || loaded.syncedRev >= loaded.userRev) return true

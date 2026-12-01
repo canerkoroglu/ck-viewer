@@ -205,6 +205,69 @@ export class FaceStore {
     return out
   }
 
+  /**
+   * Whether encrypted vectors were sealed under another key (a catalog opened on another Mac, or the Keychain item was
+   * reset): a random sample of encrypted rows is opened with the current key. Null = nothing encrypted to test.
+   */
+  async foreignKey(sample = 12): Promise<boolean | null> {
+    const rows = this.db
+      .prepare<[number], ModelRow<FaceRow>>('SELECT model_id, face_id, enc, vec FROM face_embeddings WHERE enc = 1 ORDER BY random() LIMIT ?')
+      .all(sample)
+    if (!rows.length) return null
+    const k = await this.key()
+    if (!k) return true
+    for (const r of rows) if (!(await this.decode(r.vec, r.enc, faceAad(r.model_id, r.face_id)))) return true
+    return false
+  }
+
+  /**
+   * Deletes face vectors and prototypes that can't be opened with the current key (re-indexing re-embeds them; face
+   * rows, names and assignments in the catalog are untouched). Returns the faces whose vectors were dropped.
+   */
+  async dropUnreadable(yieldFn: () => Promise<void>): Promise<number[]> {
+    // No key this session (Keychain denied): nothing can be told apart, and nothing is deleted.
+    if (!(await this.key())) return []
+    const dropped: number[] = []
+    let after = { model: '', id: -1 }
+    for (;;) {
+      const rows = this.db
+        .prepare<[string, string, number], ModelRow<FaceRow>>(
+          `SELECT model_id, face_id, enc, vec FROM face_embeddings WHERE enc = 1 AND (model_id > ? OR (model_id = ? AND face_id > ?))
+           ORDER BY model_id, face_id LIMIT 2000`
+        )
+        .all(after.model, after.model, after.id)
+      if (!rows.length) break
+      const bad: { model: string; id: number }[] = []
+      for (const r of rows) if (!(await this.decode(r.vec, r.enc, faceAad(r.model_id, r.face_id)))) bad.push({ model: r.model_id, id: r.face_id })
+      const del = this.db.prepare('DELETE FROM face_embeddings WHERE model_id = ? AND face_id = ?')
+      this.db.transaction(() => {
+        for (const b of bad) del.run(b.model, b.id)
+      })()
+      for (const b of bad) {
+        dropped.push(b.id)
+        const v = this.cache.get(b.model)?.get(b.id)
+        if (v) {
+          this.cachedFloats -= v.length
+          this.cache.get(b.model)!.delete(b.id)
+        }
+      }
+      const last = rows.at(-1)!
+      after = { model: last.model_id, id: last.face_id }
+      await yieldFn()
+    }
+    const protos = this.db
+      .prepare<[], ModelRow<Omit<ProtoRow, 'support'>>>('SELECT model_id, person_id, idx, enc, vec FROM person_prototypes WHERE enc = 1')
+      .all()
+    const delP = this.db.prepare('DELETE FROM person_prototypes WHERE model_id = ? AND person_id = ? AND idx = ?')
+    const badP: typeof protos = []
+    for (const r of protos) if (!(await this.decode(r.vec, r.enc, protoAad(r.model_id, r.person_id, r.idx)))) badP.push(r)
+    this.db.transaction(() => {
+      for (const r of badP) delP.run(r.model_id, r.person_id, r.idx)
+    })()
+    if (badP.length) this.protoCache.clear()
+    return [...new Set(dropped)]
+  }
+
   counts(): { model: string; total: number; encrypted: number }[] {
     return this.db
       .prepare<[], { model: string; total: number; encrypted: number }>(

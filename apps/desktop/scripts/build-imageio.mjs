@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Compiles the ck-imageio Swift helper (native/imageio/*.swift) for macOS arm64 into resources/bin/ck-imageio and
- * ad-hoc signs it. Uses only Apple frameworks (ImageIO, CoreImage, AVFoundation, UniformTypeIdentifiers).
+ * ad-hoc signs it. Uses only Apple frameworks (ImageIO, CoreImage, AVFoundation, UniformTypeIdentifiers, LocalAuthentication, Vision).
  * Skips (exit 0) on non-macOS hosts; rebuilds only when a source is newer than the binary (`--force` to always).
  *   pnpm build:imageio
  */
@@ -55,6 +55,10 @@ try {
     'CoreMedia',
     '-framework',
     'UniformTypeIdentifiers',
+    '-framework',
+    'LocalAuthentication',
+    '-framework',
+    'Vision',
     '-o',
     out,
     ...sources

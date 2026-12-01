@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, systemPreferences, type IpcMainInvokeEvent } from 'electron'
+import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { NativeOp, NativeOps, OpenedItem } from '@shared/native'
 import { peer } from './supervisor'
 import { isOffline, readEgressLog, setOffline } from './net'
@@ -9,10 +10,14 @@ import { issueToken } from './path-tokens'
 import { accentHex, buildMenu, checkNativeOp, parseNativeArgs, trashPrompt } from './native-ops'
 import { cacheLocation, chooseCacheLocation, crashReports, deleteCrashReports, resetCacheLocation, revealCrashReports, setCrashReports } from './system'
 import { installUpdateFromFile } from './updater'
+import { authInfo, setHiddenLock, unlockHidden } from './privacy'
+import { installQuickAction, quickActionInfo, removeQuickAction } from './finder'
+import { ejectCard, listCards } from './cards'
 import { updateSupport } from './update-file'
 import { log } from '../node/log'
 import { getLocale, LOCALES, t } from '@shared/i18n'
 import { readBootPrefs, writeBootPrefs } from './boot-prefs'
+import { catalogsInfo, forgetRecentCatalog, newCatalog, openCatalogDialog, revealCatalog, switchCatalog } from './catalog'
 
 /**
  * Privileged renderer → main operations (SYSTEM_ARCHITECTURE §3.4): fixed allowlist, zod-validated,
@@ -28,6 +33,8 @@ interface PathInfo {
   online: boolean
   size: number
   sidecar: string | null
+  /** Read-only library folder / Photos library bundle: never trashed. */
+  readOnly?: boolean
 }
 
 const winOf = (e: IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender) ?? undefined
@@ -39,6 +46,18 @@ const impl: Impl = {
       title: t('dialogs.addFolder.title'),
       defaultPath: app.getPath('pictures'),
       properties: ['openDirectory', 'createDirectory']
+    })
+    return r.canceled || !r.filePaths[0] ? null : issueToken(r.filePaths[0], true)
+  },
+  async 'dialog.openPhotosLibrary'(_a, e) {
+    // A bundle is a file to the open panel (packages aren't browsed into), so it is picked with `openFile`.
+    const pictures = app.getPath('pictures')
+    const suggested = join(pictures, 'Photos Library.photoslibrary')
+    const r = await dialog.showOpenDialog(winOf(e)!, {
+      title: t('dialogs.photosLibrary.title'),
+      defaultPath: existsSync(suggested) ? suggested : pictures,
+      filters: [{ name: t('dialogs.photosLibrary.filter'), extensions: ['photoslibrary'] }],
+      properties: ['openFile']
     })
     return r.canceled || !r.filePaths[0] ? null : issueToken(r.filePaths[0], true)
   },
@@ -80,8 +99,10 @@ const impl: Impl = {
     if (p?.online) await shell.openPath(p.path)
   },
   async 'shell.trash'({ ids }, e) {
-    const paths = (await pathsOf(ids)).filter((p) => p.online)
-    if (!paths.length) return { trashed: 0, failed: 0 }
+    const all = (await pathsOf(ids)).filter((p) => p.online)
+    const paths = all.filter((p) => !p.readOnly)
+    const protectedCount = all.length - paths.length
+    if (!paths.length) return { trashed: 0, failed: protectedCount }
     const r = await dialog.showMessageBox(winOf(e)!, {
       type: 'warning',
       ...trashPrompt(paths),
@@ -104,7 +125,7 @@ const impl: Impl = {
       }
     }
     if (done.length) await peer('core').call('asset.trashed', { ids: done, batchId: Date.now() })
-    return { trashed: done.length, failed }
+    return { trashed: done.length, failed: failed + protectedCount }
   },
   async 'shell.openExternal'({ url }) {
     const u = new URL(url)
@@ -191,7 +212,20 @@ const impl: Impl = {
   'cache.location': () => cacheLocation(),
   'cache.chooseLocation': (_a, e) => chooseCacheLocation(winOf(e)),
   'cache.resetLocation': () => resetCacheLocation(),
-  'update.installFromFile': (_a, e) => installUpdateFromFile(winOf(e))
+  'update.installFromFile': (_a, e) => installUpdateFromFile(winOf(e)),
+  'privacy.authInfo': () => authInfo(),
+  'finder.quickAction': () => quickActionInfo(),
+  'ingest.cards': () => listCards(),
+  'ingest.eject': ({ id }) => ejectCard(id),
+  'finder.setQuickAction': ({ installed }) => (installed ? installQuickAction() : removeQuickAction()),
+  'privacy.unlockHidden': ({ password }) => unlockHidden(!!password),
+  'privacy.setHiddenLock': ({ on, password }) => setHiddenLock(on, !!password),
+  'catalog.info': () => catalogsInfo(),
+  'catalog.new': (_a, e) => newCatalog(winOf(e)),
+  'catalog.open': (_a, e) => openCatalogDialog(winOf(e)),
+  'catalog.switch': ({ key }, e) => switchCatalog(winOf(e), key),
+  'catalog.reveal': ({ key }) => revealCatalog(key),
+  'catalog.forget': ({ key }) => forgetRecentCatalog(key)
 }
 
 /** Paths Finder opened with the app (open-file / second instance), waiting for the renderer to take them. */

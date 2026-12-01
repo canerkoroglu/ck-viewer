@@ -7,7 +7,7 @@ Related: [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) · [AI_ARCHITECTURE](AI_A
 
 ## 1. Storage layout
 
-All paths below are relative to the per-user app data directory (`app.getPath('userData')`), overridable for the catalog to support portable/external catalogs.
+All paths below are relative to the per-user app data directory (`app.getPath('userData')`) for the **default catalog**. Other catalogs are `<Name>.ckcatalog` folders that hold `catalog.json` (manifest), `catalog.sqlite`, `vectors.sqlite`, `catalog.lock`, `backups/` and (by default) `cache/` themselves; models, logs, map tiles, keys and `catalogs.json` (recent catalogs, last opened) stay machine-scoped in userData (README › Catalogs, `src/main/catalogs.ts`). Library roots of a movable catalog also record `catalog_rel_path` (0020) next to `volume_id`/`vol_rel_path`, and are re-resolved by `src/core/roots.ts` when their folder is gone.
 
 | File | Purpose | Lifecycle | Backed up |
 |---|---|---|---|
@@ -885,6 +885,7 @@ The virtualized grid needs random access (scrollbar drag to row 40,000). Strateg
 ## 10. Migrations
 
 - **Mechanism:** ordered, immutable migration files `migrations/NNNN_description.sql` (plus optional `NNNN_description.ts` for data transforms), embedded in the app bundle. Current version tracked in `PRAGMA user_version` **and** a `schema_migrations(version, name, checksum, applied_at)` table (checksum detects edited migrations in dev).
+- **Baseline (2026-12-01):** `migrations/` holds one `NNNN_init.sql` with the complete schema (currently `0021_init.sql`), so a new catalog is created in a single step; later changes are added after it (`0022_*.sql` …). The step-by-step history it replaces lives in `migrations/legacy/` and runs only for catalogs created before the baseline (from their `user_version` up to it). `tests/migrations.test.ts` checks that the init and the history produce the same schema and seed rows, and that a catalog at every earlier version upgrades to it.
 - **Execution:** at startup in the main process before any window queries: (1) if pending migrations exist, `VACUUM INTO backups/catalog-pre-<version>.sqlite`; (2) run each migration in its own `BEGIN IMMEDIATE` transaction with `foreign_keys=OFF` during table rebuilds, `PRAGMA foreign_key_check` before commit; (3) bump `user_version`.
 - **Rules:** additive changes preferred; column drops/renames use SQLite's 12-step table rebuild; never rewrite user data destructively; every migration has a test applying it to a fixture catalog from the previous release (see TESTING_STRATEGY §4).
 - **Downgrade:** not supported in place. A newer catalog opened by an older app is refused with a message offering the pre-migration backup.

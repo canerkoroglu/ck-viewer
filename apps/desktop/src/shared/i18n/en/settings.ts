@@ -14,6 +14,14 @@ export const settings = {
     about: 'About'
   },
   general: {
+    finder: 'Finder',
+    quickAction: 'Quick Action “Open in CK Viewer”',
+    quickActionDesc:
+      'Adds “Open in CK Viewer” to Finder’s right-click menu (Quick Actions) and the Services menu for folders, photos and videos. A catalogued item is shown in the library; a new folder is offered for adding. You can also turn it off in System Settings › General › Login Items & Extensions › Finder.',
+    quickActionInstall: 'Install',
+    quickActionRemove: 'Remove',
+    quickActionInstalled: 'Quick Action installed: right-click in Finder ▸ Quick Actions ▸ Open in CK Viewer',
+    quickActionRemoved: 'Quick Action removed',
     appearance: 'Appearance',
     theme: 'Theme',
     themeDark: 'Dark',
@@ -23,7 +31,7 @@ export const settings = {
     themeSystem: 'System',
     themeSystemDesc: 'Follow the macOS appearance setting, including automatic switching.',
     accent: 'Accent colour',
-    accentDesc: 'Selection, focus rings and buttons. System follows System Settings › Appearance.',
+    accentDesc: 'Selection, focus rings and buttons, in soft tones that suit the dark and light themes. System follows System Settings › Appearance.',
     accentNames: {
       system: 'System',
       blue: 'Blue',
@@ -314,7 +322,9 @@ export const settings = {
     nextStart: 'From the next start: {path}',
     fallback: 'The chosen folder ({path}) could not be used at launch, so the default is in use.',
     choose: 'Choose…',
-    useDefault: 'Use Default'
+    useDefault: 'Use Default',
+    catalogManaged:
+      'This catalog keeps its own thumbnail and preview caches (see Settings › Catalogs). The cache location chosen here applies to the default catalog.'
   },
   about: {
     appName: 'CK Viewer',

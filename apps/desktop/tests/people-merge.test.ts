@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -93,10 +93,7 @@ beforeAll(() => {
 beforeEach(async () => {
   db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
-  const files = Object.fromEntries(
-    ['0001_init.sql', '0002_faces.sql', '0013_people_merge.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')])
-  )
-  migrate(db, loadMigrations(files))
+  migrate(db, loadMigrations())
   core.sql = new Sql(db)
   for (const [k, v] of Object.entries({ 'faces.enabled': true, 'faces.highAccuracy': false, 'faces.encryptVectors': false }))
     db.prepare('INSERT INTO settings(key, value, updated_at) VALUES (?,?,0)').run(k, JSON.stringify(v))

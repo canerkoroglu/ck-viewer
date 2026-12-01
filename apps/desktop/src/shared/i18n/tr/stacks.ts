@@ -26,7 +26,35 @@ export const stacks = {
     remove: 'Yığından Kaldır',
     unstack: 'Yığını Dağıt',
     stack: 'Yığın Yap',
-    stackMany: '{count, number} Fotoğrafı Yığın Yap'
+    stackMany: '{count, number} Fotoğrafı Yığın Yap',
+    pickBest: 'En İyi Kareleri Seç…',
+    pickBestAll: 'Tüm Seri Çekimlerde En İyi Kareleri Seç…'
+  },
+  best: {
+    badge: 'En iyi',
+    aria: 'Önerilen en iyi kare',
+    title: 'Önerilen en iyi kare: {reasons}',
+    separator: ', ',
+    reason: {
+      sharpest: 'en net',
+      eyesOpen: 'gözler açık',
+      faceQuality: 'en iyi yüz',
+      exposure: 'en iyi pozlama',
+      steady: 'en az hareket bulanıklığı',
+      overall: 'genel olarak en dengeli'
+    }
+  },
+  pick: {
+    noneInSelection: 'Seçimde seri çekim yok',
+    unscored: 'En iyi kareler hâlâ ölçülüyor — biraz sonra yeniden deneyin',
+    confirm: '{count, plural, other {# seri çekimde}} en iyi kare seçilsin mi?',
+    covers: '{count, plural, =0 {Tüm kapaklar zaten en iyi kare.} other {# kapak en iyi kareyle değişecek.}}',
+    skipped: '{count, plural, other {# seri çekim sizin seçtiğiniz kapağı koruyor.}}',
+    unscoredDetail: '{count, plural, other {# seri çekim henüz puanlanmadı ve olduğu gibi bırakılıyor.}}',
+    rejects:
+      '“Diğerlerini Reddet” ayrıca işaretsiz {count, plural, other {# kareyi}} reddedilmiş olarak işaretler (seçilenler korunur). Geri al her şeyi geri döndürür.',
+    setCovers: 'Kapakları Ayarla',
+    rejectOthers: 'Kapakları Ayarla ve Diğerlerini Reddet'
   },
   navSettings: 'Ayarlar',
   selectTwo: 'Yığın yapmak için en az iki fotoğraf seçin',
@@ -43,7 +71,7 @@ export const stacks = {
     rawJpegHint: 'Aynı klasörde aynı adı taşıyan bir RAW ve bir JPEG/HEIC tek yığın olur. Her dosya kendi puanını korur (Lightroom uyumlu).',
     bursts: 'Seri çekimleri yığın yap',
     burstsHint:
-      'Aynı fotoğraf makinesinden ardışık, benzer çekimler (veya bir iPhone seri çekimi). En net kare — yüz bulunduysa yüz ve göz odağına göre — kapak olur.',
+      'Aynı fotoğraf makinesinden ardışık, benzer çekimler (veya bir iPhone seri çekimi). Önerilen en iyi kare (aşağıdaki En iyi kareler bölümüne bakın) kapak olur.',
     burstGap: 'Seri çekim aralığı',
     burstGapHint: 'Bir seri çekimin iki karesi arasındaki en uzun süre.',
     seconds: '{n, number} sn',
@@ -53,6 +81,12 @@ export const stacks = {
     coverJpeg: 'JPEG / HEIC',
     coverJpegHint: 'Fotoğraf makinesinin işlediği görüntü: hızlı gösterilir, makinede gördüğünüzle aynıdır.',
     coverRaw: 'RAW',
-    coverRawHint: 'Ham dosya (desteklendiği yerde sensör verisinden çözülür).'
+    coverRawHint: 'Ham dosya (desteklendiği yerde sensör verisinden çözülür).',
+    best: 'En iyi kareler',
+    bestAsCover: 'En iyi kareyi seri çekim kapağı olarak otomatik kullan',
+    bestAsCoverHint:
+      'Her seri çekim karesi bu Mac’te ölçülen konu netliği (içinde insan varsa yüzler), açık gözler, yüz kalitesi, pozlama ve hareket bulanıklığına göre puanlanır. Kapalıyken en net kare kapak olur. Kendi seçtiğiniz kapak hiçbir zaman değiştirilmez.',
+    pickBest: 'En iyi kareleri seç…',
+    pickBestHint: 'Her seri çekimin en iyi karesini şimdi kapak yapın; isterseniz diğer kareleri reddedin.'
   }
 } as const satisfies Translation<'stacks'>

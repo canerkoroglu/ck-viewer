@@ -27,6 +27,9 @@ import { tour } from './tour'
 import { viewer } from './viewer'
 import { settings } from './settings'
 import { shows } from './shows'
+import { privacy } from './privacy'
+import { ingest } from './ingest'
+import { catalogs } from './catalogs'
 
 /**
  * English catalog: one namespace module per area. Add a namespace by creating `./<ns>.ts`
@@ -61,5 +64,8 @@ export const en = {
   tour,
   viewer,
   settings,
-  shows
+  shows,
+  privacy,
+  ingest,
+  catalogs
 } as const

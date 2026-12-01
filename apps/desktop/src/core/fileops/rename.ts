@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { t } from '@shared/i18n'
 import type { FileOpResultDTO, RenameItemDTO, RenameOptions, RenamePreviewDTO } from '@shared/contract/fileops'
 import { core } from '../ctx'
+import { insideLibraryBundle } from '../protected'
 import { chunks, qs } from '../util'
 import { afterRun, exclusive, registerUndo, result } from './batches'
 import { createBatch, runBatch, type PlannedOp } from './journal'
@@ -55,7 +56,7 @@ const folderAbs = (r: ItemRow) => (r.rel_path ? join(r.root_path, r.rel_path) : 
 
 function blockedReason(r: ItemRow): string | undefined {
   if (r.root_status !== 'online') return t('core.fileops.sourceOffline')
-  if (r.read_only) return t('core.fileops.sourceReadOnly')
+  if (r.read_only || insideLibraryBundle(r.root_path)) return t('core.fileops.sourceReadOnly')
   if (r.file_status !== 'present') return t('core.fileops.fileMissing')
   return undefined
 }

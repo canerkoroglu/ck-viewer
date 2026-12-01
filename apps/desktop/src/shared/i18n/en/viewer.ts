@@ -184,7 +184,9 @@ export const viewer = {
       zoomOut: 'Smaller Thumbnails / Zoom Out',
       findDuplicates: 'Find Duplicates…',
       importLightroom: 'Import from Lightroom Catalog (.lrcat)…',
+      importCard: 'Import from Card, Camera or Folder…',
       importDigikam: 'Import from digiKam Database…',
+      importApplePhotos: 'Import from Apple Photos Library…',
       shortcuts: 'Keyboard Shortcuts',
       goTo: 'Go to Folder, Album, Person, Place…',
       nextFolder: 'Next Folder',
@@ -193,7 +195,9 @@ export const viewer = {
       quickLook: 'Quick Look',
       tileStyle: 'Cycle Tile Style (Square / Fit / Justified / Masonry)',
       previewPane: 'Cycle Preview Pane (Right / Bottom / Filmstrip / Off)',
-      stepAll: 'Viewer: Step Through Selection / All'
+      stepAll: 'Viewer: Step Through Selection / All',
+      rotateRight: 'Rotate Right',
+      rotateLeft: 'Rotate Left'
     },
     feature: {
       compare: 'Compare Selected Photos',
@@ -329,7 +333,7 @@ export const viewer = {
       faceBoxes: 'Toggle face boxes',
       loupe: 'Loupe while held / toggle (wheel: 100–400 %)',
       background: 'Cycle background (black / grey / light / checkerboard)',
-      rotate: 'Rotate view CW / CCW',
+      rotate: 'Rotate photo right / left (videos: this view only)',
       miniMap: 'Toggle mini-map (photos with a location; click it to open the map)',
       slideshow: 'Slideshow',
       fullScreen: 'Full screen',

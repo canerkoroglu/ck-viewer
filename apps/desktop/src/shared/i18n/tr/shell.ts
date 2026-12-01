@@ -63,6 +63,8 @@ export const shell = {
     reject: 'Reddet',
     unflag: 'İşareti Kaldır',
     favorite: 'Favori Olarak İşaretle/Kaldır',
+    rotateRight: 'Sağa Döndür',
+    rotateLeft: 'Sola Döndür',
     hide: 'Gizle',
     unhide: 'Göster',
     trash: 'Çöp Sepeti’ne Taşı…'

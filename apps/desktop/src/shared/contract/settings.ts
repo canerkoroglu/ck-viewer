@@ -83,6 +83,16 @@ export const SETTINGS_SCHEMA = {
   'events.gapHours': z.number().min(1).max(168).default(8),
   'events.tripKm': z.number().min(10).max(5000).default(100),
   'privacy.offline': z.boolean().default(false),
+  /** Hidden photos need Touch ID / the login password (macOS). Changed only through main (authenticated). */
+  'privacy.lockHidden': z.boolean().default(false),
+  /** Import from Card or Folder: last destination folder (written by Core only, never by the renderer). */
+  'ingest.lastDest': z.string().max(4096).nullable().default(null),
+  /** Import from Card or Folder: the options used last time. */
+  'ingest.defaults': z
+    .object({ folders: z.string().max(300), rename: z.string().min(1).max(300).nullable(), skipDuplicates: z.boolean(), eject: z.boolean() })
+    .strict()
+    .nullable()
+    .default(null),
   'backup.schedule': z.enum(['off', 'daily', 'weekly']).default('daily'),
   'backup.keep': z.number().int().min(1).max(50).default(5),
   'fileops.renameTemplate': z.string().min(1).max(300).default('{date:YYYY-MM-DD}_{time:HHmmss}_{seq:3}'),
@@ -167,6 +177,8 @@ export const SETTINGS_SCHEMA = {
   'stacks.autoBursts': z.boolean().default(true),
   /** Max gap between consecutive burst frames, in seconds. */
   'stacks.burstGapSec': z.number().min(0.5).max(10).default(2),
+  /** The suggested best shot (core/stacks/best.ts) is a burst's cover; never replaces a cover set by hand. Off = sharpest frame. */
+  'stacks.bestAsCover': z.boolean().default(true),
   /** First-run tour (spotlight steps over the real UI) was shown or skipped. */
   'app.tourDone': z.boolean().default(false),
   /** Browse options per folder/root source, keyed by `sourceKey()` (`{"kind":"folder","id":7}`); `at` = last change. */

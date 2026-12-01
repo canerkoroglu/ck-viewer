@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { def } from './def'
 import { SelectionSchema } from './common'
-import type { StackKind } from '../types'
+import type { BestReason, StackKind } from '../types'
 import type { MutationResult } from './photo'
 
 /**
@@ -18,6 +18,48 @@ export interface StackDTO {
   coverManual: boolean
   /** Cover first, then capture order. */
   members: number[]
+  /** Suggested best shot (bursts only, once scored; core/stacks/best.ts). */
+  bestId: number | null
+  /** Why `bestId` is suggested (empty when there is none). */
+  bestReasons: BestReason[]
+  /** Per-member score within the burst, in `members` order (bursts only; members not scored yet are absent). */
+  scores: ShotScoreDTO[]
+}
+
+/** Score components, each 0–1 (higher = better); a signal that was not measured is absent. */
+export interface ShotComponents {
+  /** Subject sharpness (faces when the burst shows people, else the central/sharpest region), relative to the burst. */
+  sharpness?: number
+  /** Face capture quality (Vision, else the face detector's quality), relative to the burst. */
+  faceQuality?: number
+  /** Eyes open (worst face of the frame). */
+  eyesOpen?: number
+  /** 1 − highlight/shadow clipping severity. */
+  exposure?: number
+  /** Little directional (motion) blur compared with the steadiest frame. */
+  steadiness?: number
+}
+
+export interface ShotScoreDTO {
+  photoId: number
+  /** Weighted mean of the components, 0–1. */
+  score: number
+  components: ShotComponents
+  best: boolean
+}
+
+/** What "Pick Best Shots" would do (counted before asking). */
+export interface PickBestPreviewDTO {
+  /** Bursts in scope with a suggested best shot. */
+  bursts: number
+  /** Bursts whose cover would change to the best shot. */
+  covers: number
+  /** Bursts left alone because their cover was set by hand. */
+  skippedManual: number
+  /** Unflagged photos (other frames) that "reject the others" would mark as rejected. */
+  rejects: number
+  /** Bursts in scope not scored yet (no best shot to apply). */
+  unscored: number
 }
 
 export interface StacksSummaryDTO {
@@ -55,6 +97,15 @@ export const stacksMethods = {
   /** Take the selected photos out of their stacks. Undoable. */
   'stacks.remove': def<MutationResult>()(z.object({ sel: SelectionSchema }).strict()),
   'stacks.setCover': def<MutationResult>()(z.object({ photoId: z.number().int() }).strict()),
+  /**
+   * Counts for "Pick Best Shots": the bursts of the selection (`sel`), or every burst in the library. Read-only.
+   */
+  'stacks.bestPreview': def<PickBestPreviewDTO>()(z.object({ sel: SelectionSchema.optional() }).strict()),
+  /**
+   * Make each burst's suggested best shot its cover (bursts with a hand-set cover are skipped) and, with `reject`,
+   * mark the other unflagged frames rejected. Undoable as one step.
+   */
+  'stacks.pickBest': def<MutationResult>()(z.object({ sel: SelectionSchema.optional(), reject: z.boolean() }).strict()),
   /** Recompute RAW+JPEG pairs and bursts now. */
   'stacks.rescan': def<StacksSummaryDTO>()(z.object({}).strict()),
   /** Other members of the stacks of `ids` restricted to `kinds` (e.g. the RAW of a rejected JPEG). */

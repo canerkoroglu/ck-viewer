@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { setImmediate as yieldLoop } from 'node:timers/promises'
-import type { ImportOptions, ImportResultStats } from '@shared/contract/importers'
+import type { ImportKind, ImportOptions, ImportResultStats } from '@shared/contract/importers'
 import { t } from '@shared/i18n'
 import type { ColorLabel } from '@shared/types'
 import { core } from '../ctx'
@@ -18,6 +18,8 @@ export interface ImportSinks {
   addToAlbum(albumId: number, photoIds: number[]): void
   seedNamedFaces(photoId: number, regions: { name: string | null; x: number; y: number; w: number; h: number }[]): void
   refreshFaceCounts(photoIds: number[], personIds: number[]): void
+  /** Locations were added or removed (map index, events, geocoding); optional in tests. */
+  locationsChanged?(photoIds: number[]): void
 }
 
 interface UserRow {
@@ -27,6 +29,16 @@ interface UserRow {
   flag: 'pick' | 'reject' | null
   title: string | null
   caption: string | null
+  /** Absent in records written before favorite/hidden were imported (restore leaves them as they are). */
+  favorite?: number
+  hidden?: number
+}
+
+/** A location the import added to a photo that had none: undo removes it only while it is still this one. */
+interface LocationRef {
+  photo_id: number
+  lat: number
+  lon: number
 }
 
 interface PhotoTagRow {
@@ -76,6 +88,7 @@ export interface AppliedRecord {
   /** Pre-existing faces that seeding merged a name into (state before the import). */
   changedFaces: FaceState[]
   createdPeople: RowRef[]
+  addedLocations: LocationRef[]
   touched: Set<number>
   stats: ImportResultStats
   /** Entries of a record written before rows were identified by uuid/box (raw ids only): undo leaves them in place. */
@@ -93,6 +106,7 @@ export function emptyRecord(): AppliedRecord {
     createdFaces: [],
     changedFaces: [],
     createdPeople: [],
+    addedLocations: [],
     touched: new Set(),
     stats: {
       photosUpdated: 0,
@@ -105,7 +119,10 @@ export function emptyRecord(): AppliedRecord {
       albumsCreated: 0,
       albumItems: 0,
       faces: 0,
-      peopleCreated: 0
+      peopleCreated: 0,
+      favorites: 0,
+      hidden: 0,
+      locations: 0
     },
     legacy: 0
   }
@@ -151,7 +168,7 @@ export function parseRecord(json: string | null): AppliedRecord | null {
 export type Progress = (done: number, total: number, message: string) => void
 
 const CHUNK = 400
-const APP_NAME: Record<'lightroom' | 'digikam', string> = { lightroom: 'Lightroom', digikam: 'digiKam' }
+const APP_NAME: Record<ImportKind, string> = { lightroom: 'Lightroom', digikam: 'digiKam', applephotos: 'Apple Photos' }
 type IdTable = 'tags' | 'faces' | 'people' | 'albums'
 const maxId = (table: IdTable): number => core.sql.val(`SELECT coalesce(max(id), 0) AS m FROM ${table}`) ?? 0
 /** Rows created since `maxId(table)` returned `after` (ids only grow within one run). */
@@ -172,6 +189,7 @@ export async function applyPlan(
 ): Promise<void> {
   const { items, catalog } = plan
   const total = items.length
+  const located: number[] = []
   try {
     const tagOf = opts.keywords ? ensureKeywordTags(plan, sinks, rec) : new Map<number, number>()
     progress(0, total, t('core.importers.progress.applying'))
@@ -183,6 +201,7 @@ export async function applyPlan(
         if (opts.metadata) applyUserFields(batch, opts.overwrite, rec, bumped)
         if (opts.keywords && tagOf.size) applyKeywords(batch, tagOf, sinks, rec)
         if (opts.faces) applyFaces(batch, sinks, rec)
+        if (opts.location) applyLocations(batch, rec, located)
         const now = Date.now()
         const bump = core.sql.q(`UPDATE photos SET user_rev = user_rev + 1, updated_at = ? WHERE id = ?`)
         for (const { photo } of batch) if (rec.touched.has(photo.id) && !bumped.has(photo.id)) bump.run(now, photo.id)
@@ -198,7 +217,47 @@ export async function applyPlan(
     }
   } finally {
     rec.stats.photosUpdated = rec.touched.size
+    if (located.length) sinks.locationsChanged?.(located)
     await afterUserChange([...rec.touched])
+  }
+}
+
+const count = (rec: AppliedRecord, stat: 'favorites' | 'hidden' | 'locations') => (rec.stats[stat] = (rec.stats[stat] ?? 0) + 1)
+
+/** GPS from the source for photos without any location (never replaces one): source 'manual', geocoded later. */
+function applyLocations(batch: PlanItem[], rec: AppliedRecord, located: number[]): void {
+  const want = batch.filter((i) => i.src.location)
+  if (!want.length) return
+  const ids = want.map((i) => i.photo.id)
+  const has = new Set(
+    core.sql.db
+      .prepare<unknown[], number>(`SELECT photo_id FROM photo_location WHERE photo_id IN (${qs(ids.length)})`)
+      .pluck()
+      .all(...ids)
+  )
+  const gps = new Set(
+    core.sql.db
+      .prepare<unknown[], number>(`SELECT id FROM photos WHERE has_gps = 1 AND id IN (${qs(ids.length)})`)
+      .pluck()
+      .all(...ids)
+  )
+  const ins = core.sql.q(`INSERT INTO photo_location(photo_id, lat, lon, alt, source, geocoded) VALUES (?, ?, ?, NULL, 'manual', 0)`)
+  const clearGeo = core.sql.q('DELETE FROM photo_geo WHERE photo_id = ?')
+  const geo = core.sql.q('INSERT INTO photo_geo(photo_id, min_lat, max_lat, min_lon, max_lon) VALUES (?,?,?,?,?)')
+  const flag = core.sql.q('UPDATE photos SET has_gps = 1 WHERE id = ?')
+  const dirty = core.sql.q('INSERT OR IGNORE INTO fts_dirty(photo_id) VALUES (?)')
+  for (const { src, photo } of want) {
+    const loc = src.location!
+    if (has.has(photo.id) || gps.has(photo.id)) continue
+    ins.run(photo.id, loc.lat, loc.lon)
+    clearGeo.run(photo.id)
+    geo.run(photo.id, loc.lat, loc.lat, loc.lon, loc.lon)
+    flag.run(photo.id)
+    dirty.run(photo.id)
+    rec.addedLocations.push({ photo_id: photo.id, lat: loc.lat, lon: loc.lon })
+    rec.touched.add(photo.id)
+    located.push(photo.id)
+    count(rec, 'locations')
   }
 }
 
@@ -206,12 +265,13 @@ function applyUserFields(batch: PlanItem[], overwrite: boolean, rec: AppliedReco
   const ids = batch.map((i) => i.photo.id)
   const current = new Map(
     core.sql.db
-      .prepare<unknown[], UserRow>(`SELECT id, rating, color_label, flag, title, caption FROM photos WHERE id IN (${qs(ids.length)})`)
+      .prepare<unknown[], UserRow>(`SELECT id, rating, color_label, flag, title, caption, favorite, hidden FROM photos WHERE id IN (${qs(ids.length)})`)
       .all(...ids)
       .map((r) => [r.id, r])
   )
   const upd = core.sql.q(
-    `UPDATE photos SET rating = ?, color_label = ?, flag = ?, title = ?, caption = ?, user_rev = user_rev + 1, updated_at = ? WHERE id = ?`
+    `UPDATE photos SET rating = ?, color_label = ?, flag = ?, title = ?, caption = ?, favorite = ?, hidden = ?, user_rev = user_rev + 1, updated_at = ?
+     WHERE id = ?`
   )
   const now = Date.now()
   for (const { src, photo } of batch) {
@@ -233,16 +293,27 @@ function applyUserFields(batch: PlanItem[], overwrite: boolean, rec: AppliedReco
     take('flag', src.flag, cur.flag === null, 'flags')
     take('title', src.title, !cur.title, 'text')
     take('caption', src.caption, !cur.caption, 'text')
+    // Only ever set: a photo that is not a favorite (or not hidden) in the source keeps CK's value.
+    if (src.favorite && !cur.favorite) {
+      next.favorite = 1
+      count(rec, 'favorites')
+    }
+    if (src.hidden && !cur.hidden) {
+      next.hidden = 1
+      count(rec, 'hidden')
+    }
     if (
       next.rating === cur.rating &&
       next.color_label === cur.color_label &&
       next.flag === cur.flag &&
       next.title === cur.title &&
-      next.caption === cur.caption
+      next.caption === cur.caption &&
+      next.favorite === cur.favorite &&
+      next.hidden === cur.hidden
     )
       continue
     rec.prevUser.push(cur)
-    upd.run(next.rating, next.color_label, next.flag, next.title, next.caption, now, photo.id)
+    upd.run(next.rating, next.color_label, next.flag, next.title, next.caption, next.favorite ?? 0, next.hidden ?? 0, now, photo.id)
     rec.touched.add(photo.id)
     bumped.add(photo.id)
   }
@@ -390,12 +461,30 @@ function applyCollections(plan: ImportPlan, sinks: ImportSinks, rec: AppliedReco
 export async function revertApplied(rec: AppliedRecord, sinks: ImportSinks): Promise<number> {
   const touched = [...rec.touched]
   let kept = rec.legacy
+  const unlocated: number[] = []
   core.sql.tx(() => {
     const now = Date.now()
     const restore = core.sql.q(
-      `UPDATE photos SET rating = ?, color_label = ?, flag = ?, title = ?, caption = ?, user_rev = user_rev + 1, updated_at = ? WHERE id = ?`
+      `UPDATE photos SET rating = ?, color_label = ?, flag = ?, title = ?, caption = ?, favorite = coalesce(?, favorite), hidden = coalesce(?, hidden),
+         user_rev = user_rev + 1, updated_at = ? WHERE id = ?`
     )
-    for (const r of rec.prevUser) restore.run(r.rating, r.color_label, r.flag, r.title, r.caption, now, r.id)
+    for (const r of rec.prevUser) restore.run(r.rating, r.color_label, r.flag, r.title, r.caption, r.favorite ?? null, r.hidden ?? null, now, r.id)
+
+    // Locations the import added, while they are still the imported ones (a later manual edit is kept).
+    const delLoc = core.sql.q(`DELETE FROM photo_location WHERE photo_id = ? AND lat = ? AND lon = ? AND source = 'manual'`)
+    const delGeo = core.sql.q('DELETE FROM photo_geo WHERE photo_id = ?')
+    const noGps = core.sql.q('UPDATE photos SET has_gps = 0 WHERE id = ?')
+    const dirty = core.sql.q('INSERT OR IGNORE INTO fts_dirty(photo_id) VALUES (?)')
+    for (const l of rec.addedLocations) {
+      if (!delLoc.run(l.photo_id, l.lat, l.lon).changes) {
+        kept++
+        continue
+      }
+      delGeo.run(l.photo_id)
+      noGps.run(l.photo_id)
+      dirty.run(l.photo_id)
+      unlocated.push(l.photo_id)
+    }
 
     const delPair = core.sql.q(`DELETE FROM photo_tags WHERE photo_id = ? AND tag_id = ?`)
     for (const [p, tagIdOf] of rec.addedTags) delPair.run(p, tagIdOf)
@@ -472,6 +561,7 @@ export async function revertApplied(rec: AppliedRecord, sinks: ImportSinks): Pro
   if (rec.createdTags.length || rec.addedTags.length || rec.replacedTags.length) core.emit('tags.changed', {})
   if (rec.createdAlbums.length || rec.addedAlbumItems.length) core.emit('albums.changed', {})
   if (rec.createdFaces.length || rec.changedFaces.length) core.emit('people.changed', {})
+  if (unlocated.length) sinks.locationsChanged?.(unlocated)
   await afterUserChange(touched)
   return kept
 }

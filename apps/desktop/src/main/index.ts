@@ -16,7 +16,13 @@ import { initLog, log } from '../node/log'
 import { offlineAtLaunch, writeBootPrefs } from './boot-prefs'
 import { initBootState, initCacheDir } from './system'
 import { reportUpdateResult } from './updater'
+import { catalogDisplayName, onCatalogsChanged, openCatalogAtBoot, releaseActiveCatalog } from './catalog'
+import type { CatalogPaths } from './catalogs'
 import { getLocale, setLocale } from '@shared/i18n'
+import { initPrivacy } from './privacy'
+import { initFinder } from './finder'
+import { initCards } from './cards'
+import { release } from 'node:os'
 
 /** Main process: thin broker (SYSTEM_ARCHITECTURE §2.1). No SQL except thumbs PK lookups; no decoding. */
 
@@ -42,12 +48,13 @@ const isAppUrl = appUrlMatcher(rendererUrl)
 if (!app.requestSingleInstanceLock()) app.quit()
 
 let mainWindow: BrowserWindow | null = null
+let catalog: CatalogPaths | null = null
 
 /** Tell the renderer Finder handed us paths (it also takes the queue once on startup). */
 function notifyOpened(): void {
   const w = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
   if (!w) {
-    if (app.isReady()) mainWindow = createWindow()
+    if (app.isReady() && catalog) mainWindow = createWindow()
     return
   }
   if (w.isMinimized()) w.restore()
@@ -62,6 +69,14 @@ app.on('open-file', (e, path) => {
   if (app.isReady()) notifyOpened()
 })
 
+/**
+ * Window buttons centred on the 40-px toolbar (Toolbar.tsx `h-10`). macOS 26 draws larger buttons that Electron places
+ * ~5 px lower for the same `y`, so they sat below the toolbar icons there (Darwin 25 = macOS 26).
+ */
+function trafficLights(darwinMajor = Number(release().split('.')[0])): { x: number; y: number } {
+  return darwinMajor >= 25 ? { x: 14, y: 8 } : { x: 14, y: 13 }
+}
+
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1440,
@@ -71,7 +86,7 @@ function createWindow(): BrowserWindow {
     show: false,
     backgroundColor: '#1c1c1e',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    trafficLightPosition: { x: 14, y: 13 },
+    trafficLightPosition: trafficLights(),
     webPreferences: {
       preload: join(outDir, '../preload/index.cjs'),
       contextIsolation: true,
@@ -85,6 +100,9 @@ function createWindow(): BrowserWindow {
       additionalArguments: [`--ck-locale=${getLocale()}`]
     }
   })
+  // The open catalog's name (Window menu, Mission Control); the page's own <title> must not replace it.
+  win.setTitle(catalog && !catalog.isDefault ? `${catalogDisplayName(catalog)} — ${app.name}` : app.name)
+  win.on('page-title-updated', (e) => e.preventDefault())
   win.once('ready-to-show', () => win.show())
   win.webContents.on('did-finish-load', () => {
     connectRenderer(win.webContents)
@@ -115,6 +133,9 @@ app.whenReady().then(async () => {
   // Settings › General › Language, else the OS preference; English when no catalog matches (SYS-06).
   setLocale(boot.language === 'system' ? (app.getPreferredSystemLanguages()[0] ?? app.getLocale()) : boot.language)
   initNet(userData, resourcesDir)
+  initPrivacy(resourcesDir)
+  initFinder(resourcesDir)
+  initCards()
   // Offline from the very first gateway request (SYS-02): the mirrored setting, or offline until Core reports it.
   setOffline(offlineAtLaunch(boot))
   const applyOffline = (on: boolean) => {
@@ -125,13 +146,20 @@ app.whenReady().then(async () => {
       log.warn('could not persist offline flag', String(err))
     }
   }
-  const cacheDir = initCacheDir(boot)
+  // The catalog this launch opens (last used, else the default one in userData); null = the user chose Quit.
+  catalog = await openCatalogAtBoot(userData, () => initCacheDir(boot))
+  if (!catalog) {
+    app.quit()
+    return
+  }
+  const cacheDir = catalog.cacheDir
   initSecrets(userData)
   hardenSession()
   handleScheme(cacheDir)
   handleAppScheme(join(outDir, '../renderer'))
   registerIpc(isAppUrl)
   buildAppMenu()
+  onCatalogsChanged(buildAppMenu)
 
   startProcesses({
     outDir,
@@ -139,6 +167,10 @@ app.whenReady().then(async () => {
       CK_USER_DATA: userData,
       CK_RESOURCES: resourcesDir,
       CK_CACHE_DIR: cacheDir,
+      CK_CATALOG_DIR: catalog.catalogDir,
+      CK_BACKUP_DIR: catalog.backupDir,
+      // Library folders on the catalog's volume are also stored relative to a movable catalog (portable catalogs).
+      ...(catalog.isDefault ? {} : { CK_CATALOG_ROOT: catalog.folder }),
       CK_LOCALE: getLocale(),
       ...(dev ? { CK_DEV: '1' } : {})
     },
@@ -219,8 +251,14 @@ app.on('before-quit', (e) => {
   if (quitting) return
   quitting = true
   e.preventDefault()
-  void stopProcesses().finally(() => app.exit(0))
+  void stopProcesses().finally(() => {
+    releaseActiveCatalog()
+    app.exit(0)
+  })
 })
+
+// Last resort (crash in main): never leave this process' catalog lock behind when it can still be removed.
+process.on('exit', () => releaseActiveCatalog())
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

@@ -44,8 +44,9 @@ export function scanRoot(rootId: number, opts: { folders?: string[] } = {}): Pro
   return p
 }
 
-export function isScanning(): boolean {
-  return scanning.size > 0
+/** Whether any scan (or one of `rootId`) is running or queued. */
+export function isScanning(rootId?: number): boolean {
+  return rootId === undefined ? scanning.size > 0 : scanning.has(rootId)
 }
 
 /** Resolves once no scan of the root is running (waits out scans queued behind the current one too). */

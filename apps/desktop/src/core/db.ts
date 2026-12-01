@@ -5,15 +5,17 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { t } from '@shared/i18n'
 import { log } from '../node/log'
+import { legacyMigrationFiles, migrationFiles } from '../node/schema'
 import { applyPendingRestore } from './fileops/restore'
-
-const migrationFiles = import.meta.glob<string>('../../migrations/*.sql', { query: '?raw', import: 'default', eager: true })
 
 export interface Migration {
   version: number
   name: string
   sql: string
 }
+
+/** Migrations of migrations/legacy (the history before the init baseline). */
+export const loadLegacyMigrations = (files: Record<string, string> = legacyMigrationFiles): Migration[] => loadMigrations(files)
 
 export function loadMigrations(files: Record<string, string> = migrationFiles): Migration[] {
   return Object.entries(files)
@@ -40,14 +42,28 @@ export function applyPragmas(db: DB): void {
   db.pragma('wal_autocheckpoint = 2000')
 }
 
-/** Runs pending migrations, each in its own IMMEDIATE transaction. Backs up the catalog first. */
-export function migrate(db: DB, migrations: Migration[], backupDir?: string): void {
+/** What a catalog at `current` still needs (see migrate). */
+export function pendingMigrations(current: number, migrations: Migration[], legacy: Migration[]): Migration[] {
+  const init = migrations.find((m) => m.name === 'init')
+  if (!init || current === 0 || current >= init.version) return migrations.filter((m) => m.version > current)
+  const steps = legacy.filter((m) => m.version > current && m.version <= init.version)
+  if (steps.at(-1)?.version !== init.version) throw new Error(`No upgrade path from catalog version ${current} to ${init.version}`)
+  return [...steps, ...migrations.filter((m) => m.version > init.version)]
+}
+
+/**
+ * Runs pending migrations, each in its own IMMEDIATE transaction. Backs up the catalog first.
+ * `migrations` starts with an `init` baseline (the whole schema at its version) for new catalogs; a catalog created
+ * before that baseline (0 < version < baseline) is brought up to it with the `legacy` steps instead, then continues
+ * with whatever follows the baseline. Without an init baseline (tests with hand-picked files) the list runs as is.
+ */
+export function migrate(db: DB, migrations: Migration[], backupDir?: string, legacy: Migration[] = loadLegacyMigrations()): void {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at INTEGER NOT NULL) STRICT`)
   const current = Number(db.pragma('user_version', { simple: true }))
   const latest = migrations.at(-1)?.version ?? 0
   if (current > latest) throw new Error(t('core.catalog.schemaNewer', { current, latest }))
-  const pending = migrations.filter((m) => m.version > current)
+  const pending = pendingMigrations(current, migrations, legacy)
   if (!pending.length) return
   if (current > 0 && backupDir) {
     mkdirSync(backupDir, { recursive: true })

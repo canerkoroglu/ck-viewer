@@ -2,7 +2,7 @@ import type { MenuItemSpec } from '@shared/native'
 import { t } from '@shared/i18n'
 import { native } from '../lib/rpc'
 import { toastError } from '../lib/report'
-import { revealFocused, setFlag, setHidden, setRating, toggleFavorite, trashSelection } from '../lib/actions'
+import { revealFocused, rotateSelection, setFlag, setHidden, setRating, toggleFavorite, trashSelection } from '../lib/actions'
 import { useApp } from '../stores/app'
 
 /**
@@ -72,6 +72,8 @@ export async function photoContextMenu(): Promise<void> {
       ]
     },
     { id: 'fav', label: t('shell.photoMenu.favorite') },
+    { id: 'rotate:90', label: t('shell.photoMenu.rotateRight'), accelerator: 'CmdOrCtrl+R' },
+    { id: 'rotate:-90', label: t('shell.photoMenu.rotateLeft'), accelerator: 'CmdOrCtrl+Alt+R' },
     ...(extra.length ? [{ type: 'separator' as const }, ...extra] : []),
     { type: 'separator' },
     { id: 'hide', label: st.nav.source.kind === 'builtin' && st.nav.source.key === 'hidden' ? t('shell.photoMenu.unhide') : t('shell.photoMenu.hide') },
@@ -87,6 +89,7 @@ export async function photoContextMenu(): Promise<void> {
   else if (chosen.startsWith('rate:')) setRating(Number(chosen.slice(5)))
   else if (chosen.startsWith('flag:')) setFlag(chosen === 'flag:none' ? null : chosen === 'flag:pick' ? 'pick' : 'reject')
   else if (chosen === 'fav') toggleFavorite()
+  else if (chosen === 'rotate:90' || chosen === 'rotate:-90') rotateSelection(chosen === 'rotate:90' ? 90 : -90)
   else if (chosen === 'hide') setHidden(!(st.nav.source.kind === 'builtin' && st.nav.source.key === 'hidden'))
   else if (chosen === 'trash') await trashSelection()
 }

@@ -26,7 +26,8 @@ export function tierFor(cssPx: number): number {
 
 export const thumbUrl = (id: number, tier: number, v: number) => `ck://thumb/${id}/${tier}?v=${v}`
 export const originalUrl = (id: number) => `ck://original/${id}`
-export const previewUrl = (id: number) => `ck://preview/${id}`
+/** `v` (thumb_rev) changes whenever the photo is re-rendered (e.g. rotated), so cached pixels are not reused. */
+export const previewUrl = (id: number, v?: number) => (v === undefined ? `ck://preview/${id}` : `ck://preview/${id}?v=${v}`)
 export const faceUrl = (faceId: number, size = 192) => `ck://face/${faceId}?s=${size}`
 export const regionUrl = (id: number, b: { x: number; y: number; w: number; h: number }, size = 256) =>
   `ck://region/${id}?x=${b.x.toFixed(4)}&y=${b.y.toFixed(4)}&w=${b.w.toFixed(4)}&h=${b.h.toFixed(4)}&s=${size}`

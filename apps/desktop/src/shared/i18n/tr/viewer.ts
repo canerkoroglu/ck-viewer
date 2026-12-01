@@ -185,7 +185,9 @@ export const viewer = {
       zoomOut: 'Daha Küçük Küçük Resimler / Uzaklaştır',
       findDuplicates: 'Kopyaları Bul…',
       importLightroom: 'Lightroom Kataloğundan İçe Aktar (.lrcat)…',
+      importCard: 'Karttan, Kameradan veya Klasörden İçe Aktar…',
       importDigikam: 'digiKam Veritabanından İçe Aktar…',
+      importApplePhotos: 'Apple Fotoğraflar Arşivinden İçe Aktar…',
       shortcuts: 'Klavye Kısayolları',
       goTo: 'Klasöre, Albüme, Kişiye, Yere Git…',
       nextFolder: 'Sonraki Klasör',
@@ -194,7 +196,9 @@ export const viewer = {
       quickLook: 'Hızlı Bakış',
       tileStyle: 'Kutucuk Stilini Değiştir (Kare / Sığdır / İki Yana Yaslı / Duvar)',
       previewPane: 'Önizleme Bölmesini Değiştir (Sağ / Alt / Film Şeridi / Kapalı)',
-      stepAll: 'Görüntüleyici: Seçimde / Tümünde Gezin'
+      stepAll: 'Görüntüleyici: Seçimde / Tümünde Gezin',
+      rotateRight: 'Sağa Döndür',
+      rotateLeft: 'Sola Döndür'
     },
     feature: {
       compare: 'Seçili Fotoğrafları Karşılaştır',
@@ -330,7 +334,7 @@ export const viewer = {
       faceBoxes: 'Yüz kutularını göster/gizle',
       loupe: 'Basılı tutarken büyüteç / aç-kapat (tekerlek: %100–400)',
       background: 'Arka planı değiştir (siyah / gri / açık / dama tahtası)',
-      rotate: 'Görünümü saat yönünde / tersine döndür',
+      rotate: 'Fotoğrafı sağa / sola döndür (videolar: yalnızca bu görünüm)',
       miniMap: 'Mini haritayı göster/gizle (konumlu fotoğraflar; haritayı açmak için tıklayın)',
       slideshow: 'Slayt gösterisi',
       fullScreen: 'Tam ekran',

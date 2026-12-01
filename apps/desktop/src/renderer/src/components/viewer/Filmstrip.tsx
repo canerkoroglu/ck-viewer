@@ -4,6 +4,7 @@ import { tiles } from '../../lib/tiles'
 import { thumbUrl } from '../../lib/thumb'
 import { useApp } from '../../stores/app'
 import { cx } from '../ui'
+import { BestBadge } from '../../features/cull/BestBadge'
 
 /** Thumbnails around the focused photo; with 2+ selected, clicking moves focus without collapsing the selection. */
 export function Filmstrip({ index, total, keepSelection }: { index: number; total: number; keepSelection: boolean }) {
@@ -33,9 +34,10 @@ export function Filmstrip({ index, total, keepSelection }: { index: number; tota
             aria-selected={i === index}
             aria-label={t?.name ?? tr('viewer.photoN', { n: i + 1 })}
             onClick={pick}
-            className={cx('h-14 w-14 shrink-0 overflow-hidden rounded-sm', i === index ? 'ring-2 ring-accent' : 'opacity-60 hover:opacity-100')}
+            className={cx('relative h-14 w-14 shrink-0 overflow-hidden rounded-sm', i === index ? 'ring-2 ring-accent' : 'opacity-60 hover:opacity-100')}
           >
             {t && <img src={thumbUrl(t.id, 160, t.tv)} alt="" className="h-full w-full object-cover" draggable={false} />}
+            {t?.best && <BestBadge reasons={t.best} compact className="absolute left-0.5 top-0.5" />}
           </button>
         )
       })}

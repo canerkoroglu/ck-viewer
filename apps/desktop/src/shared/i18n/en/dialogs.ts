@@ -3,6 +3,16 @@ export const dialogs = {
   addFolder: {
     title: 'Add a folder to your library'
   },
+  /** Touch ID / password prompt reasons (macOS shows them as “CK Viewer is trying to …”). */
+  privacy: {
+    unlockReason: 'show hidden photos',
+    enableReason: 'turn on the lock for hidden photos',
+    disableReason: 'turn off the lock for hidden photos'
+  },
+  photosLibrary: {
+    title: 'Choose an Apple Photos library',
+    filter: 'Photos Library'
+  },
   trash: {
     message: 'Move {count, plural, one {# file} other {# files}} ({size}) to the Trash?',
     more: '… and {count, number} more',

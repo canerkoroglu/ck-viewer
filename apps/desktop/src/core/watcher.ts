@@ -8,6 +8,7 @@ import { scanRoot } from './scanner'
 import { currentFilter, watcherIgnoreGlobs } from './scan/patterns'
 import { setRootStatus } from './scan/queries'
 import { setting } from './settings'
+import { tryResolveMoved } from './roots'
 import { log } from '../node/log'
 
 /**
@@ -182,6 +183,8 @@ export async function checkRoots(now = Date.now()): Promise<void> {
       const r = checkRow(id)
       if (!r || r.current_path !== probed) continue
       if (!ok) {
+        // Moved disk / portable catalog: the folder may be found at its disk's new mount point or next to the catalog.
+        if (await tryResolveMoved(id).catch((err: unknown) => log.warn('moved-root check failed', { rootId: id, err: String(err) }))) continue
         if (r.status === 'online') {
           log.info('library folder went offline', { rootId: id })
           await unwatchRoot(id)

@@ -6,6 +6,7 @@ import { chunks, qs } from '../util'
 import { pushUndo } from '../undo'
 import { notifyChanged } from '../tasks/media-tasks'
 import type { StackMember } from './collapse'
+import { burstScoresOf, requestRescore } from './best-store'
 
 /**
  * Stack persistence: `stacks(id, kind, cover_photo_id, cover_manual)` + `photos.stack_id`. Automatic passes
@@ -171,7 +172,8 @@ interface Snap {
   optout: Map<number, boolean>
 }
 
-function stacksOf(ids: number[]): number[] {
+/** Stack ids of these photos. */
+export function stacksOf(ids: number[]): number[] {
   const out = new Set<number>()
   for (const c of chunks(ids))
     for (const s of core.sql.db
@@ -225,18 +227,23 @@ function undoable(label: string, ids: number[], op: () => number[]): number[] {
   const created = op()
   const after = capture(photos, [...oldStacks, ...created])
   for (const id of created) before.stacks.set(id, null)
+  // Burst scores follow membership: rescore the bursts involved (restored stack rows have no best shot yet).
+  const rescore = () => requestRescore([...oldStacks, ...created, ...stacksOf(photos)], 0)
   pushUndo({
     label,
     undo: () => {
       restore(before)
       stacksChanged(photos)
+      rescore()
     },
     redo: () => {
       restore(after)
       stacksChanged(photos)
+      rescore()
     }
   })
   stacksChanged(photos)
+  rescore()
   return created
 }
 
@@ -307,6 +314,25 @@ export function removeFromStack(ids: number[]): { count: number; label: string }
   return { count: inStack.length, label }
 }
 
+/**
+ * Set several covers in one undo entry (Pick Best Shots). `manual` marks them as chosen by the user, so automatic
+ * passes keep them.
+ */
+export function setCovers(changes: { stackId: number; photoId: number }[], manual: boolean, label: string): void {
+  if (!changes.length) return
+  undoable(
+    label,
+    changes.map((c) => c.photoId),
+    () => {
+      const q = core.sql.q(`UPDATE stacks SET cover_photo_id = ?, cover_manual = ? WHERE id = ?`)
+      core.sql.tx(() => {
+        for (const c of changes) q.run(c.photoId, manual ? 1 : 0, c.stackId)
+      })
+      return []
+    }
+  )
+}
+
 export function setCover(photoId: number): { count: number; label: string } {
   const m = membership().get(photoId)
   if (!m) return { count: 0, label: t('core.stacks.notInStack') }
@@ -325,12 +351,17 @@ export function stackDto(id: number): StackDTO | null {
   if (!r) return null
   const members = stackMemberIds(id)
   const cover = r.cover_photo_id ?? members[0] ?? null
+  const ordered = cover === null ? members : [cover, ...members.filter((m) => m !== cover)]
+  const best = r.kind === 'burst' ? burstScoresOf(id, ordered) : null
   return {
     id: r.id,
     kind: r.kind,
     coverId: cover,
     coverManual: r.cover_manual === 1,
-    members: cover === null ? members : [cover, ...members.filter((m) => m !== cover)]
+    members: ordered,
+    bestId: best?.bestId ?? null,
+    bestReasons: best?.reasons ?? [],
+    scores: best?.scores ?? []
   }
 }
 

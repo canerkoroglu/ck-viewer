@@ -7,6 +7,7 @@ import { t } from '@shared/i18n'
 import type { PutBackDTO, TrashItemDTO } from '@shared/contract'
 import type { ColorLabel, MediaType } from '@shared/types'
 import { core } from '../ctx'
+import { readOnlyRootAt } from '../protected'
 import { THUMB_TIERS } from '../db'
 import type { PhotoLocator } from '../photos'
 import { afterUserChange } from '../mutate'
@@ -275,6 +276,9 @@ export async function putBack(id: number, onConflict: 'ask' | 'keepBoth'): Promi
     // Finder's own Put Back (or a manual move) already restored it: only re-link and restore the edits.
     if (!(await sameFileBack(dest, r.size))) return found ? { status: 'needs-access', trashDir: found.dir } : { status: 'not-found' }
   } else {
+    // Never move a file into a read-only library folder or a Photos library bundle (Finder's Put Back still can).
+    const readOnly = readOnlyRootAt(dest)
+    if (readOnly) throw new RpcError('VALIDATION', t('core.fileops.targetReadOnly', { name: readOnly }))
     if (existsSync(dest)) {
       if (onConflict !== 'keepBoth') return { status: 'conflict', path: dest }
       const dir = dirname(dest)

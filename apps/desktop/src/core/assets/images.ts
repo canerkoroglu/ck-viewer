@@ -126,8 +126,10 @@ export function full({ id }: { id: number }): Promise<AssetFile> {
   const l = locateOnline(id)
   if (l.mt === 'video') throw new RpcError('VALIDATION', 'videos have no full-resolution still')
   const dims = core.sql.get<{ width: number | null; height: number | null }>('SELECT width, height FROM photos WHERE id = ?', id)
-  if (BROWSER_NATIVE[l.ext] && Math.max(dims?.width ?? 0, dims?.height ?? 0) <= 16384) return Promise.resolve({ path: l.path, mime: MIME[l.ext] })
-  const name = `${id}-${contentTag(l)}.jpg`
+  if (BROWSER_NATIVE[l.ext] && !l.rotation && Math.max(dims?.width ?? 0, dims?.height ?? 0) <= 16384) {
+    return Promise.resolve({ path: l.path, mime: MIME[l.ext] })
+  }
+  const name = `${id}-${contentTag(l)}${l.rotation ? `-r${l.rotation}` : ''}.jpg`
   const cached = fullCache.hit(name)
   if (cached) return Promise.resolve({ path: cached, mime: 'image/jpeg' })
   const running = fullInflight.get(id)

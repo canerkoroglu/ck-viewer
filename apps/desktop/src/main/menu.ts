@@ -3,6 +3,8 @@ import type { MenuCommand } from '@shared/native'
 import { t } from '@shared/i18n'
 import { installUpdateFromFile } from './updater'
 import { updateSupport } from './update-file'
+import { newCatalog, openCatalogDialog, recentCatalogs, revealCatalog, switchCatalog } from './catalog'
+import { log } from '../node/log'
 
 /**
  * Native app menu (UI_UX §8: full menu bar on macOS). Items send commands to the focused renderer. Built after
@@ -48,16 +50,43 @@ export function buildAppMenu(): void {
   const devItems: MenuItemConstructorOptions[] = process.env.CK_DEV
     ? [
         { role: 'toggleDevTools', label: t('menu.view.toggleDevTools') },
-        { role: 'reload', label: t('menu.view.reload') }
+        // ⌘R is Rotate Right (Edit menu).
+        { role: 'reload', label: t('menu.view.reload'), accelerator: 'F5' }
       ]
     : []
   const quitLabel = process.platform === 'win32' ? t('menu.file.exit') : t('menu.file.quit')
+  const focused = () => BrowserWindow.getFocusedWindow() ?? undefined
+  const report = (what: string) => (err: unknown) => log.warn(`${what} failed`, String(err))
+  // Catalogs: switching relaunches the app into the chosen catalog (main/catalog.ts).
+  const recent = recentCatalogs()
+  const catalogItems: MenuItemConstructorOptions[] = [
+    { label: t('menu.file.newCatalog'), click: () => void newCatalog(focused()).catch(report('new catalog')) },
+    { label: t('menu.file.openCatalog'), click: () => void openCatalogDialog(focused()).catch(report('open catalog')) },
+    {
+      label: t('menu.file.openRecentCatalog'),
+      submenu: [
+        ...recent.map((c): MenuItemConstructorOptions => ({
+          label: c.name,
+          type: 'checkbox',
+          checked: c.current,
+          enabled: c.available,
+          toolTip: c.path,
+          click: () => void switchCatalog(focused(), c.key).catch(report('switch catalog'))
+        })),
+        { type: 'separator' },
+        { label: t('menu.file.catalogSettings'), click: send('catalog-settings') }
+      ]
+    },
+    { label: t('menu.file.showCatalog'), click: () => revealCatalog() }
+  ]
   const template: MenuItemConstructorOptions[] = [
     ...appMenu,
     {
       label: t('menu.file.title'),
       submenu: [
         { label: t('menu.file.addFolder'), accelerator: 'CmdOrCtrl+O', click: send('add-folder') },
+        { type: 'separator' },
+        ...catalogItems,
         { type: 'separator' },
         { label: t('menu.file.goToFolder'), accelerator: 'CmdOrCtrl+G', click: send('go-to') },
         // Alt+arrows stay with text fields when one is focused, so the renderer handles them (accelerator shown only).
@@ -69,7 +98,10 @@ export function buildAppMenu(): void {
           label: t('menu.file.import'),
           submenu: [
             { label: t('menu.file.importLightroom'), click: send('import-lightroom') },
-            { label: t('menu.file.importDigikam'), click: send('import-digikam') }
+            { label: t('menu.file.importCard'), accelerator: 'CmdOrCtrl+Shift+I', click: send('import-card') },
+            { type: 'separator' },
+            { label: t('menu.file.importDigikam'), click: send('import-digikam') },
+            ...(isMac ? [{ label: t('menu.file.importApplePhotos'), click: send('import-applephotos') }] : [])
           ]
         },
         { type: 'separator' },
@@ -90,7 +122,10 @@ export function buildAppMenu(): void {
         { label: t('menu.edit.selectNone'), accelerator: 'CmdOrCtrl+D', click: send('select-none') },
         { type: 'separator' },
         { label: t('menu.edit.find'), accelerator: 'CmdOrCtrl+K', click: send('find') },
-        { label: t('menu.edit.findDuplicates'), click: send('find-duplicates') }
+        { label: t('menu.edit.findDuplicates'), click: send('find-duplicates') },
+        { type: 'separator' },
+        { label: t('menu.edit.rotateRight'), accelerator: 'CmdOrCtrl+R', click: send('rotate-right') },
+        { label: t('menu.edit.rotateLeft'), accelerator: 'CmdOrCtrl+Alt+R', click: send('rotate-left') }
       ]
     },
     {

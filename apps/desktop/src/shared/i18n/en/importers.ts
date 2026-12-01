@@ -1,4 +1,4 @@
-/** Import from Lightroom Classic / digiKam: sheet, history, settings section. */
+/** Import from Lightroom Classic / digiKam / Apple Photos: sheet, history, settings section. */
 export const importers = {
   copiedPaths: 'Copied {count, plural, one {# path} other {# paths}}',
   unmatched:
@@ -27,7 +27,14 @@ export const importers = {
     albumsCreated: 'albums created',
     photosAdded: '{count, number} photos added',
     faces: 'faces',
-    newPeople: '{count, number} new people'
+    newPeople: '{count, number} new people',
+    favoritesHidden: 'favorites',
+    hiddenCount: '{count, number} hidden',
+    albums: 'albums',
+    locations: 'locations',
+    toAdd: 'for photos without one',
+    favoritesHiddenCount: '{favorites, number} favorites · {hidden, number} hidden',
+    locationsAdded: 'locations added'
   },
   option: {
     metadata: 'Ratings, color labels, picks/rejects, titles & captions',
@@ -35,7 +42,10 @@ export const importers = {
     overwriteConflicts: '{count, number} values differ; off keeps yours and only fills empty ones.',
     overwriteHint: 'Off keeps your values and only fills empty ones.',
     keywords: 'Keywords (with hierarchy)',
-    collections: 'Collections as albums under “Imported from {source, select, lightroom {Lightroom} other {digiKam}}”',
+    collections:
+      '{source, select, applephotos {Albums and folders under “Imported from Apple Photos”} lightroom {Collections as albums under “Imported from Lightroom”} other {Collections as albums under “Imported from digiKam”}}',
+    metadataApplePhotos: 'Favorites, hidden photos, titles & captions',
+    location: 'Locations (only for photos that have none)',
     collectionsDigikam: 'digiKam albums are folders on disk — browse them under Folders.',
     faces: 'Named faces as people (seeds face recognition)'
   },
@@ -73,6 +83,18 @@ export const importers = {
   undoThis: 'Undo this import',
   hintLightroom: '.lrcat — ratings, labels, picks, keywords, collections, named faces',
   hintDigikam: 'digikam4.db — ratings, labels, picks, tags, named faces',
+  hintApplePhotos: '.photoslibrary — favorites, hidden, titles, captions, keywords, albums, named faces, locations',
+  library: {
+    notAdded:
+      'This library’s originals aren’t in CK Viewer yet. Add them as a read-only library folder: photos are read in place, and CK Viewer never writes inside the Photos library (no sidecars, renames, moves or trash).',
+    add: 'Add Originals Folder',
+    scanning: '“{name}” is still being scanned; more photos match once it finishes.',
+    refresh: 'Refresh',
+    catalogued: 'Originals are catalogued read-only in “{name}”.',
+    enclosing: 'Originals are catalogued in “{name}”. CK Viewer never writes inside the Photos library.'
+  },
+  notDownloaded: 'Not downloaded to this Mac ({count, number}{truncated, select, true {, first {listed, number} listed} other {}}):',
+  openSystemSettings: 'Open System Settings',
   fromSource: 'From {source}…',
   intro:
     'Bring ratings, labels, keywords, collections and named faces over from another catalog. Source catalogs are only read, never modified; photos must already be in your library (matched by path, or by file name + date/size if the library moved).',
@@ -82,6 +104,7 @@ export const importers = {
   kind: {
     lightroom: 'Lightroom Classic',
     digikam: 'digiKam',
+    applephotos: 'Apple Photos',
     xmp: 'XMP'
   },
   filterLightroom: 'Lightroom Catalog',

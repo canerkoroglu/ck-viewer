@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { mkdtempSync, readdirSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import sharp from 'sharp'
@@ -67,10 +67,7 @@ beforeAll(async () => {
   core.env = { userData: tmp, resources: join(APP, 'resources'), catalogDir: tmp, cacheDir: tmp, modelsDir: join(tmp, 'models'), logsDir: tmp, dev: false }
   const db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
-  const files = Object.fromEntries(
-    ['0001_init.sql', '0002_faces.sql', '0013_people_merge.sql'].map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')])
-  )
-  migrate(db, loadMigrations(files))
+  migrate(db, loadMigrations())
   core.sql = new Sql(db)
   core.thumbs = openThumbs(tmp)
   for (const [k, v] of Object.entries({ 'faces.enabled': true, 'faces.highAccuracy': false, 'faces.encryptVectors': true }))

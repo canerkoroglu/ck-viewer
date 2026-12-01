@@ -6,6 +6,7 @@ import { BROWSER_VIDEO, SHARP_DECODABLE, SHARP_FAST } from '@shared/formats'
 import type { MediaType } from '@shared/types'
 import { t } from '@shared/i18n'
 import { HelperError, imageio, type HelperRender } from './imageio'
+import { normRotation, swapsAxes } from '@shared/rotation'
 import { LIMIT, orient, placeholderPoster, quickLookPoster, rawPreview, rgbFile, sipsDecode, tmpFile } from './sources'
 
 /**
@@ -31,6 +32,8 @@ export interface DecodeInput {
   mt: MediaType
   /** EXIF orientation of the original (needed for RAW embedded previews). */
   orientation?: number | null
+  /** User rotation (clockwise degrees, catalog-only) applied on top of the file's orientation; stills only. */
+  rotation?: number | null
 }
 
 /** Which engine produced the pixels: `raw` = full sensor decode, `embedded`/`exiftool` = camera preview only. */
@@ -130,15 +133,28 @@ async function openSharp(input: DecodeInput): Promise<Opened> {
   return { img: img.autoOrient(), info: stillInfo('sharp', swap ? h : w, swap ? w : h, m.pages ?? 1) }
 }
 
-/** Oriented pipeline + provenance for any supported input; throws when no decoder handles it. */
+/**
+ * Oriented pipeline + provenance for any supported input, with the user rotation applied (thumbnails, previews,
+ * full renders, faces, embeddings and exports all see the rotated pixels); throws when no decoder handles it.
+ */
 export async function openDecoded(input: DecodeInput, maxEdge: number): Promise<Opened> {
+  const turn = input.mt === 'video' ? 0 : normRotation(input.rotation)
+  const o = await openOriented(input, maxEdge, turn)
+  if (!turn || o.rotated) return { img: o.img, info: o.info }
+  // Every decoder path ends in autoOrient() or raw pixels, both of which compose with one more rotate().
+  const info = swapsAxes(turn) ? { ...o.info, width: o.info.height, height: o.info.width } : o.info
+  return { img: o.img.rotate(turn), info }
+}
+
+async function openOriented(input: DecodeInput, maxEdge: number, turn: number): Promise<Opened & { rotated?: boolean }> {
   const ext = input.ext.toLowerCase()
   if (input.mt === 'video') return openVideo(input, maxEdge)
   if (input.mt === 'raw') {
     const viaHelper = await helperImage(input, maxEdge)
     if (viaHelper) return viaHelper
-    const p = await rawPreview(input.path, input.orientation)
-    if (p) return { img: p, info: stillInfo('exiftool') }
+    // The embedded preview may be oriented with rotate() already (a second rotate() would replace it): pass the turn in.
+    const p = await rawPreview(input.path, input.orientation, turn)
+    if (p) return { img: p, info: stillInfo('exiftool'), rotated: true }
     const s = await sipsDecode(input.path, maxEdge)
     if (s) return { img: s, info: stillInfo('sips') }
     throw new Error(t('media.errors.rawNoPreview'))
@@ -317,7 +333,12 @@ export interface ViewerJpeg {
 export async function writeViewerJpeg(input: DecodeInput, out: string, maxEdge: number | null, quality: number): Promise<ViewerJpeg> {
   const h = imageio()
   const ext = input.ext.toLowerCase()
-  if (h && (input.mt === 'raw' || (input.mt === 'image' && !SHARP_FAST[ext]) || (maxEdge === null && (ext === 'tif' || ext === 'tiff')))) {
+  // A user-rotated photo goes through openDecoded (the helper's direct JPEG would come out unrotated).
+  if (
+    h &&
+    !normRotation(input.rotation) &&
+    (input.mt === 'raw' || (input.mt === 'image' && !SHARP_FAST[ext]) || (maxEdge === null && (ext === 'tif' || ext === 'tiff')))
+  ) {
     try {
       const r = await h.render({ path: input.path, out, maxPixel: maxEdge, format: 'jpeg', quality: quality / 100 })
       return { w: r.outWidth, h: r.outHeight, bytes: r.bytes, decoder: decoderOf(r), capped: r.capped }

@@ -7,6 +7,7 @@ import { Grid } from '../components/Grid'
 import { Empty, Button } from '../components/ui'
 import { SemanticResultsHeader } from '../features/search'
 import { PreviewLayout } from '../features/viewer/PreviewPane'
+import { HiddenLocked, isHiddenSource, useHiddenLock } from '../features/privacy'
 
 /** Center panel: a feature view, or the browse layout (grid / list / timeline) of the open query. */
 export function Center() {
@@ -15,12 +16,15 @@ export function Center() {
   const total = useApp((s) => s.total)
   const queryId = useApp((s) => s.queryId)
   const filterBar = useApp((s) => s.filterBar)
+  const source = useApp((s) => s.nav.source)
+  const lock = useHiddenLock()
   if (view !== 'browse') {
     const V = viewFor(view)
     // Registered feature components are module-level and stable; this is a lookup, not a component definition.
     // oxlint-disable-next-line react/static-components
     return V ? <V /> : <Empty title={t('shell.center.notAvailable')}>{t('shell.center.notAvailableBody')}</Empty>
   }
+  if (isHiddenSource(source) && lock && !lock.open) return <HiddenLocked />
   const Layout = layout === 'grid' ? null : viewFor(layout)
   return (
     <div className="flex h-full flex-col">

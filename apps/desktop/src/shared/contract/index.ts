@@ -21,6 +21,8 @@ import { stacksMethods } from './stacks'
 import { metadataMethods } from './metadata'
 import { cacheMethods } from './cache'
 import { showsMethods } from './shows'
+import { privacyMethods } from './privacy'
+import { ingestMethods } from './ingest'
 
 /** Per-feature method groups (merged into `contract`); tests assert no method name is defined twice. */
 export const contractGroups = {
@@ -43,7 +45,9 @@ export const contractGroups = {
   stacks: stacksMethods,
   metadata: metadataMethods,
   cache: cacheMethods,
-  shows: showsMethods
+  shows: showsMethods,
+  privacy: privacyMethods,
+  ingest: ingestMethods
 }
 
 export { CONTRACT_VERSION } from './version'
@@ -68,7 +72,9 @@ export const contract = {
   ...stacksMethods,
   ...metadataMethods,
   ...cacheMethods,
-  ...showsMethods
+  ...showsMethods,
+  ...privacyMethods,
+  ...ingestMethods
 }
 
 export type Contract = typeof contract
@@ -102,7 +108,7 @@ export interface EventMap {
   toast: { message: string; kind?: 'info' | 'error' | 'success' }
   'settings.changed': { key: string; value: unknown }
   'contract.hello': { version: number }
-  'fileops.progress': { op: 'rename' | 'organize' | 'undo' | 'export' | 'backup'; done: number; total: number; message: string }
+  'fileops.progress': { op: 'rename' | 'organize' | 'undo' | 'export' | 'backup' | 'import'; done: number; total: number; message: string }
   'fileops.changed': Record<string, never>
   'llm.progress': { purpose: string; done: number; total: number; message: string }
   'llm.changed': Record<string, never>
@@ -120,6 +126,8 @@ export interface EventMap {
   'stacks.changed': Record<string, never>
   /** Custom labels were created, renamed, deleted or (un)assigned (RATE-05). */
   'labels.changed': Record<string, never>
+  /** Hidden photos lock switched on/off, unlocked or locked again. */
+  'privacy.changed': import('./privacy').HiddenLockDTO
 }
 export type EventName = keyof EventMap
 

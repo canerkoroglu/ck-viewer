@@ -8,19 +8,25 @@ import { decodeInput, locateMany } from '../photos'
 import { setting } from '../settings'
 import { chunks, qs } from '../util'
 import { locateTrashed, recordTrashed } from '../trash'
+import { insideLibraryBundle } from '../protected'
 import type { ExportFileParams, ExportFileResult } from '../../media/fileops'
 import { log } from '../../node/log'
 
 /** Originals for privileged OS operations in main: paths, trash bookkeeping and resized drag-out copies. */
 
-/** Paths for privileged OS operations in main (reveal, trash, drag-out). */
-export function paths({ ids }: { ids: number[] }): { id: number; path: string; online: boolean; size: number; sidecar: string | null }[] {
+/**
+ * Paths for privileged OS operations in main (reveal, trash, drag-out). `readOnly`: in a read-only library folder or a
+ * Photos library bundle — main never moves those to the Trash.
+ */
+export function paths({ ids }: { ids: number[] }): { id: number; path: string; online: boolean; size: number; sidecar: string | null; readOnly: boolean }[] {
+  const readOnlyRoots = new Set(core.sql.col<number>(`SELECT id FROM roots WHERE read_only = 1`))
   return locateMany(ids).map((l) => ({
     id: l.photoId,
     path: l.path,
     online: l.rootStatus === 'online' && l.fileStatus === 'present',
     size: l.size,
-    sidecar: l.sidecar
+    sidecar: l.sidecar,
+    readOnly: readOnlyRoots.has(l.rootId) || insideLibraryBundle(l.path)
   }))
 }
 

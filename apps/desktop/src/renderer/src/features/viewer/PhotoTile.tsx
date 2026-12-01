@@ -12,6 +12,7 @@ import { PHOTO_DRAG_TYPE } from '../../lib/photoDrag'
 import { liveUrl, mediaUrl } from './media'
 import { useHover } from '../../lib/hover'
 import { StackBadge } from '../cull/StackBadge'
+import { BestBadge } from '../cull/BestBadge'
 
 /** Shared click/drag/context handling for photo tiles and rows (grid, list, timeline, filmstrip). */
 export function usePhotoHandlers(id: number, index: number) {
@@ -205,6 +206,8 @@ export const PhotoTile = memo(function PhotoTile({
       {t.stackOpen && <div className={cx('pointer-events-none absolute inset-0 rounded-[3px] border-2 border-accent/70', !t.stackHead && 'bg-accent/20')} />}
       <div className={overlayClass}>
         <StackBadge t={t} />
+        {/* Suggested best shot: on members of an open stack (a collapsed head tile shows the cover only). */}
+        {t.best && (t.stackOpen || !t.stackHead) && <BestBadge reasons={t.best} className={cx('absolute left-1 z-10', t.stackHead ? 'top-[24px]' : 'top-1')} />}
         {showName && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-9 bg-gradient-to-t from-black/60 to-transparent" />}
         {t.label && <div className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: LABEL_COLORS[t.label] }} />}
         <div className="pointer-events-none absolute inset-x-0 bottom-[3px] flex items-end justify-between gap-1 px-1.5 pb-1 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
@@ -236,7 +239,7 @@ export const PhotoTile = memo(function PhotoTile({
           {t.live === true && <span className="rounded bg-black/60 px-1 text-[9px] font-semibold tracking-wide text-white">LIVE</span>}
           {t.mt === 'raw' && <span className="rounded bg-black/60 px-1 text-[9px] font-semibold text-white">RAW</span>}
           {(t.fmt === 'heic' || t.fmt === 'heif') && <span className="rounded bg-black/60 px-1 text-[9px] font-semibold text-white">HEIC</span>}
-          {t.score !== undefined && <span className="rounded bg-accent/80 px-1 text-[9px] font-semibold text-white">{Math.round(t.score * 100)}%</span>}
+          {t.score !== undefined && <span className="rounded bg-accent px-1 text-[9px] font-semibold text-white">{Math.round(t.score * 100)}%</span>}
         </div>
       </div>
     </div>

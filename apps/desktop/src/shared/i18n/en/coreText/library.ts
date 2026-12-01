@@ -10,6 +10,7 @@ export const coreLibrary = {
     upgradingPreviews: 'Upgrading RAW, HEIC and video previews',
     measuringExposure: 'Measuring exposure',
     findingStacks: 'Finding stacks',
+    scoringBursts: 'Finding the best shot in bursts',
     findingDuplicates: 'Finding duplicates',
     hashingDuplicates: 'Hashing files for duplicates',
     findingEvents: 'Finding events & trips',
@@ -40,7 +41,8 @@ export const coreLibrary = {
     notAFolder: 'Not a folder',
     alreadyRoot: '{path} is already a library folder',
     insideRoot: 'Already inside library folder {path}',
-    containsRoot: 'Contains library folder {path}; remove it first or choose another folder'
+    containsRoot: 'Contains library folder {path}; remove it first or choose another folder',
+    rootFound: 'Found library folder “{name}” at {path}'
   },
   photo: {
     notFound: 'Photo not found',
@@ -63,6 +65,12 @@ export const coreLibrary = {
     unhideUndo: 'Unhide',
     hid: 'Hid {photos}',
     unhid: 'Unhid {photos}',
+    rotateUndo: 'Rotate {photos}',
+    rotatedRight: 'Rotated {photos} right',
+    rotatedLeft: 'Rotated {photos} left',
+    rotated180: 'Rotated {photos} 180°',
+    rotationReset: 'Reset rotation of {photos}',
+    rotateNone: 'Videos are not rotated',
     editFieldUndo: 'Edit {field} of {photos}',
     updatedFields: 'Updated {fields} of {photos}',
     noFields: 'nothing',
@@ -92,6 +100,26 @@ export const coreLibrary = {
       applied: 'Applied event details to {photos} of the event'
     }
   },
+  ingest: {
+    folderExpired: 'The chosen folder is no longer available: choose it again.',
+    sessionExpired: 'This import has expired: open Import from Card or Folder again.',
+    sourceNotFolder: 'The source is not a folder.',
+    destOverlapsSource: 'The destination can’t be on the card or folder you are importing from.',
+    backupOverlapsDest: 'The backup folder must be separate from the destination.',
+    destProtected: 'Photos can’t be copied into an Apple Photos or Aperture library.',
+    noDest: 'Choose a destination folder first.',
+    running: 'An import is already running.',
+    reading: 'Reading {count, plural, one {# file} other {# files}} on the card',
+    preparing: 'Preparing import',
+    copying: 'Importing {count, plural, one {# file} other {# files}}',
+    sizeMismatch: 'The copy is incomplete (size differs from the original).',
+    backupFailed: 'Backup copy failed: {error}',
+    settingReadOnly: 'This setting is changed by the import itself.'
+  },
+  privacy: {
+    hiddenLocked: 'Hidden photos are locked. Unlock them with Touch ID or your password.',
+    lockNeedsAuth: 'The Hidden photos lock can only be changed after authenticating.'
+  },
   labels: {
     notFound: 'Label not found',
     exists: 'A label named “{name}” already exists',
@@ -119,6 +147,10 @@ export const coreLibrary = {
     setCover: 'Set stack cover',
     selectTwo: 'Select at least two photos to stack',
     notFound: 'Stack not found',
+    pickedBest: 'Best shot set as cover in {count, plural, one {# burst} other {# bursts}}',
+    pickedBestRejected:
+      'Best shot picked in {count, plural, one {# burst} other {# bursts}} · {rejected, plural, =0 {no other frames rejected} one {# other frame rejected} other {# other frames rejected}}',
+    pickBestNothing: 'Nothing to change: the best shots are already the covers',
     kinds: {
       raw_jpeg: 'RAW + JPEG',
       burst: 'Burst',

@@ -1,4 +1,4 @@
-import type { TileDTO } from '@shared/types'
+import type { BestReason, TileDTO } from '@shared/types'
 import { thumbHashToB64 } from './util'
 import { core } from './ctx'
 
@@ -28,11 +28,13 @@ interface TileRow {
   stack_kind: TileDTO['stackKind'] | null
   /** Custom label names joined with U+001F (RATE-05). */
   custom_labels: string | null
+  /** JSON reasons when the photo is the suggested best shot of its burst. */
+  best_reasons: string | null
 }
 
 const TILES_SQL = `SELECT p.id, p.width, p.height, p.rating, p.color_label, p.flag, p.favorite, p.hidden, p.media_type, p.format, p.thumbhash,
               p.dominant_rgb, p.thumb_rev, p.duration_ms, p.taken_local, p.has_live, f.name, f.status AS file_status, r.status AS root_status,
-              p.stack_id, st.kind AS stack_kind,
+              p.stack_id, st.kind AS stack_kind, bs.reasons AS best_reasons,
               (SELECT group_concat(cl.name, char(31)) FROM photo_custom_labels pcl JOIN custom_labels cl ON cl.id = pcl.label_id
                 WHERE pcl.photo_id = p.id) AS custom_labels
        FROM photos p
@@ -40,6 +42,7 @@ const TILES_SQL = `SELECT p.id, p.width, p.height, p.rating, p.color_label, p.fl
        LEFT JOIN folders d ON d.id = f.folder_id
        LEFT JOIN roots r ON r.id = d.root_id
        LEFT JOIN stacks st ON st.id = p.stack_id
+       LEFT JOIN burst_scores bs ON bs.photo_id = p.id AND bs.stack_id = p.stack_id AND bs.is_best = 1
        WHERE p.id IN (SELECT value FROM json_each(?))`
 
 function toTile(r: TileRow): TileDTO {
@@ -63,7 +66,17 @@ function toTile(r: TileRow): TileDTO {
     taken: r.taken_local,
     name: r.name ?? '',
     ...(r.stack_id !== null && r.stack_kind ? { stackId: r.stack_id, stackKind: r.stack_kind } : {}),
-    ...(r.custom_labels ? { cl: r.custom_labels.split('\u001f') } : {})
+    ...(r.custom_labels ? { cl: r.custom_labels.split('\u001f') } : {}),
+    ...(r.best_reasons !== null ? { best: bestReasons(r.best_reasons) } : {})
+  }
+}
+
+function bestReasons(json: string): BestReason[] {
+  try {
+    const v: unknown = JSON.parse(json)
+    return Array.isArray(v) ? (v as BestReason[]) : [] // written by core/stacks/best-store.ts
+  } catch {
+    return []
   }
 }
 

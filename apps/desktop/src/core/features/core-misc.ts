@@ -3,6 +3,7 @@ import { core } from '../ctx'
 import { openQuery, windowOf, closeQuery, positionOf, idsOf, dateBuckets } from '../query'
 import { boost, cancelJob, jobList, setPaused, retryFailed } from '../scheduler'
 import { allSettings, setSetting } from '../settings'
+import { guardSettingWrite, lockState, relock } from '../privacy'
 
 export const handlers: HandlerModule = {
   'query.open': ({ spec }, { signal }) => openQuery(spec, signal),
@@ -33,7 +34,12 @@ export const handlers: HandlerModule = {
   'jobs.cancel': ({ kind }) => cancelJob(kind),
 
   'settings.getAll': () => allSettings(),
-  'settings.set': ({ key, value }) => setSetting(key, value),
+  'settings.set': ({ key, value }) => {
+    guardSettingWrite(key)
+    return setSetting(key, value)
+  },
+  'privacy.hiddenLock': () => lockState(),
+  'privacy.relock': () => relock(),
 
   'query.rowDetails': ({ ids }) => {
     if (!ids.length) return []

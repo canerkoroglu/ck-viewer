@@ -1,6 +1,6 @@
 import type { StackKind, TileDTO } from '@shared/types'
 import { t, type MessageKey } from '@shared/i18n'
-import { rpc } from '../../lib/rpc'
+import { native, rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { tiles } from '../../lib/tiles'
 import { selectionCount, selectionDto, useApp } from '../../stores/app'
@@ -93,6 +93,34 @@ export function removeSelectionFromStack(): void {
 export function setFocusedAsCover(): void {
   const id = useApp.getState().focusId
   if (id !== null) void mutate(() => rpc('stacks.setCover', { photoId: id }))
+}
+
+/**
+ * "Pick Best Shots": counts first (covers that change, hand-set covers kept, frames "Reject Others" would reject),
+ * then the chosen variant as one undoable step. `all` = every burst in the library, else the selection's bursts.
+ */
+export async function pickBestShots(scope: 'selection' | 'all'): Promise<void> {
+  const picked = scope === 'all' ? undefined : selectionDto()
+  if (picked === null) return
+  const sel = picked
+  try {
+    const p = await rpc('stacks.bestPreview', { sel })
+    if (!p.bursts) return toast(p.unscored ? t('stacks.pick.unscored') : t('stacks.pick.noneInSelection'))
+    const detail = [
+      t('stacks.pick.covers', { count: p.covers }),
+      p.skippedManual ? t('stacks.pick.skipped', { count: p.skippedManual }) : '',
+      p.unscored ? t('stacks.pick.unscoredDetail', { count: p.unscored }) : '',
+      p.rejects ? t('stacks.pick.rejects', { count: p.rejects }) : ''
+    ]
+      .filter(Boolean)
+      .join('\n')
+    const buttons = [t('stacks.pick.setCovers'), ...(p.rejects ? [t('stacks.pick.rejectOthers')] : []), t('common.cancel')]
+    const choice = await native('dialog.confirm', { message: t('stacks.pick.confirm', { count: p.bursts }), detail, buttons })
+    if (choice === buttons.length - 1 || choice < 0) return
+    await mutate(() => rpc('stacks.pickBest', { sel, reject: choice === 1 && p.rejects > 0 }))
+  } catch (e) {
+    toastError(e, 'stacks.pickBest')
+  }
 }
 
 /** Tile under the keyboard focus. */

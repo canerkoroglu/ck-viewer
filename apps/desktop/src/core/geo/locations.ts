@@ -101,10 +101,15 @@ export function onLocationsChanged(fn: (ids: number[]) => void): void {
   listeners.push(fn)
 }
 
-async function done(ids: number[]): Promise<void> {
+/** Notifications for locations changed outside these edits too (importers): map index, listeners, `geo.changed`. */
+export function locationsChanged(ids: number[]): void {
   invalidateMapIndex()
   for (const fn of listeners) fn(ids)
   core.emit('geo.changed', {})
+}
+
+async function done(ids: number[]): Promise<void> {
+  locationsChanged(ids)
   await afterUserChange(ids)
 }
 

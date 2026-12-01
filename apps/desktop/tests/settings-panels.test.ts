@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseEgressRows, summarizeEgress } from '../src/renderer/src/features/settings/privacy'
-import { ACCENT_PRESETS, parseAccent, parseThemeMode, readableOn } from '../src/renderer/src/features/settings/appearance'
+import { ACCENT_PRESETS, parseAccent, parseThemeMode } from '../src/renderer/src/features/settings/appearance'
 import { firstPatternProblem, patternLines, sameList } from '../src/renderer/src/features/settings/scan-patterns'
 
 describe('privacy egress log', () => {
@@ -46,11 +46,7 @@ describe('appearance', () => {
     expect(parseAccent('red')).toBe('system')
   })
 
-  it('picks the more readable text colour', () => {
-    expect(readableOn('#000000')).toBe('#ffffff')
-    expect(readableOn('#ffffff')).toBe('#000000')
-    expect(readableOn('#ffd60a')).toBe('#000000')
-    expect(readableOn('#5856d6')).toBe('#ffffff')
+  it('accepts every swatch as a saved choice', () => {
     for (const p of ACCENT_PRESETS) expect(parseAccent(p.id)).toBe(p.id)
   })
 })

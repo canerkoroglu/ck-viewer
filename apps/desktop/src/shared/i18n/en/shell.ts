@@ -60,6 +60,8 @@ export const shell = {
     reject: 'Reject',
     unflag: 'Unflag',
     favorite: 'Toggle Favorite',
+    rotateRight: 'Rotate Right',
+    rotateLeft: 'Rotate Left',
     hide: 'Hide',
     unhide: 'Unhide',
     trash: 'Move to Trash…'

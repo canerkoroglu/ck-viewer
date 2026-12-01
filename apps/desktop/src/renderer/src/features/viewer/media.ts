@@ -9,7 +9,7 @@ import { originalUrl, previewUrl, thumbUrl } from '../../lib/thumb'
  * which URL shows a photo at fit / at full resolution, and the proxy-transcode state of videos and Live Photos.
  */
 
-export const fullResUrl = (id: number) => `ck://full/${id}`
+export const fullResUrl = (id: number, v?: number) => (v === undefined ? `ck://full/${id}` : `ck://full/${id}?v=${v}`)
 export const liveUrl = (id: number) => `ck://live/${id}`
 export const mediaUrl = (id: number) => `ck://media/${id}`
 
@@ -18,7 +18,7 @@ type DetailLike = Pick<PhotoDetailDTO, 'id' | 'nativeViewable' | 'off' | 'tv'> &
 /** Display source at fit size: the original for browser-native formats, else the cached preview. */
 export function fitUrl(d: DetailLike): string {
   if (d.off) return thumbUrl(d.id, 640, d.tv)
-  return d.nativeViewable ? originalUrl(d.id) : previewUrl(d.id)
+  return d.nativeViewable ? originalUrl(d.id) : previewUrl(d.id, d.tv)
 }
 
 /**
@@ -27,7 +27,7 @@ export function fitUrl(d: DetailLike): string {
  */
 export function hiResUrl(d: DetailLike): string | null {
   if (d.off || d.nativeViewable) return null
-  if (d.fullRes === 'full') return fullResUrl(d.id)
+  if (d.fullRes === 'full') return fullResUrl(d.id, d.tv)
   return d.fullRes === 'original' ? originalUrl(d.id) : null
 }
 

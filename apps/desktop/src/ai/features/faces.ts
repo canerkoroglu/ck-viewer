@@ -312,9 +312,18 @@ export const handlers: Record<string, Handler> = {
   'faces.convert': (p: { encrypt: boolean }): Promise<number> => store.convertAll(p.encrypt, yieldNow),
 
   /** `probeKey` false: report without touching the Keychain (no macOS prompt unless encryption is actually in use). */
-  async 'faces.stats'(p: { probeKey?: boolean }): Promise<{ keyAvailable: boolean; models: { model: string; total: number; encrypted: number }[] }> {
-    return { keyAvailable: p?.probeKey ? !!(await vectorKey()) : false, models: store.counts() }
+  /** `foreignKey`: encrypted vectors sealed under another Mac's key (only tested with `probeKey`). */
+  async 'faces.stats'(p: {
+    probeKey?: boolean
+  }): Promise<{ keyAvailable: boolean; foreignKey: boolean; models: { model: string; total: number; encrypted: number }[] }> {
+    const keyAvailable = p?.probeKey ? !!(await vectorKey()) : false
+    // Without a key (Keychain denied) nothing can be opened; that is reported as keyAvailable = false instead.
+    const foreignKey = keyAvailable ? (await store.foreignKey()) === true : false
+    return { keyAvailable, foreignKey, models: store.counts() }
   },
+
+  /** Drop vectors this Mac's key can't open (portable catalog from another Mac); returns their face ids. */
+  'faces.dropUnreadable': (): Promise<number[]> => store.dropUnreadable(yieldNow),
 
   /** Delete all face vectors and compact vectors.sqlite (secure delete, VACUUM, WAL truncate). */
   'faces.clear'(): void {

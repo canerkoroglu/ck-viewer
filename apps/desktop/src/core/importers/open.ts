@@ -20,8 +20,26 @@ export interface SourceDb {
   close(): void
 }
 
+/**
+ * macOS privacy (TCC) refuses reads inside protected places — the Photos library above all — with EPERM/EACCES until
+ * the app has Full Disk Access. Such errors become a PERMISSION error with `details.fullDiskAccess` (the UI offers to
+ * open System Settings › Privacy & Security › Full Disk Access).
+ */
+export function isAccessDenied(err: unknown): boolean {
+  const code = err && typeof err === 'object' && 'code' in err ? err.code : null
+  return code === 'EPERM' || code === 'EACCES'
+}
+
+export const fullDiskAccessError = (): RpcError => new RpcError('PERMISSION', t('core.importers.errors.fullDiskAccess'), { fullDiskAccess: true })
+
 export function openSourceSnapshot(path: string): SourceDb {
-  const st = statSync(path, { throwIfNoEntry: false })
+  let st
+  try {
+    st = statSync(path, { throwIfNoEntry: false })
+  } catch (err) {
+    if (isAccessDenied(err)) throw fullDiskAccessError()
+    throw err
+  }
   if (!st?.isFile()) throw new RpcError('VALIDATION', t('core.importers.errors.fileNotFound'))
   const dir = mkdtempSync(join(tmpdir(), 'ck-import-'))
   const copy = join(dir, basename(path))
@@ -45,6 +63,7 @@ export function openSourceSnapshot(path: string): SourceDb {
   } catch (err) {
     rmSync(dir, { recursive: true, force: true })
     if (err instanceof RpcError) throw err
+    if (isAccessDenied(err)) throw fullDiskAccessError()
     throw new RpcError('VALIDATION', t('core.importers.errors.cannotRead', { error: err instanceof Error ? err.message : String(err) }))
   }
 }

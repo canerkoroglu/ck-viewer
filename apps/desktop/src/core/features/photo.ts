@@ -10,6 +10,7 @@ import { locate } from '../photos'
 import { proxyStatus } from '../assets/proxy'
 import { recordView, resolveSelection } from '../query'
 import { setColumn } from '../mutate'
+import { init as initRotation, rotatePhotos } from '../rotation'
 import { captureUndo, pushUndoGroup, undo, redo, type UndoEntry } from '../undo'
 import { countryNameOf } from '../util'
 
@@ -21,6 +22,7 @@ interface DetailRow {
   width: number | null
   height: number | null
   orientation: number | null
+  rotation: number
   duration_ms: number | null
   taken_local: number | null
   taken_offset_min: number | null
@@ -122,7 +124,8 @@ const MAX_FULL_EDGE = 16384
 function fullResOf(p: DetailRow): PhotoDetailDTO['fullRes'] {
   if (p.media_type === 'video') return 'preview'
   const edge = Math.max(p.width ?? 0, p.height ?? 0)
-  if (BROWSER_NATIVE[p.format] && edge <= MAX_FULL_EDGE) return 'original'
+  // A user-rotated photo is shown from rendered pixels (the original would come out unrotated).
+  if (BROWSER_NATIVE[p.format] && edge <= MAX_FULL_EDGE && !p.rotation) return 'original'
   // RAW whose camera the RAW engine doesn't know (or no helper): only the embedded camera preview exists.
   if (p.decoder === 'embedded' || p.decoder === 'exiftool') return 'preview'
   return 'full'
@@ -188,6 +191,7 @@ export const handlers: HandlerModule = {
       w: p.width,
       h: p.height,
       orientation: p.orientation,
+      rotation: p.rotation,
       durationMs: p.duration_ms,
       taken: p.taken_local,
       takenOffsetMin: p.taken_offset_min,
@@ -253,7 +257,7 @@ export const handlers: HandlerModule = {
       eventTitle: eventTitle ?? null,
       dupGroupId: p.dup_group_id,
       xmpState,
-      nativeViewable: !!BROWSER_NATIVE[p.format] && !big,
+      nativeViewable: !!BROWSER_NATIVE[p.format] && !big && !p.rotation,
       tv: p.thumb_rev,
       off: !l || l.rootStatus !== 'online' || l.fileStatus !== 'present',
       fullRes: fullResOf(p),
@@ -324,6 +328,13 @@ export const handlers: HandlerModule = {
     const n = await setColumn(ids, 'hidden', hidden ? 1 : 0, t(hidden ? 'core.photo.hideUndo' : 'core.photo.unhideUndo'))
     return { count: n, undoable: true, label: t(hidden ? 'core.photo.hid' : 'core.photo.unhid', { photos: plural(n) }) }
   },
+  async 'photo.rotate'({ sel, by, reset }) {
+    const ids = resolveSelection(sel)
+    const n = await rotatePhotos(ids, reset ? { to: 0 } : { by: by ?? 90 }, t('core.photo.rotateUndo', { photos: plural(ids.length) }))
+    const done = reset ? 'core.photo.rotationReset' : by === 180 ? 'core.photo.rotated180' : by === -90 ? 'core.photo.rotatedLeft' : 'core.photo.rotatedRight'
+    // A turn always changes a still, so nothing turned means the selection held only videos.
+    return { count: n, undoable: n > 0, label: n || reset ? t(done, { photos: plural(n) }) : t('core.photo.rotateNone') }
+  },
   async 'photo.setText'({ sel, title, caption, creator, copyright }) {
     const ids = resolveSelection(sel)
     const fields = [
@@ -363,4 +374,8 @@ export const handlers: HandlerModule = {
     return redo()
   },
   'photo.proxyStatus': ({ id, part, start }) => proxyStatus(id, part ?? 'media', start ?? false)
+}
+
+export function init(): void {
+  initRotation()
 }

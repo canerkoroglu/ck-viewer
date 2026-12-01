@@ -39,7 +39,11 @@ export const handlers: HandlerModule = {
     // Only ask for the Keychain-held key when face encryption is actually in use (avoids a macOS Keychain prompt otherwise).
     const probeKey = setting('faces.enabled') && setting('faces.encryptVectors')
     const stats = await core.ai
-      .call<{ keyAvailable: boolean; models: { model: string; total: number; encrypted: number }[] }>('faces.stats', { probeKey }, { timeoutMs: 5000 })
+      .call<{ keyAvailable: boolean; foreignKey?: boolean; models: { model: string; total: number; encrypted: number }[] }>(
+        'faces.stats',
+        { probeKey },
+        { timeoutMs: 5000 }
+      )
       // AI process not running / busy: the summary shows without vector stats.
       .catch(() => null)
     const total = stats?.models.reduce((s, m) => s + m.total, 0) ?? 0
@@ -67,7 +71,13 @@ export const handlers: HandlerModule = {
         total: one(`SELECT count(*) AS n FROM faces WHERE embedder_id IS NOT NULL AND assignment <> 'ignored'`),
         deferred: getState('hq.deferred') === '1'
       },
-      encryption: { enabled: setting('faces.encryptVectors'), keyAvailable: !!stats?.keyAvailable, encrypted, plain: total - encrypted },
+      encryption: {
+        enabled: setting('faces.encryptVectors'),
+        keyAvailable: !!stats?.keyAvailable,
+        foreignKey: !!stats?.foreignKey,
+        encrypted,
+        plain: total - encrypted
+      },
       acceptThreshold: confidence(limits.auto, model) ?? 0.8
     }
   },
@@ -218,6 +228,17 @@ export const handlers: HandlerModule = {
     setState('hq.deferred', defer ? '1' : null)
     if (defer) dequeue('faces_hq')
     else startHq()
+  },
+
+  async 'people.reindexUnreadable'() {
+    if (!setting('faces.enabled')) throw new RpcError('VALIDATION', t('core.faces.disabled'))
+    const faceIds = await core.ai.call<number[]>('faces.dropUnreadable', {}, { timeoutMs: 3600_000 })
+    const photoIds = faceIds.length
+      ? core.sql.col<number>('SELECT DISTINCT photo_id AS id FROM faces WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(faceIds))
+      : []
+    if (photoIds.length) reindexPhotos(photoIds)
+    log.info('unreadable face vectors dropped for re-indexing', { faces: faceIds.length, photos: photoIds.length })
+    return { faces: faceIds.length, photos: photoIds.length }
   },
 
   'people.deleteAllData': () => deleteAllFaceData()

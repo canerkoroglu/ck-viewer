@@ -46,7 +46,9 @@ const MENU: { cmd: MenuCommand; label: MessageKey; keys?: string }[] = [
   { cmd: 'zoom-out', label: 'viewer.palette.menu.zoomOut', keys: 'Mod+-' },
   { cmd: 'find-duplicates', label: 'viewer.palette.menu.findDuplicates' },
   { cmd: 'import-lightroom', label: 'viewer.palette.menu.importLightroom' },
+  { cmd: 'import-card', label: 'viewer.palette.menu.importCard', keys: 'Mod+Shift+I' },
   { cmd: 'import-digikam', label: 'viewer.palette.menu.importDigikam' },
+  { cmd: 'import-applephotos', label: 'viewer.palette.menu.importApplePhotos' },
   { cmd: 'shortcuts', label: 'viewer.palette.menu.shortcuts', keys: '?' },
   { cmd: 'go-to', label: 'viewer.palette.menu.goTo', keys: 'Mod+G' },
   { cmd: 'next-folder', label: 'viewer.palette.menu.nextFolder', keys: 'Alt+↓' },
@@ -55,7 +57,9 @@ const MENU: { cmd: MenuCommand; label: MessageKey; keys?: string }[] = [
   { cmd: 'quick-look', label: 'viewer.palette.menu.quickLook', keys: 'Space' },
   { cmd: 'tile-style', label: 'viewer.palette.menu.tileStyle', keys: 'Shift+J' },
   { cmd: 'preview-pane', label: 'viewer.palette.menu.previewPane', keys: 'Mod+Alt+P' },
-  { cmd: 'step-all', label: 'viewer.palette.menu.stepAll', keys: 'Mod+Shift+A' }
+  { cmd: 'step-all', label: 'viewer.palette.menu.stepAll', keys: 'Mod+Shift+A' },
+  { cmd: 'rotate-right', label: 'viewer.palette.menu.rotateRight', keys: 'Mod+R' },
+  { cmd: 'rotate-left', label: 'viewer.palette.menu.rotateLeft', keys: 'Mod+Alt+R' }
 ]
 const MENU_IDS = new Set<string>([...MENU.map((m) => m.cmd), 'command-palette'])
 

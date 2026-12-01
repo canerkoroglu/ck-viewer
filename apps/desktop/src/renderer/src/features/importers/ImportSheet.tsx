@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Copy, Database, FolderInput, Loader2, Undo2 } from 'lucide-react'
-import type { ImportKind, ImportOptions, ImportPreviewDTO, ImportRunDTO } from '@shared/contract/importers'
+import { AlertTriangle, CheckCircle2, Copy, Database, FolderInput, FolderPlus, Images, Loader2, Lock, RefreshCw, Undo2 } from 'lucide-react'
+import type { ImportKind, ImportOptions, ImportPreviewDTO, ImportRunDTO, PhotosLibraryDTO } from '@shared/contract/importers'
 import { getLocale, t, type MessageKey } from '@shared/i18n'
-import { native, rpc } from '../../lib/rpc'
+import { isMac, native, rpc } from '../../lib/rpc'
 import { toastError } from '../../lib/report'
 import { useApp } from '../../stores/app'
 import { Button, HEADING, Progress, Sheet, Toggle, cx } from '../../components/ui'
-import { KIND_LABEL, applyImport, startImport, useImport } from './store'
+import { KIND_LABEL, applyImport, refreshLibrary, startImport, useImport } from './store'
 
 const n = (v: number) => v.toLocaleString(getLocale())
 
@@ -60,8 +60,96 @@ function UnmatchedList({ paths, total, truncated }: { paths: string[]; total: nu
   )
 }
 
+/** Apple Photos: where the library's originals are catalogued, with "Add Originals Folder" / "Refresh". */
+function PhotosLibraryBanner({ lib }: { lib: PhotosLibraryDTO }) {
+  if (lib.rootId === null)
+    return (
+      <div className="flex items-start gap-3 rounded-md border border-line bg-panel-2 px-3 py-2 text-[12px]">
+        <Lock size={14} className="mt-0.5 shrink-0 text-muted" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div>{t('importers.library.notAdded')}</div>
+          <div className="truncate text-faint" title={lib.originalsPath}>
+            {lib.originalsPath}
+          </div>
+          <Button size="sm" variant="primary" onClick={() => void refreshLibrary(true)}>
+            <FolderPlus size={12} /> {t('importers.library.add')}
+          </Button>
+        </div>
+      </div>
+    )
+  const name = lib.rootName ?? ''
+  return (
+    <div className="flex items-center gap-2 text-[12px] text-muted">
+      {lib.scanning ? <Loader2 size={13} className="shrink-0 animate-spin" /> : <Lock size={13} className="shrink-0" />}
+      <div className="min-w-0 flex-1">
+        {lib.scanning
+          ? t('importers.library.scanning', { name })
+          : lib.enclosingRoot
+            ? t('importers.library.enclosing', { name })
+            : t('importers.library.catalogued', { name })}
+      </div>
+      <Button size="sm" variant="ghost" onClick={() => void refreshLibrary(false)}>
+        <RefreshCw size={12} /> {t('importers.library.refresh')}
+      </Button>
+    </div>
+  )
+}
+
+function NotDownloadedList({ names, total }: { names: string[]; total: number }) {
+  if (!total) return null
+  return (
+    <div className="mt-3">
+      <div className="mb-1 flex items-center">
+        <div className="flex-1 text-[12px] text-muted">
+          {t('importers.notDownloaded', { count: total, truncated: names.length < total, listed: names.length })}
+        </div>
+        <Button size="sm" variant="ghost" onClick={() => void copyLines(names)}>
+          <Copy size={12} /> {t('importers.copy')}
+        </Button>
+      </div>
+      <pre className="max-h-32 overflow-auto rounded-md border border-line bg-bg p-2 text-[11px] leading-4 text-muted select-text">
+        {names.slice(0, 500).join('\n')}
+      </pre>
+    </div>
+  )
+}
+
+function textStat(p: ImportPreviewDTO) {
+  return (
+    <Stat
+      label={t('importers.stat.titlesCaptions')}
+      value={p.text.fill}
+      detail={p.text.conflict ? t('importers.stat.differ', { count: p.text.conflict }) : t('importers.stat.toFill')}
+    />
+  )
+}
+
+/** Apple Photos has no ratings/labels/flags: favorites, hidden, albums and locations instead. */
+function ApplePhotosStats({ p }: { p: ImportPreviewDTO }) {
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      <Stat
+        label={t('importers.stat.photosMatched')}
+        value={p.matched}
+        detail={
+          p.matchedByName
+            ? t('importers.stat.matchedOfByName', { images: p.images, byName: p.matchedByName })
+            : t('importers.stat.matchedOf', { images: p.images })
+        }
+      />
+      <Stat label={t('importers.stat.keywords')} value={p.keywords} detail={t('importers.stat.assignments', { count: p.keywordAssignments })} />
+      <Stat label={t('importers.stat.namedFaces')} value={p.faces} detail={t('importers.stat.people', { count: p.people })} />
+      <Stat label={t('importers.stat.favoritesHidden')} value={p.favorites ?? 0} detail={t('importers.stat.hiddenCount', { count: p.hidden ?? 0 })} />
+      <Stat label={t('importers.stat.albums')} value={p.collections} detail={t('importers.stat.photos', { count: p.collectionItems })} />
+      {textStat(p)}
+      <Stat label={t('importers.stat.locations')} value={p.locations ?? 0} detail={t('importers.stat.toAdd')} />
+    </div>
+  )
+}
+
 function PreviewBody({ p }: { p: ImportPreviewDTO }) {
   const isLr = p.kind === 'lightroom'
+  const isApple = p.kind === 'applephotos'
   const conflicts = p.ratings.conflict + p.labels.conflict + p.flags.conflict + p.text.conflict
   const unmapped = Object.entries(p.unmappedLabels)
   return (
@@ -69,42 +157,43 @@ function PreviewBody({ p }: { p: ImportPreviewDTO }) {
       <div className="truncate text-[12px] text-muted" title={p.sourcePath}>
         {p.sourcePath}
       </div>
-      <div className="grid grid-cols-3 gap-2">
-        <Stat
-          label={t('importers.stat.photosMatched')}
-          value={p.matched}
-          detail={
-            p.matchedByName
-              ? t('importers.stat.matchedOfByName', { images: p.images, byName: p.matchedByName })
-              : t('importers.stat.matchedOf', { images: p.images })
-          }
-        />
-        <Stat label={t('importers.stat.keywords')} value={p.keywords} detail={t('importers.stat.assignments', { count: p.keywordAssignments })} />
-        <Stat label={t('importers.stat.namedFaces')} value={p.faces} detail={t('importers.stat.people', { count: p.people })} />
-        <Stat
-          label={t('importers.stat.ratings')}
-          value={p.ratings.fill}
-          detail={p.ratings.conflict ? t('importers.stat.differ', { count: p.ratings.conflict }) : t('importers.stat.toFill')}
-        />
-        <Stat
-          label={t('importers.stat.labelsFlags')}
-          value={p.labels.fill + p.flags.fill}
-          detail={
-            p.labels.conflict + p.flags.conflict ? t('importers.stat.differ', { count: p.labels.conflict + p.flags.conflict }) : t('importers.stat.toFill')
-          }
-        />
-        {isLr ? (
-          <Stat label={t('importers.stat.collections')} value={p.collections} detail={t('importers.stat.photos', { count: p.collectionItems })} />
-        ) : (
+      {p.photosLibrary && <PhotosLibraryBanner lib={p.photosLibrary} />}
+      {isApple ? (
+        <ApplePhotosStats p={p} />
+      ) : (
+        <div className="grid grid-cols-3 gap-2">
           <Stat
-            label={t('importers.stat.titlesCaptions')}
-            value={p.text.fill}
-            detail={p.text.conflict ? t('importers.stat.differ', { count: p.text.conflict }) : t('importers.stat.toFill')}
+            label={t('importers.stat.photosMatched')}
+            value={p.matched}
+            detail={
+              p.matchedByName
+                ? t('importers.stat.matchedOfByName', { images: p.images, byName: p.matchedByName })
+                : t('importers.stat.matchedOf', { images: p.images })
+            }
           />
-        )}
-      </div>
+          <Stat label={t('importers.stat.keywords')} value={p.keywords} detail={t('importers.stat.assignments', { count: p.keywordAssignments })} />
+          <Stat label={t('importers.stat.namedFaces')} value={p.faces} detail={t('importers.stat.people', { count: p.people })} />
+          <Stat
+            label={t('importers.stat.ratings')}
+            value={p.ratings.fill}
+            detail={p.ratings.conflict ? t('importers.stat.differ', { count: p.ratings.conflict }) : t('importers.stat.toFill')}
+          />
+          <Stat
+            label={t('importers.stat.labelsFlags')}
+            value={p.labels.fill + p.flags.fill}
+            detail={
+              p.labels.conflict + p.flags.conflict ? t('importers.stat.differ', { count: p.labels.conflict + p.flags.conflict }) : t('importers.stat.toFill')
+            }
+          />
+          {isLr ? (
+            <Stat label={t('importers.stat.collections')} value={p.collections} detail={t('importers.stat.photos', { count: p.collectionItems })} />
+          ) : (
+            textStat(p)
+          )}
+        </div>
+      )}
       <div className="rounded-md border border-line px-3 py-1">
-        <OptionRow k="metadata" label={t('importers.option.metadata')} />
+        <OptionRow k="metadata" label={isApple ? t('importers.option.metadataApplePhotos') : t('importers.option.metadata')} />
         <OptionRow
           k="overwrite"
           label={t('importers.option.overwrite')}
@@ -114,10 +203,11 @@ function PreviewBody({ p }: { p: ImportPreviewDTO }) {
         <OptionRow
           k="collections"
           label={t('importers.option.collections', { source: p.kind })}
-          disabled={!isLr}
-          hint={isLr ? undefined : t('importers.option.collectionsDigikam')}
+          disabled={p.kind === 'digikam'}
+          hint={p.kind === 'digikam' ? t('importers.option.collectionsDigikam') : undefined}
         />
         <OptionRow k="faces" label={t('importers.option.faces')} />
+        {isApple && <OptionRow k="location" label={t('importers.option.location')} />}
       </div>
       {unmapped.length > 0 && (
         <div className="flex items-start gap-2 text-[12px] text-warn">
@@ -131,6 +221,7 @@ function PreviewBody({ p }: { p: ImportPreviewDTO }) {
         </div>
       ))}
       <UnmatchedList paths={p.unmatchedPaths} total={p.unmatched} truncated={p.unmatchedTruncated} />
+      <NotDownloadedList names={p.notDownloadedNames ?? []} total={p.notDownloaded ?? 0} />
     </div>
   )
 }
@@ -155,6 +246,13 @@ function DoneBody({ run }: { run: ImportRunDTO }) {
           <Stat label={t('importers.stat.keywordsAssigned')} value={r.tagsAssigned} detail={t('importers.stat.newTags', { count: r.tagsCreated })} />
           <Stat label={t('importers.stat.albumsCreated')} value={r.albumsCreated} detail={t('importers.stat.photosAdded', { count: r.albumItems })} />
           <Stat label={t('importers.stat.faces')} value={r.faces} detail={t('importers.stat.newPeople', { count: r.peopleCreated })} />
+          {run.kind === 'applephotos' && (
+            <Stat
+              label={t('importers.stat.locationsAdded')}
+              value={r.locations ?? 0}
+              detail={t('importers.stat.favoritesHiddenCount', { favorites: r.favorites ?? 0, hidden: r.hidden ?? 0 })}
+            />
+          )}
         </div>
       )}
       {p && <UnmatchedList paths={p.unmatchedPaths} total={p.unmatched} truncated={p.unmatchedTruncated} />}
@@ -197,9 +295,12 @@ export function ImportSheet() {
       {s.stage === 'preview' && s.preview && <PreviewBody p={s.preview} />}
       {s.stage === 'done' && s.run && <DoneBody run={s.run} />}
       {s.stage === 'error' && (
-        <div className="flex items-start gap-2 text-err">
-          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-          {s.error}
+        <div className="space-y-3">
+          <div className="flex items-start gap-2 text-err">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+            {s.error}
+          </div>
+          {s.needsFullDiskAccess && isMac && <Button onClick={() => void native('shell.openFullDiskAccess', {})}>{t('importers.openSystemSettings')}</Button>}
         </div>
       )}
     </Sheet>
@@ -286,7 +387,9 @@ function History() {
 function SourceButtons() {
   const sources: { kind: ImportKind; icon: typeof Database; hint: MessageKey }[] = [
     { kind: 'lightroom', icon: FolderInput, hint: 'importers.hintLightroom' },
-    { kind: 'digikam', icon: Database, hint: 'importers.hintDigikam' }
+    { kind: 'digikam', icon: Database, hint: 'importers.hintDigikam' },
+    // Photos.app libraries exist only on macOS.
+    ...(isMac ? [{ kind: 'applephotos' as const, icon: Images, hint: 'importers.hintApplePhotos' as const }] : [])
   ]
   return (
     <div className="grid grid-cols-2 gap-2">

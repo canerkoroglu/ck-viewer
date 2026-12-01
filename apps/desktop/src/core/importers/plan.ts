@@ -1,7 +1,9 @@
 import type { Database as DB } from 'better-sqlite3'
 import type { ColorLabel } from '@shared/types'
+import { composeOrientation } from '@shared/rotation'
 import type { FieldDiff, ImportPreviewDTO } from '@shared/contract/importers'
 import { absPath } from '../photos'
+import { t } from '@shared/i18n'
 import { fold } from '../util'
 import { pathKey, type SourceCatalog, type SourceImage } from './model'
 
@@ -18,6 +20,9 @@ export interface CatalogPhoto {
   height: number | null
   taken: number | null
   size: number
+  favorite: boolean
+  hidden: boolean
+  hasGps: boolean
 }
 
 export interface PlanItem {
@@ -43,9 +48,13 @@ interface IndexRow {
   title: string | null
   caption: string | null
   orientation: number | null
+  rotation: number
   width: number | null
   height: number | null
   taken_local: number | null
+  favorite: number
+  hidden: number
+  has_gps: number
   size: number
   name: string
   root_path: string
@@ -55,8 +64,8 @@ interface IndexRow {
 function loadIndex(db: DB): { byPath: Map<string, CatalogPhoto>; byName: Map<string, CatalogPhoto[]> } {
   const rows = db
     .prepare<unknown[], IndexRow>(
-      `SELECT p.id, p.rating, p.color_label, p.flag, p.title, p.caption, p.orientation, p.width, p.height, p.taken_local,
-              f.size, f.name, r.current_path AS root_path, d.rel_path
+      `SELECT p.id, p.rating, p.color_label, p.flag, p.title, p.caption, p.orientation, p.rotation, p.width, p.height, p.taken_local,
+              p.favorite, p.hidden, p.has_gps, f.size, f.name, r.current_path AS root_path, d.rel_path
        FROM files f
        JOIN photos p ON p.id = f.photo_id
        JOIN folders d ON d.id = f.folder_id
@@ -74,11 +83,15 @@ function loadIndex(db: DB): { byPath: Map<string, CatalogPhoto>; byName: Map<str
       flag: r.flag,
       title: r.title,
       caption: r.caption,
-      orientation: r.orientation,
+      // Display orientation of CK's pixels (file orientation + Photo › Rotate): face boxes are compared in it.
+      orientation: composeOrientation(r.orientation, r.rotation),
       width: r.width,
       height: r.height,
       taken: r.taken_local,
-      size: r.size
+      size: r.size,
+      favorite: !!r.favorite,
+      hidden: !!r.hidden,
+      hasGps: !!r.has_gps
     }
     byPath.set(pathKey(absPath(r.root_path, r.rel_path, r.name)), photo)
     const k = fold(r.name)
@@ -139,12 +152,14 @@ export function buildPlan(catalog: SourceCatalog, db: DB): ImportPlan {
     } else pending.push(src)
   }
   const unmatched: string[] = []
+  const notDownloaded: string[] = []
   for (const src of pending) {
     const photo = matchByName(src, byName.get(fold(src.name)), used)
     if (photo) {
       used.add(photo.id)
       items.push({ src, photo })
-    } else unmatched.push(src.path)
+    } else if (src.missingOriginal) notDownloaded.push(src.displayName ?? src.name)
+    else unmatched.push(src.path)
   }
 
   const ratings: FieldDiff = { fill: 0, conflict: 0 }
@@ -156,7 +171,13 @@ export function buildPlan(catalog: SourceCatalog, db: DB): ImportPlan {
   const unmappedLabels: Record<string, number> = {}
   let keywordAssignments = 0
   let faces = 0
+  let favorites = 0
+  let hidden = 0
+  let locations = 0
   for (const { src, photo } of items) {
+    if (src.favorite && !photo.favorite) favorites++
+    if (src.hidden && !photo.hidden) hidden++
+    if (src.location && !photo.hasGps) locations++
     diff(src.rating, photo.rating, (v) => !v, ratings)
     diff(src.label, photo.label, (v) => v === null, labels)
     diff(src.flag, photo.flag, (v) => v === null, flags)
@@ -202,7 +223,16 @@ export function buildPlan(catalog: SourceCatalog, db: DB): ImportPlan {
       flags,
       text,
       unmappedLabels,
-      notes: catalog.notes
+      notes: notDownloaded.length ? [...catalog.notes, t('core.importers.notes.notDownloaded', { count: notDownloaded.length })] : catalog.notes,
+      ...(catalog.kind === 'applephotos'
+        ? {
+            favorites,
+            hidden,
+            locations,
+            notDownloaded: notDownloaded.length,
+            notDownloadedNames: notDownloaded.slice(0, UNMATCHED_CAP)
+          }
+        : {})
     }
   }
 }

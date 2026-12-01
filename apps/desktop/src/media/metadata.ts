@@ -21,7 +21,10 @@ export interface ImportedRegion {
 export interface MetadataRecord {
   width: number | null
   height: number | null
+  /** EXIF orientation of the file itself (what the decoders apply); a sidecar's tiff:Orientation is `xmpOrientation`. */
   orientation: number | null
+  /** tiff:Orientation from the XMP sidecar (e.g. a rotation made in Lightroom or CK); null without one. */
+  xmpOrientation: number | null
   durationMs: number | null
   takenLocal: number | null
   takenOffsetMin: number | null
@@ -273,7 +276,9 @@ export function normalise(embedded: Tags, sidecar: Tags | null, version: string)
   ]
   const duration = num(g('Duration'))
   const ratingRaw = num(g('Rating'))
-  const orientation = num(g('Orientation'))
+  // The decoders orient by the file's own tag; a sidecar orientation is adopted as a user rotation by Core.
+  const orientation = num((embedded as Record<string, unknown>).Orientation)
+  const xmpOrientation = sidecar ? num((sidecar as Record<string, unknown>).Orientation) : null
   let width = num(g('ImageWidth')) ?? num(g('ExifImageWidth'))
   let height = num(g('ImageHeight')) ?? num(g('ExifImageHeight'))
   // Store oriented (display) dimensions.
@@ -285,6 +290,7 @@ export function normalise(embedded: Tags, sidecar: Tags | null, version: string)
     width,
     height,
     orientation,
+    xmpOrientation,
     durationMs: duration !== null ? Math.round(duration * 1000) : null,
     takenLocal: taken?.local ?? null,
     takenOffsetMin: taken?.offset ?? null,

@@ -22,8 +22,8 @@ import { BACKUP_NAME, RESTORE_MARKER, RESTORE_RESULT, RestoreMarkerSchema, Resto
 /** Backups this module creates (and prunes); pre-migration / before-restore copies are listed but never pruned. */
 const OWN = /^catalog-\d{8}-\d{6}(-\d+)?\.sqlite$/
 
-/** The app's own folder: pre-migration and before-restore copies, staged restores, and backups by default. */
-const appBackupDir = () => join(core.env.userData, 'backups')
+/** The catalog's own folder: pre-migration and before-restore copies, staged restores, and backups by default. */
+const appBackupDir = () => core.env.backupDir ?? join(core.env.userData, 'backups')
 
 const isDir = (p: string): boolean => {
   try {

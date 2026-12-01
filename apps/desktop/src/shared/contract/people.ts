@@ -141,7 +141,8 @@ export interface PeopleSummaryDTO {
     /** High accuracy is on, but the user chose to re-index later (Settings › Faces, “Re-index now”). */
     deferred: boolean
   }
-  encryption: { enabled: boolean; keyAvailable: boolean; encrypted: number; plain: number }
+  /** `foreignKey`: encrypted face data was sealed with another Mac's key (a catalog moved here); offer re-indexing. */
+  encryption: { enabled: boolean; keyAvailable: boolean; foreignKey: boolean; encrypted: number; plain: number }
   /** Review-confidence threshold of the current preset (Shift+Y default). */
   acceptThreshold: number
 }
@@ -265,5 +266,10 @@ export const peopleMethods = {
   'people.reindex': def<{ queued: number }>()(z.object({ sel: SelectionSchema }).strict()),
   /** Start (defer = false) or postpone (true) re-indexing with the high-accuracy model. */
   'people.hqReindex': def<void>()(z.object({ defer: z.boolean() }).strict()),
+  /**
+   * Face data from another Mac (portable catalog): drop the vectors this Mac's key can't open and re-index the photos
+   * they belong to. Names, face boxes and assignments are kept (re-detection matches the existing faces).
+   */
+  'people.reindexUnreadable': def<{ faces: number; photos: number }>()(z.object({}).strict()),
   'people.deleteAllData': def<void>()(z.object({}).strict())
 }

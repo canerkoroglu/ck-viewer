@@ -1,5 +1,7 @@
 /** Renderer → main privileged operations (ipcRenderer.invoke allowlist). Types shared by preload/renderer/main. */
 
+import type { HiddenLockDTO } from './contract/privacy'
+
 export interface MenuItemSpec {
   id?: string
   label?: string
@@ -59,6 +61,34 @@ export interface CacheLocationInfo {
   isDefault: boolean
   /** The chosen folder could not be used at launch (e.g. drive not connected); the default is in use. */
   fallback: boolean
+  /** The open catalog isn't the default one: its caches live where the catalog keeps them (Settings › Catalogs). */
+  catalogManaged: boolean
+}
+
+/** A catalog in Settings › Catalogs / File › Open Recent. `key` identifies it in catalog.* ops (not a path capability). */
+export interface CatalogEntryInfo {
+  key: string
+  /** Display name (the default catalog's is localized). */
+  name: string
+  /** Display path of the catalog folder (grants nothing). */
+  path: string
+  isDefault: boolean
+  current: boolean
+  /** The folder is reachable now (an external drive may be disconnected). */
+  available: boolean
+}
+
+export interface CatalogsInfo {
+  current: CatalogEntryInfo & {
+    /** Thumbnails and previews live in the catalog folder (portable) rather than on this Mac. */
+    cachesInside: boolean
+    cacheDir: string
+    backupDir: string
+    /** Volume holding the catalog: kind 'internal' | 'removable' | 'network' | 'unknown'. */
+    volume: { label: string; kind: string } | null
+  }
+  /** The default catalog first, then recent catalogs (most recent first). */
+  catalogs: CatalogEntryInfo[]
 }
 
 export type ThemeSource = 'dark' | 'light' | 'system'
@@ -74,6 +104,8 @@ export interface OpenedItem {
 
 export interface NativeOps {
   'dialog.addFolder': { args: Record<string, never>; result: PathToken | null }
+  /** Pick an Apple Photos library (`*.photoslibrary` bundle), starting at ~/Pictures/Photos Library.photoslibrary. */
+  'dialog.openPhotosLibrary': { args: Record<string, never>; result: PathToken | null }
   'dialog.openFile': {
     args: { title?: string; filters?: { name: string; extensions: string[] }[]; directory?: boolean }
     result: PathToken | null
@@ -115,11 +147,54 @@ export interface NativeOps {
   'cache.resetLocation': { args: Record<string, never>; result: CacheLocationInfo }
   /** SYS-07: pick a downloaded .dmg/.zip, verify it, confirm, then quit and install (native dialogs report every outcome). */
   'update.installFromFile': { args: Record<string, never>; result: void }
+  /** Hidden photos lock: what this Mac can authenticate with. */
+  'privacy.authInfo': { args: Record<string, never>; result: AuthInfo }
+  /** Finder Quick Action "Open in CK Viewer" (~/Library/Services). */
+  'finder.quickAction': { args: Record<string, never>; result: QuickActionInfo }
+  /** Mounted cards/cameras (volumes with DCIM), each with a fresh path token for `ingest.open`. */
+  'ingest.cards': { args: Record<string, never>; result: CardInfo[] }
+  /** Eject a card listed by `ingest.cards`; false when it could not be ejected (in use). */
+  'ingest.eject': { args: { id: string }; result: boolean }
+  'finder.setQuickAction': { args: { installed: boolean }; result: QuickActionInfo }
+  /** Authenticate (Touch ID, or the password with `password`) and unlock Hidden; null = not authenticated. */
+  'privacy.unlockHidden': { args: { password?: boolean }; result: HiddenLockDTO | null }
+  /** Authenticate and switch the lock on/off; null = not authenticated. */
+  'privacy.setHiddenLock': { args: { on: boolean; password?: boolean }; result: HiddenLockDTO | null }
+  /** Settings › Catalogs: the open catalog and the known ones. */
+  'catalog.info': { args: Record<string, never>; result: CatalogsInfo }
+  /** New Catalog… / Open Catalog…: native panels; on success the app relaunches into the catalog. */
+  'catalog.new': { args: Record<string, never>; result: void }
+  'catalog.open': { args: Record<string, never>; result: void }
+  /** Switch to a known catalog (confirmation, checks, then relaunch). */
+  'catalog.switch': { args: { key: string }; result: void }
+  /** Show a catalog folder in Finder (the open one when `key` is omitted). */
+  'catalog.reveal': { args: { key?: string }; result: void }
+  /** Remove a catalog from the recent list (its folder is not touched). */
+  'catalog.forget': { args: { key: string }; result: CatalogsInfo }
 }
 
 export type NativeOp = keyof NativeOps
 
 /** App-menu / global shortcut commands sent main → renderer. */
+/** Hidden photos lock: `available` = some owner authentication works here; `touchId` = Touch ID can be prompted. */
+export interface AuthInfo {
+  available: boolean
+  touchId: boolean
+}
+
+/** `available` = bundled with this build (macOS); `installed` = present in ~/Library/Services. */
+export interface QuickActionInfo {
+  available: boolean
+  installed: boolean
+}
+
+/** A mounted memory card or camera; `id` is its mount point (display only), `token` opens it for an import. */
+export interface CardInfo {
+  id: string
+  name: string
+  token: PathToken
+}
+
 export type MenuCommand =
   | 'add-folder'
   | 'settings'
@@ -138,6 +213,7 @@ export type MenuCommand =
   | 'slideshow'
   | 'import-lightroom'
   | 'import-digikam'
+  | 'import-applephotos'
   | 'find-duplicates'
   | 'zoom-in'
   | 'zoom-out'
@@ -151,9 +227,16 @@ export type MenuCommand =
   | 'tile-style'
   | 'preview-pane'
   | 'step-all'
+  | 'rotate-right'
+  | 'rotate-left'
+  /** File › Import from Card or Folder…; `card-detected`: main saw a card mounted. */
+  | 'import-card'
+  | 'card-detected'
   /** Main queued Finder-opened paths: renderer fetches them with `app.takeOpened`. */
   | 'open-pending'
   /** macOS accent colour changed: renderer re-reads `app.info`. */
   | 'accent-changed'
   | 'tour'
   | 'view-default-all-folders'
+  /** File › Open Recent ▸ Catalog Settings…: Settings › Catalogs. */
+  | 'catalog-settings'

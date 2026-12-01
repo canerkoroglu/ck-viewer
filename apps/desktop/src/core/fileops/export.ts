@@ -4,6 +4,7 @@ import { RpcError } from '@shared/rpc'
 import { t } from '@shared/i18n'
 import type { ExportInfoDTO, ExportOptions, ExportResultDTO } from '@shared/contract/fileops'
 import { core } from '../ctx'
+import { readOnlyRootAt } from '../protected'
 import { decodeInput, locateMany, type PhotoLocator } from '../photos'
 import { cancelJob, startJob } from '../scheduler'
 import { chunks, qs } from '../util'
@@ -81,6 +82,8 @@ export async function runExport(ids: number[], destToken: string, opts: ExportOp
   if (running) throw new RpcError('CONFLICT', t('core.fileops.exportRunning'))
   const dest = await core.main.call<string | null>('main.resolvePathToken', { token: destToken })
   if (!dest) throw new RpcError('PERMISSION', t('core.fileops.exportFolderExpired'))
+  const readOnly = readOnlyRootAt(dest)
+  if (readOnly) throw new RpcError('VALIDATION', t('core.fileops.targetReadOnly', { name: readOnly }))
   mkdirSync(dest, { recursive: true })
   if (!statSync(dest).isDirectory()) throw new RpcError('VALIDATION', t('core.fileops.exportNotFolder'))
   const parts = parseTemplate(opts.template)

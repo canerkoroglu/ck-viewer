@@ -28,7 +28,14 @@ export const importers = {
     albumsCreated: 'albüm oluşturuldu',
     photosAdded: '{count, number} fotoğraf eklendi',
     faces: 'yüz',
-    newPeople: '{count, number} yeni kişi'
+    newPeople: '{count, number} yeni kişi',
+    favoritesHidden: 'favori',
+    hiddenCount: '{count, number} gizli',
+    albums: 'albüm',
+    locations: 'konum',
+    toAdd: 'konumu olmayan fotoğraflar için',
+    favoritesHiddenCount: '{favorites, number} favori · {hidden, number} gizli',
+    locationsAdded: 'konum eklendi'
   },
   option: {
     metadata: 'Puanlar, renk etiketleri, seçilen/reddedilenler, başlıklar ve açıklamalar',
@@ -36,7 +43,10 @@ export const importers = {
     overwriteConflicts: '{count, number} değer farklı; kapalıyken sizinkiler korunur ve yalnızca boş olanlar doldurulur.',
     overwriteHint: 'Kapalıyken değerleriniz korunur ve yalnızca boş olanlar doldurulur.',
     keywords: 'Anahtar sözcükler (hiyerarşiyle)',
-    collections: 'Koleksiyonlar, “{source, select, lightroom {Lightroom} other {digiKam}} kaynağından içe aktarılanlar” altında albüm olarak',
+    collections:
+      '{source, select, applephotos {Albümler ve klasörler, “Apple Fotoğraflar’dan içe aktarılanlar” altında} lightroom {Koleksiyonlar, “Lightroom kaynağından içe aktarılanlar” altında albüm olarak} other {Koleksiyonlar, “digiKam kaynağından içe aktarılanlar” altında albüm olarak}}',
+    metadataApplePhotos: 'Favoriler, gizli fotoğraflar, başlıklar ve açıklamalar',
+    location: 'Konumlar (yalnızca konumu olmayan fotoğraflar için)',
     collectionsDigikam: 'digiKam albümleri diskteki klasörlerdir — onlara Klasörler bölümünden göz atın.',
     faces: 'Adlandırılmış yüzler kişi olarak (yüz tanımayı besler)'
   },
@@ -74,6 +84,18 @@ export const importers = {
   undoThis: 'Bu içe aktarmayı geri al',
   hintLightroom: '.lrcat — puanlar, etiketler, seçimler, anahtar sözcükler, koleksiyonlar, adlandırılmış yüzler',
   hintDigikam: 'digikam4.db — puanlar, renk etiketleri, seçimler, etiketler, adlandırılmış yüzler',
+  hintApplePhotos: '.photoslibrary — favoriler, gizliler, başlıklar, açıklamalar, anahtar sözcükler, albümler, adlandırılmış yüzler, konumlar',
+  library: {
+    notAdded:
+      'Bu arşivin orijinalleri henüz CK Viewer’da değil. Onları salt okunur bir arşiv klasörü olarak ekleyin: fotoğraflar yerinde okunur ve CK Viewer, Fotoğraflar arşivinin içine hiçbir şey yazmaz (yan dosya, yeniden adlandırma, taşıma veya çöp kutusu yok).',
+    add: 'Orijinaller Klasörünü Ekle',
+    scanning: '“{name}” hâlâ taranıyor; tarama bitince daha fazla fotoğraf eşleşir.',
+    refresh: 'Yenile',
+    catalogued: 'Orijinaller “{name}” içinde salt okunur olarak kataloglandı.',
+    enclosing: 'Orijinaller “{name}” içinde kataloglandı. CK Viewer, Fotoğraflar arşivinin içine hiçbir şey yazmaz.'
+  },
+  notDownloaded: 'Bu Mac’e indirilmemiş ({count, number}{truncated, select, true {, ilk {listed, number} tanesi listelendi} other {}}):',
+  openSystemSettings: 'Sistem Ayarları’nı Aç',
   fromSource: '{source} kaynağından…',
   intro:
     'Puanları, etiketleri, anahtar sözcükleri, koleksiyonları ve adlandırılmış yüzleri başka bir katalogdan aktarın. Kaynak kataloglar yalnızca okunur, hiçbir zaman değiştirilmez; fotoğrafların arşivinizde zaten bulunması gerekir (yola göre ya da arşiv taşındıysa dosya adı + tarih/boyuta göre eşleştirilir).',
@@ -83,6 +105,7 @@ export const importers = {
   kind: {
     lightroom: 'Lightroom Classic',
     digikam: 'digiKam',
+    applephotos: 'Apple Fotoğraflar',
     xmp: 'XMP'
   },
   filterLightroom: 'Lightroom Kataloğu',

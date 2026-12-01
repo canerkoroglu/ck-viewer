@@ -14,10 +14,13 @@ import { holdRoots, startWatchers, stopWatchers, watchRoot, unwatchRoot } from '
 import { setting } from '../settings'
 import { chunks, qs } from '../util'
 import { log } from '../../node/log'
+import { insideLibraryBundle, libraryBundleOf } from '../protected'
+import { currentFilter } from '../scan/patterns'
 import { forgetTrash, initTrash, listTrash, photoAt, putBack, trashCount, trashThumb } from '../trash'
 import { mergeNestedRoot, repairRemovedRoots } from '../scan/merge'
 import { confirmLocate, locateFile, missingAmong } from '../scan/relink'
 import { catalogFolderOf, folderOfRef, getFolderIndex, targetOf } from './folder-index'
+import { recordRootVolumeLater, relocateRootTo } from '../roots'
 
 interface RootRow {
   id: number
@@ -26,6 +29,7 @@ interface RootRow {
   status: RootDTO['status']
   watch: number
   faces_enabled: number
+  read_only: number
   last_scan_at: number | null
   n: number
 }
@@ -57,7 +61,8 @@ function rootDto(id: number): RootDTO {
     watch: !!r.watch,
     facesEnabled: !!r.faces_enabled,
     photoCount: r.n,
-    lastScanAt: r.last_scan_at
+    lastScanAt: r.last_scan_at,
+    readOnly: !!r.read_only
   }
 }
 
@@ -101,6 +106,69 @@ function assertNoOverlap(path: string, exceptId: number): void {
   }
 }
 
+/**
+ * Add `path` as a library folder (or return the one already there) and start its scan and watcher. A folder inside a
+ * Photos/iPhoto/Aperture library bundle is read-only (no sidecars, renames, moves or trash: core/protected.ts).
+ * `nestedBundle` (Apple Photos import): such a folder may sit inside another library folder when that one's scan
+ * patterns skip it (`*.photoslibrary` by default); it stays a separate read-only root and is never merged.
+ */
+export async function addRootAt(path: string, opts: { nestedBundle?: boolean } = {}): Promise<number> {
+  const bundle = insideLibraryBundle(path)
+  const overlap = core.sql.all<{ id: number; current_path: string }>(`SELECT id, current_path FROM roots WHERE status <> 'removed'`)
+  for (const o of overlap) {
+    if (o.current_path === path) {
+      if (bundle) core.sql.q(`UPDATE roots SET read_only = 1, write_policy = 'catalog' WHERE id = ?`).run(o.id)
+      return o.id
+    }
+    if (path.startsWith(o.current_path + '/') && !(opts.nestedBundle && bundle && skippedBy(path.slice(o.current_path.length + 1))))
+      throw new RpcError('CONFLICT', t('core.library.insideRoot', { path: o.current_path }))
+  }
+  const id = Number(
+    core.sql
+      .q(`INSERT INTO roots(current_path, display_name, status, read_only, write_policy, created_at) VALUES (?,?, 'online', ?, ?, ?)`)
+      .run(path, displayNameOf(path), bundle ? 1 : 0, bundle ? 'catalog' : null, Date.now()).lastInsertRowid
+  )
+  // Library folders inside the new one are merged into it: their folders and files move over (photo ids,
+  // ratings, tags, faces, albums kept), then the new root's first scan picks up the rest. Until its scan and
+  // subscription are under way, the root check leaves the new root and the merged ones alone. Read-only roots inside
+  // a library bundle that the new folder's patterns skip stay separate (merging would sweep them as excluded).
+  const nested = overlap.filter(
+    (o) => o.current_path.startsWith(path + '/') && !(insideLibraryBundle(o.current_path) && skippedBy(o.current_path.slice(path.length + 1)))
+  )
+  const release = holdRoots([id, ...nested.map((o) => o.id)])
+  try {
+    const merged: number[] = []
+    for (const o of nested) {
+      await unwatchRoot(o.id)
+      await scanSettled(o.id)
+      merged.push(...mergeNestedRoot(o.id, id, o.current_path.slice(path.length + 1)))
+    }
+    if (merged.length) await core.hooks.emit('photos.removed', { ids: merged })
+    core.emit('library.changed', {})
+    startScan(id)
+    void watchRoot(id, path)
+  } finally {
+    release()
+  }
+  // Disk identity + catalog-relative path, so the folder is found again on another mount point / Mac.
+  recordRootVolumeLater(id, path)
+  return id
+}
+
+/** Whether the scan patterns skip the folder at `rel` (relative to an enclosing library folder) or one of its parents. */
+export function skippedBy(rel: string): boolean {
+  const filter = currentFilter()
+  const segs = rel.split('/').filter(Boolean)
+  return segs.some((_, i) => !filter.walkDir(segs.slice(0, i + 1).join('/')))
+}
+
+/** `…/Photos Library.photoslibrary/originals` shows as "Photos Library (originals)". */
+function displayNameOf(path: string): string {
+  const bundle = libraryBundleOf(path)
+  if (bundle && bundle !== path) return `${basename(bundle).replace(/\.[^.]+$/, '')} (${basename(path)})`
+  return basename(path) || path
+}
+
 export const handlers: HandlerModule = {
   'core.status': () => ({
     ready: true,
@@ -111,36 +179,7 @@ export const handlers: HandlerModule = {
   }),
 
   async 'library.addRoot'({ pathToken }) {
-    const path = await resolveToken(pathToken)
-    const overlap = core.sql.all<{ id: number; current_path: string }>(`SELECT id, current_path FROM roots WHERE status <> 'removed'`)
-    for (const o of overlap) {
-      if (o.current_path === path) return rootDto(o.id)
-      if (path.startsWith(o.current_path + '/')) throw new RpcError('CONFLICT', t('core.library.insideRoot', { path: o.current_path }))
-    }
-    const id = Number(
-      core.sql.q(`INSERT INTO roots(current_path, display_name, status, created_at) VALUES (?,?, 'online', ?)`).run(path, basename(path) || path, Date.now())
-        .lastInsertRowid
-    )
-    // Library folders inside the new one are merged into it: their folders and files move over (photo ids,
-    // ratings, tags, faces, albums kept), then the new root's first scan picks up the rest. Until its scan and
-    // subscription are under way, the root check leaves the new root and the merged ones alone.
-    const nested = overlap.filter((o) => o.current_path.startsWith(path + '/'))
-    const release = holdRoots([id, ...nested.map((o) => o.id)])
-    try {
-      const merged: number[] = []
-      for (const o of nested) {
-        await unwatchRoot(o.id)
-        await scanSettled(o.id)
-        merged.push(...mergeNestedRoot(o.id, id, o.current_path.slice(path.length + 1)))
-      }
-      if (merged.length) await core.hooks.emit('photos.removed', { ids: merged })
-      core.emit('library.changed', {})
-      startScan(id)
-      void watchRoot(id, path)
-    } finally {
-      release()
-    }
-    return rootDto(id)
+    return rootDto(await addRootAt(await resolveToken(pathToken)))
   },
 
   async 'library.removeRoot'({ id }) {
@@ -168,17 +207,7 @@ export const handlers: HandlerModule = {
     const path = await resolveToken(pathToken)
     rootDto(id) // NOT_FOUND for unknown roots
     assertNoOverlap(path, id)
-    const release = holdRoots([id])
-    try {
-      await unwatchRoot(id)
-      await scanSettled(id)
-      core.sql.q(`UPDATE roots SET current_path = ?, status = 'online' WHERE id = ?`).run(path, id)
-      startScan(id)
-      if (rootDto(id).watch) void watchRoot(id, path)
-    } finally {
-      release()
-    }
-    core.emit('library.changed', {})
+    await relocateRootTo(id, path)
     return rootDto(id)
   },
 

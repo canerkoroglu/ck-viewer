@@ -18,7 +18,8 @@ export const feature: FeatureModule = {
   settings: [{ order: 60, title: 'Import', label: 'importers.settingsTitle', Component: ImportSettings }],
   commands: {
     'import-lightroom': () => openImport('lightroom'),
-    'import-digikam': () => openImport('digikam')
+    'import-digikam': () => openImport('digikam'),
+    'import-applephotos': () => openImport('applephotos')
   },
   init: listenProgress
 }

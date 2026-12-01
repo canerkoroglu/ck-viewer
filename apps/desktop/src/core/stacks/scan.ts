@@ -3,7 +3,7 @@ import { setImmediate as nextTick } from 'node:timers/promises'
 import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { setting } from '../settings'
-import { JobCancelled, startJob, type JobHandle } from '../scheduler'
+import { JobCancelled, enqueue, startJob, type JobHandle } from '../scheduler'
 import { focusScore } from '../faces/state'
 import { SIGLIP } from '../search/model'
 import { chunks, qs } from '../util'
@@ -11,6 +11,9 @@ import { log } from '../../node/log'
 import { pairRawJpeg, type RawJpegPair } from './pairing'
 import { BURST_MAX_HAMMING, burstTagsOf, cameraKey, segmentBursts, sharpestCover, type BurstFrame, type CoverCandidate } from './bursts'
 import { reconcileAuto, stacksChanged, type DesiredStack } from './store'
+import { frameInputs, scoreBurst, type ShotInput } from './best'
+import { loadShotInputs, rescoreBursts } from './best-store'
+import { SHOT_TASK } from './signals'
 
 /**
  * Library-wide automatic stacking pass: RAW+JPEG pairs from primary files (same folder + stem), then bursts over
@@ -139,6 +142,8 @@ export interface StackInputs {
   /** Embedding similarity between frame ids. */
   similar?: (a: number, b: number) => boolean
   faceFocus: (ids: number[]) => Map<number, number>
+  /** Best-shot inputs (`stacks.bestAsCover`): burst covers are the suggested best shot instead of the sharpest. */
+  shotInputs?: (ids: number[]) => Map<number, ShotInput>
 }
 
 /** Desired automatic stacks for the catalog rows (pure apart from the injected face lookup). */
@@ -181,13 +186,24 @@ export function desiredStacks(inp: StackInputs): DesiredStack[] {
     }
     const groups = segmentBursts(frames, { gapMs: inp.gapMs, maxHamming: BURST_MAX_HAMMING, similar: inp.similar })
     const members = groups.map((g) => g.flatMap((f) => photosOf.get(f)!))
-    const focus = inp.faceFocus(members.flat())
-    for (const m of members) {
-      const cands: CoverCandidate[] = m.map((id) => {
-        const r = byId.get(id)!
-        return { id, faceFocus: focus.get(id) ?? null, blur: r.blur, rating: r.rating, t: r.t }
-      })
-      const best = sharpestCover(cands)
+    const shots = inp.shotInputs?.(members.flat())
+    const focus = shots ? null : inp.faceFocus(members.flat())
+    for (const [gi, m] of members.entries()) {
+      let best: number
+      if (shots)
+        best = scoreBurst(
+          frameInputs(
+            groups[gi].map((f) => ({ id: f, photos: photosOf.get(f)! })),
+            shots
+          )
+        ).bestId
+      else {
+        const cands: CoverCandidate[] = m.map((id) => {
+          const r = byId.get(id)!
+          return { id, faceFocus: focus?.get(id) ?? null, blur: r.blur, rating: r.rating, t: r.t }
+        })
+        best = sharpestCover(cands)
+      }
       const p = pairOf.get(best)
       out.push({ kind: 'burst', members: m, cover: p ? preferred(p) : best })
       for (const id of m) inBurst.add(id)
@@ -213,7 +229,14 @@ function signature(): string {
        FROM photos p`
     )
     .get()
-  return JSON.stringify([r, setting('stacks.autoRawJpeg'), setting('stacks.autoBursts'), setting('stacks.rawJpegCover'), setting('stacks.burstGapSec')])
+  return JSON.stringify([
+    r,
+    setting('stacks.autoRawJpeg'),
+    setting('stacks.autoBursts'),
+    setting('stacks.rawJpegCover'),
+    setting('stacks.burstGapSec'),
+    setting('stacks.bestAsCover')
+  ])
 }
 
 async function runPass(showJob: boolean): Promise<void> {
@@ -248,9 +271,13 @@ async function runPass(showJob: boolean): Promise<void> {
       rawJpegCover: setting('stacks.rawJpegCover'),
       gapMs,
       similar,
-      faceFocus
+      faceFocus,
+      shotInputs: setting('stacks.bestAsCover') ? loadShotInputs : undefined
     })
     const res = reconcileAuto(desired)
+    // Burst members not measured yet get best-shot signals; scores follow the new membership.
+    enqueue(SHOT_TASK)
+    const rescored = rescoreBursts()
     lastSignature = sig
     lastPassAt = Date.now()
     log.info('stack pass', {
@@ -260,6 +287,7 @@ async function runPass(showJob: boolean): Promise<void> {
       added: res.added,
       removed: res.removed,
       updated: res.updated,
+      rescored: rescored.length,
       ms: Date.now() - t0
     })
     if (res.added || res.removed || res.updated) stacksChanged(res.touched)

@@ -2,6 +2,7 @@ import { lstat } from 'node:fs/promises'
 import { OWNED_FIELDS, ownedFromTags, type OwnedField } from '@shared/xmp-owned'
 import type { MetadataRecord } from '../../media/metadata'
 import { core } from '../ctx'
+import { insideLibraryBundle } from '../protected'
 import { locate } from '../photos'
 import { enqueue } from '../scheduler'
 import { setting } from '../settings'
@@ -93,7 +94,14 @@ export async function revertPhoto(photoId: number): Promise<RevertResult> {
     'SELECT read_only, status, write_policy FROM roots WHERE id = ?',
     l.rootId
   )
-  if (!root || root.status !== 'online' || root.read_only || (root.write_policy ?? setting('metadata.writePolicy')) !== 'sidecar') return none
+  if (
+    !root ||
+    root.status !== 'online' ||
+    root.read_only ||
+    insideLibraryBundle(l.path) ||
+    (root.write_policy ?? setting('metadata.writePolicy')) !== 'sidecar'
+  )
+    return none
   const path = rows[0].target_path
   const [cur] = await core.media.call<(MetadataRecord | { error: string })[]>('metadata', { items: [{ path, sidecar: null }] })
   if (!cur || 'error' in cur) return none

@@ -279,6 +279,11 @@ export const people = {
     groupPrivacy: 'Privacy',
     encrypt: 'Encrypt face data',
     encryptNoKey: 'The macOS Keychain is not available, so face vectors are stored unencrypted.',
+    foreignKey: 'Face data from another Mac',
+    foreignKeyDesc:
+      'This catalog’s face data was encrypted with another Mac’s Keychain key, so face matching can’t use it here. Names and face assignments are kept; re-indexing rebuilds the face data with this Mac’s key (the other Mac then re-indexes in turn).',
+    foreignKeyButton: 'Re-index Faces',
+    foreignKeyQueued: '{count, plural, =0 {No face data needed re-indexing} one {Re-indexing faces in # photo} other {Re-indexing faces in # photos}}',
     encryptDesc: 'Face vectors are encrypted with AES-256-GCM using a key kept in the macOS Keychain.',
     encryptDescCounts: 'Face vectors are encrypted with AES-256-GCM using a key kept in the macOS Keychain. {encrypted} encrypted · {plain} not encrypted.',
     writeXmp: 'Write face names to XMP',

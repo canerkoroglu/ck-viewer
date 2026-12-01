@@ -28,6 +28,16 @@ export const photoMethods = {
   'photo.setFavorite': def<MutationResult>()(z.object({ sel: SelectionSchema, favorite: z.boolean() }).strict()),
   'photo.toggleFavorite': def<MutationResult>()(z.object({ sel: SelectionSchema }).strict()),
   'photo.setHidden': def<MutationResult>()(z.object({ sel: SelectionSchema, hidden: z.boolean() }).strict()),
+  /**
+   * Photo › Rotate: turn stills clockwise by `by` (90 = right, -90 = left, 180), or `reset` to the file's own
+   * orientation. Catalog-only (originals untouched; the XMP sidecar carries tiff:Orientation); videos are skipped. Undoable.
+   */
+  'photo.rotate': def<MutationResult>()(
+    z
+      .object({ sel: SelectionSchema, by: z.union([z.literal(90), z.literal(-90), z.literal(180)]).optional(), reset: z.literal(true).optional() })
+      .strict()
+      .refine((p) => (p.by === undefined) !== (p.reset === undefined), 'pass by or reset')
+  ),
   /** Text fields for every selected photo (META-04); omitted fields are unchanged, null/empty clears. */
   'photo.setText': def<MutationResult>()(
     z

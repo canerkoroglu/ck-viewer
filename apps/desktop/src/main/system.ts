@@ -5,6 +5,7 @@ import type { CacheLocationInfo, CrashReportsInfo } from '@shared/native'
 import { CACHE_FOLDER_NAME, clearOldCache, defaultCacheDir, readBootPrefs, resolveCacheDir, writeBootPrefs, type LoadedBootPrefs } from './boot-prefs'
 import { log } from '../node/log'
 import { t } from '@shared/i18n'
+import { activeCatalog } from './catalog'
 
 /**
  * Launch-time device state (main only): local crash reports (SYS-01) and the cache location (SYS-04). Both are read from
@@ -44,9 +45,12 @@ export function initCacheDir(prefs: LoadedBootPrefs): string {
   return cache.dir
 }
 
+/** The chosen location applies to the default catalog; other catalogs keep their caches with the catalog (or per catalog on this Mac). */
 export function cacheLocation(): CacheLocationInfo {
+  const cat = activeCatalog()
+  if (!cat.isDefault) return { active: cat.cacheDir, next: cat.cacheDir, isDefault: true, fallback: false, catalogManaged: true }
   const p = readBootPrefs(userData)
-  return { active: cache.dir, next: p.cacheDir ?? defaultCacheDir(userData), isDefault: !p.cacheDir, fallback: cache.fallback }
+  return { active: cache.dir, next: p.cacheDir ?? defaultCacheDir(userData), isDefault: !p.cacheDir, fallback: cache.fallback, catalogManaged: false }
 }
 
 export async function chooseCacheLocation(win: BrowserWindow | undefined): Promise<CacheLocationInfo | null> {

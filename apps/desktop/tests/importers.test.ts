@@ -14,7 +14,7 @@ import { DK_SCHEMA, FIXTURES, LR_SCHEMA, buildSqlite, createCatalog, insert, reg
 import * as tagsApi from '../src/core/tags-api'
 import { refreshFaceCounts, seedNamedFaces } from '../src/core/faces/seed'
 
-const ALL: ImportOptions = { metadata: true, overwrite: false, keywords: true, collections: true, faces: true }
+const ALL: ImportOptions = { metadata: true, overwrite: false, keywords: true, collections: true, faces: true, location: true }
 const noop = () => undefined
 const close = (a: Box, b: Box) => {
   for (const k of ['x', 'y', 'w', 'h'] as const) expect(a[k]).toBeCloseTo(b[k], 6)
@@ -164,7 +164,9 @@ const facesOf = (id: number) =>
     .all(id) as (Box & {
     name: string | null
   })[]
-const count = (table: string) => (cat.db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
+// The default tag categories (Family, Vacation, …) every new catalog starts with don't count as imported tags.
+const count = (table: string) =>
+  (cat.db.prepare(`SELECT count(*) AS n FROM ${table}${table === 'tags' ? ` WHERE kind <> 'category'` : ''}`).get() as { n: number }).n
 
 describe('Lightroom importer', () => {
   it('reads a snapshot without touching the source, including un-checkpointed WAL data', () => {
@@ -443,7 +445,7 @@ describe('digiKam importer', () => {
 describe('with the real organize / faces APIs', () => {
   it('applies and fully reverts a Lightroom import through tags-api and seedNamedFaces', async () => {
     cat.cleanup()
-    cat = createCatalog(true)
+    cat = createCatalog()
     const sinks = { ...tagsApi, seedNamedFaces, refreshFaceCounts }
     const path = join(work, 'Catalog.lrcat')
     lightroomCatalog(path).close()

@@ -7,6 +7,7 @@ import { join, basename } from 'node:path'
 import { promisify } from 'node:util'
 import { exiftool } from './metadata'
 import { log } from '../node/log'
+import { composeOrientation } from '@shared/rotation'
 
 /**
  * Pixel sources behind decode.ts routing: per-process temp files, EXIF orientation, the helper's packed-RGB output,
@@ -54,7 +55,7 @@ export function orient(img: Sharp, o: number | null | undefined): Sharp {
 }
 
 /** Largest usable camera preview embedded in a RAW (≥ 320 px wide), oriented; null when none decodes. */
-export async function rawPreview(path: string, orientation: number | null | undefined): Promise<Sharp | null> {
+export async function rawPreview(path: string, orientation: number | null | undefined, turn = 0): Promise<Sharp | null> {
   for (const tag of ['JpgFromRaw', 'PreviewImage', 'OtherImage', 'ThumbnailImage'] as const) {
     try {
       const buf = await exiftool().extractBinaryTagToBuffer(tag, path)
@@ -62,7 +63,8 @@ export async function rawPreview(path: string, orientation: number | null | unde
       const meta = await sharp(buf).metadata()
       if (!meta.width || meta.width < 320) continue
       const img = sharp(buf, LIMIT)
-      return meta.orientation && meta.orientation > 1 ? img.autoOrient() : orient(img, orientation)
+      if (meta.orientation && meta.orientation > 1) return turn ? img.autoOrient().rotate(turn) : img.autoOrient()
+      return orient(img, composeOrientation(orientation, turn))
     } catch {
       /* tag absent or not a decodable image: try the next one */
     }

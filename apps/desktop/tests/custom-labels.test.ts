@@ -26,8 +26,8 @@ const count = (rule: RuleNode) => {
 beforeAll(() => {
   db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
-  // Every migration up to this feature's (tiles read columns from 0007/0008).
-  const names = readdirSync(join(APP, 'migrations')).filter((f) => /^00(0\d|1[01])_.*\.sql$/.test(f))
+  // Every migration (tiles read columns from 0007/0008 and burst best shots from 0019).
+  const names = readdirSync(join(APP, 'migrations')).filter((f) => /^\d{4}_.*\.sql$/.test(f) && !f.startsWith('9999_'))
   migrate(db, loadMigrations(Object.fromEntries(names.map((f) => [f, readFileSync(join(APP, 'migrations', f), 'utf8')]))))
   core.sql = new Sql(db)
   db.exec(

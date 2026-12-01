@@ -324,7 +324,7 @@ ck-viewer/
     src/media/         # media utility process entry + decoders
     src/ai/            # ai utility process entry + pipelines
     src/shared/        # zod IPC contract, DTOs, constants, pure utils (no Node/DOM imports)
-    migrations/        # NNNN_*.sql
+    migrations/        # NNNN_init.sql baseline + later NNNN_*.sql; legacy/ = pre-baseline history
     resources/         # icons, geo/geonames.sqlite, map/world-lowzoom.pmtiles, licenses
   packages/
     rules/             # smart album AST + SQL compiler (pure, heavily unit-tested)
