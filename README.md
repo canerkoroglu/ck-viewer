@@ -8,7 +8,7 @@ A fast, private, offline-first photo manager for macOS (Apple Silicon). It catal
 - **Navigate**: arrow keys through the folder tree, Alt+↑/↓ next/previous folder, ⌘G "Go to" bar for any folder, album, person, place, event, tag, year, saved search or pasted path.
 - **Organize**: ratings, color labels, pick/reject, favorites, rotate (⌘R / ⌥⌘R; catalog-only, see below), hierarchical tags, albums, smart albums, structured search (`rating:>=4 person:"Anna" year:2025 -tag:work`), XMP sidecars that Lightroom, darktable, digiKam, and Bridge can read.
 - **People**: on-device face detection and recognition (YuNet + SFace bundled; AuraFace for high accuracy), with two-stage indexing, review queue, and focus check for culling. Named faces are imported from Lightroom, digiKam, Picasa, and ACDSee XMP regions. Face vectors are encrypted at rest with a Keychain-held key.
-- **Places & events**: an OpenStreetMap 3D globe with terrain and buildings, offline reverse geocoding (GeoNames), places tree, and automatic events/trips ("Trip to Italy, May 2025").
+- **Places & events**: an OpenStreetMap 3D globe with terrain and buildings, offline reverse geocoding (GeoNames: town, district, region and country, plus the landmark a photo was taken at, from ~200k notable sites, parks, mountains, lakes and beaches), places tree, and automatic events/trips ("Trip to Italy, May 2025").
 - **Find**: semantic search with SigLIP 2 ("sunset over mountains"), Find Similar, and duplicates (exact content, same size, visually identical, near-duplicates) with bulk keep-best/merge/trash.
 - **Migrate**: read-only importers for Lightroom `.lrcat` and digiKam databases (ratings, keywords, collections, faces).
 - **Optional LLMs**: OpenAI, Anthropic, Gemini, Ollama, LM Studio for captions/tag suggestions, behind per-request consent and an egress log.
@@ -53,7 +53,7 @@ Requirements: macOS 14+ on Apple Silicon, Node ≥ 22.18 (26 LTS recommended), p
 ```sh
 pnpm install
 pnpm --filter @ck/desktop fetch:models     # YuNet + SFace face models (≈ 40 MB, SHA-256 verified)
-pnpm --filter @ck/desktop build:geonames   # offline reverse-geocoding DB from GeoNames (CC BY 4.0)
+pnpm --filter @ck/desktop build:geonames   # offline reverse-geocoding DB from GeoNames (CC BY 4.0; downloads ~440 MB once, incl. allCountries for landmarks)
 pnpm --filter @ck/desktop fetch:basemap    # bundled offline world map from Natural Earth (≈ 5 MB, SHA-256 verified)
 pnpm dev                                    # Electron + Vite dev mode
 ```

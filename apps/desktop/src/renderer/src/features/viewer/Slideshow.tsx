@@ -15,6 +15,7 @@ import { useLatest } from './hooks'
 import { nextPosition, shuffledOrder } from './logic'
 import { cachedDetail } from './prefetch'
 import { useUx, type SlideshowRun } from './store'
+import { placeLine } from '../../lib/place'
 
 /** Slideshow (BRW-07, UI_UX §4.4): interval, shuffle, loop, crossfade/none, captions, auto-hiding controls. */
 
@@ -176,8 +177,7 @@ export function Slideshow({ run }: { run: SlideshowRun }) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [close, step, ended, poke, setOpts, setPos])
   const d = top?.detail
-  const caption =
-    d && [d.title || d.file?.name, fmtTaken(d.taken), d.location && [d.location.city, d.location.country].filter(Boolean).join(', ')].filter(Boolean)
+  const caption = d && [d.title || d.file?.name, fmtTaken(d.taken), placeLine(d.location, true)].filter(Boolean)
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- full-screen show surface: click toggles play and mouse movement reveals the controls; Space / arrows / Esc do the same from the keyboard (window handler above)

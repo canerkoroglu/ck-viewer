@@ -65,6 +65,7 @@ export const inspector = {
     altitudeValue: '{alt} m',
     source: 'Kaynak',
     place: 'Yer',
+    landmark: 'Simge yer',
     sources: { exif: 'Fotoğraf makinesi', xmp: 'XMP', manual: 'Sizin ayarladığınız', gpx: 'GPX izi', inferred: 'Tahmini' }
   },
   iptc: {

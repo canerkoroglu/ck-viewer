@@ -63,6 +63,7 @@ export const inspector = {
     altitudeValue: '{alt} m',
     source: 'Source',
     place: 'Place',
+    landmark: 'Landmark',
     sources: { exif: 'Camera', xmp: 'XMP', manual: 'Set by you', gpx: 'GPX track', inferred: 'Estimated' }
   },
   iptc: {

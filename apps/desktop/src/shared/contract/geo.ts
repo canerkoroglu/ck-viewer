@@ -16,6 +16,8 @@ export interface PlaceDTO {
   lat: number
   lon: number
   population: number
+  /** A landmark (park, mountain, historic site …) rather than a settlement. */
+  landmark?: boolean
 }
 
 /** A map marker: either a cluster (clusterId set) or a single photo. */

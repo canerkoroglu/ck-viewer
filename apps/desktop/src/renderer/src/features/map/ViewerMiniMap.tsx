@@ -3,6 +3,7 @@ import { MapPin } from 'lucide-react'
 import type { LocationDTO } from '@shared/types'
 import { useApp } from '../../stores/app'
 import { MiniMap } from './MiniMap'
+import { placeLine } from '../../lib/place'
 
 /**
  * Mini-map corner of the full-screen viewer (GEO-05; toggled with M / the toolbar pin). Stays mounted while the
@@ -16,7 +17,7 @@ export function ViewerMiniMap({ location, photoId }: { location: LocationDTO | n
     st.set('viewerOpen', false)
     st.go({ view: 'map', label: t('map.label.map'), params: { focus: { lat: location.lat, lon: location.lon, zoom: 15 }, photoId } })
   }
-  const place = location && [location.city, location.country].filter(Boolean).join(', ')
+  const place = placeLine(location, true)
   return (
     <div
       role="button"

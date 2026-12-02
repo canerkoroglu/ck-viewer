@@ -13,6 +13,7 @@ import type { InspectorProps } from '../types'
 import { MiniMap } from './MiniMap'
 import { formatCoords } from './coords'
 import { openSetLocation } from './SetLocationSheet'
+import { placeLine } from '../../lib/place'
 
 /** Places tree data (shared by the sidebar and search suggestions), refreshed on geo/library changes. */
 let placesCache: PlaceTreeCountry[] = []
@@ -189,7 +190,7 @@ export function LocationPanel({ detail, count }: InspectorProps) {
     if (!loc) return
     useApp.getState().go({ view: 'map', label: t('map.label.map'), params: { focus: { lat: loc.lat, lon: loc.lon, zoom: 15 }, photoId: detail.id } })
   }
-  const place = loc ? [loc.city, loc.admin1, loc.country].filter(Boolean).join(', ') : ''
+  const place = placeLine(loc)
   return (
     <Section title={count > 1 ? t('map.places.locationSelected', { count: String(count) }) : t('map.places.location')}>
       {loc && (

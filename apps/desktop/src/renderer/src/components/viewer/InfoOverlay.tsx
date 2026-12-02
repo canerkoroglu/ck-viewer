@@ -3,11 +3,12 @@ import { t } from '@shared/i18n'
 import { fmtBytes, fmtExposure, fmtTaken } from '../../lib/format'
 import { LABEL_COLORS, cx } from '../ui'
 import type { InfoMode } from '../../features/viewer/logic'
+import { placeLine } from '../../lib/place'
 
 /** Info overlay (Tab cycles none → basic → EXIF): date, place, size, label/flag; EXIF adds camera, exposure, file. */
 export function InfoOverlay({ detail, mode, raised }: { detail: PhotoDetailDTO; mode: Exclude<InfoMode, 'none'>; raised: boolean }) {
   const ex = detail.exif
-  const place = detail.location && [detail.location.city, detail.location.admin1, detail.location.country].filter(Boolean).join(', ')
+  const place = placeLine(detail.location)
   const exposure =
     ex &&
     [

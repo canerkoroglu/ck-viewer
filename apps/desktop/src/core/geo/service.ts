@@ -33,18 +33,18 @@ export function geocodePhotos(ids: number[]): number[] {
   if (!geo || !ids.length) return []
   const changed: number[] = []
   const upd = core.sql.q(
-    `UPDATE photo_location SET place_id = ?, country_cc = ?, admin1 = ?, city = ?, geocoded = 1
+    `UPDATE photo_location SET place_id = ?, country_cc = ?, admin1 = ?, city = ?, admin2 = ?, landmark = ?, landmark_id = ?, geocoded = 1
      WHERE photo_id = ? AND lat = ? AND lon = ?`
   )
-  const prevQ = core.sql.q<{ place_id: number | null }>('SELECT place_id FROM photo_location WHERE photo_id = ?')
+  const prevQ = core.sql.q<{ place_id: number | null; landmark_id: number | null }>('SELECT place_id, landmark_id FROM photo_location WHERE photo_id = ?')
   for (const chunk of chunks(ids)) {
     const rows = core.sql.db.prepare<unknown[], LocRow>(`SELECT photo_id, lat, lon FROM photo_location WHERE photo_id IN (${qs(chunk.length)})`).all(...chunk)
-    const results = rows.map((r) => ({ r, p: geo.reverse(r.lat, r.lon) }))
+    const results = rows.map((r) => ({ r, p: geo.reverse(r.lat, r.lon), m: geo.landmark(r.lat, r.lon) }))
     core.sql.tx(() => {
-      for (const { r, p } of results) {
+      for (const { r, p, m } of results) {
         const prev = prevQ.get(r.photo_id)
-        upd.run(p?.id ?? null, p?.cc ?? null, p?.admin1 ?? null, p?.name ?? null, r.photo_id, r.lat, r.lon)
-        if ((prev?.place_id ?? null) !== (p?.id ?? null)) changed.push(r.photo_id)
+        upd.run(p?.id ?? null, p?.cc ?? null, p?.admin1 ?? null, p?.name ?? null, p?.admin2 ?? null, m?.name ?? null, m?.id ?? null, r.photo_id, r.lat, r.lon)
+        if ((prev?.place_id ?? null) !== (p?.id ?? null) || (prev?.landmark_id ?? null) !== (m?.id ?? null)) changed.push(r.photo_id)
       }
     })
   }
@@ -59,5 +59,6 @@ export const placeDto = (p: Place): PlaceDTO => ({
   cc: p.cc,
   lat: p.lat,
   lon: p.lon,
-  population: p.population
+  population: p.population,
+  ...(p.landmark ? { landmark: true } : {})
 })

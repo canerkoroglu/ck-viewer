@@ -22,6 +22,9 @@ interface LocState {
   country_cc: string | null
   admin1: string | null
   city: string | null
+  admin2: string | null
+  landmark: string | null
+  landmark_id: number | null
   geocoded: number
   original_lat: number | null
   original_lon: number | null
@@ -45,8 +48,9 @@ function apply(state: Snapshot): void {
   const del = core.sql.q('DELETE FROM photo_location WHERE photo_id = ?')
   const delGeo = core.sql.q('DELETE FROM photo_geo WHERE photo_id = ?')
   const ins = core.sql.q(
-    `INSERT INTO photo_location(photo_id, lat, lon, alt, source, place_id, country_cc, admin1, city, geocoded, original_lat, original_lon)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO photo_location(photo_id, lat, lon, alt, source, place_id, country_cc, admin1, city, admin2, landmark, landmark_id, geocoded,
+       original_lat, original_lon)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   )
   const geo = core.sql.q('INSERT INTO photo_geo(photo_id, min_lat, max_lat, min_lon, max_lon) VALUES (?,?,?,?,?)')
   const photo = core.sql.q('UPDATE photos SET has_gps = ?, user_rev = user_rev + 1, updated_at = ? WHERE id = ?')
@@ -56,7 +60,23 @@ function apply(state: Snapshot): void {
       del.run(id)
       delGeo.run(id)
       if (s) {
-        ins.run(id, s.lat, s.lon, s.alt, s.source, s.place_id, s.country_cc, s.admin1, s.city, s.geocoded, s.original_lat, s.original_lon)
+        ins.run(
+          id,
+          s.lat,
+          s.lon,
+          s.alt,
+          s.source,
+          s.place_id,
+          s.country_cc,
+          s.admin1,
+          s.city,
+          s.admin2,
+          s.landmark,
+          s.landmark_id,
+          s.geocoded,
+          s.original_lat,
+          s.original_lon
+        )
         geo.run(id, s.lat, s.lat, s.lon, s.lon)
       }
       photo.run(s ? 1 : 0, now, id)
@@ -117,6 +137,7 @@ const isCamera = (s: string) => s === 'exif' || s === 'xmp'
 
 /** New location row for a user-assigned position; a replaced camera location is kept for Revert. */
 function assigned(prev: LocState | null, id: number, lat: number, lon: number, alt: number | null, place: Place | null, source: 'manual' | 'gpx'): LocState {
+  const mark = geocoder()?.landmark(lat, lon) ?? null
   return {
     photo_id: id,
     lat,
@@ -127,6 +148,9 @@ function assigned(prev: LocState | null, id: number, lat: number, lon: number, a
     country_cc: place?.cc ?? null,
     admin1: place?.admin1 ?? null,
     city: place?.name ?? null,
+    admin2: place?.admin2 ?? null,
+    landmark: mark?.name ?? null,
+    landmark_id: mark?.id ?? null,
     geocoded: place ? 1 : 0,
     original_lat: prev ? (prev.original_lat ?? (isCamera(prev.source) ? prev.lat : null)) : null,
     original_lon: prev ? (prev.original_lon ?? (isCamera(prev.source) ? prev.lon : null)) : null
@@ -164,6 +188,7 @@ export async function revertLocation(ids: number[]): Promise<number> {
   return edit(ids, t('core.geo.undo.revertLocation'), (prev, id) => {
     if (!prev || prev.original_lat === null || prev.original_lon === null) return prev
     const place = geo?.reverse(prev.original_lat, prev.original_lon) ?? null
+    const mark = geo?.landmark(prev.original_lat, prev.original_lon) ?? null
     return {
       photo_id: id,
       lat: prev.original_lat,
@@ -174,6 +199,9 @@ export async function revertLocation(ids: number[]): Promise<number> {
       country_cc: place?.cc ?? null,
       admin1: place?.admin1 ?? null,
       city: place?.name ?? null,
+      admin2: place?.admin2 ?? null,
+      landmark: mark?.name ?? null,
+      landmark_id: mark?.id ?? null,
       geocoded: place ? 1 : 0,
       original_lat: null,
       original_lon: null

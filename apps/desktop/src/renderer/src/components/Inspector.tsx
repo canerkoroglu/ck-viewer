@@ -13,6 +13,7 @@ import { inspectorSections } from '../features'
 import type { InspectorProps } from '../features/types'
 import { useSettings } from '../features/settings/useSettings'
 import { Empty, FavButton, Input, LabelPicker, Row, Section, Stars, cx } from './ui'
+import { placeLine } from '../lib/place'
 
 /** Right inspector (UI_UX §4.10). Feature panels plug in via FeatureModule.inspector. */
 
@@ -244,7 +245,8 @@ function GpsPanel({ detail, count }: InspectorProps) {
       <Row k={t('inspector.gps.longitude')} v={l.lon.toFixed(6)} />
       {l.alt !== null && <Row k={t('inspector.gps.altitude')} v={t('inspector.gps.altitudeValue', { alt: String(Math.round(l.alt)) })} />}
       <Row k={t('inspector.gps.source')} v={SOURCE_NAME[l.source] ? t(SOURCE_NAME[l.source]) : l.source} />
-      {(l.city || l.country) && <Row k={t('inspector.gps.place')} v={[l.city, l.admin1, l.country].filter(Boolean).join(', ')} />}
+      {l.landmark && <Row k={t('inspector.gps.landmark')} v={l.landmark} />}
+      {(l.city || l.country) && <Row k={t('inspector.gps.place')} v={placeLine({ ...l, landmark: null })} />}
     </Section>
   )
 }

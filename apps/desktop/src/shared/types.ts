@@ -123,6 +123,10 @@ export interface LocationDTO {
   countryCode: string | null
   admin1: string | null
   city: string | null
+  /** District / county. */
+  admin2: string | null
+  /** The landmark the photo was taken at (historic site, park, mountain, lake …), when there is one. */
+  landmark: string | null
 }
 
 export interface PhotoTagDTO {

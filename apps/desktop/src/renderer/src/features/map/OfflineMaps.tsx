@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, MapPin, Pause, Play, Trash2 } from 'lucide-react'
+import { Download, Landmark, MapPin, Pause, Play, Trash2 } from 'lucide-react'
 import { t, type MessageKey } from '@shared/i18n'
 import type { MapPackDTO, PlaceDTO } from '@shared/contract/geo'
 import { onEvent, rpc } from '../../lib/rpc'
@@ -46,7 +46,7 @@ export function PlacePicker({ placeholder, onPick }: { placeholder: string; onPi
       <div className="mt-1">
         {res.map((p) => (
           <button key={p.id} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-elev" onClick={() => onPick(p)}>
-            <MapPin size={12} className="text-muted" />
+            {p.landmark ? <Landmark size={12} className="text-muted" /> : <MapPin size={12} className="text-muted" />}
             <span className="text-[13px]">{p.name}</span>
             <span className="truncate text-[11px] text-faint">{[p.admin1, p.country].filter(Boolean).join(', ')}</span>
           </button>

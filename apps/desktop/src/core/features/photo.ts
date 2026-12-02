@@ -115,6 +115,8 @@ interface LocationRow {
   country_cc: string | null
   admin1: string | null
   city: string | null
+  admin2: string | null
+  landmark: string | null
 }
 
 /** Chromium's practical decode limit (media/decode.ts MAX_FULL_EDGE). */
@@ -247,7 +249,9 @@ export const handlers: HandlerModule = {
             country: countryName ?? loc.country_cc,
             countryCode: loc.country_cc,
             admin1: loc.admin1,
-            city: loc.city
+            city: loc.city,
+            admin2: loc.admin2,
+            landmark: loc.landmark
           }
         : null,
       tags,

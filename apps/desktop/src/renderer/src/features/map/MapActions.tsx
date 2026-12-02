@@ -1,6 +1,6 @@
 import { t } from '@shared/i18n'
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { Download, MapPin, Route, Search } from 'lucide-react'
+import { Download, Landmark, MapPin, Route, Search } from 'lucide-react'
 import type { BBox, PlaceDTO } from '@shared/contract/geo'
 import { rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
@@ -90,7 +90,7 @@ export function MapActions({ mapRef, area }: { mapRef: RefObject<MlMap | null>; 
                 onClick={() => fly(p.lat, p.lon)}
                 className="flex w-full items-start gap-2 px-2 py-1.5 text-left hover:bg-elev"
               >
-                <MapPin size={13} className="mt-0.5 shrink-0 text-muted" />
+                {p.landmark ? <Landmark size={13} className="mt-0.5 shrink-0 text-muted" /> : <MapPin size={13} className="mt-0.5 shrink-0 text-muted" />}
                 <span className="min-w-0">
                   <span className="block truncate text-[13px]">{p.name}</span>
                   <span className="block truncate text-[11px] text-faint">{[p.admin1, p.country].filter(Boolean).join(', ')}</span>

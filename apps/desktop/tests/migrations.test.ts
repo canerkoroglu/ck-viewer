@@ -62,10 +62,12 @@ describe('catalog migrations', () => {
     expect((db.prepare('SELECT count(*) AS n FROM schema_migrations').get() as { n: number }).n).toBe(current.length)
   })
 
-  it('init and the legacy history produce the same schema and seed rows', () => {
+  it('init and the legacy history (plus later steps) produce the same schema and seed rows', () => {
     const a = fresh()
+    // The history up to the baseline, then whatever came after it (an old catalog opened by this build).
     const b = new Database(':memory:')
     migrate(b, legacy)
+    migrate(b, current, undefined, legacy)
     expect(schema(a)).toEqual(schema(b))
     expect(seeds(a)).toEqual(seeds(b))
     expect(seeds(a).uuids).toBe(8)

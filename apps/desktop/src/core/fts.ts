@@ -28,7 +28,8 @@ const BUILD_SQL = `
     (SELECT group_concat(replace(t.path, '|', ' '), ' ') FROM photo_tags pt JOIN tags t ON t.id = pt.tag_id
       WHERE pt.photo_id = p.id AND pt.status = 'accepted') AS tags,
     (SELECT group_concat(pe.name, ' ') FROM photo_people pp JOIN people pe ON pe.id = pp.person_id WHERE pp.photo_id = p.id) AS people,
-    (SELECT trim(coalesce(l.city,'') || ' ' || coalesce(l.admin1,'') || ' ' || coalesce(l.country_cc,'')) FROM photo_location l WHERE l.photo_id = p.id)
+    (SELECT trim(coalesce(l.landmark,'') || ' ' || coalesce(l.city,'') || ' ' || coalesce(l.admin2,'') || ' ' || coalesce(l.admin1,'') || ' ' ||
+       coalesce(l.country_cc,'')) FROM photo_location l WHERE l.photo_id = p.id)
       || ' ' || coalesce((SELECT coalesce(m.iptc_city,'') || ' ' || coalesce(m.iptc_state,'') || ' ' || coalesce(m.iptc_country,'')
                           FROM photo_metadata m WHERE m.photo_id = p.id), '')
       || ' ' || coalesce((SELECT e.title || ' ' || coalesce(e.place_name, '') FROM events e WHERE e.id = p.event_id), '') AS places,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MapPin, Search } from 'lucide-react'
+import { Landmark, MapPin, Search } from 'lucide-react'
 import { t } from '@shared/i18n'
 import type { PlaceDTO } from '@shared/contract/geo'
 import type { SelectionDTO } from '@shared/types'
@@ -146,7 +146,7 @@ function SetLocationSheet({
                 onClick={() => pick(p.lat, p.lon)}
                 className={cx('flex w-full items-start gap-2 px-2 py-1.5 text-left hover:bg-elev', near?.id === p.id && 'bg-accent/20')}
               >
-                <MapPin size={13} className="mt-0.5 shrink-0 text-muted" />
+                {p.landmark ? <Landmark size={13} className="mt-0.5 shrink-0 text-muted" /> : <MapPin size={13} className="mt-0.5 shrink-0 text-muted" />}
                 <span className="min-w-0">
                   <span className="block truncate text-[13px]">{p.name}</span>
                   <span className="block truncate text-[11px] text-faint">{[p.admin1, p.country].filter(Boolean).join(', ')}</span>
