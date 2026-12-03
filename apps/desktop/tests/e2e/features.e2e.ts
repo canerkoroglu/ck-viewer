@@ -210,6 +210,33 @@ describe('0.3 features', () => {
     expect(info).toBeTruthy()
   })
 
+  it('lets the window be dragged from the empty middle of the toolbar, not from its controls', async () => {
+    const { win } = app()
+    await showAll(app())
+    // Effective -webkit-app-region at a point: the nearest ancestor that sets one (none = not a drag area).
+    const regions = await win.evaluate(() => {
+      type El = { parentElement: El | null; tagName: string; getBoundingClientRect(): { left: number; right: number; top: number; height: number } }
+      const g = globalThis as unknown as {
+        document: { querySelector(s: string): El | null; elementFromPoint(x: number, y: number): El | null }
+        getComputedStyle(e: El): { getPropertyValue(p: string): string }
+      }
+      const header = g.document.querySelector('header')!
+      const r = header.getBoundingClientRect()
+      const at = (x: number) => {
+        for (let e = g.document.elementFromPoint(x, r.top + r.height / 2); e; e = e.parentElement) {
+          const v = g.getComputedStyle(e).getPropertyValue('-webkit-app-region').trim()
+          if (v === 'drag' || v === 'no-drag') return { v, tag: e.tagName }
+        }
+        return { v: 'none', tag: '' }
+      }
+      const search = g.document.querySelector('header input')!.getBoundingClientRect()
+      return { middle: [0.35, 0.42, 0.5].map((f) => at(r.left + (search.left - r.left) * f + 120)), search: at(search.left + 20), button: at(r.right - 20) }
+    })
+    for (const m of regions.middle) expect(m.v).toBe('drag')
+    expect(regions.search.v).toBe('no-drag')
+    expect(regions.button.v).toBe('no-drag')
+  })
+
   it('showed no renderer errors', () => {
     expect(app().errors.filter((e) => !/ResizeObserver/.test(e))).toEqual([])
   })

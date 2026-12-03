@@ -41,7 +41,9 @@ export function Breadcrumb() {
   const crumbs = target && target.key === refKey ? target.info : null
   const title = queryLabel ?? nav.label
   return (
-    <div className="no-drag mx-2 flex min-w-0 flex-1 items-center text-[13px]" title={crumbs?.path ?? title}>
+    // The free space of this flex-1 box stays a window drag area (the toolbar is the title bar); only the clickable
+    // crumbs opt out.
+    <div className="mx-2 flex min-w-0 flex-1 items-center text-[13px]" title={crumbs?.path ?? title}>
       {crumbs ? (
         <nav aria-label={t('goto.folderPath')} className="flex min-w-0 items-center">
           {crumbs.crumbs.map((c, i) => {
@@ -55,7 +57,7 @@ export function Breadcrumb() {
                   onClick={() =>
                     goFolderTarget({ source: c.source, label: c.label, rootId: crumbs.rootId, ancestors: crumbs.ancestors.slice(0, Math.max(0, i - 1)) })
                   }
-                  className={cx('truncate rounded px-1', last ? 'font-semibold text-fg' : 'text-muted hover:bg-elev hover:text-fg')}
+                  className={cx('truncate rounded px-1', last ? 'font-semibold text-fg' : 'no-drag text-muted hover:bg-elev hover:text-fg')}
                 >
                   {c.label}
                 </button>

@@ -106,7 +106,7 @@ export function Compare({ ids }: { ids: number[] }) {
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black text-white" role="dialog" aria-modal aria-label={t('viewer.compare.dialog')}>
       <div className="drag flex h-10 shrink-0 items-center gap-2 bg-black/80 px-3 pl-[80px]">
-        <div className="no-drag flex-1 text-[13px]">{rich('viewer.compare.title', { count: ids.length, muted: span('text-white/50') })}</div>
+        <div className="flex-1 text-[13px]">{rich('viewer.compare.title', { count: ids.length, muted: span('text-white/50') })}</div>
         <IconButton
           label={linked ? t('viewer.compare.unlink') : t('viewer.compare.link')}
           active={linked}

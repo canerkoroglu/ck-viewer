@@ -32,7 +32,8 @@ export function ViewerToolbar(p: {
 }) {
   return (
     <div className="drag flex h-10 shrink-0 items-center gap-2 bg-black/80 px-3 pl-[80px]">
-      <div className="no-drag flex min-w-0 flex-1 items-center gap-2 text-[13px]">
+      {/* Title text is part of the drag area: the window moves from anywhere on this bar but its controls. */}
+      <div className="flex min-w-0 flex-1 items-center gap-2 text-[13px]">
         <span className="truncate">{p.name}</span>
         <span className="shrink-0 text-white/50 tabular">· {p.counter}</span>
         {p.badge && (
