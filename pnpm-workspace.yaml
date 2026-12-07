@@ -1,5 +1,8 @@
 packages:
   - apps/*
+# Flat node_modules so electron-builder packs platform-only native deps (@img/sharp-*, @parcel/watcher-*,
+# exiftool-vendored.*). pnpm 11+ reads this here; .npmrc's node-linker is ignored.
+nodeLinker: hoisted
 allowBuilds:
   '@parcel/watcher': true
   electron: true
