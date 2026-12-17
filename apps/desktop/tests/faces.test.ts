@@ -29,15 +29,15 @@ async function load(name: string): Promise<RgbImage> {
 
 ort.env.logLevel = 'error'
 const opts: ort.InferenceSession.SessionOptions = { logSeverityLevel: 3 }
-const yunet = ort.InferenceSession.create(join(MODELS, 'face_detection_yunet_2023mar.onnx'), opts)
+const yunet = ort.InferenceSession.create(join(MODELS, 'face_detection_yunet_2026may.onnx'), opts)
 const sface = ort.InferenceSession.create(join(MODELS, 'face_recognition_sface_2021dec.onnx'), opts)
 
 async function detect(img: RgbImage): Promise<Detection[]> {
   const s = await yunet
   return detectFaces(
     img,
-    async (input) => {
-      const r = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, 640, 640]) })
+    async (input, width, height) => {
+      const r = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, height, width]) })
       const out: YunetOutputs = {}
       for (const k of s.outputNames) out[k] = r[k].data as Float32Array
       return out

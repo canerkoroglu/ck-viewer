@@ -8,7 +8,7 @@ import { isInstalled, modelPath } from '../models'
  * the active embedder for recognition/clustering, and small key/value state in `face_state`.
  */
 
-export const DETECTOR = 'yunet-2023mar'
+export const DETECTOR = 'yunet-2026may'
 export const FAST = 'sface-2021dec'
 export const HQ = 'auraface-v1'
 export type EmbedderId = typeof FAST | typeof HQ

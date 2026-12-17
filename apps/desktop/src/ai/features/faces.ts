@@ -70,10 +70,10 @@ function rememberImage(photoId: number, img: RgbImage): void {
   while (images.size > 4) images.delete(images.keys().next().value!)
 }
 
-async function yunetRunner(path: string): Promise<(input: Float32Array) => Promise<YunetOutputs>> {
+async function yunetRunner(path: string): Promise<(input: Float32Array, width: number, height: number) => Promise<YunetOutputs>> {
   const s = await session(path, { cpuOnly: true })
-  return async (input) => {
-    const r = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, 640, 640]) })
+  return async (input, width, height) => {
+    const r = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, height, width]) })
     const out: YunetOutputs = {}
     for (const k of s.outputNames) out[k] = floatData(r[k])
     return out

@@ -44,12 +44,12 @@ const HF_FLORENCE = 'https://huggingface.co/onnx-community/Florence-2-base-ft/re
 
 export const MODELS: ModelSpec[] = [
   {
-    id: 'yunet-2023mar',
+    id: 'yunet-2026may',
     task: 'face_detect',
     get name() {
       return t('core.models.names.yunet')
     },
-    version: '2023mar',
+    version: '2026may',
     family: 'yunet',
     license: 'MIT',
     licenseUrl: 'https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE',
@@ -57,7 +57,8 @@ export const MODELS: ModelSpec[] = [
       return t('core.models.descriptions.yunet')
     },
     distribution: 'bundled',
-    files: [{ name: 'face_detection_yunet_2023mar.onnx', sha256: '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4', bytes: 232589 }]
+    // 2023mar weights re-exported with dynamic H/W: inputs keep the photo's aspect ratio (ai/faces/yunet.ts).
+    files: [{ name: 'face_detection_yunet_2026may.onnx', sha256: 'ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0', bytes: 229738 }]
   },
   {
     id: 'sface-2021dec',

@@ -145,7 +145,7 @@ describe('offline model install', () => {
     expect(existsSync(dir) ? readdirSync(dir) : []).toEqual([])
     // A folder without any of the model's files is refused up front.
     await expect(installFromPath('siglip2-base-224', src)).rejects.toThrow(/None of/)
-    await expect(installFromPath('yunet-2023mar', join(src, 'glintr100.onnx'))).rejects.toThrow(/bundled/)
+    await expect(installFromPath('yunet-2026may', join(src, 'glintr100.onnx'))).rejects.toThrow(/bundled/)
   })
 })
 
