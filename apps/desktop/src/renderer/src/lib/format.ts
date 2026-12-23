@@ -52,9 +52,3 @@ export function fmtEta(sec: number | null): string {
   if (sec < 3600) return t('format.eta.minutes', { n: String(Math.round(sec / 60)) })
   return t('format.eta.hours', { n: num(sec / 3600, 1) })
 }
-
-export const monthName = (key: string) => {
-  const [y, m] = key.split('-').map(Number)
-  if (!m) return String(y)
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString(getLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' })
-}

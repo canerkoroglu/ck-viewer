@@ -78,10 +78,6 @@ export class RpcPeer {
     this.handlers.set(method, fn)
   }
 
-  handleAll(handlers: Record<string, Handler>): void {
-    for (const [k, v] of Object.entries(handlers)) this.handlers.set(k, v)
-  }
-
   call<T = unknown>(method: string, params?: unknown, opts: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
     const id = this.seq++
     const { promise, resolve, reject } = Promise.withResolvers<T>()

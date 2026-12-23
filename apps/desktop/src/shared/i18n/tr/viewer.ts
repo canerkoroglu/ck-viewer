@@ -134,10 +134,6 @@ export const viewer = {
       folder: 'Klasör'
     }
   },
-  tile: {
-    label: '{name}, {taken}',
-    labelRated: '{name}, {taken}, {rating, number} yıldız'
-  },
   media: {
     loadingFull: 'Tam çözünürlük yükleniyor…',
     openDefault: 'Varsayılan Uygulamada Aç',

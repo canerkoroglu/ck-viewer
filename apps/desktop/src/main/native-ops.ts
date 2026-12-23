@@ -67,7 +67,6 @@ export const NATIVE_SCHEMAS: { [K in NativeOp]: z.ZodType<NativeOps[K]['args']> 
   'drag.start': z.object({ ids: z.array(photoId).min(1).max(2000), resized: z.boolean().optional() }).strict(),
   'app.info': z.object({}).strict(),
   'app.egressLog': z.object({ limit: z.number().int().max(5000).optional() }).strict(),
-  'app.setOffline': z.object({ on: z.boolean() }).strict(),
   'app.setLanguage': z.object({ language: z.string().min(1).max(35) }).strict(),
   'app.relaunch': z.object({}).strict(),
   'window.fullscreen': z.object({ on: z.boolean().optional() }).strict(),

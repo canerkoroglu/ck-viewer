@@ -32,8 +32,6 @@ export const coreLibrary = {
   library: {
     rootNotFound: 'Library folder not found',
     rootOffline: 'Library folder is not connected',
-    folderOffline: 'Library folder is offline',
-    folderReadOnly: 'Library folder is read-only',
     fileMissing: 'File is missing',
     fileTokenExpired: 'File access token expired; choose it again',
     folderTokenExpired: 'Folder access token expired; choose it again',
@@ -57,7 +55,6 @@ export const coreLibrary = {
     picked: 'Picked {photos}',
     rejected: 'Rejected {photos}',
     unflagged: 'Unflagged {photos}',
-    favoriteUndo: 'Favorite {photos}',
     toggleFavoriteUndo: 'Toggle favorite',
     addedToFavorites: 'Added {photos} to favorites',
     removedFromFavorites: 'Removed {photos} from favorites',

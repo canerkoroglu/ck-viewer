@@ -78,7 +78,6 @@ export const handlers: HandlerModule = {
     const rows = core.sql.db.prepare<unknown[], EventRow>(`${SELECT} ${w} ORDER BY e.start_local DESC LIMIT ? OFFSET ?`).all(...params, limit, offset)
     return { items: rows.map(dto), total }
   },
-  'events.get': ({ id }) => getEvent(id),
   'events.rename': ({ id, title }) => {
     const row = core.sql.get<{ auto_title: string | null; title: string }>('SELECT auto_title, title FROM events WHERE id = ?', id)
     if (!row) throw new RpcError('NOT_FOUND', t('core.events.notFound'))

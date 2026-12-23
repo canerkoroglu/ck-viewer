@@ -101,12 +101,8 @@ func handle(_ line: String) {
   switch op {
   case "ping":
     reply(id) { ["version": helperVersion, "os": ProcessInfo.processInfo.operatingSystemVersionString, "cores": cores] }
-  case "types":
-    controlQueue.addOperation { reply(id) { try opTypes() } }
   case "info":
     imageQueue.addOperation { reply(id) { try opInfo(args) } }
-  case "thumb":
-    imageQueue.addOperation { reply(id) { try opThumb(args) } }
   case "render":
     imageQueue.addOperation { reply(id) { try opRender(args) } }
   case "liveId":

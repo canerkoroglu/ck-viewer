@@ -42,7 +42,6 @@ export const eventsMethods = {
       })
       .strict()
   ),
-  'events.get': def<EventDTO | null>()(z.object({ id: z.number().int() }).strict()),
   /** Rename; an empty title restores the automatic one. */
   'events.rename': def<EventDTO | null>()(z.object({ id: z.number().int(), title: z.string().max(200) }).strict()),
   /** Full recompute (also runs automatically). */

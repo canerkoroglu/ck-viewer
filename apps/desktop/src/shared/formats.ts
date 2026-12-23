@@ -77,7 +77,6 @@ export const RAW_EXTS = [
 ] as const
 /** AVFoundation decodes mp4/mov/m4v/3gp/3g2/mts/m2ts/mpg/mpeg/vob/dv (and most avi); webm/mkv/wmv are listed for completeness. */
 export const VIDEO_EXTS = ['mp4', 'mov', 'm4v', 'avi', 'mkv', 'webm', 'mts', 'm2ts', '3gp', '3g2', 'mpg', 'mpeg', 'vob', 'dv', 'wmv'] as const
-export const SIDECAR_EXTS = ['xmp'] as const
 
 const IMAGE = new Set<string>(IMAGE_EXTS)
 const RAW = new Set<string>(RAW_EXTS)

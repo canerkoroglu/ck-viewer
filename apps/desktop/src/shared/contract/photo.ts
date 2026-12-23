@@ -25,7 +25,6 @@ export const photoMethods = {
   'photo.setRating': def<MutationResult>()(z.object({ sel: SelectionSchema, rating: z.number().int().min(0).max(5) }).strict()),
   'photo.setLabel': def<MutationResult>()(z.object({ sel: SelectionSchema, label: z.enum(['red', 'yellow', 'green', 'blue', 'purple']).nullable() }).strict()),
   'photo.setFlag': def<MutationResult>()(z.object({ sel: SelectionSchema, flag: z.enum(['pick', 'reject']).nullable() }).strict()),
-  'photo.setFavorite': def<MutationResult>()(z.object({ sel: SelectionSchema, favorite: z.boolean() }).strict()),
   'photo.toggleFavorite': def<MutationResult>()(z.object({ sel: SelectionSchema }).strict()),
   'photo.setHidden': def<MutationResult>()(z.object({ sel: SelectionSchema, hidden: z.boolean() }).strict()),
   /**

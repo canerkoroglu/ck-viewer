@@ -25,9 +25,6 @@ export function reportError(context: string, e: unknown): void {
   if (journal.length > JOURNAL_SIZE) journal.splice(0, journal.length - JOURNAL_SIZE)
 }
 
-/** Most recent reported errors, oldest first. */
-export const recentErrors = (): readonly ErrorRecord[] => journal
-
 /**
  * `.catch(logged('sidebar.folders'))`: record the failure and resolve to `undefined`,
  * or to `fallback` with `.catch(logged('photo.detail', null))`.

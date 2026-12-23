@@ -4,22 +4,18 @@ import { t } from '@shared/i18n'
 import type { QuerySpec, RuleNode, Source } from '@shared/query'
 import { rpc } from '../../lib/rpc'
 import { tiles } from '../../lib/tiles'
-import { useApp, type AppState } from '../../stores/app'
+import { useApp } from '../../stores/app'
 import { PanelBoundary } from '../../components/ErrorBoundary'
 import { areaOf, withoutArea } from './mapModel'
 
 /** Shared helpers of the map feature (spec of the current view, viewer opening, modal mounting). */
 
+/** The query the grid shows (source + filters + search) minus the map's own area filter; the map mirrors it. */
 const specOf = (source: Source, filters: RuleNode | null, search: string): QuerySpec => ({
   source,
   rules: withoutArea(filters) ?? undefined,
   text: search.trim() || undefined
 })
-
-/** The query the grid shows (source + filters + search) minus the map's own area filter; the map mirrors it. */
-export function currentSpec(s: AppState = useApp.getState()): QuerySpec {
-  return specOf(s.nav.source, s.filters, s.search)
-}
 
 /**
  * The current spec for React: the same object while its content is unchanged (navigating within the map with an

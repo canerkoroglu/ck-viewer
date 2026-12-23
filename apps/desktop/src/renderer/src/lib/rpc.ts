@@ -18,10 +18,6 @@ export function native<K extends NativeOp>(op: K, args?: NativeOps[K]['args']): 
   return window.ck.native(op, args)
 }
 
-export interface RpcFailure {
-  code: string
-  message: string
-}
 export const errMessage = (e: unknown): string => (e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' ? e.message : String(e))
 
 export const isMac = window.ck.platform === 'darwin'

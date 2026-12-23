@@ -250,7 +250,7 @@ TileDTOs are ~60 bytes; a window of 300 is ~18 KB. Renderer keeps at most ~3 win
 | L3 previews | 2048 px JPEG for viewer (RAW/HEIC/huge files) | `cache/previews/` | LRU cap (default 5 GB) | as above |
 | L4 analysis | 1280 px RGB buffer | Media memory, short-lived | ≤ 64 in flight | per job |
 | Query cache | Ordered ID arrays per open query | Core memory | ≤ 8 open queries, ≤ 4 MB each | `query.invalidated` on writes affecting the predicate's fields |
-| Metadata cache | TileDTO windows | Renderer (TanStack Query) | ~3 windows | `photo.changed` events |
+| Metadata cache | TileDTO windows | Renderer (lib/tiles.ts) | ~3 windows | `photo.changed` events |
 | Model cache | ONNX sessions | AI memory | Unload after 5 min idle | model switch |
 
 Decoding policy for viewer: browser-native formats (JPEG, PNG, WebP, GIF, AVIF) at ≤ 30 MP are served original via `ck://original/<id>` and decoded by Chromium (GPU-accelerated, `createImageBitmap` for zoom tiles). Others (RAW, HEIC where Chromium can't decode, TIFF, > 30 MP) get a 2048 px preview immediately and an on-demand full-res render (tiled if > 50 MP) from Media.

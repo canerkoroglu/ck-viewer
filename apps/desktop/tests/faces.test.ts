@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import sharp from 'sharp'
 import * as ort from 'onnxruntime-node'
 import { detectFaces, type Detection, type RgbImage, type YunetOutputs } from '../src/ai/faces/yunet'
-import { alignFace, applySim, umeyama, ARCFACE_TEMPLATE } from '../src/ai/faces/align'
+import { alignFace, umeyama, ARCFACE_TEMPLATE } from '../src/ai/faces/align'
 import { EMBEDDERS, cosine, faceQuality, l2normalize, toTensor } from '../src/ai/faces/embed'
 
 const ROOT = resolve(__dirname, '..')
@@ -84,7 +84,10 @@ describe('Umeyama alignment', () => {
     const truth = { a: k * Math.cos(angle), b: k * Math.sin(angle), tx: 12.5, ty: -4 }
     const src = [10, 20, 40, 22, 25, 35, 12, 50, 38, 51]
     const dst: number[] = []
-    for (let i = 0; i < 5; i++) dst.push(...applySim(truth, src[2 * i], src[2 * i + 1]))
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = [src[2 * i], src[2 * i + 1]]
+      dst.push(truth.a * x - truth.b * y + truth.tx, truth.b * x + truth.a * y + truth.ty)
+    }
     const m = umeyama(src, dst)
     expect(m.a).toBeCloseTo(truth.a, 6)
     expect(m.b).toBeCloseTo(truth.b, 6)

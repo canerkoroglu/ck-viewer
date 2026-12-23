@@ -315,11 +315,6 @@ export const handlers: HandlerModule = {
       label: t(flag ? (flag === 'pick' ? 'core.photo.picked' : 'core.photo.rejected') : 'core.photo.unflagged', { photos: plural(n) })
     }
   },
-  async 'photo.setFavorite'({ sel, favorite }) {
-    const ids = resolveSelection(sel)
-    const n = await setColumn(ids, 'favorite', favorite ? 1 : 0, t('core.photo.favoriteUndo', { photos: plural(ids.length) }))
-    return { count: n, undoable: true, label: t(favorite ? 'core.photo.addedToFavorites' : 'core.photo.removedFromFavorites', { photos: plural(n) }) }
-  },
   async 'photo.toggleFavorite'({ sel }) {
     const ids = resolveSelection(sel)
     const anyOff =

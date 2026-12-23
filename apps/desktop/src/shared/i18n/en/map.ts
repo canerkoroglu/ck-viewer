@@ -188,7 +188,6 @@ export const map = {
     titleMany: 'Geotag {count} Photos from GPX',
     chooseTitle: 'Choose GPX Track Logs',
     filterName: 'GPX track logs',
-    reading: 'Reading track logs…',
     files: 'Track logs',
     addFiles: 'Add Files…',
     fileSummary: '{points, number} points · {start} – {end}',

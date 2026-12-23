@@ -20,11 +20,6 @@
   --color-ok: var(--ck-ok);
   --color-warn: var(--ck-warn);
   --color-err: var(--ck-err);
-  --color-lbl-red: #e5484d;
-  --color-lbl-yellow: #f5d90a;
-  --color-lbl-green: #46a758;
-  --color-lbl-blue: #0090ff;
-  --color-lbl-purple: #8e4ec6;
 }
 
 /*
@@ -77,16 +72,10 @@ html.light {
 
 /*
  * Photo chrome stays dark in the light theme: viewer, compare, slideshow, Quick Look (neutral surround for judging
- * photos). `.ck-dark` opts any other surface in.
+ * photos).
  */
 html.light
-  :is(
-    [role='dialog'][aria-label='Viewer'],
-    [role='dialog'][aria-label='Compare photos'],
-    [role='dialog'][aria-label='Quick Look'],
-    .fixed.inset-0.bg-black,
-    .ck-dark
-  ) {
+  :is([role='dialog'][aria-label='Viewer'], [role='dialog'][aria-label='Compare photos'], [role='dialog'][aria-label='Quick Look'], .fixed.inset-0.bg-black) {
   --ck-bg: #1c1c1e;
   --ck-panel: #232325;
   --ck-panel-2: #2a2a2d;

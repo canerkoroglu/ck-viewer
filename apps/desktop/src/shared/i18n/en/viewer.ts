@@ -133,10 +133,6 @@ export const viewer = {
       folder: 'Folder'
     }
   },
-  tile: {
-    label: '{name}, {taken}',
-    labelRated: '{name}, {taken}, {rating, number} stars'
-  },
   media: {
     loadingFull: 'Loading full resolution…',
     openDefault: 'Open in Default App',

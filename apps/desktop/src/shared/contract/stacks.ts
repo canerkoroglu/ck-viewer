@@ -75,7 +75,6 @@ const Ids = z.array(z.number().int()).max(100000)
 
 export const stacksMethods = {
   'stacks.summary': def<StacksSummaryDTO>()(z.object({}).strict()),
-  'stacks.get': def<StackDTO | null>()(z.object({ id: z.number().int() }).strict()),
   'stacks.forPhoto': def<StackDTO | null>()(z.object({ photoId: z.number().int() }).strict()),
   /**
    * Expand/collapse stacks inline (session state shared by every collapsed query). With `queryId`, that open query

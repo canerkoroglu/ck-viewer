@@ -31,8 +31,6 @@ export const coreLibrary = {
   library: {
     rootNotFound: 'Arşiv klasörü bulunamadı',
     rootOffline: 'Arşiv klasörü bağlı değil',
-    folderOffline: 'Arşiv klasörü çevrimdışı',
-    folderReadOnly: 'Arşiv klasörü salt okunur',
     fileMissing: 'Dosya bulunamıyor',
     fileTokenExpired: 'Dosya erişim izninin süresi doldu; dosyayı yeniden seçin',
     folderTokenExpired: 'Klasör erişim izninin süresi doldu; klasörü yeniden seçin',
@@ -56,7 +54,6 @@ export const coreLibrary = {
     picked: 'Seçildi: {photos}',
     rejected: 'Reddedildi: {photos}',
     unflagged: 'İşaret kaldırıldı: {photos}',
-    favoriteUndo: 'Favori: {photos}',
     toggleFavoriteUndo: 'Favoriyi Aç/Kapat',
     addedToFavorites: 'Favorilere eklendi: {photos}',
     removedFromFavorites: 'Favorilerden kaldırıldı: {photos}',

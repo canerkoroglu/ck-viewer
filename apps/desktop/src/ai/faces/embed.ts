@@ -65,10 +65,6 @@ export interface FaceQuality {
   quality: number
 }
 
-/** Minimum quality for prototypes / cluster seeds (faces below are stored and shown but don't seed recognition). */
-export const QUALITY_GATE = 0.3
-export const MIN_IOD_PX = 12
-
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
 
 export function faceQuality(img: RgbImage, box: { x: number; y: number; w: number; h: number }, kps: readonly number[], detScore: number): FaceQuality {

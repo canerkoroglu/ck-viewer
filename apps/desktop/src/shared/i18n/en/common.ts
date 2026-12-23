@@ -10,22 +10,16 @@ export const common = {
   rename: 'Rename',
   edit: 'Edit',
   undo: 'Undo',
-  retry: 'Retry',
   continue: 'Continue',
   back: 'Back',
   next: 'Next',
-  apply: 'Apply',
   reset: 'Reset',
   clear: 'Clear',
   show: 'Show',
-  hide: 'Hide',
   none: 'None',
-  unknown: 'Unknown',
   loading: 'Loading…',
   restartNow: 'Restart Now',
-  later: 'Later',
   /** Photo count, e.g. "1 photo" / "1,234 photos". */
   photos: '{count, plural, one {# photo} other {# photos}}',
-  items: '{count, plural, one {# item} other {# items}}',
   selected: '{count, number} selected'
 } as const

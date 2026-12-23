@@ -4,7 +4,7 @@ import { stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { NativeOp, NativeOps, OpenedItem } from '@shared/native'
 import { peer } from './supervisor'
-import { isOffline, readEgressLog, setOffline } from './net'
+import { isOffline, readEgressLog } from './net'
 import { sealSecret } from './secrets'
 import { issueToken } from './path-tokens'
 import { accentHex, buildMenu, checkNativeOp, parseNativeArgs, trashPrompt } from './native-ops'
@@ -164,7 +164,6 @@ const impl: Impl = {
     locales: LOCALES
   }),
   'app.egressLog': ({ limit }) => readEgressLog(limit),
-  'app.setOffline': ({ on }) => setOffline(on),
   'app.setLanguage': ({ language }) => {
     if (language !== 'system' && !LOCALES.includes(language)) throw new Error(`unsupported language: ${language}`)
     writeBootPrefs(app.getPath('userData'), { language })

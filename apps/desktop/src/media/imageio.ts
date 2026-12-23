@@ -117,9 +117,7 @@ interface Pending {
 
 const TIMEOUTS: Record<string, number> = {
   ping: 10_000,
-  types: 30_000,
   info: 30_000,
-  thumb: 60_000,
   render: 180_000,
   liveId: 30_000,
   faces: 60_000,
@@ -214,7 +212,7 @@ export class ImageIOHelper {
     const id = this.seq++
     const { promise, resolve, reject } = Promise.withResolvers<T>()
     const ms = TIMEOUTS[op] ?? 60_000
-    const slot = op === 'render' || op === 'thumb' || op === 'info' || op === 'liveId' || op === 'faces'
+    const slot = op === 'render' || op === 'info' || op === 'liveId' || op === 'faces'
     const p: Pending = { resolve: resolve as (v: unknown) => void, reject, onProgress: opts.onProgress }
     if (ms) {
       p.timer = setTimeout(() => {
@@ -256,15 +254,6 @@ export class ImageIOHelper {
     embedded?: boolean
   }): Promise<HelperRender> {
     return this.call('render', a)
-  }
-  thumb(a: {
-    path: string
-    out: string
-    maxPixel: number
-    format?: HelperFormat
-    quality?: number
-  }): Promise<HelperInfo & { path: string; outWidth: number; outHeight: number }> {
-    return this.call('thumb', a)
   }
   video(a: { path: string; out?: string; maxPixel?: number; atSeconds?: number; format?: HelperFormat }): Promise<HelperVideo> {
     return this.call('video', a)

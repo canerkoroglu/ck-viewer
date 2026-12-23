@@ -4,7 +4,6 @@ export const shows = {
   section: 'Gösteriler',
   showAll: 'Tümünü Göster ({count, number})',
   showFewer: 'Daha Az Göster',
-  noDate: 'Tarih yok',
   item: '{name} · {date}',
   type: {
     concert: 'Konser',

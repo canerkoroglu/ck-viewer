@@ -8,7 +8,7 @@ import { alivePeople, inTx, refreshClusters, refreshFaceCounts } from './people'
 import { announce } from './notify'
 import { decide, mapClusters } from './decisions'
 
-export { decide, mapClusters, type Decision } from './decisions'
+export { decide, mapClusters } from './decisions'
 
 /**
  * Recognition of known people and clustering of unknown faces (AI_ARCHITECTURE §3.4–3.5). Vector math runs in the AI

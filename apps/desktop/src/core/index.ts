@@ -13,7 +13,6 @@ import { startScheduler, setPowerState } from './scheduler'
 import { setting } from './settings'
 import { startFtsIndexer, drainFts } from './fts'
 import { startWatchers, stopWatchers } from './watcher'
-import { renderNow } from './tasks/media-tasks'
 import { assetHandlers } from './assets'
 import { privacyMainHandlers } from './privacy'
 import { coreModules } from './modules'
@@ -66,7 +65,6 @@ const mainPeer = new RpcPeer(
   {
     ...assetHandlers,
     ...privacyMainHandlers,
-    'core.thumbNow': ({ id }: { id: number }) => renderNow(id),
     'core.setPower': (p: { onBattery?: boolean; idleSec?: number }) => setPowerState(p),
     'core.shutdown': async () => {
       await stopWatchers()

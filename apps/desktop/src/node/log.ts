@@ -8,7 +8,7 @@ const isLevel = (s: string | undefined): s is Level => !!s && Object.hasOwn(ORDE
 const envLevel = process.env.CK_LOG_LEVEL
 
 let file: string | null = null
-let minLevel: Level = isLevel(envLevel) ? envLevel : 'info'
+const minLevel: Level = isLevel(envLevel) ? envLevel : 'info'
 let proc = 'proc'
 
 /** Tiny JSON-lines logger (no deps). One file per process, rotated at 10 MB. */
@@ -26,10 +26,6 @@ export function initLog(dir: string, name: string): void {
     // Unwritable logs dir: keep logging to stderr only (the supervisor forwards it); nowhere else to report.
     file = null
   }
-}
-
-export function setLogLevel(l: Level): void {
-  minLevel = l
 }
 
 function write(level: Level, msg: string, extra?: unknown): void {

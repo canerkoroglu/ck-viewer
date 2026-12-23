@@ -28,10 +28,6 @@ export class VectorIndex {
     return this.pos.has(id)
   }
 
-  allIds(): number[] {
-    return Array.from(this.ids.subarray(0, this.n))
-  }
-
   private grow(): void {
     const cap = this.ids.length * 2
     const ids = new Int32Array(cap)
@@ -94,18 +90,6 @@ export class VectorIndex {
     let s = 0
     for (let k = 0; k < this.dim; k++) s += r[o + k] * q[k]
     return s * this.scales[i]
-  }
-
-  /** Cosine between two indexed rows (both normalised), or null when either is missing. */
-  pairScore(a: number, b: number): number | null {
-    const ia = this.pos.get(a)
-    const ib = this.pos.get(b)
-    if (ia === undefined || ib === undefined) return null
-    const oa = ia * this.dim
-    const ob = ib * this.dim
-    let s = 0
-    for (let k = 0; k < this.dim; k++) s += this.rows[oa + k] * this.rows[ob + k]
-    return s * this.scales[ia] * this.scales[ib]
   }
 
   /** Every row with score ≥ minScore, best first, at most `limit`. */

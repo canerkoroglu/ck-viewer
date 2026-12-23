@@ -29,7 +29,7 @@ CI gate: any new dependency whose license is not on the allowlist fails the buil
 | Electron (Chromium, Node.js, V8) | 45.x | MIT (Electron) + Chromium's bundled licenses (BSD and many others) | Runtime | Ship Electron's `LICENSES.chromium.html`. Chromium ffmpeg built with proprietary codecs (H.264/AAC) → patent note §5. |
 | React, react-dom | 19.3 | MIT | JS bundle | Notice |
 | Zustand | 5.1 | MIT | JS | Notice |
-| @tanstack/react-virtual, @tanstack/react-query | 3.14 / 5.107 | MIT | JS | Notice |
+| @tanstack/react-virtual | 3.14 | MIT | JS | Notice |
 | Tailwind CSS (build-time) | 4.3 | MIT | Generated CSS | Notice (generated CSS includes preflight from modern-normalize, MIT) |
 | shadcn/ui (vendored components), Base UI | CLI 4.23 / current | MIT | Source in repo | Notice |
 | lucide-react | current | ISC | JS | Notice |

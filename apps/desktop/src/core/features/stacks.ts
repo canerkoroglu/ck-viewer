@@ -11,7 +11,6 @@ import {
   removeFromStack,
   repairStacks,
   setCover,
-  stackDto,
   stackForPhoto,
   stacksChanged,
   summaryCounts,
@@ -26,7 +25,6 @@ const summary = (): StacksSummaryDTO => ({ ...summaryCounts(), ...passState() })
 
 export const handlers: HandlerModule = {
   'stacks.summary': () => summary(),
-  'stacks.get': ({ id }) => stackDto(id),
   'stacks.forPhoto': ({ photoId }) => stackForPhoto(photoId),
   'stacks.setExpanded'({ queryId, stackIds, all, expanded }) {
     if (queryId && !isCollapsed(queryId)) return { total: null, collapsed: false, expanded: [...expandedStacks] }

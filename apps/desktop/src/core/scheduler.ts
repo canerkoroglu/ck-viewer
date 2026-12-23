@@ -530,7 +530,3 @@ export function retryFailed(task?: string, photoId?: number): number {
   kick()
   return r.changes
 }
-
-export function isPaused(): boolean {
-  return paused
-}

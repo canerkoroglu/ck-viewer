@@ -3,7 +3,6 @@ export const shows = {
   section: 'Shows',
   showAll: 'Show All ({count, number})',
   showFewer: 'Show Fewer',
-  noDate: 'No date',
   item: '{name} · {date}',
   type: {
     concert: 'Concert',

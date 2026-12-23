@@ -21,8 +21,6 @@ export interface RawJpegPair {
 
 const STILL: Record<string, true> = { jpg: true, jpeg: true, jpe: true, heic: true, heif: true, hif: true }
 
-export const isPairStill = (ext: string): boolean => STILL[ext.toLowerCase()] === true
-
 export function pairRawJpeg(files: Iterable<PairFile>): RawJpegPair[] {
   const groups = new Map<string, { raws: number[]; stills: number[] }>()
   for (const f of files) {

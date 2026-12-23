@@ -123,7 +123,6 @@ export interface NativeOps {
   'drag.start': { args: { ids: number[]; resized?: boolean }; result: void }
   'app.info': { args: Record<string, never>; result: AppInfo }
   'app.egressLog': { args: { limit?: number }; result: unknown[] }
-  'app.setOffline': { args: { on: boolean }; result: void }
   /** Settings › General › Language: stored for the next launch. */
   'app.setLanguage': { args: { language: string }; result: void }
   'app.relaunch': { args: Record<string, never>; result: void }

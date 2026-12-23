@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACCENT_PRESETS, accentTones, contrast } from '../src/renderer/src/features/settings/appearance'
+import { ACCENT_PRESETS, accentTones } from '../src/renderer/src/features/settings/appearance'
 
 /** Soft accent tones: readable in both themes for every swatch and for any macOS accent. */
 
@@ -7,6 +7,20 @@ import { ACCENT_PRESETS, accentTones, contrast } from '../src/renderer/src/featu
 const DARK = ['#1c1c1e', '#232325', '#2a2a2d', '#313135']
 const LIGHT = ['#f5f5f7', '#ebebee', '#e2e2e6', '#ffffff']
 const SAMPLES = [...ACCENT_PRESETS.map((p) => p.id), '#007aff', '#e5484d', '#00ff00', '#000000', '#ffffff', '#123456']
+
+/** WCAG contrast ratio of two `#rrggbb` colours. */
+function contrast(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const n = Number.parseInt(hex.slice(1), 16)
+    const [r, g, bl] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+      const c = v / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+  }
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p)
+  return (x + 0.05) / (y + 0.05)
+}
 
 describe('accent tones', () => {
   it.each(SAMPLES)('%s: accent text and text on fills meet WCAG AA in both themes', (hex) => {

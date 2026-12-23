@@ -170,11 +170,6 @@ export class Geocoder {
     }
   }
 
-  /** The dataset has districts and landmarks (schema 2). */
-  get hasLandmarks(): boolean {
-    return this.lmBox !== null
-  }
-
   static open(file: string): Geocoder | null {
     if (!existsSync(file)) return null
     return new Geocoder(file)

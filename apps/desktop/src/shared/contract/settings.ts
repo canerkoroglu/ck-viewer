@@ -67,8 +67,6 @@ export const SETTINGS_SCHEMA = {
   /** Hardware acceleration for AI models (CoreML / DirectML); off = CPU only. Applies to models loaded after a restart. */
   'perf.gpu': z.boolean().default(true),
   'viewer.autoAdvance': z.boolean().default(false),
-  'grid.thumbSize': z.number().int().min(64).max(480).default(180),
-  'grid.square': z.boolean().default(true),
   'map.style': z.enum(['vector', 'raster', 'satellite']).default('vector'),
   'map.terrain': z.boolean().default(true),
   'map.buildings3d': z.boolean().default(true),

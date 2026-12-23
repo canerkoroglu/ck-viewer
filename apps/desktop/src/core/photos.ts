@@ -125,7 +125,3 @@ export async function getAnalysis(photoId: number): Promise<RgbImage> {
   putAnalysis(photoId, img)
   return img
 }
-
-export function hasAnalysis(photoId: number): boolean {
-  return analysisCache.has(photoId)
-}

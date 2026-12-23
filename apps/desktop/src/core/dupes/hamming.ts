@@ -13,12 +13,6 @@ export function popcount32(x: number): number {
 
 export const hamming = (aHi: number, aLo: number, bHi: number, bLo: number): number => popcount32((aHi ^ bHi) >>> 0) + popcount32((aLo ^ bLo) >>> 0)
 
-/** Splits a signed/unsigned 64-bit value into [hi, lo] uint32 halves. */
-export function splitHash(v: bigint): [number, number] {
-  const u = BigInt.asUintN(64, v)
-  return [Number(u >> 32n), Number(u & 0xffffffffn)]
-}
-
 /** Masks of 16 bits with popcount ≤ r (r = 0 → [0]). */
 function masks(r: number): number[] {
   const out: number[] = []

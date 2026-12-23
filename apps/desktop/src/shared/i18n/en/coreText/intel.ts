@@ -160,7 +160,6 @@ export const coreIntel = {
       notCatalog: 'Not a catalog file',
       runNotFound: 'Import run not found',
       busy: 'Another import is running',
-      running: 'An import is running',
       previewExpired: 'This preview has expired; choose the catalog again',
       cancelled: 'Cancelled; the changes applied so far can be undone',
       nothingToUndo: 'This import has nothing left to undo'

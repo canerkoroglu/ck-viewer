@@ -283,26 +283,6 @@ func opRender(_ a: Args) throws -> Result {
 }
 
 /// Fast thumbnail via ImageIO (embedded preview when present and large enough, otherwise a full decode).
-func opThumb(_ a: Args) throws -> Result {
-  let url = try fileURL(try a.str("path"))
-  let out = try a.str("out")
-  let fmt = OutFormat(rawValue: a.optStr("format") ?? "jpeg") ?? .jpeg
-  let edge = max(16, min(a.optInt("maxPixel") ?? 512, 4096))
-  let src = try openSource(url)
-  let info = sourceInfo(src, url)
-  guard let cg0 = thumbnail(src, info.index, maxEdge: edge, always: a.optBool("always") ?? true) else {
-    throw HelperError("unsupported", "no thumbnail")
-  }
-  let cg = try renderCG(CIImage(cgImage: cg0), flatten: fmt != .png && info.hasAlpha, sixteen: false)
-  let bytes = try writeOut(cg, fmt, out, quality: a.optDouble("quality") ?? 0.85)
-  var r = infoDict(info)
-  r["path"] = out
-  r["bytes"] = bytes
-  r["outWidth"] = cg.width
-  r["outHeight"] = cg.height
-  return r
-}
-
 /// Apple ContentIdentifier pairing a Live Photo still with its motion part (MakerApple tag 17 / QuickTime metadata).
 func opLiveId(_ a: Args) throws -> Result {
   guard let paths = a["paths"] as? [String] else { throw HelperError("invalid", "paths required") }
@@ -322,16 +302,4 @@ func opLiveId(_ a: Args) throws -> Result {
     }
   }
   return ["ids": ids]
-}
-
-/// Every type ImageIO / AVFoundation can read, with filename extensions (used to verify shared/formats.ts).
-func opTypes() throws -> Result {
-  func exts(_ ids: [String]) -> [[String: Any]] {
-    ids.map { id in
-      ["uti": id, "exts": UTType(id)?.tags[.filenameExtension] ?? [], "raw": UTType(id)?.conforms(to: .rawImage) ?? false]
-    }
-  }
-  let images = (CGImageSourceCopyTypeIdentifiers() as? [String]) ?? []
-  let videos = videoTypeIdentifiers()
-  return ["images": exts(images), "videos": exts(videos), "rawCameras": CIRAWFilter.supportedCameraModels.count]
 }

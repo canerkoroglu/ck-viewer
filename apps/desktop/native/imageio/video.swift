@@ -6,7 +6,6 @@ import CoreMedia
 import Foundation
 import UniformTypeIdentifiers
 
-func videoTypeIdentifiers() -> [String] { AVURLAsset.audiovisualTypes().map { $0.rawValue } }
 
 func fourCC(_ v: FourCharCode) -> String {
   let bytes = [UInt8((v >> 24) & 0xFF), UInt8((v >> 16) & 0xFF), UInt8((v >> 8) & 0xFF), UInt8(v & 0xFF)]

@@ -4,11 +4,16 @@ import { join } from 'node:path'
 import { ExifTool } from 'exiftool-vendored'
 import sharp from 'sharp'
 import { afterAll, describe, expect, it } from 'vitest'
-import { splitHash } from '../src/core/dupes/hamming'
 import { BURST_MAX_HAMMING, cameraKey, segmentBursts, type BurstFrame } from '../src/core/stacks/bursts'
 import { pairRawJpeg } from '../src/core/stacks/pairing'
 import { dHashOf } from '../src/media/decode'
 import { APP_DIR, makeLibrary, manifest } from './e2e/harness'
+
+/** 64-bit hash → [hi, lo] uint32 halves (the detector reads them from SQL). */
+function splitHash(v: bigint): [number, number] {
+  const u = BigInt.asUintN(64, v)
+  return [Number(u >> 32n), Number(u & 0xffffffffn)]
+}
 
 /**
  * The e2e library builder (no Electron): the copy is identical to the fixtures and its generated `stacks/` folder

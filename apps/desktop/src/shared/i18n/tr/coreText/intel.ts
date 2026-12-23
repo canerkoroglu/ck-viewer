@@ -151,7 +151,6 @@ export const coreIntel = {
       notCatalog: 'Katalog dosyası değil',
       runNotFound: 'İçe aktarma işlemi bulunamadı',
       busy: 'Başka bir içe aktarma sürüyor',
-      running: 'Bir içe aktarma sürüyor',
       previewExpired: 'Bu önizlemenin süresi doldu; kataloğu yeniden seçin',
       cancelled: 'İptal edildi; şimdiye kadar uygulanan değişiklikler geri alınabilir',
       nothingToUndo: 'Bu içe aktarmada geri alınacak bir şey kalmadı'

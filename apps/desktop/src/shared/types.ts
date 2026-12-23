@@ -3,7 +3,6 @@
 export type MediaType = 'image' | 'raw' | 'video'
 export type ColorLabel = 'red' | 'yellow' | 'green' | 'blue' | 'purple'
 export type Flag = 'pick' | 'reject'
-export type WritePolicy = 'catalog' | 'sidecar' | 'embedded'
 
 /** One grid tile. Kept small: a window of 300 tiles is ~20 KB. */
 export interface TileDTO {

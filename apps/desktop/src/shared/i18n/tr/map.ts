@@ -190,7 +190,6 @@ export const map = {
     titleMany: '{count} Fotoğrafı GPX’ten Konum Etiketle',
     chooseTitle: 'GPX İz Kayıtlarını Seç',
     filterName: 'GPX iz kayıtları',
-    reading: 'İz kayıtları okunuyor…',
     files: 'İz kayıtları',
     addFiles: 'Dosya Ekle…',
     fileSummary: '{points, number} nokta · {start} – {end}',

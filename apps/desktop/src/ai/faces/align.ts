@@ -53,10 +53,6 @@ export function umeyama(src: readonly number[], dst: readonly number[]): Similar
   return { a, b, tx: mdx - (a * msx - b * msy), ty: mdy - (b * msx + a * msy) }
 }
 
-export function applySim(m: Similarity, x: number, y: number): [number, number] {
-  return [m.a * x - m.b * y + m.tx, m.b * x + m.a * y + m.ty]
-}
-
 /** Warp the source so that the transform maps it into a size×size RGB crop (bilinear; outside = 0, like warpAffine). */
 export function warp(img: RgbImage, m: Similarity, size = 112): Uint8Array {
   const out = new Uint8Array(size * size * 3)

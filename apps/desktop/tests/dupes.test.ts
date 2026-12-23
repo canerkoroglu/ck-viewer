@@ -3,13 +3,19 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { analysisImage, dHashOf, dominantOf } from '../src/media/decode'
-import { HashIndex, UnionFind, hamming, popcount32, splitHash } from '../src/core/dupes/hamming'
+import { HashIndex, UnionFind, hamming, popcount32 } from '../src/core/dupes/hamming'
 import { detect, pickKeeper, weakHash, type DupRow, type KeeperFacts } from '../src/core/dupes/detect'
 import { rankVisual } from '../src/core/search/similar'
 
 // Assertions compare booleans / joined strings only: failing diffs must not dump numeric arrays.
 
 const LIB = '.cache/fixtures/library'
+
+/** 64-bit hash → [hi, lo] uint32 halves (the detector reads them from SQL). */
+function splitHash(v: bigint): [number, number] {
+  const u = BigInt.asUintN(64, v)
+  return [Number(u >> 32n), Number(u & 0xffffffffn)]
+}
 
 function rng(seed: number): () => number {
   let s = seed >>> 0
@@ -32,9 +38,7 @@ describe('hamming', () => {
       if (popcount32(v) !== ref) ok = false
     }
     expect(ok, 'popcount32 matches bit counting').toBe(true)
-    const [hi, lo] = splitHash(-1n)
-    expect(hi === 0xffffffff && lo === 0xffffffff, 'split of -1').toBe(true)
-    expect(hamming(hi, lo, 0, 0) === 64, 'distance all bits').toBe(true)
+    expect(hamming(0xffffffff, 0xffffffff, 0, 0) === 64, 'distance all bits').toBe(true)
   })
 
   test('band multi-index equals brute force on random hashes', () => {
