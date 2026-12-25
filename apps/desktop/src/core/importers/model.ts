@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { posix } from 'node:path'
 import type { ColorLabel } from '@shared/types'
 import type { ImportKind } from '@shared/contract/importers'
 
@@ -89,9 +89,12 @@ export function pathKey(p: string): string {
   return s.toLowerCase()
 }
 
-/** Join path pieces from a source catalog (which may contain trailing/leading slashes). */
+/**
+ * Join path pieces from a source catalog (which may contain trailing/leading slashes). Always with `/`: Lightroom and
+ * digiKam store `/` on Windows too, and the catalog may come from another system.
+ */
 export function joinSource(...parts: (string | null | undefined)[]): string {
-  const p = join(...parts.filter((s): s is string => !!s))
+  const p = posix.join(...parts.filter((s): s is string => !!s))
   return p.length > 1 && p.endsWith('/') ? p.slice(0, -1) : p
 }
 

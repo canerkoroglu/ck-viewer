@@ -1,6 +1,6 @@
 import { app, BrowserWindow, powerMonitor, session, shell, systemPreferences, nativeTheme } from 'electron'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { registerScheme, handleScheme, handleAppScheme } from './protocol'
 import { APP_ORIGIN, appUrlMatcher, rendererRequestAllowed } from './scheme'
 import { startProcesses, stopProcesses, connectRenderer, peer, tryPeer } from './supervisor'
@@ -10,7 +10,7 @@ import { buildAppMenu } from './menu'
 import { initNet, setOffline, gatewayFetch, isOffline, mapMainHandlers } from './net'
 import { offlineFromCoreEvent } from './gateway'
 import { initSecrets, getVectorKey } from './secrets'
-import { download } from './download'
+import { download, type DownloadRequest } from './download'
 import { llmMainHandlers } from './llm'
 import { initLog, log } from '../node/log'
 import { offlineAtLaunch, writeBootPrefs } from './boot-prefs'
@@ -190,8 +190,8 @@ app.whenReady().then(async () => {
         const json: unknown = await r.json()
         return json
       },
-      'main.download': async ({ url, dest, purpose, sha256 }: { url: string; dest: string; purpose: string; sha256?: string }) => {
-        return download(url, dest, purpose, sha256, (done, total) => tryPeer('core')?.emit('download.progress', { url, done, total }))
+      'main.download': async ({ url, ...req }: DownloadRequest) => {
+        return download({ url, ...req }, (done, total) => tryPeer('core')?.emit('download.progress', { url, done, total }))
       }
     },
     onCoreEvent: (event, payload) => {
@@ -242,7 +242,7 @@ app.whenReady().then(async () => {
 
 app.on('second-instance', (_e, argv) => {
   // Packaged builds only: in development argv also carries the project path.
-  if (app.isPackaged) queueOpened(argv.slice(1).filter((a) => a.startsWith('/') && existsSync(a)))
+  if (app.isPackaged) queueOpened(argv.slice(1).filter((a) => isAbsolute(a) && existsSync(a)))
   notifyOpened()
 })
 

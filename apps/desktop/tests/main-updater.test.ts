@@ -290,7 +290,8 @@ describe('helper script', () => {
     expect(script).toContain("/bin/mkdir -p '/Users/me/.Trash'\n")
     expect(script).toContain('\'/usr/bin/open\' "$app"')
     expect(script).not.toMatch(/xattr|quarantine/) // notarized builds keep their quarantine flag
-    expect(spawnSync('/bin/sh', ['-n'], { input: script }).status).toBe(0)
+    // The helper runs on macOS only; Windows has no /bin/sh to check it with.
+    if (posix) expect(spawnSync('/bin/sh', ['-n'], { input: script }).status).toBe(0)
   })
 
   const posix = process.platform !== 'win32'

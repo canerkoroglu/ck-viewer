@@ -26,7 +26,9 @@ export const dialogs = {
   },
   offline: 'Çevrimdışı mod açık',
   download: {
-    checksumMismatch: 'Sağlama toplamı uyuşmuyor: {url}'
+    wrongFile: '{url} adresindeki dosya beklenen dosya değil (SHA-256 denetimi başarısız)',
+    noAnswer: '{host} yanıt vermedi',
+    unreachable: '{host} adresine ulaşılamıyor ({code})'
   },
   consent: {
     sendTextCloud: 'Metin {provider} sağlayıcısına gönderilsin mi?',

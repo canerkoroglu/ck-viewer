@@ -197,7 +197,7 @@ Linux mitigation (spike in E1.6): (a) test sharp under Electron utilityProcess o
 | Platform | Decoder | Fallback |
 |---|---|---|
 | macOS | Small N-API addon using ImageIO `CGImageSourceCreateThumbnailAtIndex` (fast, embedded-thumbnail-aware, also handles RAW/JXL) in the Media process. MVP stop-gap: `sips` CLI. | — |
-| Windows | Small N-API addon using WIC (requires the two Store extensions) | Detect missing codecs → show tile badge + one-time guide linking to the Store pages |
+| Windows | WIC (requires the two Store extensions). Built as a helper process, `ck-wic.exe`, instead of an N-API addon: a codec crash can't take the Media process down, and it compiles with Windows' own C# compiler | Detect missing codecs → show tile badge + one-time guide linking to the Store pages |
 | Linux | Dynamically use system **libheif** if installed (distro supplies the HEVC plugin and bears its licensing), via `heif-thumbnailer`/`heif-dec` CLI from `libheif-examples` or dlopen | Guide user to install distro package |
 | Opt-in (counsel decision) | libheif-js wasm bundled as a separate replaceable `.wasm` (LGPL hygiene), shipped only where counsel approves HEVC exposure | — |
 

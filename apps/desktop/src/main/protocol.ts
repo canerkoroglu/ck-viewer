@@ -48,16 +48,21 @@ interface ThumbRow {
 }
 
 /** Read-only view of thumbs.sqlite (Core is the writer); opened once the file exists. */
-let thumbsStmt: Database.Statement<[number], ThumbRow> | null = null
-function thumbRows(cacheDir: string, id: number): ThumbRow[] {
-  if (!thumbsStmt) {
+let thumbs: { exact: Database.Statement<[number, number], ThumbRow>; all: Database.Statement<[number], ThumbRow> } | null = null
+function storedThumb(cacheDir: string, id: number, tier: number): ThumbRow | undefined {
+  if (!thumbs) {
     const file = join(cacheDir, 'thumbs.sqlite')
-    if (!existsSync(file)) return []
+    if (!existsSync(file)) return undefined
     const db = new Database(file, { readonly: true, fileMustExist: true })
     db.pragma('busy_timeout = 2000')
-    thumbsStmt = db.prepare<[number], ThumbRow>('SELECT data, mime, tier FROM thumbnails WHERE photo_id = ?')
+    db.pragma('mmap_size = 268435456')
+    thumbs = {
+      exact: db.prepare<[number, number], ThumbRow>('SELECT data, mime, tier FROM thumbnails WHERE photo_id = ? AND tier = ?'),
+      all: db.prepare<[number], ThumbRow>('SELECT data, mime, tier FROM thumbnails WHERE photo_id = ?')
+    }
   }
-  return thumbsStmt.all(id)
+  // Nearly always there; the other sizes of a photo (up to ten times the bytes) are only read when it is not.
+  return thumbs.exact.get(id, tier) ?? pickThumb(thumbs.all.all(id), tier)
 }
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -80,7 +85,7 @@ function flushServed(): void {
 }
 
 async function serveThumb(cacheDir: string, id: number, tier: number): Promise<Response> {
-  const best = pickThumb(thumbRows(cacheDir, id), tier)
+  const best = storedThumb(cacheDir, id, tier)
   if (best) {
     served.push(id, best.tier)
     if (served.length >= 8192) flushServed()

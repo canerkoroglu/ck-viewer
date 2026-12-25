@@ -1,5 +1,5 @@
 import type { Database } from 'better-sqlite3'
-import { lstat, readdir } from 'node:fs/promises'
+import { lstat, readdir, readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { z } from 'zod'
 import { EVENT_TYPES, normDetails } from '@shared/event-details'
@@ -212,7 +212,8 @@ export function trashDirsFor(originalPath: string, home: string, uid: number): s
   return m ? [join('/Volumes', m[1], '.Trashes', String(uid)), homeTrash] : [homeTrash]
 }
 
-export type TrashLookup = { path: string } | { error: 'access'; dir: string } | null
+/** `info`: the Recycle Bin's record of the item, to be removed once the file is back. */
+export type TrashLookup = { path: string; info?: string } | { error: 'access'; dir: string } | null
 
 /**
  * Find the trashed item by name + size. Several matches: exact name first, then the one moved into the Trash closest
@@ -244,6 +245,45 @@ export async function findInTrash(dirs: string[], name: string, size: number, tr
     if (best) return { path: best.path }
   }
   return denied ? { error: 'access', dir: denied } : null
+}
+
+/** A Recycle Bin record (`$I…`): size and original path of the item kept next to it as `$R…`; null when it is not one. */
+export function parseRecycleInfo(b: Buffer): { size: number; path: string } | null {
+  if (b.length < 28) return null
+  const version = b.readBigInt64LE(0)
+  // Version 1 (before Windows 10) has a fixed 260-character field, version 2 a length and the path.
+  if (version !== 1n && version !== 2n) return null
+  const raw = version === 1n ? b.subarray(24, 24 + 520) : b.subarray(28, 28 + b.readUInt32LE(24) * 2)
+  const path = raw
+    .toString('utf16le')
+    .split('\0')[0]
+    .replace(/^\\\\\?\\/, '')
+  return path ? { size: Number(b.readBigInt64LE(8)), path } : null
+}
+
+/**
+ * Find an item in a Windows Recycle Bin (`<drive>:\$Recycle.Bin`, one subfolder per user). Items are renamed there, so
+ * they are matched by the recorded original path and size; of several, the one deleted closest to `trashedAt` wins.
+ */
+export async function findInRecycleBin(bin: string, originalPath: string, size: number, trashedAt: number): Promise<TrashLookup> {
+  const wanted = nameKey(originalPath)
+  let best: { path: string; info: string; dt: number } | null = null
+  // No bin on this drive, or another user's subfolder: nothing of ours to find there.
+  for (const user of await readdir(bin).catch(() => [])) {
+    for (const n of await readdir(join(bin, user)).catch(() => [])) {
+      if (!/^\$I/i.test(n)) continue
+      const info = join(bin, user, n)
+      const rec = parseRecycleInfo(await readFile(info).catch(() => Buffer.alloc(0)))
+      if (!rec || rec.size !== size || nameKey(rec.path) !== wanted) continue
+      const path = join(bin, user, `$R${n.slice(2)}`)
+      const s = await lstat(path).catch(() => null)
+      const at = await lstat(info).catch(() => null)
+      if (!s?.isFile() || s.size !== size || !at) continue
+      const dt = Math.abs(at.mtimeMs - trashedAt)
+      if (!best || dt < best.dt) best = { path, info, dt }
+    }
+  }
+  return best && { path: best.path, info: best.info }
 }
 
 /** Free name next to `taken` for "Keep Both": "name 2.ext", "name 3.ext", … */

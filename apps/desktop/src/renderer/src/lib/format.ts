@@ -3,6 +3,13 @@ import { getLocale, t } from '@shared/i18n'
 
 const num = (n: number, digits: number) => n.toLocaleString(getLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })
 
+/** Last part of a file or folder path; a Windows path (`C:\…`, `\\server\…`) is also split at `\`. */
+export const baseName = (path: string): string =>
+  path
+    .split(/^([a-z]:|\\\\)/i.test(path) ? /[\\/]/ : '/')
+    .filter(Boolean)
+    .pop() ?? path
+
 export const fmtCount = (n: number) => n.toLocaleString(getLocale())
 
 export function fmtBytes(n: number | null | undefined): string {
@@ -13,16 +20,25 @@ export function fmtBytes(n: number | null | undefined): string {
   return t('format.bytes.b', { n: String(n) })
 }
 
+/** Every tile and list row shows a date, and creating a formatter takes about 60 times as long as using one. */
+const takenFormats = new Map<string, Intl.DateTimeFormat>()
+
 /** taken_local is wall-clock time stored as if UTC. */
 export function fmtTaken(ms: number | null | undefined, withTime = true): string {
   if (!ms) return '—'
-  return new Date(ms).toLocaleString(getLocale(), {
-    timeZone: 'UTC',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {})
-  })
+  const key = `${getLocale()} ${withTime}`
+  let f = takenFormats.get(key)
+  if (!f) {
+    f = new Intl.DateTimeFormat(getLocale(), {
+      timeZone: 'UTC',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {})
+    })
+    takenFormats.set(key, f)
+  }
+  return f.format(ms)
 }
 
 /** Time-zone offset in minutes east of UTC → `UTC+05:30` / `UTC−03:00` / `UTC`. */

@@ -5,7 +5,7 @@ import { t, type MessageKey } from '@shared/i18n'
 import type { BackupDTO, BackupLocationDTO, FileOpsBatchDTO, RestoreStatusDTO } from '@shared/contract/fileops'
 import { native, onEvent, rpc } from '../../lib/rpc'
 import { logged, toastError } from '../../lib/report'
-import { fmtBytes } from '../../lib/format'
+import { baseName, fmtBytes } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { Button, IconButton, Input, cx } from '../../components/ui'
 import { Field, Select, fmtDate } from './form'
@@ -94,7 +94,7 @@ export function BackupsSettings() {
     })
     if (!f) return
     const ok = await native('dialog.confirm', {
-      message: t('fileops.backups.restoreFromFileMessage', { file: f.path.split('/').pop() }),
+      message: t('fileops.backups.restoreFromFileMessage', { file: baseName(f.path) }),
       detail: t('fileops.backups.restoreFromFileDetail'),
       buttons: [t('fileops.backups.restoreOnNextStart'), t('common.cancel')],
       destructive: true
@@ -103,7 +103,7 @@ export function BackupsSettings() {
     try {
       setStatus(await rpc('fileops.restoreFromFile', { token: f.token }))
       refresh()
-      await restartNotice(f.path.split('/').pop() ?? f.path)
+      await restartNotice(baseName(f.path))
     } catch (e) {
       toastError(e, 'fileops.restoreFromFile')
     }

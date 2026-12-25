@@ -2,8 +2,8 @@ import { deflateSync } from 'node:zlib'
 import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { THUMB_TIERS } from '../db'
-import { registerTask } from '../scheduler'
-import { decodeInput, locateMany, putAnalysis } from '../photos'
+import { registerTask, settled } from '../scheduler'
+import { decodeInput, dropAnalysis, locateMany, putAnalysis, wantsAnalysis } from '../photos'
 import type { MetadataRecord } from '../../media/metadata'
 import type { RenderResult } from '../../media'
 import { log } from '../../node/log'
@@ -272,13 +272,14 @@ async function renderBatch(ids: number[]): Promise<Map<number, string | null>> {
         return
       }
       try {
-        const wantAnalysis = !!wantAnalysisQ.get(l.photoId, ...ANALYSIS_TASKS)
+        const wantAnalysis = wantsAnalysis() && !!wantAnalysisQ.get(l.photoId, ...ANALYSIS_TASKS)
         const r = await core.media.call<RenderResult>('render', {
           input: decodeInput(l),
           tiers: [THUMB_TIERS.SMALL, THUMB_TIERS.MEDIUM],
           wantAnalysis
         })
         if (r.analysis) putAnalysis(l.photoId, r.analysis)
+        else dropAnalysis(l.photoId)
         storeRender(l.photoId, r)
       } catch (err) {
         // Reported as this photo's task error (the scheduler records it in processing_state).
@@ -428,6 +429,7 @@ export function renderNow(photoId: number): Promise<void> {
     const r = await core.media.call<RenderResult>('render', { input: decodeInput(l), tiers: [THUMB_TIERS.SMALL, THUMB_TIERS.MEDIUM] })
     storeRender(photoId, r)
     core.sql.q(`UPDATE processing_state SET status = 'done', updated_at = ? WHERE task = 'thumb' AND photo_id = ?`).run(Date.now(), photoId)
+    settled('thumb', [photoId])
     notifyChanged([photoId])
   })().finally(() => urgent.delete(photoId))
   urgent.set(photoId, p)

@@ -58,7 +58,7 @@ pnpm --filter @ck/desktop fetch:basemap    # bundled offline world map from Natu
 pnpm dev                                    # Electron + Vite dev mode
 ```
 
-Larger models (AuraFace ≈ 260 MB, SigLIP 2 ≈ 410 MB) are downloaded on demand from Settings → AI Models.
+Larger models (AuraFace ≈ 260 MB, SigLIP 2 ≈ 410 MB) are downloaded on demand from Settings → AI Models. If a model the app needs is missing at launch, the app asks before downloading it. If the source cannot be reached, another address or a manual install can be used ([AI_FLOW](docs/AI_FLOW.md#when-a-source-cannot-be-reached)).
 
 ## Build the macOS app
 
@@ -94,7 +94,7 @@ pnpm dist:win        # → apps/desktop/dist/CK Viewer <version>.appx (unsigned 
 pnpm --filter @ck/desktop check      # typecheck + oxlint + prettier --check + vitest (CI runs the same)
 pnpm --filter @ck/desktop fixtures   # public-domain test library (NASA crew portraits) + media fixtures
 pnpm --filter @ck/desktop test:e2e   # Playwright _electron against the built app (out/), isolated profile
-pnpm --filter @ck/desktop bench      # synthetic 100k-photo catalog: query timings + index-use assertions
+pnpm --filter @ck/desktop bench      # synthetic 100k-photo catalog: queries + index use, job scheduler, AI math
 ```
 
 ## Architecture
@@ -114,5 +114,11 @@ flowchart LR
 - `apps/desktop/src/ai`: ONNX Runtime (CoreML → CPU), face pipeline, SigLIP 2, `vectors.sqlite`.
 - `apps/desktop/src/shared`: RPC, zod contract, rule AST, search syntax, DTOs.
 - `apps/desktop/src/renderer`: React 19 + Tailwind 4 + Zustand + TanStack Virtual; features register sidebar sections, views, inspector panels, and settings.
+
+More detail, describing the code as it is:
+
+- [Application structure](docs/APPLICATION_STRUCTURE.md): processes, data, job scheduler, renderer
+- [AI flow](docs/AI_FLOW.md): faces, semantic search, captions, language models, and which model runs where
+- [Performance](docs/PERFORMANCE.md): measurements, what was optimized, how to keep it fast
 
 Planning and design documents live in [`docs/`](docs).

@@ -228,7 +228,9 @@ export function normalizeUserPath(input: string, home: string): string | null {
       return null // malformed %-escape in a pasted file:// URL: not a usable path
     }
   }
-  if (p === '~' || p.startsWith('~/')) p = home.replace(/\/+$/, '') + p.slice(1)
+  if (/^~([\\/]|$)/.test(p)) p = home.replace(/[\\/]+$/, '') + p.slice(1)
+  const win = /^\/?([a-z]:)(?=[\\/]|$)|^\\\\(?=[^\\/])/i.exec(p)
+  if (win) return windowsPath(p.slice(win[0].length), win[1])
   if (!p.startsWith('/')) return null
   const parts: string[] = []
   for (const seg of p.split('/')) {
@@ -239,5 +241,16 @@ export function normalizeUserPath(input: string, home: string): string | null {
   return '/' + parts.join('/')
 }
 
+/** `rest` below a drive (`C:`) or, without one, a network share (`\\server\share`), with `.` and `..` resolved. */
+function windowsPath(rest: string, drive: string | undefined): string {
+  const parts: string[] = []
+  for (const seg of rest.split(/[\\/]/)) {
+    if (!seg || seg === '.') continue
+    if (seg === '..') parts.pop()
+    else parts.push(seg)
+  }
+  return `${drive ? drive.toUpperCase() : '\\'}\\${parts.join('\\')}`
+}
+
 /** True when the go-to text looks like a filesystem path rather than a search. */
-export const looksLikePath = (text: string): boolean => /^\s*(["']?)(\/|~\/|~$|file:\/\/)/.test(text)
+export const looksLikePath = (text: string): boolean => /^\s*(["']?)(\/|~[\\/]|~$|file:\/\/|[a-z]:[\\/]|\\\\[^\\/])/i.test(text)

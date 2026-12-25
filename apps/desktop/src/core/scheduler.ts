@@ -1,6 +1,7 @@
 import { RpcError } from '@shared/rpc'
 import { t } from '@shared/i18n'
 import type { JobDTO } from '@shared/types'
+import { WIC_EXTS } from '@shared/formats'
 import { core } from './ctx'
 import { setting } from './settings'
 import { log } from '../node/log'
@@ -11,6 +12,10 @@ import { chunks, qs } from './util'
  * resumability comes from that table, not from checkpoints. Feature modules register TaskDefs.
  * Library-wide passes that are not per-photo tasks (exports, imports, duplicate/event/stack passes) register a
  * job handle with `startJob` so the job center can show, pause and cancel them too.
+ *
+ * The table stays the source of truth, but it is not searched for every batch: with a large import queued, finding out
+ * that nothing is ready yet (all rows still wait for their thumbnail) or counting the rows reads the whole queue. Each
+ * task therefore keeps the photos it knows to be ready (`Ready`), and the counts are carried along between recounts.
  */
 
 export type Resource = 'io' | 'exif' | 'cpu' | 'ai'
@@ -31,6 +36,8 @@ export interface TaskDef {
   scopeSql?: string
   /** Tasks whose row must be 'done' (or absent) before this task picks a photo. */
   after?: string[]
+  /** Photos that are cheapest to do right now, best first: taken before the rest of the queue. */
+  prefer?: () => number[]
   /** Background tasks wait on battery (`perf.pauseOnBattery`) and while the Mac is in use (`perf.onlyWhenIdle`). */
   background?: boolean
   /**
@@ -67,6 +74,16 @@ export function holdReason(s: HoldInput): JobDTO['hold'] {
 const MAX_ATTEMPTS = 3
 /** `job_pauses.kind` meaning "everything". */
 const ALL = '*'
+/** Ready photos one queue scan fetches (many batches' worth). */
+const SCAN = 256
+/** Known-ready photos kept per task; beyond that they are dropped and found again by a scan. */
+const MAX_READY = 2000
+/** Ready photos checked per query while a batch is put together. */
+const CHECK = 64
+/** After this long the table is counted, and an idle scheduler looks for work, in case rows changed elsewhere. */
+const RECHECK_MS = 5000
+/** Least time between two progress events caused by `JobHandle.update` (a file copy may report 100s per second). */
+const PROGRESS_MS = 100
 
 interface Stat {
   remaining: number
@@ -76,7 +93,18 @@ interface Stat {
   lastDoneAt: number
 }
 
+/** What is known about a task's queue, so that a batch can be picked without searching the table. */
+interface Ready {
+  /** Photos that were ready when last seen, or may have become so; each is checked again when it is picked. */
+  ids: Set<number>
+  /** The last scan reached the end of the queue: any other photo that becomes ready is offered through `ids`. */
+  complete: boolean
+  /** None of the visible (boosted) photos has work here that could start. */
+  boostIdle: boolean
+}
+
 const tasks = new Map<string, TaskDef>()
+const ready = new Map<string, Ready>()
 const stats = new Map<string, Stat>()
 const inflight = new Map<string, Set<number>>()
 const controllers = new Map<string, Set<AbortController>>()
@@ -97,6 +125,7 @@ export function registerTask(def: TaskDef): void {
   tasks.set(def.name, def)
   inflight.set(def.name, new Set())
   controllers.set(def.name, new Set())
+  ready.set(def.name, { ids: new Set(), complete: false, boostIdle: false })
   stats.set(def.name, { remaining: 0, done: 0, failed: 0, rate: 0, lastDoneAt: 0 })
   if (started) {
     backfill(def.name)
@@ -106,6 +135,40 @@ export function registerTask(def: TaskDef): void {
 
 export function getTask(name: string): TaskDef | undefined {
   return tasks.get(name)
+}
+
+/** These photos may be ready for `task` now. */
+function offer(task: string, ids: Iterable<number>): void {
+  const r = ready.get(task)!
+  for (const id of ids) {
+    r.ids.add(id)
+    if (boosted.has(id)) r.boostIdle = false
+  }
+  if (r.ids.size > MAX_READY) rescan(task)
+}
+
+/** Forget what is known about the task's queue: the next pick searches the table. */
+function rescan(task: string): void {
+  const r = ready.get(task)!
+  r.ids.clear()
+  r.complete = false
+  r.boostIdle = false
+}
+
+const dependents = (task: string): TaskDef[] => [...tasks.values()].filter((d) => d.after?.includes(task))
+
+/** `task` has finished with these photos: the tasks that wait for it may start on them. */
+function release(task: string, ids: number[]): void {
+  // While a queue is not fully scanned its next scan finds them anyway.
+  for (const d of dependents(task)) if (ready.get(d.name)!.complete) offer(d.name, ids)
+}
+
+/** Report photos whose rows of `task` were marked done outside a batch (work done on demand). */
+export function settled(task: string, ids: number[]): void {
+  if (!tasks.has(task)) return
+  countsStale = true
+  release(task, ids)
+  kick()
 }
 
 /** Insert/refresh pending rows for the given photos (or all photos in scope when ids is undefined). */
@@ -121,15 +184,25 @@ export function enqueue(task: string, ids?: number[], force = false): void {
   const base = `INSERT INTO processing_state(photo_id, task, version, status, updated_at)
     SELECT p.id, ?, ?, 'pending', ? FROM photos p WHERE 1 ${scope}`
   if (!ids) {
-    core.sql.db.prepare(`${base} ON CONFLICT(task, photo_id) ${conflict}`).run(task, def.version, now)
+    queued(task, core.sql.db.prepare(`${base} ON CONFLICT(task, photo_id) ${conflict}`).run(task, def.version, now).changes)
+    rescan(task)
   } else {
     core.sql.tx(() => {
       for (const chunk of chunks(ids)) {
-        core.sql.db.prepare(`${base} AND p.id IN (${qs(chunk.length)}) ON CONFLICT(task, photo_id) ${conflict}`).run(task, def.version, now, ...chunk)
+        const insert = core.sql.db.prepare(`${base} AND p.id IN (${qs(chunk.length)}) ON CONFLICT(task, photo_id) ${conflict}`)
+        queued(task, insert.run(task, def.version, now, ...chunk).changes)
       }
     })
+    offer(task, ids)
   }
   kick()
+}
+
+/** Up to `n` rows of `task` became pending (some may have been already: the next count corrects that). */
+function queued(task: string, n: number): void {
+  if (!n) return
+  stats.get(task)!.remaining += n
+  countsStale = true
 }
 
 function backfill(task: string): void {
@@ -143,7 +216,15 @@ function backfill(task: string): void {
 /** Remove work rows (e.g. when a feature is disabled). */
 export function dequeue(task: string): void {
   core.sql.q(`DELETE FROM processing_state WHERE task = ? AND status IN ('pending','failed')`).run(task)
+  dropped(task)
   publish()
+}
+
+/** Queued rows of `task` were deleted: nothing waits for them any more. */
+function dropped(task: string): void {
+  countsStale = true
+  if (tasks.has(task)) rescan(task)
+  for (const d of dependents(task)) rescan(d.name)
 }
 
 /** Viewport-driven priority (SYSTEM_ARCHITECTURE §4.1 ordering rule 3). */
@@ -154,6 +235,7 @@ export function boost(ids: number[]): void {
     boosted.set(id, now)
   }
   while (boosted.size > 3000) boosted.delete(boosted.keys().next().value!)
+  for (const r of ready.values()) r.boostIdle = false
   kick()
 }
 
@@ -221,43 +303,72 @@ function depsSql(def: TaskDef): string {
     .join(' ')
 }
 
+/** Which of these photos the task could start on now. */
+function startable(def: TaskDef, ids: number[]): Set<number> {
+  return new Set(
+    core.sql.col(
+      `SELECT s.photo_id FROM processing_state s WHERE s.task = ? AND s.status = 'pending'
+       AND s.photo_id IN (SELECT value FROM json_each(?)) ${depsSql(def)}`,
+      def.name,
+      JSON.stringify(ids)
+    )
+  )
+}
+
+/** Fetch the newest ready photos that are not in `busy` from the table. */
+function scan(def: TaskDef, r: Ready, busy: Set<number>): void {
+  const ids = core.sql.col(
+    `SELECT s.photo_id FROM processing_state s WHERE s.task = ? AND s.status = 'pending' ${depsSql(def)}
+     AND s.photo_id NOT IN (SELECT value FROM json_each(?))
+     ORDER BY s.photo_id DESC LIMIT ?`,
+    def.name,
+    JSON.stringify([...busy]),
+    SCAN
+  )
+  for (const id of ids) r.ids.add(id)
+  r.complete = ids.length < SCAN
+}
+
 function pick(def: TaskDef): number[] {
   const busy = inflight.get(def.name)!
-  const out: number[] = []
-  // Boosted (visible) photos first, newest boost first.
-  if (boosted.size && (def.resource === 'cpu' || def.resource === 'exif')) {
+  const r = ready.get(def.name)!
+  const out = new Set<number>()
+  const first = def.prefer?.().filter((id) => !busy.has(id)) ?? []
+  if (first.length) {
+    const can = startable(def, first)
+    for (const id of first) if (can.has(id) && out.size < def.batch) out.add(id)
+  }
+  // Boosted (visible) photos next, newest boost first.
+  if (boosted.size && !r.boostIdle && (def.resource === 'cpu' || def.resource === 'exif')) {
     const recent = [...boosted.keys()]
       .reverse()
       .filter((id) => !busy.has(id))
       .slice(0, 400)
-    if (recent.length) {
-      const pending = core.sql.db
-        .prepare<unknown[], number>(
-          `SELECT s.photo_id AS id FROM processing_state s WHERE s.task = ? AND s.status = 'pending'
-           AND s.photo_id IN (${qs(recent.length)}) ${depsSql(def)}`
-        )
-        .pluck()
-        .all(def.name, ...recent)
-      const set = new Set(pending)
-      for (const id of recent) if (set.has(id) && out.length < def.batch) out.push(id)
+    const pending = startable(def, recent)
+    for (const id of recent) if (pending.has(id) && out.size < def.batch) out.add(id)
+    r.boostIdle = !pending.size
+  }
+  while (out.size < def.batch) {
+    if (!r.ids.size) {
+      if (r.complete) break
+      scan(def, r, new Set([...busy, ...out]))
+      if (!r.ids.size) break
+    }
+    // Newest photos first. What cannot start is dropped: `offer` brings it back once that changes.
+    const check = [...r.ids].sort((a, b) => b - a).slice(0, CHECK)
+    const can = startable(def, check)
+    for (const id of check) {
+      if (out.size >= def.batch) break
+      r.ids.delete(id)
+      if (can.has(id) && !busy.has(id)) out.add(id) // A Set: a photo taken above does not count twice.
     }
   }
-  if (out.length < def.batch) {
-    const exclude = [...busy, ...out]
-    const ids = core.sql.db
-      .prepare<unknown[], number>(
-        `SELECT s.photo_id AS id FROM processing_state s WHERE s.task = ? AND s.status = 'pending' ${depsSql(def)}
-         ${exclude.length ? `AND s.photo_id NOT IN (${qs(exclude.length)})` : ''}
-         ORDER BY s.photo_id DESC LIMIT ?`
-      )
-      .pluck()
-      .all(def.name, ...exclude, def.batch - out.length)
-    for (const id of ids) out.push(id)
-  }
-  return out
+  return [...out]
 }
 
+let tickedAt = 0
 function tick(): void {
+  tickedAt = Date.now()
   if (paused) return
   const limits = resourceLimits(setting('perf.workers'))
   const hold = currentHold()
@@ -291,26 +402,38 @@ async function runBatch(def: TaskDef, ids: number[]): Promise<void> {
   const now = Date.now()
   let ok = 0
   let failed = 0
+  let gaveUp = 0
+  const again: number[] = []
   try {
     core.sql.tx(() => {
       // Rows of a cancelled task are gone, so these updates are no-ops for it.
       const done = core.sql.q(
         `UPDATE processing_state SET status = 'done', last_error = NULL, updated_at = ? WHERE task = ? AND photo_id = ? AND status = 'pending'`
       )
-      const fail = core.sql.q(
+      const fail = core.sql.q<{ status: string }>(
         `UPDATE processing_state SET status = CASE WHEN attempts + 1 >= ${MAX_ATTEMPTS} THEN 'failed' ELSE 'pending' END,
-         attempts = attempts + 1, last_error = ?, updated_at = ? WHERE task = ? AND photo_id = ? AND status = 'pending'`
+         attempts = attempts + 1, last_error = ?, updated_at = ? WHERE task = ? AND photo_id = ? AND status = 'pending' RETURNING status`
       )
       for (const id of ids) {
         const err = batchError ?? (result instanceof Map ? (result.get(id) ?? null) : null)
-        if (err) failed += fail.run(err.slice(0, 500), now, def.name, id).changes
-        else ok += done.run(now, def.name, id).changes
+        if (err) {
+          const row = fail.get(err.slice(0, 500), now, def.name, id)
+          if (!row) continue
+          failed++
+          if (row.status === 'failed') gaveUp++
+          else again.push(id)
+        } else ok += done.run(now, def.name, id).changes
       }
     })
   } catch (err) {
     log.error(`task ${def.name} state update failed`, err)
+    // Rolled back: the rows are still pending.
+    again.splice(0, again.length, ...ids)
+    countsStale = true
   }
   for (const id of ids) busy.delete(id)
+  if (again.length) offer(def.name, again)
+  release(def.name, ids)
   acs.delete(ac)
   if (!busy.size) cancelling.delete(def.name)
   running[def.resource]--
@@ -321,16 +444,27 @@ async function runBatch(def: TaskDef, ids: number[]): Promise<void> {
   st.lastDoneAt = now
   st.done += ok
   st.failed += failed
+  st.remaining = Math.max(0, st.remaining - ok - gaveUp)
   // Items that keep failing get retried with a short delay so one bad file can't hot-loop.
   if (failed && !ok) setTimeout(kick, 2000)
   else kick()
 }
 
-function refreshRemaining(): void {
-  const rows = core.sql.all<{ task: string; n: number }>(`SELECT task, count(*) AS n FROM processing_state WHERE status = 'pending' GROUP BY task`)
-  const m = new Map(rows.map((r) => [r.task, r.n]))
-  for (const [name, st] of stats) {
-    st.remaining = m.get(name) ?? 0
+/** Rows were queued or removed since the last count. */
+let countsStale = true
+let countedAt = 0
+/** How long the last count took. */
+let countMs = 0
+
+/**
+ * Bring `Stat.remaining` up to date. Finished batches are subtracted as they end, so the table is only counted again
+ * after rows were queued or removed, and now and then for changes made elsewhere. `exact` counts whenever that is due;
+ * otherwise counting takes at most about 2 % of the time (an import queues photos continuously).
+ */
+function refreshRemaining(exact: boolean): void {
+  const age = Date.now() - countedAt
+  if (countsStale ? exact || age > countMs * 50 : age > RECHECK_MS) recount()
+  for (const st of stats.values()) {
     if (!st.remaining) {
       st.done = 0
       st.failed = 0
@@ -338,8 +472,19 @@ function refreshRemaining(): void {
   }
 }
 
-export function jobList(): JobDTO[] {
-  refreshRemaining()
+function recount(): void {
+  const t0 = performance.now()
+  const rows = core.sql.all<{ task: string; n: number }>(`SELECT task, count(*) AS n FROM processing_state WHERE status = 'pending' GROUP BY task`)
+  const m = new Map(rows.map((r) => [r.task, r.n]))
+  for (const [name, st] of stats) st.remaining = m.get(name) ?? 0
+  countsStale = false
+  countedAt = Date.now()
+  countMs = performance.now() - t0
+}
+
+/** Jobs for the job center. `exact`: count the queues first if they changed (see refreshRemaining). */
+export function jobList(exact = true): JobDTO[] {
+  refreshRemaining(exact)
   const hold = currentHold()
   const out: JobDTO[] = []
   for (const def of tasks.values()) {
@@ -370,12 +515,41 @@ export function jobList(): JobDTO[] {
 }
 
 let lastPublished = ''
+let publishedAt = 0
+let publishTimer: ReturnType<typeof setTimeout> | null = null
+
 function publish(): void {
-  const list = jobList()
+  if (publishTimer) clearTimeout(publishTimer)
+  publishTimer = null
+  publishedAt = Date.now()
+  const list = jobList(false)
   const key = JSON.stringify(list.map((j) => [j.kind, j.label, j.done, j.total, j.state, j.hold]))
   if (key === lastPublished) return
   lastPublished = key
   core.emit('jobs.progress', list)
+}
+
+/** Publish progress now, or shortly when that just happened (the latest state is always sent). */
+function publishSoon(): void {
+  if (publishTimer) return
+  const wait = publishedAt + PROGRESS_MS - Date.now()
+  if (wait <= 0) return publish()
+  publishTimer = setTimeout(publish, wait)
+  publishTimer.unref?.()
+}
+
+/** Task whose queue `rescanNext` searched last. */
+let rescanned = ''
+/**
+ * Safety net for rows that were changed without the scheduler noticing: every progress interval, one task with queued
+ * work forgets what it knows and searches its queue again when it next picks a batch.
+ */
+function rescanNext(): void {
+  const names = [...tasks.keys()].filter((n) => stats.get(n)!.remaining > 0)
+  if (!names.length) return
+  rescanned = names[(names.indexOf(rescanned) + 1) % names.length]
+  rescan(rescanned)
+  if (Date.now() - tickedAt > RECHECK_MS) kick()
 }
 
 // ---- External jobs ---------------------------------------------------------------------------------------------
@@ -448,7 +622,7 @@ export function startJob(kind: string, opts: JobOptions): JobHandle {
     },
     update(p) {
       Object.assign(e.progress, p)
-      publish()
+      publishSoon()
     },
     async checkpoint() {
       for (;;) {
@@ -485,6 +659,7 @@ export function cancelJob(kind: string): void {
   }
   if (!tasks.has(kind)) throw new RpcError('NOT_FOUND', t('core.jobs.noSuchJob'))
   core.sql.q(`DELETE FROM processing_state WHERE task = ? AND status = 'pending'`).run(kind)
+  dropped(kind)
   const acs = controllers.get(kind)!
   if (acs.size) cancelling.add(kind)
   for (const ac of acs) ac.abort()
@@ -498,6 +673,15 @@ export function startScheduler(): void {
   loadPauses()
   // Previously failed items with attempts left, and items interrupted by a crash, become pending again.
   core.sql.q(`UPDATE processing_state SET status = 'pending' WHERE status = 'failed' AND attempts < ${MAX_ATTEMPTS}`).run()
+  // Windows opens these with codecs that an app update or the user may have added since they failed.
+  if (process.platform === 'win32') {
+    core.sql
+      .q(
+        `UPDATE processing_state SET status = 'pending', attempts = 0, last_error = NULL WHERE status = 'failed'
+         AND photo_id IN (SELECT id FROM photos WHERE thumb_rev < 2 AND format IN (${qs(WIC_EXTS.length)}))`
+      )
+      .run(...WIC_EXTS)
+  }
   for (const name of tasks.keys()) backfill(name)
   // New/changed photos get every enabled task queued (forced: content may have changed).
   core.hooks.on('photos.added', ({ ids }) => {
@@ -509,7 +693,10 @@ export function startScheduler(): void {
     publish()
     kick()
   })
-  progressTimer = setInterval(publish, 700)
+  progressTimer = setInterval(() => {
+    publish()
+    rescanNext()
+  }, 700)
   progressTimer.unref?.()
   kick()
 }
@@ -527,6 +714,8 @@ export function retryFailed(task?: string, photoId?: number): number {
     params.push(photoId)
   }
   const r = core.sql.q(`UPDATE processing_state SET status = 'pending', attempts = 0, last_error = NULL WHERE ${where.join(' AND ')}`).run(...params)
+  countsStale = true
+  for (const name of tasks.keys()) if (!task || name === task) rescan(name)
   kick()
   return r.changes
 }

@@ -28,6 +28,10 @@ describe('gateway request gate', () => {
 
   it('rejects hosts outside the allowlist', () => {
     expect(() => checkGatewayUrl('https://evil.example/model.onnx', false, allowed)).toThrow('host not allowed: evil.example')
+    // An address the user entered may use any host; offline mode and https still apply.
+    expect(checkGatewayUrl('https://mirror.example/model.onnx', false, null).hostname).toBe('mirror.example')
+    expect(() => checkGatewayUrl('http://mirror.example/model.onnx', false, null)).toThrow('https only')
+    expect(() => checkGatewayUrl('https://mirror.example/model.onnx', true, null)).toThrow(OfflineError)
     // Suffix tricks do not pass the allowlist.
     expect(() => checkGatewayUrl('https://huggingface.co.evil.example/x', false, allowed)).toThrow('host not allowed')
     expect(() => checkGatewayUrl('https://evilhf.co/x', false, allowed)).toThrow('host not allowed')
@@ -66,7 +70,7 @@ describe('map sources', () => {
 
   it('cache file is sharded by the hash of path + query', () => {
     const a = tileCacheFile('/c', 'ofm', '/1/2/3.pbf')
-    expect(a).toMatch(/^\/c\/ofm\/[0-9a-f]{2}\/[0-9a-f]{40}$/)
+    expect(a.replaceAll('\\', '/')).toMatch(/^\/c\/ofm\/[0-9a-f]{2}\/[0-9a-f]{40}$/)
     expect(tileCacheFile('/c', 'ofm', '/1/2/3.pbf?x')).not.toBe(a)
   })
 

@@ -2,6 +2,7 @@ import { basename, dirname } from 'node:path'
 import { core } from '../ctx'
 import { chunks, qs } from '../util'
 import { log } from '../../node/log'
+import { isInside, relInside } from '../../node/volumes'
 import { refreshFaceCounts } from '../faces/people'
 import { folderIdAt } from './queries'
 
@@ -225,9 +226,9 @@ export function repairRemovedRoots(): number[] {
   const live = core.sql.all<RootPathRow>(`SELECT id, current_path FROM roots WHERE status <> 'removed'`)
   const out: number[] = []
   for (const r of removed) {
-    const parent = live.filter((p) => r.current_path.startsWith(p.current_path + '/')).sort((a, b) => b.current_path.length - a.current_path.length)[0]
+    const parent = live.filter((p) => isInside(p.current_path, r.current_path)).sort((a, b) => b.current_path.length - a.current_path.length)[0]
     if (parent) {
-      out.push(...mergeNestedRoot(r.id, parent.id, r.current_path.slice(parent.current_path.length + 1)))
+      out.push(...mergeNestedRoot(r.id, parent.id, relInside(parent.current_path, r.current_path) ?? ''))
       continue
     }
     const ids = core.sql.col<number>(

@@ -146,10 +146,18 @@ describe('typed paths', () => {
     expect(normalizeUserPath('"/Volumes/Photos//2024/./Italy/"', '/Users/me')).toBe('/Volumes/Photos/2024/Italy')
     expect(normalizeUserPath('file:///Volumes/My%20Photos/a/../b', '/Users/me')).toBe('/Volumes/My Photos/b')
     expect(normalizeUserPath('Pictures/2024', '/Users/me')).toBeNull()
+    // Windows: drives (either slash, any case), the home folder, file:// URLs and network shares.
+    expect(normalizeUserPath('"c:\\Users\\me\\\\Pictures\\.\\2024\\"', 'C:\\Users\\me')).toBe('C:\\Users\\me\\Pictures\\2024')
+    expect(normalizeUserPath('D:/Photos/a/../b', 'C:\\Users\\me')).toBe('D:\\Photos\\b')
+    expect(normalizeUserPath('d:\\', 'C:\\Users\\me')).toBe('D:\\')
+    expect(normalizeUserPath('~\\Pictures', 'C:\\Users\\me')).toBe('C:\\Users\\me\\Pictures')
+    expect(normalizeUserPath('file:///D:/My%20Photos', 'C:\\Users\\me')).toBe('D:\\My Photos')
+    expect(normalizeUserPath('\\\\nas\\photos\\2024', 'C:\\Users\\me')).toBe('\\\\nas\\photos\\2024')
   })
   it('detects path-like input', () => {
     expect(looksLikePath('/Volumes/Photos')).toBe(true)
     expect(looksLikePath('~/Pictures')).toBe(true)
+    for (const p of ['C:\\Photos', 'd:/x', '~\\Pictures', '\\\\nas\\photos']) expect(looksLikePath(p)).toBe(true)
     expect(looksLikePath('italy 2024')).toBe(false)
   })
 })

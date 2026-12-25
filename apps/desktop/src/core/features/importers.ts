@@ -28,6 +28,7 @@ import { buildPlan, type ImportPlan } from '../importers/plan'
 import { applyPlan, emptyRecord, parseRecord, revertApplied, serializeRecord, type AppliedRecord, type ImportSinks } from '../importers/apply'
 import { addRootAt, skippedBy } from './library'
 import { log } from '../../node/log'
+import { isInside, relInside } from '../../node/volumes'
 
 /** Lightroom / digiKam / Apple Photos importers — feature module (handlers + init). */
 
@@ -127,10 +128,10 @@ function photosLibraryInfo(bundle: string): PhotosLibraryDTO {
   const originalsPath = originalsDirOf(bundle)
   const hit = core.sql
     .all<{ id: number; current_path: string; display_name: string }>(`SELECT id, current_path, display_name FROM roots WHERE status <> 'removed'`)
-    .filter((r) => originalsPath === r.current_path || originalsPath.startsWith(r.current_path + '/'))
+    .filter((r) => isInside(r.current_path, originalsPath))
     .sort((a, b) => b.current_path.length - a.current_path.length)[0]
   const own = !!hit && insideLibraryBundle(hit.current_path)
-  const enclosing = !!hit && !own && !skippedBy(originalsPath.slice(hit.current_path.length + 1))
+  const enclosing = !!hit && !own && !skippedBy(relInside(hit.current_path, originalsPath) ?? '')
   const root = own || enclosing ? hit : null
   return {
     originalsPath,

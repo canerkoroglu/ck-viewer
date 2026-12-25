@@ -2,7 +2,7 @@ import { t } from '@shared/i18n'
 import { MapPin } from 'lucide-react'
 import type { LocationDTO } from '@shared/types'
 import { useApp } from '../../stores/app'
-import { MiniMap } from './MiniMap'
+import { MiniMap } from './lazy'
 import { placeLine } from '../../lib/place'
 
 /**

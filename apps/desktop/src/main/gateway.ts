@@ -53,14 +53,15 @@ export function hostAllowed(allowed: ReadonlySet<string>, host: string): boolean
 }
 
 /**
- * Gate for every non-map gateway request: offline blocks everything, then https only, then the allowlist.
+ * Gate for every non-map gateway request: offline blocks everything, then https only, then the allowlist (`null`: an
+ * address the user entered, any host).
  * Returns the parsed URL; throws OfflineError / Error with the reason otherwise.
  */
-export function checkGatewayUrl(url: string, offline: boolean, allowed: ReadonlySet<string>): URL {
+export function checkGatewayUrl(url: string, offline: boolean, allowed: ReadonlySet<string> | null): URL {
   if (offline) throw new OfflineError()
   const u = new URL(url)
   if (u.protocol !== 'https:') throw new Error('https only')
-  if (!hostAllowed(allowed, u.hostname)) throw new Error(`host not allowed: ${u.hostname}`)
+  if (allowed && !hostAllowed(allowed, u.hostname)) throw new Error(`host not allowed: ${u.hostname}`)
   return u
 }
 

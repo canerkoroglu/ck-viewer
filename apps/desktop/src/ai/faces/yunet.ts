@@ -57,51 +57,58 @@ export function letterbox(img: RgbImage, sx = 0, sy = 0, sw = img.w, sh = img.h)
   const inv = 1 / scale
   // Area-averaging when shrinking by ≥ 2× (keeps small faces crisp), bilinear otherwise.
   const box = inv >= 2 ? Math.floor(inv) : 1
+  const stride = img.w * 3
+  // Per output column: byte offsets of the first and second source column, and the weight of the second.
+  const c0 = new Int32Array(tw)
+  const c1 = new Int32Array(tw)
+  const wx = new Float64Array(tw)
+  for (let x = 0; x < tw; x++) {
+    const fx = sx + (x + 0.5) * inv - 0.5
+    const x0 = box > 1 ? Math.max(0, Math.min(img.w - box, Math.round(fx - box / 2 + 0.5))) : Math.max(0, Math.min(img.w - 1, Math.floor(fx)))
+    c0[x] = x0 * 3
+    c1[x] = Math.min(img.w - 1, x0 + 1) * 3
+    wx[x] = Math.max(0, Math.min(1, fx - x0))
+  }
+  const n = box * box
   for (let y = 0; y < th; y++) {
     const fy = sy + (y + 0.5) * inv - 0.5
-    for (let x = 0; x < tw; x++) {
-      const fx = sx + (x + 0.5) * inv - 0.5
-      let r = 0
-      let g = 0
-      let b = 0
-      if (box > 1) {
-        const x0 = Math.max(0, Math.min(img.w - box, Math.round(fx - box / 2 + 0.5)))
-        const y0 = Math.max(0, Math.min(img.h - box, Math.round(fy - box / 2 + 0.5)))
-        for (let yy = 0; yy < box; yy++) {
-          let o = ((y0 + yy) * img.w + x0) * 3
-          for (let xx = 0; xx < box; xx++, o += 3) {
+    let i = y * W
+    if (box > 1) {
+      const top = Math.max(0, Math.min(img.h - box, Math.round(fy - box / 2 + 0.5))) * stride
+      for (let x = 0; x < tw; x++, i++) {
+        let r = 0
+        let g = 0
+        let b = 0
+        for (let yy = 0, line = top + c0[x]; yy < box; yy++, line += stride) {
+          for (let o = line, end = line + box * 3; o < end; o += 3) {
             r += src[o]
             g += src[o + 1]
             b += src[o + 2]
           }
         }
-        const n = box * box
-        r /= n
-        g /= n
-        b /= n
-      } else {
-        const x0 = Math.max(0, Math.min(img.w - 1, Math.floor(fx)))
-        const y0 = Math.max(0, Math.min(img.h - 1, Math.floor(fy)))
-        const x1 = Math.min(img.w - 1, x0 + 1)
-        const y1 = Math.min(img.h - 1, y0 + 1)
-        const ax = Math.max(0, Math.min(1, fx - x0))
-        const ay = Math.max(0, Math.min(1, fy - y0))
-        const o00 = (y0 * img.w + x0) * 3
-        const o01 = (y0 * img.w + x1) * 3
-        const o10 = (y1 * img.w + x0) * 3
-        const o11 = (y1 * img.w + x1) * 3
-        const w00 = (1 - ax) * (1 - ay)
-        const w01 = ax * (1 - ay)
-        const w10 = (1 - ax) * ay
-        const w11 = ax * ay
-        r = src[o00] * w00 + src[o01] * w01 + src[o10] * w10 + src[o11] * w11
-        g = src[o00 + 1] * w00 + src[o01 + 1] * w01 + src[o10 + 1] * w10 + src[o11 + 1] * w11
-        b = src[o00 + 2] * w00 + src[o01 + 2] * w01 + src[o10 + 2] * w10 + src[o11 + 2] * w11
+        t[i] = b / n
+        t[plane + i] = g / n
+        t[2 * plane + i] = r / n
       }
-      const i = y * W + x
-      t[i] = b
-      t[plane + i] = g
-      t[2 * plane + i] = r
+      continue
+    }
+    const y0 = Math.max(0, Math.min(img.h - 1, Math.floor(fy)))
+    const r0 = y0 * stride
+    const r1 = Math.min(img.h - 1, y0 + 1) * stride
+    const ay = Math.max(0, Math.min(1, fy - y0))
+    for (let x = 0; x < tw; x++, i++) {
+      const ax = wx[x]
+      const o00 = r0 + c0[x]
+      const o01 = r0 + c1[x]
+      const o10 = r1 + c0[x]
+      const o11 = r1 + c1[x]
+      const w00 = (1 - ax) * (1 - ay)
+      const w01 = ax * (1 - ay)
+      const w10 = (1 - ax) * ay
+      const w11 = ax * ay
+      t[i] = src[o00 + 2] * w00 + src[o01 + 2] * w01 + src[o10 + 2] * w10 + src[o11 + 2] * w11
+      t[plane + i] = src[o00 + 1] * w00 + src[o01 + 1] * w01 + src[o10 + 1] * w10 + src[o11 + 1] * w11
+      t[2 * plane + i] = src[o00] * w00 + src[o01] * w01 + src[o10] * w10 + src[o11] * w11
     }
   }
   return { tensor: t, width: W, height: H, scale, offX: sx, offY: sy }

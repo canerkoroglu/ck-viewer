@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, shell, type MessageBoxOptions } from 'electron'
 import { existsSync, mkdirSync } from 'node:fs'
-import { basename, dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { CatalogEntryInfo, CatalogsInfo } from '@shared/native'
 import { t } from '@shared/i18n'
 import { latestSchemaVersion } from '../node/schema'
@@ -314,7 +314,7 @@ async function switchToDefault(win: BrowserWindow | undefined): Promise<void> {
 export async function newCatalog(win: BrowserWindow | undefined): Promise<void> {
   const opts = {
     title: t('catalogs.new.title'),
-    defaultPath: `${app.getPath('pictures')}/${t('catalogs.new.defaultName')}.ckcatalog`,
+    defaultPath: join(app.getPath('pictures'), `${t('catalogs.new.defaultName')}.ckcatalog`),
     buttonLabel: t('catalogs.new.create'),
     nameFieldLabel: t('catalogs.new.nameLabel'),
     properties: ['createDirectory', 'showOverwriteConfirmation'] as ('createDirectory' | 'showOverwriteConfirmation')[]

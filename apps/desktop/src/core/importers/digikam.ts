@@ -47,6 +47,7 @@ export function resolveAlbumRoot(identifier: string | null, specificPath: string
 }
 
 function defaultMounts(): string[] {
+  if (process.platform === 'win32') return [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map((d) => `${d}:\\`).filter((d) => existsSync(d))
   try {
     return ['/', ...readdirSync('/Volumes').map((v) => join('/Volumes', v))]
   } catch {

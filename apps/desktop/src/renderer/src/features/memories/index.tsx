@@ -9,7 +9,7 @@ import { MemoriesView } from './MemoriesView'
 function ForYouSidebar() {
   return (
     <div className="mt-2">
-      <SidebarItem icon={<CalendarHeart size={14} />} label={t('memories.forYou')} view="memories" />
+      <SidebarItem icon={<CalendarHeart size={14} />} tint="pink" label={t('memories.forYou')} view="memories" />
     </div>
   )
 }

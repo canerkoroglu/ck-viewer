@@ -25,6 +25,7 @@ extraResources:
       - geo/*.sqlite
       - licenses/**
       # ck-imageio Swift helper (scripts/build-imageio.mjs): outside asar, executable, ad-hoc signed.
+      # Windows: ck-wic.exe (scripts/build-wic.mjs), HEIC through Windows' own codecs.
       - bin/**
       # Finder Quick Action "Open in CK Viewer" (installed on request from Settings › General, main/finder.ts).
       - finder/**

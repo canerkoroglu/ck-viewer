@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { core } from '../src/core/ctx'
+import { closeCore } from './close-core'
 import { openCatalog, openThumbs } from '../src/core/db'
 import { closeQuery, idsOf, openQuery } from '../src/core/query'
 import { guardSettingWrite, lockState, privacyMainHandlers, relock } from '../src/core/privacy'
@@ -29,7 +30,7 @@ beforeAll(() => {
   }
 })
 
-afterAll(() => rmSync(tmp, { recursive: true, force: true }))
+afterAll(() => closeCore(tmp))
 
 async function matching(spec: Parameters<typeof openQuery>[0]): Promise<number[]> {
   const r = await openQuery(spec, signal)

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEven
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { DateBucket } from '@shared/contract'
 import { t } from '@shared/i18n'
-import { tiles, useTilesVersion } from '../../lib/tiles'
+import { tiles } from '../../lib/tiles'
 import { fmtCount } from '../../lib/format'
 import { rpc } from '../../lib/rpc'
 import { reportError } from '../../lib/report'
@@ -39,7 +39,6 @@ export function TimelineView() {
   const [buckets, setBuckets] = useState<DateBucket[]>([])
   const scrollRef = useRef<HTMLDivElement>(null)
   const box = useElementSize(scrollRef, { w: 800, h: 600 })
-  useTilesVersion()
 
   useEffect(() => {
     if (!queryId) return setBuckets([])

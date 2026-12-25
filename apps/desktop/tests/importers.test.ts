@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, parse, relative } from 'node:path'
 import type { ImportOptions } from '@shared/contract/importers'
 import { readLightroom } from '../src/core/importers/lightroom'
 import { readDigikam, parseRect, resolveAlbumRoot } from '../src/core/importers/digikam'
@@ -380,7 +380,8 @@ describe('digiKam importer', () => {
     expect(parseRect('<rect x="10" y="20" width="30" height="40"/>')).toEqual({ x: 10, y: 20, w: 30, h: 40 })
     expect(parseRect('<rect x="10" y="20" width="0" height="40"/>')).toBeNull()
     expect(resolveAlbumRoot(`volumeid:?path=${encodeURIComponent('/Users/me/Pictures')}`, '/')).toBe('/Users/me/Pictures')
-    expect(resolveAlbumRoot('volumeid:?uuid=ABCD', join(FIXTURES, 'home').replace(/^\//, ''), ['/nonexistent', '/'])).toBe(join(FIXTURES, 'home'))
+    const disk = parse(work).root
+    expect(resolveAlbumRoot('volumeid:?uuid=ABCD', relative(disk, work), ['/nonexistent', disk])).toBe(work)
     expect(resolveAlbumRoot('networkshareid:?mountpath=%2FVolumes%2Fshare', '/')).toBe('/Volumes/share')
   })
 

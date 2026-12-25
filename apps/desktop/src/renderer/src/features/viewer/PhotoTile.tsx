@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react'
 import { CloudOff, Flag, Heart, Play, Star, X } from 'lucide-react'
 import type { TileDTO } from '@shared/types'
-import { tiles } from '../../lib/tiles'
+import { tiles, useTile } from '../../lib/tiles'
 import { rgbHex, thumbHashUrl, thumbUrl, tierFor } from '../../lib/thumb'
 import { fmtDuration, fmtTaken } from '../../lib/format'
 import { native } from '../../lib/rpc'
@@ -67,9 +67,28 @@ export function usePhotoHandlers(id: number, index: number) {
   return { onClick, onDoubleClick, onContextMenu, onDragStart, draggable: true }
 }
 
-/** Tile for a query index: waits for the window cache, reads selection/focus, overlay preferences and cross-view hover. */
-export function TileSlot({ index, size, height, square, style }: { index: number; size: number; height?: number; square: boolean; style?: CSSProperties }) {
-  const t = tiles.get(index)
+/**
+ * Tile for a query index: waits for the window cache, reads selection/focus, overlay preferences and cross-view hover.
+ * With `x` and `y` it is placed absolutely (numbers, not a style object: scrolling renders the parent on every frame,
+ * and equal props let the tiles that stay skip it).
+ */
+export const TileSlot = memo(function TileSlot({
+  index,
+  size,
+  height,
+  square,
+  x,
+  y
+}: {
+  index: number
+  size: number
+  height?: number
+  square: boolean
+  x?: number
+  y?: number
+}) {
+  const t = useTile(index)
+  const style = useMemo((): CSSProperties | undefined => (x === undefined ? undefined : { position: 'absolute', left: x, top: y }), [x, y])
   const selected = useApp((s) => (t ? isSelected(s.sel, t.id) : false))
   const focused = useApp((s) => s.focusIndex === index)
   const overlays = useApp((s) => s.tileOverlays)
@@ -95,7 +114,7 @@ export function TileSlot({ index, size, height, square, style }: { index: number
       style={style}
     />
   )
-}
+})
 
 const SCRUB_DELAY_MS = 600
 

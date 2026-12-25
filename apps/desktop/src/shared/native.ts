@@ -117,6 +117,8 @@ export interface NativeOps {
   'shell.reveal': { args: { id: number }; result: void }
   'shell.openDefault': { args: { id: number }; result: void }
   'shell.trash': { args: { ids: number[] }; result: { trashed: number; failed: number } | null }
+  /** Opens (and creates) the folder a model's files belong in. */
+  'models.openFolder': { args: { id: string }; result: void }
   'shell.openExternal': { args: { url: string }; result: void }
   'menu.popup': { args: { items: MenuItemSpec[] }; result: string | null }
   /** `resized`: ⌥⇧-drag — Core renders resized JPEG copies (≤ 50) into a temp folder first. */

@@ -30,6 +30,7 @@ export function EventsSection() {
         <SidebarItem
           key={e.id}
           icon={e.kind === 'trip' ? <Plane size={14} /> : <Calendar size={14} />}
+          tint="orange"
           label={e.title}
           count={e.photoCount}
           source={{ kind: 'event', id: e.id }}
@@ -38,6 +39,7 @@ export function EventsSection() {
       ))}
       <SidebarItem
         icon={<CalendarDays size={14} />}
+        tint="orange"
         label={data.total > data.items.length ? t('events.allEventsCount', { count: data.total }) : t('events.allEvents')}
         view="events"
       />

@@ -3,6 +3,8 @@
 Status: Draft v0.1 · Date: 2026-11-13
 Related: [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) · [DATABASE_DESIGN](DATABASE_DESIGN.md) · [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES.md) · [TECHNICAL_DECISIONS](TECHNICAL_DECISIONS.md)
 
+> This is the design and the model evaluation. For the AI features as they are built today, including the differences, see [AI_FLOW](AI_FLOW.md).
+
 ---
 
 ## 1. Principles
@@ -70,12 +72,12 @@ Rules:
 ```mermaid
 flowchart TB
   I[Analysis image<br/>oriented sRGB ≤1280px] --> D1[YuNet pass 1<br/>long edge 640]
-  I --> D2{Faces < 40px expected?<br/>group photo / large image}
+  I --> D2{Image long edge ≥ 1024px and<br/>≥ 3 faces, or one < 24px at 640?}
   D2 -- yes --> D3[Tiled pass<br/>2×2 tiles at 640, 15% overlap]
   D1 & D3 --> NMS[Merge + NMS IoU 0.4<br/>score ≥ 0.6]
   NMS --> Q[Quality gate<br/>inter-ocular px, blur, yaw from landmarks]
   Q --> AL[5-pt similarity transform<br/>→ 112×112 ArcFace template]
-  AL --> EMB[Embedder ONNX<br/>batch 16–32, flip-TTA optional]
+  AL --> EMB[Embedder ONNX<br/>batch ≤ 16, SFace one by one]
   EMB --> N[L2 normalise]
   N --> V[(vectors.sqlite face_embeddings)]
   N --> M[Matcher vs person prototypes]
@@ -87,33 +89,33 @@ flowchart TB
 
 ### 3.1 Detection
 - Input: the shared analysis image (SYSTEM_ARCHITECTURE §4.1), oriented per EXIF so boxes are in display space.
-- YuNet is trained for faces ≈ 10–300 px (README). Pass 1 at 640 px long edge catches typical portraits/groups; pass 2 (tiled) runs when the image is ≥ 2000 px and pass 1 found ≥ 3 faces or any face < 24 px, catching small faces in group shots. Cost is bounded (≤ 5 inferences of a ~230 KB model).
+- YuNet is trained for faces ≈ 10–300 px (README). Pass 1 at 640 px long edge catches typical portraits/groups; pass 2 (tiled) catches small faces in group shots. It runs when the analysis image's long edge is ≥ 1024 px (1.6 × 640) and pass 1 found ≥ 3 faces or any face < 24 px wide. The 24 px are measured in the 640 px model input, not in the source image (≈ 48 px in a 1280 px analysis image). Cost is bounded (≤ 5 inferences of a ~230 KB model).
 - Post-process: per-stride decode (cls × obj, bbox, 5 kps) implemented in TS; NMS IoU 0.4; score threshold 0.6 (configurable in advanced settings).
 - Stored: normalised box, 5 landmarks, `det_score`, `quality`.
 
 ### 3.2 Quality gating
-`quality = f(inter-ocular distance in source px, Laplacian variance of the aligned crop, |yaw| estimated from nose offset vs eye midpoint, det_score)`. Faces with inter-ocular distance < ~12 px (≈ 40 px face width) or very low quality are **stored and shown** (users can name them manually) but excluded from clustering seeds and prototypes, which is the main lever for cluster precision `[INFERENCE — calibrate in spike]`.
+`quality` (0–1) is the product of four factors: inter-ocular distance in analysis-image px (0 at 8 px, full from 24 px), Laplacian variance of the face box, |yaw| estimated from nose offset vs eye midpoint, and `det_score`. Faces with `quality` < 0.3 (always the case below ≈ 13 px inter-ocular distance) are **stored and shown** (users can name them manually) but excluded from clustering, and from prototypes unless the person has no better face, which is the main lever for cluster precision `[INFERENCE — calibrate in spike]`.
 
 ### 3.3 Alignment & embedding
-- Similarity transform (Umeyama, 4 DOF) from detected 5 points to the ArcFace 112×112 template `[[38.2946,51.6963],[73.5318,51.5014],[56.0252,71.7366],[41.5493,92.3655],[70.7299,92.2041]]`; bilinear warp implemented in TS on `Float32Array` (or via sharp `affine` on the crop region).
-- Normalisation & color order from manifest (AuraFace/InsightFace-family: RGB, `(x−127.5)/127.5`; SFace: per its manifest).
-- Batched inference (16–32 faces). Optional horizontal-flip test-time augmentation (sum of embeddings) for the accurate tier (+~1–2% verification accuracy typical for ArcFace models `[INFERENCE]`, 2× cost — off by default on CPU-only machines).
+- Similarity transform (Umeyama, 4 DOF) from detected 5 points to the ArcFace 112×112 template `[[38.2946,51.6963],[73.5318,51.5014],[56.0252,71.7366],[41.5493,92.3655],[70.7299,92.2041]]`; bilinear warp implemented in TS.
+- Normalisation & color order per model in `EMBEDDERS` (`ai/faces/embed.ts`): AuraFace/InsightFace-family RGB, `(x−127.5)/127.5`; SFace RGB, 0–255.
+- Inference in batches of up to 16 faces; models exported with a fixed batch size of 1 (the bundled SFace) run one face at a time. The AI process also supports horizontal-flip test-time augmentation (sum of embeddings, 2× cost), but Core does not use it.
 
 ### 3.4 Recognition of known people
 - Each person has prototypes in `person_prototypes`: centroid of confirmed faces + up to K=8 medoids (k-medoids over confirmed faces) — handles age/appearance variation better than a single centroid.
 - `score(face, person) = max(cos(face, medoid_i))` blended with `cos(face, centroid)` (0.7/0.3).
 - Decision with **margin rule**: auto-assign only if `best ≥ T_auto` **and** `best − second_best ≥ Δ` (default Δ = 0.08) **and** no `face_rejections` row for (face, person) **and** person has ≥ 3 confirmed faces. Otherwise if `best ≥ T_suggest` → `suggested`.
-- Two faces in the same photo cannot be the same person: enforced as a constraint (Hungarian assignment over faces×people per photo).
-- Re-evaluation: when a person's prototypes change materially (merge, many confirmations), re-score that person's `suggested`/`none` candidates via vector search — never touching `confirmed`.
+- Two faces in the same photo cannot be the same person: enforced as a constraint per photo. `decide` (`core/faces/decisions.ts`) goes through all (face, person) pairs by descending score and takes a pair if both are still free (greedy; ties by face id). People already confirmed or auto-assigned on another face of the photo are not available.
+- Re-evaluation: after a correction, that person's prototypes are rebuilt and all open faces (`none`, `suggested`, `auto`) are scored again against everyone, debounced by 1.5 s — never touching `confirmed`.
 
 ### 3.5 Clustering of unknown faces
-Hybrid of Immich's incremental density approach and Apple's two-pass design:
-1. **Incremental (on ingest)**: for each new unassigned face, ANN top-k (k=20) over unassigned faces; if ≥ `minFaces` (default 3) neighbours have `cos ≥ T_cluster`, join the cluster of the majority neighbour (or seed a new cluster); else leave as noise.
-2. **Batch refinement (idle, nightly or after +5% new faces)**: agglomerative clustering with average linkage on the unassigned high-quality faces using a sparse kNN graph (k=30), cut at `T_cluster`; clusters < `minFaces` dissolved to noise. Deterministic ordering (by face id) so repeat runs are stable.
-3. Must-link / cannot-link constraints from user actions (split, "not same person") applied in both passes.
-4. Cluster IDs are stable across refinements where membership overlap ≥ 50% (Hungarian matching on overlap), so the UI doesn't reshuffle under the user.
+Hybrid of Immich's incremental density approach and Apple's two-pass design. Both passes work on the *pool*: faces without a person and with `quality` ≥ 0.3, the newest 20,000 of them (`POOL_LIMIT` in `core/faces/recognize.ts`). The maths is in `ai/faces/cluster.ts`.
+1. **Incremental (on ingest)**: each new unassigned face is compared with the whole pool (exact, no ANN and no top-k). Its neighbours are faces from other photos with `cos ≥ T_cluster`. With ≥ `minFaces − 1` neighbours (`minFaces` is 3, so 2 neighbours plus the face itself) it joins the cluster most of them belong to; if none of them has a cluster, it seeds a new one together with them, one face per photo. Otherwise it stays noise.
+2. **Batch refinement (idle tick, once the pool has changed by ≥ 5% and ≥ 20 faces, or thresholds or the model changed)**: DBSCAN over the mutual-kNN graph (k=30, edges with `cos ≥ T_cluster`). Faces with ≥ `minFaces − 1` mutual neighbours are core points; connected core points form a cluster, and other faces join the cluster of their most similar core neighbour. Clusters < `minFaces` dissolve to noise. Deterministic ordering (by face id) so repeat runs are stable.
+3. Constraints: faces of the same photo are never neighbours, and batch refinement keeps only the best-fitting face per photo in a cluster. Groups the user merged are `locked` and left out of batch refinement. Rejections and "not the same person" pairs act on recognition and merge suggestions (§3.4, §3.7), not on clustering.
+4. Cluster IDs are stable across refinements where the overlap is ≥ 50% of the smaller of the old and new cluster, so the UI doesn't reshuffle under the user. `mapClusters` matches greedily, largest overlap first.
 
-Complexity: at 300k faces, kNN via the in-process vector index (§5.3) at ~5–20 ms per query; batch refinement operates on the unassigned subset only (typically < 30% of faces after naming) `[INFERENCE]`.
+Complexity: a new face costs one pass over the pool, batch refinement grows with the square of the pool; the pool limit bounds both. Measured at 10,000 faces: ≈ 1.4 ms for 8 new faces, ≈ 0.5 s for a refinement ([PERFORMANCE](PERFORMANCE.md) §2.2).
 
 ### 3.6 Thresholds (calibrated per model; defaults below are starting points)
 

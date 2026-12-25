@@ -3,6 +3,8 @@
 Status: Draft v0.1 · Date: 2026-11-13
 Related: [TECHNICAL_DECISIONS](TECHNICAL_DECISIONS.md) · [DATABASE_DESIGN](DATABASE_DESIGN.md) · [AI_ARCHITECTURE](AI_ARCHITECTURE.md)
 
+> This is the design. For the application as it is built today, including the differences, see [APPLICATION_STRUCTURE](APPLICATION_STRUCTURE.md).
+
 ---
 
 ## 1. Architectural drivers

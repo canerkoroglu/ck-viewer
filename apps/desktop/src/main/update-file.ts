@@ -1,4 +1,4 @@
-import { dirname, resolve } from 'node:path'
+import { posix } from 'node:path'
 import { t } from '@shared/i18n'
 import type { UpdateSupport } from '@shared/native'
 
@@ -166,10 +166,10 @@ export function findAppBundle(entries: readonly { name: string; isDir: boolean }
 
 /** `…/CK Viewer.app` for the running executable (`…/CK Viewer.app/Contents/MacOS/CK Viewer`); null when not in a bundle. */
 export function bundleOfExe(exe: string): string | null {
-  const macos = dirname(exe)
-  const contents = dirname(macos)
-  const bundle = dirname(contents)
-  return macos.endsWith('/Contents/MacOS') && bundle.endsWith('.app') ? resolve(bundle) : null
+  const macos = posix.dirname(exe)
+  const contents = posix.dirname(macos)
+  const bundle = posix.dirname(contents)
+  return macos.endsWith('/Contents/MacOS') && bundle.endsWith('.app') ? bundle : null
 }
 
 // ── Confirmation ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -254,7 +254,7 @@ export interface HelperPlan {
 export function helperScript(p: HelperPlan): string {
   const open = shq(p.opener ?? '/usr/bin/open')
   const [trashBefore, trashAfter = ''] = t('dialogs.update.helper.inTrash', { trash: '\u0000' }).split('\u0000')
-  const trashDir = dirname(p.trashPath)
+  const trashDir = posix.dirname(p.trashPath)
   const ticks = Math.max(1, Math.round((p.waitSeconds ?? 120) * 5))
   return `#!/bin/sh
 # CK Viewer update helper (SYS-07), written by the app before it quit; removes itself when done.

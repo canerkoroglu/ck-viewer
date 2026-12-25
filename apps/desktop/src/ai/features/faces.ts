@@ -7,7 +7,7 @@ import { detectFaces, iou, type Detection, type RgbImage, type YunetOutputs } fr
 import { alignFace, flipRgb } from '../faces/align'
 import { EMBEDDERS, faceQuality, heuristicLandmarks, l2normalize, toTensor, type FaceQuality } from '../faces/embed'
 import { FaceStore } from '../faces/store'
-import { clusterFaces, computePrototypes, incrementalCluster, matchFace, personPairs, type Candidate, type ClusterInput } from '../faces/cluster'
+import { clusterFaces, computePrototypes, incrementalCluster, matchFaces, personPairs, type Candidate, type ClusterInput } from '../faces/cluster'
 
 /**
  * AI handlers for faces (called by Core over MessagePort): detection, alignment + embedding, prototypes, matching,
@@ -249,7 +249,8 @@ export const handlers: Record<string, Handler> = {
     const out: { faceId: number; cands: Candidate[] }[] = []
     for (let i = 0; i < p.faceIds.length; i += 2000) {
       const vecs = await store.getFaces(p.model, p.faceIds.slice(i, i + 2000))
-      for (const [faceId, v] of vecs) out.push({ faceId, cands: matchFace(v, protos, p.topK ?? 5) })
+      const cands = matchFaces([...vecs.values()], protos, p.topK ?? 5)
+      ;[...vecs.keys()].forEach((faceId, k) => out.push({ faceId, cands: cands[k] }))
       await yieldNow()
     }
     return out.sort((a, b) => a.faceId - b.faceId)

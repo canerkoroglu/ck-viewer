@@ -96,10 +96,13 @@ export async function readEgressLog(limit = 500): Promise<unknown[]> {
   return out
 }
 
-/** Generic gateway fetch for allowlisted hosts (model downloads, optional online services). */
-export async function gatewayFetch(url: string, init: RequestInit & { purpose: string }): Promise<Response> {
-  const u = checkGatewayUrl(url, offline, allowedHosts)
-  const { purpose, ...rest } = init
+/**
+ * Generic gateway fetch for allowlisted hosts (model downloads, optional online services). `userUrl`: the user entered
+ * this address, so its host need not be on the list; offline mode, https and the network log apply all the same.
+ */
+export async function gatewayFetch(url: string, init: RequestInit & { purpose: string; userUrl?: boolean }): Promise<Response> {
+  const u = checkGatewayUrl(url, offline, init.userUrl ? null : allowedHosts)
+  const { purpose, userUrl: _, ...rest } = init
   const res = await gatewaySession().fetch(url, { ...rest, headers: { 'User-Agent': UA, ...rest.headers } })
   void logEgress(u.hostname, purpose, res)
   return res

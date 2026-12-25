@@ -20,7 +20,7 @@ function TrashSidebarItem() {
     return () => offs.forEach((o) => o())
   }, [])
   if (!count && !active) return null
-  return <SidebarItem icon={<Trash2 size={14} />} label={t('trash.title')} count={count || null} view="trash" />
+  return <SidebarItem icon={<Trash2 size={14} />} tint="gray" label={t('trash.title')} count={count || null} view="trash" />
 }
 
 export const feature: FeatureModule = {

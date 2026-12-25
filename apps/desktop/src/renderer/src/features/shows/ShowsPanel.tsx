@@ -292,6 +292,7 @@ export function ShowsSection() {
         <SidebarItem
           key={`${g.name}\u0000${g.date}\u0000${g.venue}`}
           icon={<EventTypeIcon type={g.type} />}
+          tint="pink"
           label={g.date ? t('shows.item', { name: g.name, date: fmtEventDate(g.date) }) : g.name}
           count={g.count}
           source={{ kind: 'show', name: g.name, date: g.date, venue: g.venue }}

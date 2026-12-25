@@ -10,7 +10,7 @@ import { useApp, selectionDto } from '../../stores/app'
 import { SidebarItem, SidebarSection } from '../../components/Sidebar'
 import { Button, Row, Section } from '../../components/ui'
 import type { InspectorProps } from '../types'
-import { MiniMap } from './MiniMap'
+import { MiniMap } from './lazy'
 import { formatCoords } from './coords'
 import { openSetLocation } from './SetLocationSheet'
 import { placeLine } from '../../lib/place'
@@ -64,6 +64,7 @@ function PlaceItem({
   return (
     <SidebarItem
       icon={icon}
+      tint="green"
       label={label}
       count={count}
       depth={depth}
@@ -134,7 +135,7 @@ export function PlacesSection() {
   const tree = usePlaces()
   return (
     <SidebarSection title={t('map.places.title')}>
-      <SidebarItem icon={<Globe size={14} />} label={t('map.label.map')} view="map" />
+      <SidebarItem icon={<Globe size={14} />} tint="teal" label={t('map.label.map')} view="map" />
       {tree.map((c) => (
         <CountryNode key={c.cc} c={c} />
       ))}

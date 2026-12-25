@@ -1,5 +1,5 @@
 import { accessSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { z } from 'zod'
 import { RpcError } from '@shared/rpc'
 import { t } from '@shared/i18n'
@@ -213,7 +213,7 @@ export async function restoreFromFile(token: string): Promise<RestoreStatusDTO> 
   } catch {
     throw new RpcError('VALIDATION', t('core.fileops.chooseBackupFile'))
   }
-  validateOrThrow(path, path.split('/').pop() ?? path)
+  validateOrThrow(path, basename(path))
   return schedule(stage(path))
 }
 

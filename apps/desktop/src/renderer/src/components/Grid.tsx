@@ -66,7 +66,6 @@ function UniformGrid({ cover }: { cover: boolean }) {
   const focusIndex = useApp((s) => s.focusIndex)
   const scrollRef = useRef<HTMLDivElement>(null)
   const width = useWidth(scrollRef)
-  useTilesVersion()
 
   const cols = Math.max(1, Math.floor((width - PAD * 2 + GAP) / (size + GAP)))
   const cell = Math.floor((width - PAD * 2 - GAP * (cols - 1)) / cols)
@@ -251,10 +250,7 @@ function PositionedGrid({ kind }: { kind: 'justified' | 'masonry' }) {
   const marquee = useMarquee(scrollRef, { hitTest: (r) => positionedHits(layout, r), startOn: startOnEmpty })
 
   const cells = []
-  for (let i = first; i < end; i++)
-    cells.push(
-      <TileSlot key={i} index={i} size={layout.w[i]} height={layout.h[i]} square style={{ position: 'absolute', left: layout.x[i], top: layout.y[i] }} />
-    )
+  for (let i = first; i < end; i++) cells.push(<TileSlot key={i} index={i} size={layout.w[i]} height={layout.h[i]} square x={layout.x[i]} y={layout.y[i]} />)
   return (
     <div
       ref={scrollRef}

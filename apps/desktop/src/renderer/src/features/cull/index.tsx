@@ -34,7 +34,7 @@ import {
 function CullSidebar() {
   return (
     <SidebarSection title={tr('cull.sidebarSection')}>
-      <SidebarItem icon={<ListChecks size={14} />} label={tr('cull.sidebarItem')} view="cull" />
+      <SidebarItem icon={<ListChecks size={14} />} tint="green" label={tr('cull.sidebarItem')} view="cull" />
     </SidebarSection>
   )
 }

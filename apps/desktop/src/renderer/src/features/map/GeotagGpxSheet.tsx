@@ -12,7 +12,7 @@ import { Button, HEADING, Input, Sheet, cx } from '../../components/ui'
 import { Field, Select, ToggleRow } from '../fileops/form'
 import { setSetting } from '../settings/useSettings'
 import { mountModal } from './state'
-import { TrackMap } from './TrackMap'
+import { TrackMap } from './lazy'
 import { fixedZones, fmtInZone, formatClockOffset, ianaZones, parseClockOffset, systemZone } from './gpx'
 
 /**

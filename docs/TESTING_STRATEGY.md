@@ -29,6 +29,8 @@ Related: [SYSTEM_ARCHITECTURE](SYSTEM_ARCHITECTURE.md) · [DATABASE_DESIGN](DATA
 
 Rationale: Vitest shares Vite config/transforms with the app; Playwright has first-class Electron support (`_electron.launch`) and trace viewer for flaky-test debugging.
 
+Tests run on Windows and macOS alike: build expected paths with `join`/`resolve`, close databases and watchers before deleting their folder (`tests/close-core.ts`), and skip on Windows only what it does not have (permission bits, `/bin/sh`). Face, duplicate, sidecar, export and digiKam tests need the photo library built by `node scripts/make-fixtures.mjs`; without it they fail with ENOENT.
+
 ## 3. Unit tests (what matters)
 
 | Area | Examples of required cases |
@@ -120,6 +122,8 @@ Generator script creates libraries of **10k / 100k / 500k** files by hard-linkin
 | Smart album (4 rules, 500k) | p95 | ≤ 150 ms |
 | Memory | renderer RSS after 10 min browsing 100k | ≤ 400 MB; main+workers ≤ 1.5 GB during face indexing |
 | UI responsiveness during indexing | input-to-paint latency for rating key | p95 ≤ 100 ms while scan + faces jobs run |
+
+The benchmarks that exist today (`pnpm --filter @ck/desktop bench`) and their results are described in [PERFORMANCE](PERFORMANCE.md).
 
 Results stored as JSON artifacts and plotted (simple static dashboard from CI artifacts); release gate requires all budgets met on REF-MAC and REF-WIN.
 

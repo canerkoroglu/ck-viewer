@@ -3,6 +3,7 @@ import type { Source } from '@shared/query'
 import type { RootDTO } from '@shared/types'
 import { foldKey, looksLikePath, prepareQuery, scoreFolder } from '@shared/folders'
 import { t } from '@shared/i18n'
+import { baseName } from '../../lib/format'
 import type { ViewKey } from '../../stores/session'
 import { parseYearQuery } from './logic'
 import { monthLabel, type SavedRef, type SavedSearch } from './saved'
@@ -179,7 +180,7 @@ function pathItems(text: string, path: ItemsInput['path']): Item[] {
       {
         key: `add:${r.path}`,
         group: 'Path',
-        label: t('goto.path.add', { name: r.path.split('/').pop() || r.path }),
+        label: t('goto.path.add', { name: baseName(r.path) }),
         sub: r.path,
         view: 'browse',
         source: ALL,

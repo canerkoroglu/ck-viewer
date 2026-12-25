@@ -61,57 +61,47 @@ function coeffs(inSize: number, outSize: number, filter: ResizeFilter): Coeffs {
   return { start, count, w, maxTaps }
 }
 
-const clamp8 = (v: number) => (v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v))
+const clamp8 = (v: number) => (v <= 0 ? 0 : v >= 255 ? 255 : (v + 0.5) | 0)
 
 /** Antialiased resize of packed RGB (horizontal pass then vertical, uint8 between passes, as PIL). */
 export function resizeRgb(src: Rgb, outW: number, outH: number, filter: ResizeFilter = 'bilinear'): Rgb {
   if (src.w === outW && src.h === outH) return src
-  const cx = coeffs(src.w, outW, filter)
-  const mid = new Uint8Array(outW * src.h * 3)
-  for (let y = 0; y < src.h; y++) {
-    const row = y * src.w * 3
-    for (let x = 0; x < outW; x++) {
-      const s = cx.start[x]
-      const n = cx.count[x]
+  const { data, w: srcW, h: srcH } = src
+  const cx = coeffs(srcW, outW, filter)
+  const mid = new Uint8Array(outW * srcH * 3)
+  for (let y = 0, d = 0; y < srcH; y++) {
+    const row = y * srcW * 3
+    for (let x = 0; x < outW; x++, d += 3) {
+      let p = row + cx.start[x] * 3
       const wo = x * cx.maxTaps
       let r = 0
       let g = 0
       let b = 0
-      for (let k = 0; k < n; k++) {
-        const wt = cx.w[wo + k]
-        const p = row + (s + k) * 3
-        r += src.data[p] * wt
-        g += src.data[p + 1] * wt
-        b += src.data[p + 2] * wt
+      for (let k = wo, end = wo + cx.count[x]; k < end; k++, p += 3) {
+        const wt = cx.w[k]
+        r += data[p] * wt
+        g += data[p + 1] * wt
+        b += data[p + 2] * wt
       }
-      const d = (y * outW + x) * 3
       mid[d] = clamp8(r)
       mid[d + 1] = clamp8(g)
       mid[d + 2] = clamp8(b)
     }
   }
-  const cy = coeffs(src.h, outH, filter)
+  const cy = coeffs(srcH, outH, filter)
   const out = new Uint8Array(outW * outH * 3)
+  // Whole rows at a time: reading down the columns would jump through memory for every value.
+  const len = outW * 3
+  const sum = new Float64Array(len)
   for (let y = 0; y < outH; y++) {
-    const s = cy.start[y]
-    const n = cy.count[y]
-    const wo = y * cy.maxTaps
-    for (let x = 0; x < outW; x++) {
-      let r = 0
-      let g = 0
-      let b = 0
-      for (let k = 0; k < n; k++) {
-        const wt = cy.w[wo + k]
-        const p = ((s + k) * outW + x) * 3
-        r += mid[p] * wt
-        g += mid[p + 1] * wt
-        b += mid[p + 2] * wt
-      }
-      const d = (y * outW + x) * 3
-      out[d] = clamp8(r)
-      out[d + 1] = clamp8(g)
-      out[d + 2] = clamp8(b)
+    sum.fill(0)
+    for (let k = 0; k < cy.count[y]; k++) {
+      const wt = cy.w[y * cy.maxTaps + k]
+      const from = (cy.start[y] + k) * len
+      for (let i = 0; i < len; i++) sum[i] += mid[from + i] * wt
     }
+    const d = y * len
+    for (let i = 0; i < len; i++) out[d + i] = clamp8(sum[i])
   }
   return { w: outW, h: outH, data: out }
 }
@@ -121,12 +111,12 @@ export function resizeRgb(src: Rgb, outW: number, outH: number, filter: ResizeFi
  * (v / 255 − 0.5) / 0.5 = v / 127.5 − 1.
  */
 export function writePixelValues(img: Rgb, dst: Float32Array, offset = 0): void {
-  const r = resizeRgb(img, SIGLIP_SIZE, SIGLIP_SIZE)
+  const { data } = resizeRgb(img, SIGLIP_SIZE, SIGLIP_SIZE)
   const plane = SIGLIP_SIZE * SIGLIP_SIZE
   for (let i = 0; i < plane; i++) {
-    dst[offset + i] = r.data[i * 3] / 127.5 - 1
-    dst[offset + plane + i] = r.data[i * 3 + 1] / 127.5 - 1
-    dst[offset + 2 * plane + i] = r.data[i * 3 + 2] / 127.5 - 1
+    dst[offset + i] = data[i * 3] / 127.5 - 1
+    dst[offset + plane + i] = data[i * 3 + 1] / 127.5 - 1
+    dst[offset + 2 * plane + i] = data[i * 3 + 2] / 127.5 - 1
   }
 }
 

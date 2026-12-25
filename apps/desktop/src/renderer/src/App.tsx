@@ -14,6 +14,7 @@ import { PanelBoundary } from './components/ErrorBoundary'
 import { QuickLook } from './features/viewer/QuickLook'
 import { GotoBar } from './features/goto/GotoBar'
 import { TourHost } from './features/tour'
+import { MissingModelsHost } from './features/models/MissingModels'
 import { useBoot, useSessionPersistence } from './app/session'
 import { useQuerySync } from './app/querySync'
 import { useKeyboard } from './app/keyboard'
@@ -52,7 +53,7 @@ export function App() {
       </PanelBoundary>
       <div className="flex min-h-0 flex-1">
         {sidebar && (
-          <div className="w-[230px] shrink-0 border-r border-line bg-panel">
+          <div className="w-[240px] shrink-0 border-r border-line bg-panel">
             <PanelBoundary name={t('shell.panels.sidebar')}>
               <Sidebar />
             </PanelBoundary>
@@ -98,6 +99,9 @@ export function App() {
       </PanelBoundary>
       <PanelBoundary name={t('shell.panels.tour')} overlay onDismiss={() => set('tour', false)}>
         <TourHost />
+      </PanelBoundary>
+      <PanelBoundary name={t('settings.models.missing.title')} overlay>
+        <MissingModelsHost />
       </PanelBoundary>
     </div>
   )

@@ -347,6 +347,8 @@ export const coreLibrary = {
     onlyInstalled: '{name}, bu görev için yüklü tek model',
     bundled: '{name} uygulamayla birlikte gelir',
     installing: '{name} yükleniyor',
+    badAddress: 'https:// ile başlayan tam bir adres girin.',
+    folderAddress: 'Bu modelin birden çok dosyası var. Şu dosyaları içeren klasörün adresini girin: {files}',
     fileGone: 'Seçilen dosya artık mevcut değil',
     notAFileOf: '{file}, {name} modelinin bir dosyası değil ({files})',
     noneIn: '{files} dosyalarının hiçbiri şu klasörde değil: {folder}',

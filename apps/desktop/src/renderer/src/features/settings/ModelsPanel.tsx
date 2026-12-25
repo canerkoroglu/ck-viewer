@@ -5,12 +5,12 @@ import { VOCAB } from '@shared/ai-vocab'
 import { native, onEvent, rpc } from '../../lib/rpc'
 import { fmtBytes } from '../../lib/format'
 import { reportError, toastError } from '../../lib/report'
-import { useApp } from '../../stores/app'
 import { Button, Progress, Toggle } from '../../components/ui'
 import { Badge, Field, Group, externalLink } from './parts'
 import { setSetting, useSettings } from './useSettings'
 import { t, type MessageKey } from '@shared/i18n'
 import { rich } from '../../lib/rich'
+import { OtherWays, installFromFile } from '../models/OtherWays'
 import { VisionSettings } from '../vision/VisionSettings'
 
 /**
@@ -36,6 +36,7 @@ export function ModelsPanel() {
   const [models, setModels] = useState<ModelStatusDTO[] | null>(null)
   const [progress, setProgress] = useState<Record<string, number>>({})
   const [copying, setCopying] = useState<string | null>(null)
+  const [other, setOther] = useState<string | null>(null)
   const load = useCallback(
     () =>
       void rpc('ai.models.list', {})
@@ -67,26 +68,9 @@ export function ModelsPanel() {
       toastError(e, 'ai.models.install')
     }
   }
-  const installFromFile = async (m: ModelStatusDTO) => {
-    // One file → pick the file itself; several → pick the folder holding them (any name / Hugging Face layout).
-    const single = m.files.length === 1
-    const tok = await native('dialog.openFile', {
-      title: single ? t('settings.models.chooseFile', { file: m.files[0], name: m.name }) : t('settings.models.chooseFolder', { files: m.files.join(', ') }),
-      directory: !single,
-      filters: single ? [{ name: t('settings.models.modelFile'), extensions: [m.files[0].split('.').pop() ?? 'onnx'] }] : undefined
-    })
-    if (!tok) return
-    setCopying(m.id)
+  const fromFile = async (m: ModelStatusDTO) => {
     try {
-      const r = await rpc('ai.models.installFromFile', { id: m.id, pathToken: tok.token })
-      useApp
-        .getState()
-        .toast(
-          r.missing.length
-            ? t('settings.models.partial', { name: m.name, installed: r.installed.join(', '), missing: r.missing.join(', ') })
-            : t('settings.models.installed', { name: m.name }),
-          r.missing.length ? 'info' : 'success'
-        )
+      await installFromFile(m, () => setCopying(m.id))
     } catch (e) {
       toastError(e, 'ai.models.installFromFile')
     } finally {
@@ -152,7 +136,7 @@ export function ModelsPanel() {
                 )}
                 {!m.installed && !busy && (
                   <>
-                    <Button size="sm" variant="ghost" onClick={() => void installFromFile(m)} title={t('settings.models.fromFileTitle')}>
+                    <Button size="sm" variant="ghost" onClick={() => void fromFile(m)} title={t('settings.models.fromFileTitle')}>
                       <FileUp size={12} /> {t('settings.models.fromFile')}
                     </Button>
                     <Button
@@ -177,6 +161,19 @@ export function ModelsPanel() {
                 {rich('settings.models.version', { version: m.version, license: m.license, link: externalLink(m.licenseUrl) })}
                 {!m.installed && m.distribution !== 'bundled' && t('settings.models.files', { files: m.files.join(', ') })}
               </div>
+              {!m.installed && !busy && (
+                <>
+                  {m.error && <div className="mt-1 break-words text-[12px] text-err">{t('settings.models.other.failed', { error: m.error })}</div>}
+                  <button
+                    className="mt-1 text-[12px] text-accent hover:underline"
+                    aria-expanded={other === m.id}
+                    onClick={() => setOther(other === m.id ? null : m.id)}
+                  >
+                    {t('settings.models.other.title')}
+                  </button>
+                  {other === m.id && <OtherWays model={m} offline={offline} onStarted={load} />}
+                </>
+              )}
               {busy && (
                 <div className="mt-2 flex items-center gap-2">
                   <div className="flex-1">
@@ -190,6 +187,11 @@ export function ModelsPanel() {
             </div>
           )
         })}
+        {s && (
+          <Field label={t('settings.models.askMissing')} description={t('settings.models.askMissingDesc')}>
+            <Toggle checked={s['ai.askMissingModels']} onChange={(v) => void setSetting('ai.askMissingModels', v)} label={t('settings.models.askMissing')} />
+          </Field>
+        )}
       </Group>
       <VisionSettings />
       {s && (

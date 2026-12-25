@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { ArrowDownUp, ChevronLeft, ChevronRight, Filter, Globe, LayoutGrid, List, Navigation, PanelLeft, PanelRight, Rows3, Settings, X } from 'lucide-react'
 import type { RuleNode, SortKey } from '@shared/query'
 import { t } from '@shared/i18n'
@@ -59,17 +60,35 @@ async function sortMenu() {
 }
 
 export function Toolbar() {
-  const s = useApp()
-  const browse = s.nav.view === 'browse'
+  const s = useApp(
+    useShallow((a) => ({
+      view: a.nav.view,
+      layout: a.layout,
+      canGoBack: a.back.length > 0,
+      canGoForward: a.forward.length > 0,
+      sidebar: a.sidebar,
+      inspector: a.inspector,
+      goto: a.goto,
+      filterBar: a.filterBar,
+      filtered: !!a.filters,
+      sorted: !!a.sort,
+      set: a.set,
+      go: a.go,
+      goBack: a.goBack,
+      goForward: a.goForward,
+      setLayout: a.setLayout
+    }))
+  )
+  const browse = s.view === 'browse'
   return (
     <header className={cx('drag flex h-10 shrink-0 items-center gap-1 border-b border-line bg-panel px-2', isMac && 'pl-[78px]')}>
       <IconButton label={t('shell.toolbar.toggleSidebar')} active={s.sidebar} onClick={() => s.set('sidebar', !s.sidebar)}>
         <PanelLeft size={16} />
       </IconButton>
-      <IconButton label={t('common.back')} onClick={s.goBack} disabled={!s.back.length}>
+      <IconButton label={t('common.back')} onClick={s.goBack} disabled={!s.canGoBack}>
         <ChevronLeft size={16} />
       </IconButton>
-      <IconButton label={t('shell.toolbar.forward')} onClick={s.goForward} disabled={!s.forward.length}>
+      <IconButton label={t('shell.toolbar.forward')} onClick={s.goForward} disabled={!s.canGoForward}>
         <ChevronRight size={16} />
       </IconButton>
       <IconButton label={t('shell.toolbar.goto')} active={s.goto} onClick={() => s.set('goto', !s.goto)}>
@@ -77,10 +96,10 @@ export function Toolbar() {
       </IconButton>
       <Breadcrumb />
       <SearchBox />
-      <IconButton label={t('shell.toolbar.filter')} active={s.filterBar || !!s.filters} onClick={() => s.set('filterBar', !s.filterBar)}>
+      <IconButton label={t('shell.toolbar.filter')} active={s.filterBar || s.filtered} onClick={() => s.set('filterBar', !s.filterBar)}>
         <Filter size={15} />
       </IconButton>
-      <IconButton label={t('shell.toolbar.sort')} active={!!s.sort} onClick={() => void sortMenu()}>
+      <IconButton label={t('shell.toolbar.sort')} active={s.sorted} onClick={() => void sortMenu()}>
         <ArrowDownUp size={15} />
       </IconButton>
       <div className="mx-1 h-5 w-px bg-line" />
@@ -95,15 +114,11 @@ export function Toolbar() {
       </IconButton>
       <TileStyleButton />
       <PreviewPaneButton />
-      <IconButton label={t('shell.toolbar.map')} active={s.nav.view === 'map'} onClick={() => s.go({ view: 'map', label: t('shell.nav.map') })}>
+      <IconButton label={t('shell.toolbar.map')} active={s.view === 'map'} onClick={() => s.go({ view: 'map', label: t('shell.nav.map') })}>
         <Globe size={15} />
       </IconButton>
       <div className="mx-1 h-5 w-px bg-line" />
-      <IconButton
-        label={t('shell.toolbar.settings')}
-        active={s.nav.view === 'settings'}
-        onClick={() => s.go({ view: 'settings', label: t('shell.nav.settings') })}
-      >
+      <IconButton label={t('shell.toolbar.settings')} active={s.view === 'settings'} onClick={() => s.go({ view: 'settings', label: t('shell.nav.settings') })}>
         <Settings size={15} />
       </IconButton>
       <IconButton label={t('shell.toolbar.toggleInspector')} active={s.inspector} onClick={() => s.set('inspector', !s.inspector)}>

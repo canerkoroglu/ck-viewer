@@ -6,6 +6,7 @@ import { BROWSER_VIDEO, SHARP_DECODABLE, SHARP_FAST } from '@shared/formats'
 import type { MediaType } from '@shared/types'
 import { t } from '@shared/i18n'
 import { HelperError, imageio, type HelperRender } from './imageio'
+import { wicImage } from './wic'
 import { normRotation, swapsAxes } from '@shared/rotation'
 import { LIMIT, orient, placeholderPoster, quickLookPoster, rawPreview, rgbFile, sipsDecode, tmpFile } from './sources'
 
@@ -16,6 +17,7 @@ import { LIMIT, orient, placeholderPoster, quickLookPoster, rawPreview, rgbFile,
  *                                   embedded preview (ExifTool) only when the camera is unsupported / helper missing
  *   HEIC/HEIF/AVIF/JXL/PSD/JP2/…  → ck-imageio (ImageIO; HDR gain-map HEIC renders its SDR base image)
  *   video                         → ck-imageio poster (AVAssetImageGenerator, preferred transform applied) + metadata
+ * On Windows, stills sharp can't read (HEIC/HEIF, BMP, ICO…) go through ck-wic (Windows' own codecs, wic.ts).
  * `sips`/`qlmanage` remain only as fallbacks when the helper binary is absent.
  *
  * RAW thumbnails: the grid shows the embedded EXIF thumbnail (tier 0, stored by the scanner) instantly; the thumb task
@@ -23,7 +25,9 @@ import { LIMIT, orient, placeholderPoster, quickLookPoster, rawPreview, rgbFile,
  * this at ~0.3–1 s per 24–26 MP file on Apple Silicon), so grid, viewer and faces all see the same colour/orientation.
  */
 
-sharp.concurrency(Math.max(1, Math.floor(availableParallelism() / 2)))
+// Threads inside one libvips pipeline. Speed comes from running many pipelines side by side (the size of the libuv
+// pool, main/supervisor.ts): more threads per pipeline only get in each other's way, also for a single large photo.
+sharp.concurrency(Math.min(2, availableParallelism()))
 sharp.cache({ memory: 256, items: 64, files: 0 })
 
 export interface DecodeInput {
@@ -37,7 +41,7 @@ export interface DecodeInput {
 }
 
 /** Which engine produced the pixels: `raw` = full sensor decode, `embedded`/`exiftool` = camera preview only. */
-export type Decoder = 'sharp' | 'imageio' | 'raw' | 'embedded' | 'exiftool' | 'sips' | 'video' | 'quicklook' | 'placeholder'
+export type Decoder = 'sharp' | 'imageio' | 'wic' | 'raw' | 'embedded' | 'exiftool' | 'sips' | 'video' | 'quicklook' | 'placeholder'
 
 export type Playable = 'native' | 'proxy' | 'unsupported'
 
@@ -89,6 +93,17 @@ async function helperImage(input: DecodeInput, maxEdge: number): Promise<Opened 
   } catch (err) {
     await rm(out, { force: true })
     if (err instanceof HelperError) return null
+    throw err
+  }
+}
+
+/** Windows' own codecs (HEIC, BMP, ICO…); null elsewhere or when they can't read the file either. */
+async function wicStill(path: string, maxEdge: number): Promise<Opened | null> {
+  try {
+    const w = await wicImage(path, maxEdge)
+    return w && { img: w.img, info: stillInfo('wic', w.width, w.height, w.frameCount) }
+  } catch (err) {
+    if (err instanceof HelperError && err.code === 'nocodec') throw new Error(t('media.errors.heicCodec'), { cause: err })
     throw err
   }
 }
@@ -179,6 +194,8 @@ async function openOriented(input: DecodeInput, maxEdge: number, turn: number): 
       /* fall through to sips */
     }
   }
+  const w = await wicStill(input.path, maxEdge)
+  if (w) return w
   const s = await sipsDecode(input.path, maxEdge)
   if (s) return { img: s, info: stillInfo('sips') }
   throw new Error(t('media.errors.unsupportedFormat', { ext }))

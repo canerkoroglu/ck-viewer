@@ -27,7 +27,7 @@ function DupesSidebar() {
   }, [])
   return (
     <SidebarSection title={t('dupes.sidebarSection')}>
-      <SidebarItem icon={<Copy size={14} />} label={t('dupes.title')} count={count || null} view="duplicates" />
+      <SidebarItem icon={<Copy size={14} />} tint="teal" label={t('dupes.title')} count={count || null} view="duplicates" />
     </SidebarSection>
   )
 }

@@ -11,7 +11,7 @@ import { log } from '../../node/log'
 import { seedNamedFaces } from '../faces/seed'
 import { embedFaces, indexNow, reindexPhotos } from '../faces/pipeline'
 import { batchRefine, ensureActiveModel, recognize, scheduleRescore } from '../faces/recognize'
-import { HQ, activeModel, confidence, getState, setState, thresholds } from '../faces/state'
+import { HQ, activeModel, confidence, getState, hqAvailable, setState, thresholds } from '../faces/state'
 import { inTx, refreshClusters, refreshFaceCounts } from '../faces/people'
 import { clusters, faceCount, faceItems, focusRows, people, person } from '../faces/queries'
 import * as ops from '../faces/ops'
@@ -355,9 +355,9 @@ export function init(): void {
     await batchRefine()
   })
 
-  // Resume a pending AuraFace download / finish the model switch after restarts.
+  // Finish the model switch after restarts. A missing AuraFace is not fetched unasked: the app offers it (needed models).
   setTimeout(() => {
-    startHq()
+    if (hqAvailable()) startHq()
     void ensureActiveModel().catch((err: unknown) => log.warn('active model check failed', String(err)))
   }, 5000).unref?.()
 }

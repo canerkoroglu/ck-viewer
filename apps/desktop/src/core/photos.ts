@@ -104,16 +104,46 @@ export const decodeInput = (l: PhotoLocator): DecodeInput => ({ path: l.path, ex
 const MAX_ANALYSIS = 24
 const analysisCache = new Map<number, RgbImage>()
 const analysisInflight = new Map<number, Promise<RgbImage>>()
+/** Images the thumbnail task left here that nobody has used yet. */
+const unused = new Set<number>()
 
-export function putAnalysis(photoId: number, img: RgbImage): void {
+function remember(photoId: number, img: RgbImage): void {
   analysisCache.delete(photoId)
   analysisCache.set(photoId, img)
-  while (analysisCache.size > MAX_ANALYSIS) analysisCache.delete(analysisCache.keys().next().value!)
+  while (analysisCache.size > MAX_ANALYSIS) {
+    const ids = [...analysisCache.keys()]
+    // The oldest image that has served its purpose; failing that, the oldest.
+    const out = ids.find((id) => id !== photoId && !unused.has(id)) ?? ids[0]
+    analysisCache.delete(out)
+    unused.delete(out)
+  }
 }
+
+/**
+ * Whether the thumbnail task should hand over its decoded image for the AI tasks. While they are behind, the cache is
+ * full of images they have yet to use, and each further one would only push such an image out.
+ */
+export const wantsAnalysis = (): boolean => unused.size < MAX_ANALYSIS
+
+/** Keep the image a thumbnail was rendered from for the AI tasks (see `analysisAtHand`). */
+export function putAnalysis(photoId: number, img: RgbImage): void {
+  unused.add(photoId)
+  remember(photoId, img)
+}
+
+/** The photo was rendered again (e.g. rotated): an image from before must not be used. */
+export function dropAnalysis(photoId: number): void {
+  analysisCache.delete(photoId)
+  unused.delete(photoId)
+}
+
+/** Photos whose analysis image is in memory, newest first: the AI tasks start with these and save a decode. */
+export const analysisAtHand = (): number[] => [...analysisCache.keys()].reverse()
 
 /** Oriented sRGB RGB image ≤1280 px for analysis (faces, embeddings). Deduplicated and LRU-cached. */
 export async function getAnalysis(photoId: number): Promise<RgbImage> {
   const hit = analysisCache.get(photoId)
+  unused.delete(photoId)
   if (hit) return hit
   let p = analysisInflight.get(photoId)
   if (!p) {
@@ -122,6 +152,12 @@ export async function getAnalysis(photoId: number): Promise<RgbImage> {
     analysisInflight.set(photoId, p)
   }
   const img = await p
-  putAnalysis(photoId, img)
+  remember(photoId, img)
   return img
+}
+
+/** Start decoding the photo that is up next while the current one is processed. */
+export function prefetchAnalysis(photoId: number | undefined): void {
+  // A failure is reported when the photo's own turn comes.
+  if (photoId !== undefined) void getAnalysis(photoId).catch(() => undefined)
 }

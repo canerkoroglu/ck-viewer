@@ -119,6 +119,8 @@ export const SETTINGS_SCHEMA = {
   'semantic.minScore': z.number().min(0).max(0.3).default(0.07),
   /** On-device zero-shot tag suggestions from the semantic model (AI-04); runs while semantic search is on. */
   'ai.tagSuggestions': z.boolean().default(true),
+  /** Ask at launch when a model the app needs is missing ("Don't ask again" turns it off). */
+  'ai.askMissingModels': z.boolean().default(true),
   /** AI-05: caption every photo on this computer in the background (Florence-2; needs the model). Off by default. */
   'ai.localCaptions': z.boolean().default(false),
   /** Length of local captions: one sentence (`<CAPTION>`) or a paragraph (`<MORE_DETAILED_CAPTION>`). */

@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { composeOrientation, normRotation, rotateBox, rotatePoint, rotatePoints, rotationBetween, swapsAxes } from '@shared/rotation'
 import { storedToDisplay } from '../src/core/faces/geom'
 import { core } from '../src/core/ctx'
+import { closeCore } from './close-core'
 import { openCatalog, openThumbs } from '../src/core/db'
 import { flushAdoptions, noteSidecarOrientation, rotatePhotos, xmpOrientationTags } from '../src/core/rotation'
 import { kpsFromBlob, kpsToBlob } from '../src/core/faces/state'
@@ -69,9 +70,7 @@ beforeAll(() => {
   core.thumbs = openThumbs(core.env.cacheDir)
 })
 
-afterAll(() => {
-  rmSync(tmp, { recursive: true, force: true })
-})
+afterAll(() => closeCore(tmp))
 
 let seq = 0
 function photo(mt: 'image' | 'video', w: number, h: number, orientation = 1): number {

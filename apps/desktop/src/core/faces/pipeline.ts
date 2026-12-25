@@ -1,8 +1,8 @@
 import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { setting } from '../settings'
-import { enqueue, registerTask } from '../scheduler'
-import { getAnalysis, locateMany } from '../photos'
+import { enqueue, registerTask, settled } from '../scheduler'
+import { analysisAtHand, getAnalysis, locateMany, prefetchAnalysis } from '../photos'
 import { isInstalled } from '../models'
 import { chunks, qs } from '../util'
 import { log } from '../../node/log'
@@ -247,7 +247,7 @@ async function indexPhotos(ids: number[]): Promise<Map<number, string | null>> {
   const locs = new Map(locateMany(ids).map((l) => [l.photoId, l]))
   const touched: Touched = { faces: [], persons: new Set(), confirmedPersons: new Set() }
   const done: number[] = []
-  for (const id of ids) {
+  for (const [i, id] of ids.entries()) {
     const l = locs.get(id)
     if (!l) continue // photo gone: nothing to do
     if (l.rootStatus !== 'online' || l.fileStatus !== 'present') {
@@ -256,6 +256,7 @@ async function indexPhotos(ids: number[]): Promise<Map<number, string | null>> {
     }
     // Root-level opt-out (sidebar folder menu) applies to work queued before it was switched off.
     if (!core.sql.val('SELECT faces_enabled FROM roots WHERE id = ?', l.rootId)) continue
+    prefetchAnalysis(ids[i + 1])
     try {
       await withPhotoLock(id, () => processPhoto(id, touched))
       done.push(id)
@@ -279,7 +280,9 @@ registerTask({
   batch: 4,
   background: true,
   after: ['thumb'],
-  enabled: () => setting('faces.enabled'),
+  prefer: analysisAtHand,
+  // Without its models every photo would fail; they are queued again once the models are installed (features/ai.ts).
+  enabled: () => setting('faces.enabled') && isInstalled(DETECTOR) && isInstalled(FAST),
   scopeSql: ROOT_SCOPE,
   run: (ids) => indexPhotos(ids)
 })
@@ -302,7 +305,7 @@ registerTask({
     const errors = new Map<number, string | null>()
     const locs = new Map(locateMany(ids).map((l) => [l.photoId, l]))
     const model = [{ id: HQ, path: requirePath(HQ) }]
-    for (const id of ids) {
+    for (const [i, id] of ids.entries()) {
       const rows = core.sql.all<EmbedRow>(
         `SELECT id, x, y, w, h, landmarks, det_score FROM faces WHERE photo_id = ? AND assignment <> 'ignored' AND embedder_id = ? ORDER BY id`,
         id,
@@ -314,6 +317,7 @@ registerTask({
         errors.set(id, 'offline')
         continue
       }
+      prefetchAnalysis(ids[i + 1])
       try {
         const img = await getAnalysis(id)
         await embedCall(id, img, rows.map(toEmbedIn), model, true)
@@ -362,6 +366,7 @@ export async function indexNow(ids: number[]): Promise<number[]> {
     const q = core.sql.q(`UPDATE processing_state SET status = 'done', last_error = NULL, updated_at = ? WHERE task = 'faces' AND photo_id = ?`)
     for (const id of ok) q.run(now, id)
   })
+  settled('faces', ok)
   return ok
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { tiles, useTilesVersion } from '../../lib/tiles'
+import { tiles } from '../../lib/tiles'
 import { useApp } from '../../stores/app'
 import { gridMetrics } from '../../components/Grid'
 import { useLatest, useVisibleHint } from './hooks'
@@ -100,7 +100,6 @@ function FilmstripMode() {
   const queryId = useApp((s) => s.queryId)
   const focusIndex = useApp((s) => s.focusIndex)
   const stripRef = useRef<HTMLDivElement>(null)
-  useTilesVersion()
   const virt = useVirtualizer({
     horizontal: true,
     count: total,
@@ -146,7 +145,7 @@ function FilmstripMode() {
       >
         <div style={{ width: virt.getTotalSize(), height: '100%', position: 'relative' }}>
           {items.map((it) => (
-            <TileSlot key={it.key} index={it.index} size={STRIP_TILE} square style={{ position: 'absolute', left: it.start, top: 10 }} />
+            <TileSlot key={it.key} index={it.index} size={STRIP_TILE} square x={it.start} y={10} />
           ))}
         </div>
       </div>

@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   CONFIG_FILE,
@@ -47,6 +47,9 @@ const problemOf = (fn: () => unknown): CatalogProblem | null => {
   }
 }
 
+/** An absolute path as this system spells it (`/Volumes/T7`, or `C:\Volumes\T7` on Windows). */
+const P = (path: string): string => resolve(path)
+
 describe('catalog paths', () => {
   it('keeps the default catalog exactly where it always was', () => {
     const ud = join(dir, 'userData')
@@ -82,8 +85,8 @@ describe('catalog paths', () => {
   })
 
   it('names catalog folders with the .ckcatalog extension', () => {
-    expect(catalogFolderFor('/Volumes/T7/Family')).toBe('/Volumes/T7/Family.ckcatalog')
-    expect(catalogFolderFor('/Volumes/T7/Family.ckcatalog')).toBe('/Volumes/T7/Family.ckcatalog')
+    expect(catalogFolderFor('/Volumes/T7/Family')).toBe(P('/Volumes/T7/Family.ckcatalog'))
+    expect(catalogFolderFor('/Volumes/T7/Family.ckcatalog')).toBe(P('/Volumes/T7/Family.ckcatalog'))
     expect(nameFromFolder('/Volumes/T7/Family.ckcatalog')).toBe('Family')
     expect(nameFromFolder('/Volumes/T7/Old catalog')).toBe('Old catalog')
   })
@@ -106,9 +109,9 @@ describe('recent catalogs (machine config)', () => {
     for (let i = 0; i < RECENT_MAX + 3; i++) cfg = rememberCatalog(cfg, { path: `/c/${i}.ckcatalog`, id: `id-${i}`, name: `C${i}` }, 1000 + i)
     cfg = rememberCatalog(cfg, { path: '/c/5.ckcatalog/', id: 'id-5', name: 'C5' }, 5000)
     expect(cfg.recent).toHaveLength(RECENT_MAX)
-    expect(cfg.recent[0]).toMatchObject({ path: '/c/5.ckcatalog', openedAt: 5000 })
-    expect(cfg.recent.filter((r) => r.path === '/c/5.ckcatalog')).toHaveLength(1)
-    expect(cfg.recent.some((r) => r.path === '/c/0.ckcatalog')).toBe(false)
+    expect(cfg.recent[0]).toMatchObject({ path: P('/c/5.ckcatalog'), openedAt: 5000 })
+    expect(cfg.recent.filter((r) => r.path === P('/c/5.ckcatalog'))).toHaveLength(1)
+    expect(cfg.recent.some((r) => r.path === P('/c/0.ckcatalog'))).toBe(false)
     writeCatalogsConfig(dir, { ...cfg, last: '/c/5.ckcatalog' })
     const back = readCatalogsConfig(dir)
     expect(back.last).toBe('/c/5.ckcatalog')
@@ -264,8 +267,11 @@ describe('volumes', () => {
     expect(relInside('/Volumes/T7', '/Volumes/T7/Photos/2024')).toBe('Photos/2024')
     expect(relInside('/Volumes/T7', '/Volumes/T7')).toBe('')
     expect(relInside('/Volumes/T7', '/Volumes/T70/x')).toBeNull()
-    expect(joinRel('/Volumes/T7 1/Catalog.ckcatalog', '../Photos')).toBe('/Volumes/T7 1/Photos')
-    expect(joinRel('/Volumes/T7', '')).toBe('/Volumes/T7')
+    expect(joinRel('/Volumes/T7 1/Catalog.ckcatalog', '../Photos')).toBe(P('/Volumes/T7 1/Photos'))
+    expect(joinRel('/Volumes/T7', '')).toBe(P('/Volumes/T7'))
+    // A name that merely starts with two dots is inside; the parent is not.
+    expect(relInside('/Volumes/T7', '/Volumes/T7/..old/x')).toBe('..old/x')
+    expect(relInside('/Volumes/T7/a', '/Volumes/T7')).toBeNull()
   })
 })
 
@@ -289,18 +295,18 @@ describe('portable library folders', () => {
   })
 
   it('resolves a moved root next to the catalog first, then on its disk at the new mount point', () => {
-    const row = { current_path: '/Volumes/T7/Photos', vol_rel_path: 'Photos', catalog_rel_path: '../../Photos', fs_uuid: 'U-1' }
+    const row = { current_path: P('/Volumes/T7/Photos'), vol_rel_path: 'Photos', catalog_rel_path: '../../Photos', fs_uuid: 'U-1' }
     // The same disk mounted as "T7 1" on another Mac, with the catalog opened from there.
     expect(portableCandidates(row, { catalogRoot: '/Volumes/T7 1/Catalogs/Family.ckcatalog', mountOfVolume: '/Volumes/T7 1' })).toEqual([
-      '/Volumes/T7 1/Photos'
+      P('/Volumes/T7 1/Photos')
     ])
     // A clone of the disk (new UUID) holding catalog + photos, while the original disk is connected too.
     expect(portableCandidates(row, { catalogRoot: '/Volumes/Clone/Catalogs/Family.ckcatalog', mountOfVolume: '/Volumes/T7' })).toEqual([
-      '/Volumes/Clone/Photos'
+      P('/Volumes/Clone/Photos')
     ])
     expect(portableCandidates(row, { catalogRoot: '/Volumes/Clone/Catalogs/Family.ckcatalog', mountOfVolume: '/Volumes/T7 2' })).toEqual([
-      '/Volumes/Clone/Photos',
-      '/Volumes/T7 2/Photos'
+      P('/Volumes/Clone/Photos'),
+      P('/Volumes/T7 2/Photos')
     ])
     // Default catalog: only the disk identity helps; disk not connected: nothing to try.
     expect(portableCandidates(row, { catalogRoot: null, mountOfVolume: null })).toEqual([])

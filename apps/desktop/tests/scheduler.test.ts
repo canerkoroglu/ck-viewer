@@ -14,6 +14,7 @@ import {
   registerTask,
   setPaused,
   setPowerState,
+  settled,
   startJob,
   startScheduler,
   type TaskDef
@@ -129,6 +130,159 @@ describe('battery and idle policies', () => {
       await tick()
     }
     await setSetting('perf.onlyWhenIdle', false)
+  })
+})
+
+describe('tasks that wait for another task', () => {
+  /** A `cpu` task that waits for `after` and records the photos it got. */
+  function follower(name: string, after: string[]) {
+    const got: number[] = []
+    registerTask({
+      name,
+      version: '1',
+      label: name,
+      resource: 'ai',
+      priority: 1,
+      batch: 4,
+      after,
+      enabled: () => true,
+      async run(ids) {
+        got.push(...ids)
+      }
+    })
+    return got
+  }
+  const pendingOf = (task: string) => sql.col(`SELECT photo_id FROM processing_state WHERE task = ? AND status = 'pending'`, task)
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await tick()
+  }
+
+  it('start on each photo as soon as that task has finished it', async () => {
+    const first = blockingTask('first', false)
+    const got = follower('second', ['first'])
+    await until(() => first.running > 0)
+    await settle()
+    expect(got).toEqual([])
+    while (first.done < N) {
+      releaseAll(first)
+      await settle()
+      const waiting = new Set(pendingOf('first'))
+      expect(got.some((id) => waiting.has(id))).toBe(false)
+      expect(got).toHaveLength(N - waiting.size)
+    }
+    expect(new Set(got).size).toBe(N)
+  })
+
+  it('pick up new work for photos they have already done', async () => {
+    const got = follower('again', [])
+    await until(() => got.length === N)
+    enqueue('again', got.slice(0, 3), true)
+    await until(() => got.length === N + 3)
+    expect(got.slice(N).sort()).toEqual(got.slice(0, 3).sort())
+  })
+
+  it('start when the work they wait for is cancelled, or was done on demand', async () => {
+    const first = blockingTask('slow', false)
+    const got = follower('waits', ['slow'])
+    await until(() => first.running > 0)
+    await settle()
+    expect(got).toEqual([])
+
+    const id = pendingOf('slow')[0]
+    sql.q(`UPDATE processing_state SET status = 'done' WHERE task = 'slow' AND photo_id = ?`).run(id)
+    settled('slow', [id])
+    await until(() => got.length > 0)
+    expect(got).toEqual([id])
+
+    cancelJob('slow')
+    releaseAll(first)
+    await until(() => got.length === N)
+  })
+
+  it('start with the photos they prefer', async () => {
+    const st = blockingTask('order', false)
+    await until(() => st.running > 0)
+    const got: number[] = []
+    registerTask({
+      name: 'choosy',
+      version: '1',
+      label: 'choosy',
+      resource: 'ai',
+      priority: 1,
+      batch: 2,
+      prefer: () => [3, 999, 5, 3],
+      enabled: () => true,
+      async run(ids) {
+        got.push(...ids)
+      }
+    })
+    await until(() => got.length === N)
+    expect(got.slice(0, 4)).toEqual([3, 5, N, N - 1])
+    expect(new Set(got).size).toBe(N)
+    cancelJob('order')
+    releaseAll(st)
+  })
+
+  it('retry a photo that failed, and give up after three attempts', async () => {
+    const tries = new Map<number, number>()
+    registerTask({
+      name: 'flaky',
+      version: '1',
+      label: 'flaky',
+      resource: 'ai',
+      priority: 1,
+      batch: N,
+      enabled: () => true,
+      async run(ids) {
+        for (const id of ids) tries.set(id, (tries.get(id) ?? 0) + 1)
+        // One photo recovers at its second attempt, one never does.
+        return new Map(ids.filter((id) => id === 1 || (id === 2 && tries.get(id) === 1)).map((id) => [id, 'broken']))
+      }
+    })
+    await until(() => tries.size === N)
+    for (let i = 0; i < 3; i++) {
+      enqueue('flaky', [3], true) // Any activity makes the scheduler look again.
+      await settle()
+    }
+    expect([tries.get(1), tries.get(2)]).toEqual([3, 2])
+    expect(sql.col(`SELECT photo_id FROM processing_state WHERE task = 'flaky' AND status = 'failed'`)).toEqual([1])
+    expect(jobList().some((j) => j.kind === 'flaky')).toBe(false)
+  })
+})
+
+describe('progress', () => {
+  it('counts down as batches finish', async () => {
+    const st = blockingTask('counted', false)
+    await until(() => st.running > 0)
+    expect(jobList().find((j) => j.kind === 'counted')).toMatchObject({ done: 0, total: N })
+    releaseAll(st)
+    await until(() => st.done > 0 && st.running > 0)
+    const left = sql.val(`SELECT count(*) FROM processing_state WHERE task = 'counted' AND status = 'pending'`)!
+    expect(left).toBeLessThan(N)
+    expect(jobList().find((j) => j.kind === 'counted')).toMatchObject({ done: N - left, total: N })
+    while (st.done < N) {
+      releaseAll(st)
+      await tick()
+    }
+  })
+
+  it('sends a burst of external updates as a few events, ending with the latest state', async () => {
+    const sent: number[] = []
+    const emit = core.emit
+    core.emit = ((name: string, payload: { kind: string; done: number }[]) => {
+      const j = name === 'jobs.progress' ? payload.find((x) => x.kind === 'burst') : undefined
+      if (j) sent.push(j.done)
+    }) as typeof core.emit
+    try {
+      const job = startJob('burst', { label: 'Copy', total: 500 })
+      for (let i = 1; i <= 500; i++) job.update({ done: i })
+      await new Promise((r) => setTimeout(r, 250))
+      expect(sent.at(-1)).toBe(500)
+      expect(sent.length).toBeLessThan(6)
+      job.end()
+    } finally {
+      core.emit = emit
+    }
   })
 })
 

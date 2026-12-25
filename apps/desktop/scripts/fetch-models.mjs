@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dir = join(root, 'resources', 'models')
-const ZOO = 'https://github.com/opencv/opencv_zoo/raw/main/models'
+const ZOO = 'https://github.com/opencv/opencv_zoo/raw/26cc381e4d2594bb9f47a26eb8fd96c94a13660d/models'
 
 const MODELS = [
   {

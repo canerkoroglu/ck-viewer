@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
-import { mkdir, rename, stat } from 'node:fs/promises'
+import { mkdir, rename, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, extname, join } from 'node:path'
+import { basename, dirname, extname, join, parse } from 'node:path'
 import { RpcError } from '@shared/rpc'
 import { t } from '@shared/i18n'
 import type { PutBackDTO, TrashItemDTO } from '@shared/contract'
@@ -14,9 +14,11 @@ import { afterUserChange } from '../mutate'
 import { scanRoot } from '../scanner'
 import { chunks, nameKey, qs } from '../util'
 import { log } from '../../node/log'
+import { relInside } from '../../node/volumes'
 import {
   applySnapshot,
   captureSnapshots,
+  findInRecycleBin,
   findInTrash,
   keepBothName,
   parseSnapshot,
@@ -230,12 +232,25 @@ export function gcTrash(now = Date.now()): number {
   return old.length
 }
 
+/** The trashed item in the system's Trash: `~/.Trash` and the volume's own (macOS), the drive's Recycle Bin (Windows). */
+function findTrashed(originalPath: string, size: number, trashedAt: number): Promise<TrashLookup> {
+  if (process.platform === 'win32') return findInRecycleBin(join(parse(originalPath).root, '$Recycle.Bin'), originalPath, size, trashedAt)
+  return findInTrash(trashDirsFor(originalPath, homedir(), UID), basename(originalPath), size, trashedAt)
+}
+
+/** Move a found item to `dest`, along with dropping the Recycle Bin's record of it. */
+async function takeOut(found: { path: string; info?: string }, dest: string): Promise<void> {
+  await rename(found.path, dest)
+  if (found.info) await rm(found.info, { force: true }).catch((err: unknown) => log.warn('recycle bin record left behind', String(err)))
+}
+
 /** Where the trashed original is now (Show in Trash): its path, or the Trash folder when it can't be listed / found. */
 export async function locateTrashed(id: number): Promise<{ path: string | null; dir: string }> {
   const r = item(id)
-  const dirs = trashDirsFor(r.original_path, homedir(), UID)
-  const hit = await findInTrash(dirs, r.name, r.size, r.trashed_at)
-  return hit && 'path' in hit ? { path: hit.path, dir: dirname(hit.path) } : { path: null, dir: hit && 'dir' in hit ? hit.dir : dirs[0] }
+  const hit = await findTrashed(r.original_path, r.size, r.trashed_at)
+  return hit && 'path' in hit
+    ? { path: hit.path, dir: dirname(hit.path) }
+    : { path: null, dir: hit && 'dir' in hit ? hit.dir : trashDirsFor(r.original_path, homedir(), UID)[0] }
 }
 
 /** Sidecar name for a renamed primary: `IMG.xmp` → `IMG 2.xmp`, `IMG.CR3.xmp` → `IMG 2.CR3.xmp`. */
@@ -269,8 +284,7 @@ export function photoAt(rootId: number, relDir: string, name: string): number | 
 export async function putBack(id: number, onConflict: 'ask' | 'keepBoth'): Promise<PutBackDTO> {
   const r = item(id)
   if (r.status !== 'trashed') throw new RpcError('CONFLICT', t('core.trash.alreadyPutBack'))
-  const dirs = trashDirsFor(r.original_path, homedir(), UID)
-  const found: TrashLookup = await findInTrash(dirs, r.name, r.size, r.trashed_at)
+  const found = await findTrashed(r.original_path, r.size, r.trashed_at)
   let dest = r.original_path
   if (!found || 'error' in found) {
     // Finder's own Put Back (or a manual move) already restored it: only re-link and restore the edits.
@@ -288,20 +302,19 @@ export async function putBack(id: number, onConflict: 'ask' | 'keepBoth'): Promi
       )
     }
     await mkdir(dirname(dest), { recursive: true })
-    await rename(found.path, dest)
+    await takeOut(found, dest)
     if (r.sidecar_path && r.sidecar_size !== null) {
-      const sc = await findInTrash(dirs, basename(r.sidecar_path), r.sidecar_size, r.trashed_at)
+      const sc = await findTrashed(join(dirname(r.original_path), basename(r.sidecar_path)), r.sidecar_size, r.trashed_at)
       const scDest = join(dirname(dest), sidecarFor(basename(r.sidecar_path), r.name, basename(dest)))
-      if (sc && 'path' in sc && !existsSync(scDest)) await rename(sc.path, scDest).catch((err) => log.warn('sidecar put back failed', String(err)))
+      if (sc && 'path' in sc && !existsSync(scDest)) await takeOut(sc, scDest).catch((err: unknown) => log.warn('sidecar put back failed', String(err)))
     }
   }
 
   let photoId: number | null = null
   let restored: ApplyResult = { tags: 0, albums: 0, labels: 0, missing: 0 }
   const root = liveRoot(r.root_id)
-  const rp = root?.path.replace(/\/+$/, '')
-  if (root && rp && dest.startsWith(rp + '/')) {
-    const relDir = dirname(dest.slice(rp.length + 1)).replace(/^\.$/, '')
+  const relDir = root ? relInside(root.path, dirname(dest)) : null
+  if (root && relDir !== null) {
     await scanRoot(root.id, { folders: [relDir] })
     photoId = photoAt(root.id, relDir, basename(dest))
     const snap = parseSnapshot(r.snapshot)

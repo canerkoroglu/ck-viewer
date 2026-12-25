@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { RpcPeer, type Endpoint } from '@shared/rpc'
 import { IngestOptionsSchema } from '@shared/contract/ingest'
 import { core } from '../src/core/ctx'
+import { closeCore } from './close-core'
 import { openCatalog, openThumbs } from '../src/core/db'
 import { planIngest, type SourceFile } from '../src/core/ingest/plan'
 import { listSource, openSession, preview, run, setBackup, setDest } from '../src/core/ingest'
@@ -115,7 +116,7 @@ beforeAll(() => {
   writeFileSync(join(card, 'MISC', 'notes.txt'), 'not media')
 })
 
-afterAll(() => rmSync(tmp, { recursive: true, force: true }))
+afterAll(() => closeCore(tmp))
 
 const tok = (p: string) => `path:${p}`.padEnd(12, '/')
 

@@ -1,10 +1,19 @@
 import Database from 'better-sqlite3'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { loadMigrations, migrate } from '../src/core/db'
-import { applySnapshot, captureSnapshots, findInTrash, keepBothName, parseSnapshot, trashDirsFor, trashNameRank } from '../src/core/trash/logic'
+import {
+  applySnapshot,
+  captureSnapshots,
+  findInRecycleBin,
+  findInTrash,
+  keepBothName,
+  parseSnapshot,
+  trashDirsFor,
+  trashNameRank
+} from '../src/core/trash/logic'
 import { readDetails, writeDetails } from '../src/core/shows/store'
 import { normDetails } from '@shared/event-details'
 
@@ -173,8 +182,8 @@ describe('trash name matching', () => {
   })
 
   it('knows where macOS puts trashed items', () => {
-    expect(trashDirsFor('/Users/ck/Pictures/a.jpg', '/Users/ck', 501)).toEqual(['/Users/ck/.Trash'])
-    expect(trashDirsFor('/Volumes/Photos SSD/2025/a.jpg', '/Users/ck', 501)).toEqual(['/Volumes/Photos SSD/.Trashes/501', '/Users/ck/.Trash'])
+    expect(trashDirsFor('/Users/ck/Pictures/a.jpg', '/Users/ck', 501)).toEqual([normalize('/Users/ck/.Trash')])
+    expect(trashDirsFor('/Volumes/Photos SSD/2025/a.jpg', '/Users/ck', 501)).toEqual(['/Volumes/Photos SSD/.Trashes/501', '/Users/ck/.Trash'].map(normalize))
   })
 
   it('picks a free "Keep Both" name', () => {
@@ -217,6 +226,7 @@ describe('trash locator', () => {
 
   it('prefers the variant moved in closest to the recorded time, and the volume trash before the home trash', async () => {
     const a = put('vol', 'DSC 2.jpg', 5)
+    await new Promise((r) => setTimeout(r, 30)) // the two must differ in time
     const b = put('vol', 'DSC 3.jpg', 5)
     const home = put('home', 'DSC.jpg', 5)
     const vol = join(root, 'vol')
@@ -226,7 +236,36 @@ describe('trash locator', () => {
     expect(await findInTrash([join(root, 'missing'), join(root, 'home')], 'DSC.jpg', 5, 0)).toEqual({ path: home })
   })
 
-  it.skipIf(process.getuid?.() === 0)('reports a Trash it may not list', async () => {
+  it('finds a file in a Windows Recycle Bin by its original path, the newest matching record first', async () => {
+    const bin = join(root, '$Recycle.Bin')
+    const user = join(bin, 'S-1-5-21-1')
+    mkdirSync(user, { recursive: true })
+    const record = (id: string, original: string, size: number, mtime: number, kept = size) => {
+      const head = Buffer.alloc(28)
+      head.writeBigInt64LE(2n, 0)
+      head.writeBigInt64LE(BigInt(size), 8)
+      head.writeUInt32LE(original.length + 1, 24)
+      const info = join(user, `$I${id}.jpg`)
+      writeFileSync(info, Buffer.concat([head, Buffer.from(original + '\0', 'utf16le')]))
+      utimesSync(info, mtime / 1000, mtime / 1000)
+      const path = join(user, `$R${id}.jpg`)
+      if (kept >= 0) writeFileSync(path, Buffer.alloc(kept))
+      return { path, info }
+    }
+    const photo = 'D:\\Fotoğraflar\\IMG_1.jpg'
+    record('AAAAAA', photo, 20, 1_000_000)
+    const wanted = record('BBBBBB', photo, 20, 2_000_000)
+    record('CCCCCC', 'D:\\Other\\IMG_1.jpg', 20, 2_000_000)
+    record('DDDDDD', photo, 30, 2_000_000)
+    record('EEEEEE', photo, 20, 2_100_000, -1) // emptied: only the record is left
+    writeFileSync(join(user, '$IFFFFFF.jpg'), 'broken')
+    expect(await findInRecycleBin(bin, 'd:\\fotoğraflar\\img_1.JPG', 20, 2_100_000)).toEqual(wanted)
+    expect(await findInRecycleBin(bin, photo, 99, 2_000_000)).toBeNull()
+    expect(await findInRecycleBin(join(root, 'none'), photo, 20, 0)).toBeNull()
+  })
+
+  // Neither root nor Windows is stopped by permission bits.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('reports a Trash it may not list', async () => {
     put('locked', 'x.jpg', 1)
     chmodSync(join(root, 'locked'), 0o000)
     expect(await findInTrash([join(root, 'locked')], 'x.jpg', 1, 0)).toEqual({ error: 'access', dir: join(root, 'locked') })

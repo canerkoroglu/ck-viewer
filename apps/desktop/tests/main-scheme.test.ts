@@ -116,7 +116,7 @@ describe('app:// assets', () => {
   const root = normalize(`/bundle/renderer${sep}`)
   it('maps / to index.html and confines paths to the bundle', () => {
     expect(appAssetPath(root, '/')).toBe(`${root}index.html`)
-    expect(appAssetPath(root, '/assets/app.js')).toBe(`${root}assets/app.js`)
+    expect(appAssetPath(root, '/assets/app.js')).toBe(`${root}assets${sep}app.js`)
     expect(appAssetPath(root, '/../secrets.txt')).toBeNull()
     expect(appAssetPath(root, '/%2e%2e/%2e%2e/etc/passwd')).toBeNull()
     expect(appAssetPath(root, '/%E0%A4%A')).toBeNull()

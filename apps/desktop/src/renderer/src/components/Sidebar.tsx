@@ -7,7 +7,7 @@ import { TREE_FOLLOW_EVENT } from './SidebarItem'
 import { FoldersSection, LibrarySection } from './SidebarLibrary'
 
 /** Left sidebar (UI_UX §2–3): every node is a source for the grid. Public facade for feature sidebar sections. */
-export { SidebarAction, SidebarItem, SidebarSection, sameSource } from './SidebarItem'
+export { SidebarAction, SidebarItem, SidebarSection, sameSource, type Tint } from './SidebarItem'
 
 const FOLLOW_DELAY_MS = 180
 const TYPEAHEAD_RESET_MS = 700
@@ -97,7 +97,7 @@ export function Sidebar() {
     <div
       id="ck-sidebar"
       aria-label={t('shell.sidebar.label')}
-      className="flex h-full flex-col overflow-y-auto pb-6"
+      className="ck-sidebar flex h-full flex-col overflow-y-auto pb-6"
       role="tree"
       onKeyDown={onKeyDown}
       onBlur={(e) => {

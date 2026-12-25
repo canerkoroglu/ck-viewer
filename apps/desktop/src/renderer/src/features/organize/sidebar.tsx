@@ -83,6 +83,7 @@ function SmartItem({ s, depth }: { s: SmartAlbumDTO; depth: number }) {
   return (
     <SidebarItem
       icon={<Sparkles size={14} />}
+      tint="purple"
       label={s.name}
       count={s.count}
       depth={depth}
@@ -118,6 +119,7 @@ function AlbumNode({
       >
         <SidebarItem
           icon={isFolder ? <Folder size={14} /> : <BookImage size={14} />}
+          tint="orange"
           label={a.name}
           count={isFolder ? null : a.count}
           depth={depth}
@@ -221,6 +223,7 @@ function TagNode({ tag, depth, kids }: { tag: TagDTO; depth: number; kids: Map<n
       <DragRow type={TAG_DRAG_TYPE} id={tag.id} accept onDropId={(child) => void attempt(() => rpc('tags.move', { id: child, parentId: tag.id }))}>
         <SidebarItem
           icon={tag.color ? <span className="h-2.5 w-2.5 rounded-full" style={{ background: tag.color }} /> : <Hash size={13} />}
+          tint={tag.color ? undefined : 'gray'}
           label={tag.name}
           count={tag.count || null}
           depth={depth}
@@ -259,7 +262,7 @@ export function TagsSection() {
           <TagNode key={tag.id} tag={tag} depth={0} kids={kids} />
         ))}
       </div>
-      <SidebarItem icon={<Hash size={13} />} label={t('organize.sidebar.manageTags')} view="tags" />
+      <SidebarItem icon={<Hash size={13} />} tint="gray" label={t('organize.sidebar.manageTags')} view="tags" />
     </SidebarSection>
   )
 }

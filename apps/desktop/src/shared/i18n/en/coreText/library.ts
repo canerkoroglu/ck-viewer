@@ -350,6 +350,8 @@ export const coreLibrary = {
     onlyInstalled: '{name} is the only installed model for this task',
     bundled: '{name} is bundled with the app',
     installing: '{name} is being installed',
+    badAddress: 'Enter a complete address that starts with https://.',
+    folderAddress: 'This model has several files. Enter the address of the folder that holds them: {files}',
     fileGone: 'The chosen file no longer exists',
     notAFileOf: '{file} is not a file of {name} ({files})',
     noneIn: 'None of {files} is in {folder}',

@@ -2,6 +2,7 @@ import type { TrashItemDTO } from '@shared/contract'
 import { t } from '@shared/i18n'
 import { errMessage, native, rpc } from '../../lib/rpc'
 import { reportError, toastError } from '../../lib/report'
+import { baseName } from '../../lib/format'
 import { useApp } from '../../stores/app'
 import { showInLibrary } from '../finder'
 
@@ -50,7 +51,7 @@ export async function putBack(items: TrashItemDTO[]): Promise<void> {
   }
   if (!restored || !last) return
   const at = last
-  toast(restored === 1 ? t('trash.putBackOne', { name: at.path.split('/').pop() }) : t('trash.putBackMany', { count: restored }), 'success', {
+  toast(restored === 1 ? t('trash.putBackOne', { name: baseName(at.path) }) : t('trash.putBackMany', { count: restored }), 'success', {
     label: t('common.show'),
     run: () =>
       void rpc('library.locatePath', { path: at.path })

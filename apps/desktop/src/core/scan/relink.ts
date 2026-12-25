@@ -8,6 +8,7 @@ import type { LocateFileDTO, MissingSelectionDTO } from '@shared/contract'
 import type { MediaType } from '@shared/types'
 import { core } from '../ctx'
 import { nameKey } from '../util'
+import { isInside, relInside } from '../../node/volumes'
 import { scanRoot } from '../scanner'
 import { absorbPhoto } from './merge'
 import { currentFilter } from './patterns'
@@ -75,11 +76,10 @@ const CONFIRM_TTL = 5 * 60_000
 function placeInLibrary(path: string): { root: RootRow; rel: string } {
   const root = core.sql
     .all<RootRow>(`SELECT id, current_path FROM roots WHERE status <> 'removed'`)
-    .filter((r) => path.startsWith(r.current_path + '/'))
+    .filter((r) => isInside(r.current_path, path))
     .sort((a, b) => b.current_path.length - a.current_path.length)[0]
   if (!root) throw new RpcError('VALIDATION', t('core.scan.outsideLibrary'))
-  const dir = dirname(path.slice(root.current_path.length + 1))
-  const rel = dir === '.' ? '' : dir
+  const rel = relInside(root.current_path, dirname(path)) ?? ''
   const filter = currentFilter()
   const segs = rel ? rel.split('/') : []
   const excluded =

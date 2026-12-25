@@ -2,6 +2,7 @@ import type { FolderTargetDTO } from '@shared/contract'
 import type { OpenedItem } from '@shared/native'
 import { native, rpc } from '../../lib/rpc'
 import { logged, reportError, toastError } from '../../lib/report'
+import { baseName } from '../../lib/format'
 import { tiles } from '../../lib/tiles'
 import { useApp } from '../../stores/app'
 import { sameSource } from '../../components/Sidebar'
@@ -15,7 +16,6 @@ import type { FeatureModule } from '../types'
  */
 
 const toast = (m: string, kind: 'info' | 'error' | 'success' = 'info') => useApp.getState().toast(m, kind)
-const baseName = (p: string) => p.replace(/\/+$/, '').split('/').pop() || p
 
 /** Resolves with the next opened query id (or null after 15 s). */
 function nextQuery(prev: string | null): Promise<string | null> {

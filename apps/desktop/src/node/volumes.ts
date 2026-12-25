@@ -53,10 +53,13 @@ export function parseMountTable(text: string): MountEntry[] {
   return out
 }
 
-/** True when `path` is `base` or inside it (both absolute). */
+/**
+ * True when `path` is `base` or inside it (both absolute). Compare folders with this or `relInside`, never with
+ * `startsWith(base + '/')`: Windows paths use `\` and ignore case.
+ */
 export function isInside(base: string, path: string): boolean {
   const rel = relative(base, path)
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel))
 }
 
 /** The mount holding `path` (longest mount point that contains it). */

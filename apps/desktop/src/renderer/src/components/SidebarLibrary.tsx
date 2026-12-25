@@ -29,24 +29,24 @@ import { fmtCount } from '../lib/format'
 import { useApp, type SidebarReveal } from '../stores/app'
 import { IconButton } from './ui'
 import { folderContextMenu, folderMenuItems, runFolderMenu } from './contextMenu'
-import { SidebarAction, SidebarItem, SidebarSection } from './SidebarItem'
+import { SidebarAction, SidebarItem, SidebarSection, type Tint } from './SidebarItem'
 
 /** The shell's own sidebar sections: Library (built-in smart sources), Years and Folders (roots → folder tree). */
 
-const LIBRARY: { key: Extract<Source, { kind: 'builtin' }>['key']; label: MessageKey; icon: ReactNode; hideZero?: boolean }[] = [
-  { key: 'all', label: 'shell.sidebar.builtin.all', icon: <Image size={14} /> },
-  { key: 'favorites', label: 'shell.sidebar.builtin.favorites', icon: <Heart size={14} /> },
-  { key: 'recent_imported', label: 'shell.sidebar.builtin.recent_imported', icon: <Import size={14} /> },
-  { key: 'recent_viewed', label: 'shell.sidebar.builtin.recent_viewed', icon: <Clock size={14} />, hideZero: true },
-  { key: 'picks', label: 'shell.sidebar.builtin.picks', icon: <Flag size={14} />, hideZero: true },
-  { key: 'unrated', label: 'shell.sidebar.builtin.unrated', icon: <Star size={14} /> },
-  { key: 'rejected', label: 'shell.sidebar.builtin.rejected', icon: <X size={14} />, hideZero: true },
-  { key: 'videos', label: 'shell.sidebar.builtin.videos', icon: <Film size={14} />, hideZero: true },
-  { key: 'raw', label: 'shell.sidebar.builtin.raw', icon: <Eye size={14} />, hideZero: true },
-  { key: 'unidentified_faces', label: 'shell.sidebar.builtin.unidentified_faces', icon: <ScanFace size={14} />, hideZero: true },
-  { key: 'no_gps', label: 'shell.sidebar.builtin.no_gps', icon: <MapPinOff size={14} />, hideZero: true },
-  { key: 'hidden', label: 'shell.sidebar.builtin.hidden', icon: <EyeOff size={14} />, hideZero: true },
-  { key: 'missing', label: 'shell.sidebar.builtin.missing', icon: <AlertTriangle size={14} />, hideZero: true }
+const LIBRARY: { key: Extract<Source, { kind: 'builtin' }>['key']; tint: Tint; label: MessageKey; icon: ReactNode; hideZero?: boolean }[] = [
+  { key: 'all', tint: 'blue', label: 'shell.sidebar.builtin.all', icon: <Image size={14} /> },
+  { key: 'favorites', tint: 'pink', label: 'shell.sidebar.builtin.favorites', icon: <Heart size={14} /> },
+  { key: 'recent_imported', tint: 'green', label: 'shell.sidebar.builtin.recent_imported', icon: <Import size={14} /> },
+  { key: 'recent_viewed', tint: 'teal', label: 'shell.sidebar.builtin.recent_viewed', icon: <Clock size={14} />, hideZero: true },
+  { key: 'picks', tint: 'orange', label: 'shell.sidebar.builtin.picks', icon: <Flag size={14} />, hideZero: true },
+  { key: 'unrated', tint: 'amber', label: 'shell.sidebar.builtin.unrated', icon: <Star size={14} /> },
+  { key: 'rejected', tint: 'red', label: 'shell.sidebar.builtin.rejected', icon: <X size={14} />, hideZero: true },
+  { key: 'videos', tint: 'purple', label: 'shell.sidebar.builtin.videos', icon: <Film size={14} />, hideZero: true },
+  { key: 'raw', tint: 'indigo', label: 'shell.sidebar.builtin.raw', icon: <Eye size={14} />, hideZero: true },
+  { key: 'unidentified_faces', tint: 'purple', label: 'shell.sidebar.builtin.unidentified_faces', icon: <ScanFace size={14} />, hideZero: true },
+  { key: 'no_gps', tint: 'gray', label: 'shell.sidebar.builtin.no_gps', icon: <MapPinOff size={14} />, hideZero: true },
+  { key: 'hidden', tint: 'gray', label: 'shell.sidebar.builtin.hidden', icon: <EyeOff size={14} />, hideZero: true },
+  { key: 'missing', tint: 'red', label: 'shell.sidebar.builtin.missing', icon: <AlertTriangle size={14} />, hideZero: true }
 ]
 
 /** Library built-ins, then the Years collection (COL-04); both refresh on library changes and invalidations. */
@@ -66,13 +66,20 @@ export function LibrarySection() {
     <>
       <SidebarSection title={t('shell.sidebar.library')}>
         {LIBRARY.filter((i) => !i.hideZero || (counts[i.key] ?? 0) > 0).map((i) => (
-          <SidebarItem key={i.key} icon={i.icon} label={t(i.label)} count={counts[i.key]} source={{ kind: 'builtin', key: i.key }} />
+          <SidebarItem key={i.key} icon={i.icon} tint={i.tint} label={t(i.label)} count={counts[i.key]} source={{ kind: 'builtin', key: i.key }} />
         ))}
       </SidebarSection>
       {years.length > 0 && (
         <SidebarSection title={t('shell.sidebar.years')}>
           {years.map((y) => (
-            <SidebarItem key={y.year} icon={<CalendarDays size={14} />} label={String(y.year)} count={y.count} source={{ kind: 'year', year: y.year }} />
+            <SidebarItem
+              key={y.year}
+              icon={<CalendarDays size={14} />}
+              tint="indigo"
+              label={String(y.year)}
+              count={y.count}
+              source={{ kind: 'year', year: y.year }}
+            />
           ))}
         </SidebarSection>
       )}
@@ -103,6 +110,7 @@ function FolderNode({ folder, depth }: { folder: FolderDTO; depth: number }) {
     <>
       <SidebarItem
         icon={<Folder size={14} />}
+        tint="blue"
         label={folder.name}
         count={folder.photoCount}
         depth={depth}
@@ -171,6 +179,7 @@ function RootNode({ root, reload }: { root: RootDTO; reload: () => void }) {
     <>
       <SidebarItem
         icon={root.status === 'online' ? <HardDrive size={14} /> : <CloudOff size={14} />}
+        tint={root.status === 'online' ? 'blue' : 'gray'}
         label={root.name}
         count={root.photoCount}
         source={{ kind: 'root', id: root.id }}

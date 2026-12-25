@@ -1,8 +1,11 @@
 import type { HandlerModule } from '@shared/contract'
+import type { ModelTask } from '@shared/contract/ai'
 import { RpcError } from '@shared/rpc'
 import { t } from '@shared/i18n'
-import { installFromPath, installModel, modelSpec, modelStatus, removeModel, setActiveModel, syncModelRegistry } from '../models'
-import { enqueue } from '../scheduler'
+import { MODELS, checkFolder, installFromPath, installModel, modelSpec, modelStatus, removeModel, setActiveModel, syncModelRegistry } from '../models'
+import { enqueue, retryFailed } from '../scheduler'
+import { setting } from '../settings'
+import { getState, HQ } from '../faces/state'
 import { core } from '../ctx'
 import { log } from '../../node/log'
 // oxlint-disable-next-line import/no-unassigned-import -- intentional: the module registers the `labels` task and its settings hook on load.
@@ -11,19 +14,36 @@ import { afterFlorenceInstall } from '../vision'
 
 /** Model manager handlers. Downloads run in the background; progress arrives as `ai.models.progress` events. */
 
-/** Work that waited for a model: AuraFace re-embeds faces, SigLIP indexes photos (then zero-shot labels), Florence captions/reads photos. */
+/** Catalog models: whether a feature using them is switched on ("Later" to re-indexing faces counts as off). */
+const IN_USE: Partial<Record<ModelTask, () => boolean>> = {
+  face_embed: () => setting('faces.enabled') && setting('faces.highAccuracy') && getState('hq.deferred') !== '1',
+  image_text_embed: () => setting('semantic.enabled'),
+  caption: () => setting('ai.localCaptions') || setting('ai.ocr')
+}
+
+/** Models the app needs as it is set up now, installed or not. */
+export const neededModels = (): string[] => MODELS.filter((m) => m.distribution === 'bundled' || IN_USE[m.task]?.()).map((m) => m.id)
+
+/** Work that waited for a model: the face models find faces, AuraFace re-embeds them, SigLIP indexes photos (then zero-shot labels), Florence captions/reads photos. */
 function afterInstall(id: string): void {
   const task = modelSpec(id).task
   // enqueue() is a no-op while the feature using the model is turned off.
-  if (task === 'face_embed') enqueue('faces_hq', undefined, true)
+  if (id === HQ) enqueue('faces_hq', undefined, true)
+  else if (task === 'face_detect' || task === 'face_embed') {
+    enqueue('faces')
+    retryFailed('faces')
+  }
   if (task === 'image_text_embed') enqueue('embed')
   if (task === 'caption') afterFlorenceInstall()
 }
 
 export const handlers: HandlerModule = {
-  'ai.models.list': () => modelStatus(),
-  'ai.models.install'({ id }) {
-    void installModel(id)
+  'ai.models.list'() {
+    const needed = new Set(neededModels())
+    return modelStatus().map((m) => ({ ...m, needed: needed.has(m.id) }))
+  },
+  'ai.models.install'({ id, url }) {
+    void installModel(id, url)
       .then(() => afterInstall(id))
       .catch((err: unknown) => {
         log.error('model install failed', err)
@@ -35,6 +55,11 @@ export const handlers: HandlerModule = {
     if (!path) throw new RpcError('PERMISSION', t('core.search.models.tokenExpired'))
     const r = await installFromPath(id, path)
     if (!r.missing.length) afterInstall(id)
+    return r
+  },
+  async 'ai.models.checkFolder'({ id }) {
+    const r = await checkFolder(id)
+    if (r.installed) afterInstall(id)
     return r
   },
   'ai.models.setActive': ({ id }) => setActiveModel(id),

@@ -148,7 +148,7 @@ export class ImageIOHelper {
     const now = Date.now()
     this.crashes = this.crashes.filter((t) => now - t < 60_000)
     if (this.crashes.length >= 5) throw new HelperError('unavailable', 'ck-imageio keeps crashing; using fallbacks for a minute')
-    const child = spawn(this.bin, [], { stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(this.bin, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
     this.child = child
     this.late.clear()
     this.stuck = 0

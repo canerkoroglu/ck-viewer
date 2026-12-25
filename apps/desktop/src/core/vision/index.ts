@@ -3,7 +3,7 @@ import { t } from '@shared/i18n'
 import { RpcError } from '@shared/rpc'
 import type { LocalTextDTO, VisionStatusDTO, VisionTask } from '@shared/contract/ai'
 import { core } from '../ctx'
-import { JobCancelled, dequeue, enqueue, getTask, registerTask, startJob } from '../scheduler'
+import { JobCancelled, dequeue, enqueue, getTask, registerTask, settled, startJob } from '../scheduler'
 import { getAnalysis } from '../photos'
 import { setting } from '../settings'
 import { isInstalled, modelPath, modelSpec, modelVersion } from '../models'
@@ -173,7 +173,7 @@ async function drain(task: VisionTask, files: FlorenceFiles): Promise<void> {
         if (await runPhoto(files, id, task, job.signal)) notifyChanged([id])
         // The background task need not repeat this photo.
         const def = getTask(taskName(task))
-        if (def) markDone.run(def.version, Date.now(), def.name, id)
+        if (def && markDone.run(def.version, Date.now(), def.name, id).changes) settled(def.name, [id])
       } catch (err) {
         if (job.cancelled) throw new JobCancelled()
         failed++

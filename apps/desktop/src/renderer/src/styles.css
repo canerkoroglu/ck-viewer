@@ -50,6 +50,18 @@
   --ck-ok: #46a758;
   --ck-warn: #f5a524;
   --ck-err: #e5484d;
+  /* Sidebar icon colours, and the icon colour on a filled tile. */
+  --ck-tint-blue: #7db4ff;
+  --ck-tint-indigo: #a3a5ff;
+  --ck-tint-purple: #cb9dff;
+  --ck-tint-pink: #ff93bd;
+  --ck-tint-red: #ff8f8f;
+  --ck-tint-orange: #ffa366;
+  --ck-tint-amber: #f3c14f;
+  --ck-tint-green: #6fd08c;
+  --ck-tint-teal: #5fcfd0;
+  --ck-tint-gray: #a9a9b3;
+  --ck-tint-on: #1c1c1e;
   color-scheme: dark;
 }
 html.light {
@@ -67,6 +79,17 @@ html.light {
   --ck-ok: #1f7a34;
   --ck-warn: #975a00;
   --ck-err: #c22a30;
+  --ck-tint-blue: #1f6fd6;
+  --ck-tint-indigo: #5253cf;
+  --ck-tint-purple: #8a45cf;
+  --ck-tint-pink: #cc3370;
+  --ck-tint-red: #cc3a3a;
+  --ck-tint-orange: #bd5a10;
+  --ck-tint-amber: #8f6800;
+  --ck-tint-green: #25803f;
+  --ck-tint-teal: #0f7b80;
+  --ck-tint-gray: #62626b;
+  --ck-tint-on: #ffffff;
   color-scheme: light;
 }
 
@@ -101,6 +124,29 @@ html.light
 /* Text on accent fills: the deep tone of the same hue (white would vanish on the pastel fills). */
 .bg-accent.text-white {
   color: var(--ck-accent-on);
+}
+
+/* Sidebar: a hint of the accent at the top, tinted icon tiles that fill up on the active row. */
+.ck-sidebar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ck-accent) 7%, transparent), transparent 260px) no-repeat;
+}
+.ck-tinted {
+  color: var(--tint);
+}
+.ck-tile {
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 16%, transparent);
+}
+[role='treeitem']:hover > .ck-tile {
+  background: color-mix(in srgb, var(--tint) 28%, transparent);
+}
+[role='treeitem'][aria-selected='true'] > .ck-tile {
+  color: var(--ck-tint-on);
+  background: var(--tint);
+}
+.ck-row-active {
+  background: color-mix(in srgb, var(--ck-accent) 20%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ck-accent) 22%, transparent);
 }
 
 html,

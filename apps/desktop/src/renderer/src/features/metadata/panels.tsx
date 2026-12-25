@@ -5,6 +5,7 @@ import type { PhotoMetaStateDTO } from '@shared/contract/metadata'
 import type { OwnedField } from '@shared/xmp-owned'
 import { onEvent, rpc } from '../../lib/rpc'
 import { logged } from '../../lib/report'
+import { baseName } from '../../lib/format'
 import { Button, IconButton, Row, Section, cx } from '../../components/ui'
 import { SidebarAction, SidebarItem, SidebarSection } from '../../components/Sidebar'
 import type { InspectorProps } from '../types'
@@ -87,7 +88,7 @@ export function XmpPanel({ detail, count }: InspectorProps) {
     <Section title="XMP">
       <Row
         k={t('metadata.panel.sidecar')}
-        v={detail.file?.sidecar ? detail.file.sidecar.split('/').pop() : xmp === 'pending' ? t('metadata.panel.willBeCreated') : t('common.none')}
+        v={detail.file?.sidecar ? baseName(detail.file.sidecar) : xmp === 'pending' ? t('metadata.panel.willBeCreated') : t('common.none')}
       />
       <Row
         k={t('metadata.panel.sync')}
@@ -183,6 +184,7 @@ export function LabelsSection() {
         <SidebarItem
           key={l.id}
           icon={<Tag size={13} />}
+          tint="amber"
           label={l.name}
           count={l.count}
           source={{ kind: 'label', id: l.id }}

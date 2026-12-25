@@ -27,6 +27,7 @@ import {
   type ViewerJpeg
 } from './decode'
 import { closeImageio, HelperError, imageio, type HelperTranscode, type HelperVideo } from './imageio'
+import { closeWic } from './wic'
 import { endExiftool, readMetadata, readMetadataGroups, writeSidecar, type MetadataRecord } from './metadata'
 import type { WriteTags } from 'exiftool-vendored'
 import { exportFile, jpegForUpload } from './fileops'
@@ -208,6 +209,7 @@ onPortHandoff((h, port) => {
 
 process.on('exit', () => {
   closeImageio()
+  closeWic()
   cleanupTmp()
 })
 
@@ -215,6 +217,7 @@ process.parentPort.on('message', (e) => {
   if (e.data && typeof e.data === 'object' && 'ctl' in e.data && e.data.ctl === 'shutdown') {
     void endExiftool().finally(() => {
       closeImageio()
+      closeWic()
       cleanupTmp()
       process.exit(0)
     })

@@ -1,6 +1,8 @@
+import { sep } from 'node:path'
 import type { FolderRef, FolderTargetDTO } from '@shared/contract'
 import { folderPreorder, type FolderEntry, type RootEntry, type TreeNode } from '@shared/folders'
 import { core } from '../ctx'
+import { joinRel, relInside } from '../../node/volumes'
 
 /**
  * In-memory folder index for the Go-to bar and folder navigation: fuzzy ranking over 50k folders runs in a few ms
@@ -90,7 +92,7 @@ export function targetOf(idx: FolderIndex, f: FolderEntry): FolderTargetDTO {
     folderId: f.id,
     ancestors: chain.slice(0, -1).map((c) => c.id),
     crumbs: [{ label: root.name, source: rootSource }, ...chain.map((c) => ({ label: c.name, source: folderSource(c.id) }))],
-    path: f.relPath ? `${root.path}/${f.relPath}` : root.path,
+    path: f.relPath ? joinRel(root.path, f.relPath) : root.path,
     photoCount: idx.subtree.get(f.id) ?? 0
   }
 }
@@ -99,13 +101,18 @@ export function folderOfRef(idx: FolderIndex, ref: FolderRef): FolderEntry | und
   return ref.kind === 'folder' ? idx.byId.get(ref.id) : idx.byPath.get(`${ref.id}\0`)
 }
 
+function relIgnoringCase(base: string, p: string): string | null {
+  const low = relInside(base.toLowerCase(), p.toLowerCase())
+  // The rest keeps the spelling of `p`: as many trailing segments as the lower-cased match has.
+  return low ? p.split(sep).filter(Boolean).slice(-low.split('/').length).join('/') : low
+}
+
 /** Root containing `p` (longest match; case-insensitive fallback for macOS file systems) and the relative rest. */
 function rootFor(idx: FolderIndex, p: string): { root: IndexedRoot; rel: string } | null {
   let best: { root: IndexedRoot; rel: string } | null = null
   for (const root of idx.roots.values()) {
-    const rp = root.path.replace(/\/+$/, '')
-    const inside = p === rp || p.startsWith(rp + '/') || p.toLowerCase() === rp.toLowerCase() || p.toLowerCase().startsWith(rp.toLowerCase() + '/')
-    if (inside && (!best || rp.length > best.root.path.length)) best = { root, rel: p.slice(rp.length + 1) }
+    const rel = relInside(root.path, p) ?? relIgnoringCase(root.path, p)
+    if (rel !== null && (!best || root.path.length > best.root.path.length)) best = { root, rel }
   }
   return best
 }

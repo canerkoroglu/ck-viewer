@@ -1,7 +1,7 @@
 import { t } from '@shared/i18n'
 import { core } from '../ctx'
 import { enqueue, registerTask } from '../scheduler'
-import { getAnalysis } from '../photos'
+import { analysisAtHand, getAnalysis } from '../photos'
 import { setting } from '../settings'
 import { log } from '../../node/log'
 import type { RgbImage } from '../../media/decode'
@@ -9,7 +9,7 @@ import { requestScan } from '../dupes/scan'
 import { SIGLIP, siglipFiles } from './model'
 
 /**
- * `embed`: SigLIP 2 image embedding of the shared analysis image (decoded once by the thumbnail task) into
+ * `embed`: SigLIP 2 image embedding of the shared analysis image (the thumbnail task's, while it is in memory) into
  * vectors.sqlite via the AI process, which also keeps its in-memory index current.
  */
 
@@ -26,6 +26,7 @@ registerTask({
   batch: 4,
   background: true,
   after: ['thumb'],
+  prefer: analysisAtHand,
   enabled: () => setting('semantic.enabled') && siglipFiles() !== null,
   scopeSql: `p.media_type <> 'video'`,
   async run(ids) {
@@ -33,14 +34,17 @@ registerTask({
     if (!files) throw new Error('semantic search model is not installed')
     const errors = new Map<number, string | null>()
     const items: { photoId: number; img: RgbImage }[] = []
-    for (const id of ids) {
-      try {
-        items.push({ photoId: id, img: await getAnalysis(id) })
-      } catch (err) {
-        // Per-photo failure: returned to the scheduler, which records it as this photo's task error.
-        errors.set(id, err instanceof Error ? err.message : String(err))
-      }
-    }
+    // Decoded side by side: the media process has the threads, and the AI process would wait for each of them.
+    await Promise.all(
+      ids.map(async (id) => {
+        try {
+          items.push({ photoId: id, img: await getAnalysis(id) })
+        } catch (err) {
+          // Per-photo failure: returned to the scheduler, which records it as this photo's task error.
+          errors.set(id, err instanceof Error ? err.message : String(err))
+        }
+      })
+    )
     if (!items.length) return errors
     await core.ai.call<number[]>('clip.embedImages', { modelId: SIGLIP, vision: files.vision, items }, { timeoutMs: 120_000 })
     requestScan(30_000)

@@ -100,6 +100,8 @@ export const BROWSER_VIDEO = flags(['mp4', 'm4v', 'mov', 'webm'])
 export const SHARP_DECODABLE = flags(['jpg', 'jpeg', 'jpe', 'png', 'webp', 'gif', 'tif', 'tiff', 'avif'])
 /** The fast common path kept on sharp; everything else prefers the ImageIO helper when present. */
 export const SHARP_FAST = flags(['jpg', 'jpeg', 'jpe', 'png', 'webp', 'gif', 'tif', 'tiff'])
+/** Stills that Windows opens only with codecs the user may install later (ck-wic): tried again at every start. */
+export const WIC_EXTS = ['heic', 'heif', 'hif', 'heics', 'avci', 'bmp', 'dib', 'ico'] as const
 /** Live Photo stills: a same-stem `.mov`/`.mp4` next to one of these is its motion part. */
 export const LIVE_STILL = flags(['heic', 'heif', 'hif', 'jpg', 'jpeg', 'dng'])
 export const LIVE_MOTION = flags(['mov', 'mp4'])

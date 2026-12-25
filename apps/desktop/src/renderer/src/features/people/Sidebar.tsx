@@ -40,12 +40,12 @@ export function PeopleSidebar() {
         </button>
       }
     >
-      <SidebarItem icon={<Users size={14} />} label={t('people.nav.people')} view="people" count={summary.people} />
+      <SidebarItem icon={<Users size={14} />} tint="purple" label={t('people.nav.people')} view="people" count={summary.people} />
       {list.map((p) => (
         <SidebarItem
           key={p.id}
           depth={1}
-          icon={<FaceThumb faceId={p.coverFaceId} size={14} />}
+          icon={<FaceThumb faceId={p.coverFaceId} size={22} />}
           label={p.name}
           count={p.photoCount}
           source={{ kind: 'person', id: p.id }}
@@ -54,16 +54,17 @@ export function PeopleSidebar() {
         />
       ))}
       {people.length > SHOWN && (
-        <button onClick={() => setMore(!more)} className="mx-1.5 flex h-6 items-center gap-1 rounded-md pl-[32px] text-[12px] text-faint hover:text-fg">
+        <button onClick={() => setMore(!more)} className="mx-2 flex h-[28px] items-center gap-1 rounded-lg pl-[38px] text-[12px] text-faint hover:text-fg">
           {more ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
           {more ? t('people.sidebar.fewer') : t('people.sidebar.more', { count: people.length - SHOWN })}
         </button>
       )}
       {summary.unknownClusters > 0 && (
-        <SidebarItem icon={<ScanFace size={14} />} label={t('people.nav.unknownPeople')} view="people" count={summary.unknownClusters} />
+        <SidebarItem icon={<ScanFace size={14} />} tint="gray" label={t('people.nav.unknownPeople')} view="people" count={summary.unknownClusters} />
       )}
       <SidebarItem
         icon={<UserRoundSearch size={14} />}
+        tint="indigo"
         label={t('people.nav.reviewSuggestions')}
         view="review"
         badge={
@@ -72,7 +73,7 @@ export function PeopleSidebar() {
           ) : undefined
         }
       />
-      <SidebarItem icon={<Focus size={14} />} label={t('people.menu.focusCheck')} view="culling" />
+      <SidebarItem icon={<Focus size={14} />} tint="teal" label={t('people.menu.focusCheck')} view="culling" />
       {!summary.enabled && (
         <SidebarAction
           icon={<ScanFace size={14} />}

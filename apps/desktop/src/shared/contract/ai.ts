@@ -32,6 +32,15 @@ export interface VisionStatusDTO {
   pendingOcr: number
 }
 
+/** A file of a model and where it normally comes from. */
+export interface ModelSourceDTO {
+  name: string
+  url: string
+  bytes: number
+  /** Already in place with the right size. */
+  present: boolean
+}
+
 export interface ModelStatusDTO {
   id: string
   task: ModelTask
@@ -49,6 +58,13 @@ export interface ModelStatusDTO {
   installing: boolean
   /** 0–1 while downloading. */
   progress: number | null
+  /** Why the last download failed (this session), until the next attempt. */
+  error: string | null
+  /** Where the files belong when they are put in place by hand. */
+  folder: string
+  sources: ModelSourceDTO[]
+  /** Belongs to the app itself, or serves a feature that is switched on: when missing, the app offers to download it. */
+  needed: boolean
   /** The model currently serving its task. */
   active: boolean
   /** Another installed model can serve the same task (the user can switch). */
@@ -61,10 +77,21 @@ export interface ModelFileInstallDTO {
   missing: string[]
 }
 
+/** Result of checking the files the user put into the model's folder. */
+export interface ModelFolderCheckDTO {
+  installed: boolean
+  /** Files that are there but not the right ones (or not copied completely). */
+  wrong: string[]
+  missing: string[]
+}
+
 /** AI model manager: install (download or local file), remove, active model per task. */
 export const aiMethods = {
   'ai.models.list': def<ModelStatusDTO[]>()(z.object({}).strict()),
-  'ai.models.install': def<void>()(z.object({ id: z.string().max(80) }).strict()),
+  /** `url`: take the files from this https address (a file, or the folder holding them) instead of the usual source. */
+  'ai.models.install': def<void>()(z.object({ id: z.string().max(80), url: z.string().trim().min(1).max(2000).optional() }).strict()),
+  /** Verifies files put into the model's folder by hand and starts using them. */
+  'ai.models.checkFolder': def<ModelFolderCheckDTO>()(z.object({ id: z.string().max(80) }).strict()),
   /** Offline install from a file or folder the user picked (path token); every file is SHA-256 verified. */
   'ai.models.installFromFile': def<ModelFileInstallDTO>()(z.object({ id: z.string().max(80), pathToken: z.string().min(8).max(64) }).strict()),
   'ai.models.setActive': def<void>()(z.object({ id: z.string().max(80) }).strict()),

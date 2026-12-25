@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, systemPreferences, type IpcMainInvokeEvent } from 'electron'
+import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { NativeOp, NativeOps, OpenedItem } from '@shared/native'
 import { peer } from './supervisor'
@@ -127,6 +128,12 @@ const impl: Impl = {
     if (done.length) await peer('core').call('asset.trashed', { ids: done, batchId: Date.now() })
     return { trashed: done.length, failed: failed + protectedCount }
   },
+  async 'models.openFolder'({ id }) {
+    const dir = join(app.getPath('userData'), 'models', id)
+    await mkdir(dir, { recursive: true })
+    const err = await shell.openPath(dir)
+    if (err) throw new Error(err)
+  },
   async 'shell.openExternal'({ url }) {
     const u = new URL(url)
     if (u.protocol !== 'https:') return
@@ -198,7 +205,9 @@ const impl: Impl = {
   },
   async 'shell.showTrashed'({ id }) {
     const r = await peer('core').call<{ path: string | null; dir: string }>('asset.trashPath', { id })
-    if (r.path) shell.showItemInFolder(r.path)
+    // Items have other names inside the Recycle Bin, and its folder can't be shown by path.
+    if (process.platform === 'win32') execFile('explorer.exe', ['shell:RecycleBinFolder'], () => {})
+    else if (r.path) shell.showItemInFolder(r.path)
     else await shell.openPath(r.dir)
   },
   async 'shell.openFullDiskAccess'() {

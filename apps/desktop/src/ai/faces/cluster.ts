@@ -1,3 +1,4 @@
+import { BLOCK, withRows, withRowsSync, type F32Rows } from '../simd'
 import { cosine, l2normalize } from './embed'
 import type { Prototype } from './store'
 
@@ -19,6 +20,13 @@ function centroidOf(vecs: Float32Array[]): Float32Array {
   return l2normalize(c)
 }
 
+/** Dot products of row `q` with the first `n` rows. */
+function dotsWithAll(m: F32Rows, q: number, n: number): Float32Array {
+  const out = new Float32Array(n)
+  for (let from = 0; from < n; from += BLOCK) out.set(m.dots(q, from, Math.min(BLOCK, n - from)), from)
+  return out
+}
+
 /** idx 0 = centroid (support = n); idx 1… = up to 8 medoids from k-medoids over the confirmed faces. */
 export function computePrototypes(vecs: Float32Array[], maxMedoids = MAX_MEDOIDS): ProtoOut[] {
   if (!vecs.length) return []
@@ -28,18 +36,29 @@ export function computePrototypes(vecs: Float32Array[], maxMedoids = MAX_MEDOIDS
     for (const v of vecs) out.push({ vec: v, support: 1 })
     return out
   }
+  // Rows after the faces: the sample of one group at a time (see kMedoids).
+  const { med, groups } = withRowsSync([...vecs, centroid], 2 * MEDOID_SAMPLE, (m) => kMedoids(m, vecs, maxMedoids))
+  med.forEach((i, k) => out.push({ vec: vecs[i], support: groups[k]?.length ?? 1 }))
+  return out
+}
+
+/** Faces per group whose similarities decide its medoid: keeps the update O(400²) for very large groups. */
+const MEDOID_SAMPLE = 400
+
+/** Rows of `m`: the faces, then their centroid, then room for a sample. Returns face indexes. */
+function kMedoids(m: F32Rows, vecs: Float32Array[], maxMedoids: number): { med: number[]; groups: number[][] } {
+  const n = vecs.length
   // Farthest-point init starting from the face closest to the centroid.
   let first = 0
   let best = -Infinity
-  vecs.forEach((v, i) => {
-    const s = cosine(v, centroid)
+  dotsWithAll(m, n, n).forEach((s, i) => {
     if (s > best) {
       best = s
       first = i
     }
   })
   const med = [first]
-  const near = vecs.map((v) => cosine(v, vecs[first]))
+  const near = dotsWithAll(m, first, n)
   while (med.length < maxMedoids) {
     let pick = -1
     let low = Infinity
@@ -51,39 +70,32 @@ export function computePrototypes(vecs: Float32Array[], maxMedoids = MAX_MEDOIDS
     })
     if (pick < 0 || low > 0.95) break
     med.push(pick)
-    vecs.forEach((v, i) => (near[i] = Math.max(near[i], cosine(v, vecs[pick]))))
+    dotsWithAll(m, pick, n).forEach((s, i) => (near[i] = Math.max(near[i], s)))
   }
   let groups: number[][] = []
   for (let iter = 0; iter < 5; iter++) {
     groups = med.map(() => [])
-    vecs.forEach((v, i) => {
+    const sims = med.map((i) => dotsWithAll(m, i, n))
+    for (let i = 0; i < n; i++) {
       let g = 0
-      let s = -Infinity
-      med.forEach((m, k) => {
-        const c = cosine(v, vecs[m])
-        if (c > s) {
-          s = c
-          g = k
-        }
-      })
+      for (let k = 1; k < med.length; k++) if (sims[k][i] > sims[g][i]) g = k
       groups[g].push(i)
-    })
+    }
     let changed = false
     groups.forEach((members, k) => {
       if (!members.length) return
-      // Evenly spaced sample keeps the update O(400²) for very large groups.
-      const step = Math.max(1, Math.floor(members.length / 400))
+      const step = Math.max(1, Math.floor(members.length / MEDOID_SAMPLE))
       const sample = members.filter((_, i) => i % step === 0)
+      sample.forEach((a, i) => m.set(n + 1 + i, vecs[a]))
       let bestM = med[k]
       let bestS = -Infinity
-      for (const a of sample) {
-        let s = 0
-        for (const b of sample) s += cosine(vecs[a], vecs[b])
+      sample.forEach((a, i) => {
+        const s = m.dots(n + 1 + i, n + 1, sample.length).reduce((x, y) => x + y, 0)
         if (s > bestS) {
           bestS = s
           bestM = a
         }
-      }
+      })
       if (bestM !== med[k]) {
         med[k] = bestM
         changed = true
@@ -91,8 +103,7 @@ export function computePrototypes(vecs: Float32Array[], maxMedoids = MAX_MEDOIDS
     })
     if (!changed) break
   }
-  med.forEach((m, k) => out.push({ vec: vecs[m], support: groups[k]?.length ?? 1 }))
-  return out
+  return { med, groups }
 }
 
 export interface Candidate {
@@ -100,23 +111,38 @@ export interface Candidate {
   score: number
 }
 
-/** score(face, person) = 0.7 · max medoid cosine + 0.3 · centroid cosine. */
-export function matchFace(v: Float32Array, protos: Prototype[], topK = 5): Candidate[] {
-  const byPerson = new Map<number, { centroid: number; medoid: number }>()
-  for (const p of protos) {
-    const c = cosine(v, p.vec)
-    let e = byPerson.get(p.personId)
-    if (!e) byPerson.set(p.personId, (e = { centroid: -1, medoid: -1 }))
-    if (p.idx === 0) e.centroid = c
-    else e.medoid = Math.max(e.medoid, c)
-  }
-  const out: Candidate[] = []
-  for (const [personId, e] of byPerson) {
-    const medoid = e.medoid > -1 ? e.medoid : e.centroid
-    out.push({ personId, score: 0.7 * medoid + 0.3 * e.centroid })
-  }
-  return out.sort((a, b) => b.score - a.score || a.personId - b.personId).slice(0, topK)
+/** Best people for each face: score(face, person) = 0.7 · max medoid cosine + 0.3 · centroid cosine. */
+export function matchFaces(vecs: Float32Array[], protos: Prototype[], topK = 5): Candidate[][] {
+  if (!protos.length) return vecs.map(() => [])
+  const people = [...new Set(protos.map((p) => p.personId))]
+  const slots = new Map(people.map((id, i) => [id, i]))
+  const slot = protos.map((p) => slots.get(p.personId)!)
+  const centroid = new Float64Array(people.length)
+  const medoid = new Float64Array(people.length)
+  const n = protos.length
+  return withRowsSync(
+    protos.map((p) => p.vec),
+    1,
+    (m) =>
+      vecs.map((v) => {
+        m.set(n, v)
+        centroid.fill(-1)
+        medoid.fill(-1)
+        for (let from = 0; from < n; from += BLOCK) {
+          const s = m.dots(n, from, Math.min(BLOCK, n - from))
+          for (let i = 0; i < s.length; i++) {
+            const p = slot[from + i]
+            if (protos[from + i].idx === 0) centroid[p] = s[i]
+            else if (s[i] > medoid[p]) medoid[p] = s[i]
+          }
+        }
+        const out = people.map((personId, p): Candidate => ({ personId, score: 0.7 * (medoid[p] > -1 ? medoid[p] : centroid[p]) + 0.3 * centroid[p] }))
+        return out.sort((a, b) => b.score - a.score || a.personId - b.personId).slice(0, topK)
+      })
+  )
 }
+
+export const matchFace = (v: Float32Array, protos: Prototype[], topK = 5): Candidate[] => matchFaces([v], protos, topK)[0]
 
 const CENTROID_SLACK = 0.15
 
@@ -161,13 +187,6 @@ export interface ClusterInput {
   vecs: Float32Array[]
 }
 
-function pack(vecs: Float32Array[]): { m: Float32Array; d: number } {
-  const d = vecs[0]?.length ?? 0
-  const m = new Float32Array(vecs.length * d)
-  vecs.forEach((v, i) => m.set(v, i * d))
-  return { m, d }
-}
-
 /**
  * Batch clustering: DBSCAN over the mutual-kNN graph (k neighbours with cos ≥ t). Core points need ≥ minFaces − 1
  * mutual neighbours; border points join their most similar core point's cluster; clusters < minFaces dissolve;
@@ -186,7 +205,7 @@ export async function clusterFaces(
   const photos = order.map((i) => input.photos[i])
   const n = ids.length
   if (!n) return []
-  const { m, d } = pack(order.map((i) => input.vecs[i]))
+  const vecs = order.map((i) => input.vecs[i])
   // Top-k neighbours per point (similarity ≥ t).
   const nb: { j: number; s: number }[][] = Array.from({ length: n }, () => [])
   const push = (i: number, j: number, s: number) => {
@@ -205,19 +224,21 @@ export async function clusterFaces(
       list[q + 1] = tmp
     }
   }
-  for (let i = 0; i < n; i++) {
-    const oi = i * d
-    for (let j = i + 1; j < n; j++) {
-      if (photos[i] === photos[j]) continue
-      const oj = j * d
-      let s = 0
-      for (let q = 0; q < d; q++) s += m[oi + q] * m[oj + q]
-      if (s < t) continue
-      push(i, j, s)
-      push(j, i, s)
+  await withRows(vecs, 0, async (m) => {
+    for (let i = 0; i < n; i++) {
+      for (let from = i + 1; from < n; from += BLOCK) {
+        const sims = m.dots(i, from, Math.min(BLOCK, n - from))
+        for (let q = 0; q < sims.length; q++) {
+          const s = sims[q]
+          const j = from + q
+          if (s < t || photos[i] === photos[j]) continue
+          push(i, j, s)
+          push(j, i, s)
+        }
+      }
+      if ((i & 127) === 127) await yieldFn()
     }
-    if ((i & 127) === 127) await yieldFn()
-  }
+  })
   const nset = nb.map((l) => new Set(l.map((x) => x.j)))
   const mutual: { j: number; s: number }[][] = nb.map((l, i) => l.filter((x) => nset[x.j].has(i)).sort((a, b) => b.s - a.s || a.j - b.j))
   const core = mutual.map((l) => l.length >= minFaces - 1)
@@ -251,13 +272,8 @@ export async function clusterFaces(
     for (const i of members) (byPhoto.get(photos[i]) ?? byPhoto.set(photos[i], []).get(photos[i])!).push(i)
     let kept = members
     if (byPhoto.size < members.length) {
-      const centroid = new Float32Array(d)
-      for (const i of members) for (let q = 0; q < d; q++) centroid[q] += m[i * d + q]
-      const sim = (i: number) => {
-        let s = 0
-        for (let q = 0; q < d; q++) s += m[i * d + q] * centroid[q]
-        return s
-      }
+      const centroid = centroidOf(members.map((i) => vecs[i]))
+      const sim = (i: number) => cosine(vecs[i], centroid)
       kept = []
       for (const list of byPhoto.values()) kept.push(list.reduce((a, b) => (sim(b) > sim(a) ? b : a)))
     }
@@ -276,20 +292,33 @@ export interface IncrementalResult {
  * majority cluster among them; with no clustered neighbours it seeds a new cluster together with them.
  */
 export function incrementalCluster(pool: ClusterInput & { labels: number[] }, fresh: ClusterInput, t: number, minFaces: number): IncrementalResult {
+  const order = fresh.ids.map((_, i) => i).sort((a, b) => fresh.ids[a] - fresh.ids[b])
+  return withRowsSync([...pool.vecs, ...order.map((i) => fresh.vecs[i])], 0, (m) => assignFresh(m, pool, fresh, order, t, minFaces))
+}
+
+/** Rows of `m`: the pool, then the new faces in `order` (each joins the pool once it has been handled). */
+function assignFresh(
+  m: F32Rows,
+  pool: ClusterInput & { labels: number[] },
+  fresh: ClusterInput,
+  order: number[],
+  t: number,
+  minFaces: number
+): IncrementalResult {
   const assign = new Map<number, number>()
   const ids = [...pool.ids]
   const photos = [...pool.photos]
   const labels = [...pool.labels]
-  const vecs = [...pool.vecs]
   let provisional = -1
-  const order = fresh.ids.map((_, i) => i).sort((a, b) => fresh.ids[a] - fresh.ids[b])
   for (const fi of order) {
-    const v = fresh.vecs[fi]
+    const n = ids.length
     const near: { idx: number; s: number }[] = []
-    for (let j = 0; j < ids.length; j++) {
-      if (photos[j] === fresh.photos[fi] || ids[j] === fresh.ids[fi]) continue
-      const s = cosine(v, vecs[j])
-      if (s >= t) near.push({ idx: j, s })
+    for (let from = 0; from < n; from += BLOCK) {
+      const sims = m.dots(n, from, Math.min(BLOCK, n - from))
+      for (let q = 0; q < sims.length; q++) {
+        const j = from + q
+        if (sims[q] >= t && photos[j] !== fresh.photos[fi] && ids[j] !== fresh.ids[fi]) near.push({ idx: j, s: sims[q] })
+      }
     }
     let label = 0
     if (near.length >= minFaces - 1) {
@@ -321,7 +350,6 @@ export function incrementalCluster(pool: ClusterInput & { labels: number[] }, fr
     ids.push(fresh.ids[fi])
     photos.push(fresh.photos[fi])
     labels.push(label)
-    vecs.push(v)
   }
   return { assign }
 }

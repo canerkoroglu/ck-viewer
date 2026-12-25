@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { Loader2, Pause, WifiOff } from 'lucide-react'
 import { t } from '@shared/i18n'
 import { onEvent, rpc } from '../lib/rpc'
@@ -15,8 +16,19 @@ import { CatalogStatus } from '../features/catalogs'
 /** Status bar (UI_UX §2) with inline job progress, the job center popover (§4.11, SYS-08) and the "What's safe" indicator. */
 
 export function StatusBar() {
-  const s = useApp()
-  const count = selectionCount(s)
+  // Only what is shown here: the store also changes with every move of the focus, search keystroke and so on.
+  const s = useApp(
+    useShallow((a) => ({
+      total: a.total,
+      photos: a.photos,
+      count: selectionCount(a),
+      jobs: a.jobs,
+      jobCenter: a.jobCenter,
+      browse: a.nav.view === 'browse',
+      thumbSize: a.thumbSize,
+      set: a.set
+    }))
+  )
   const [offline, setOffline] = useState(false)
   const [drag, setDrag] = useState<{ done: number; total: number } | null>(null)
   useEffect(() => {
@@ -41,7 +53,7 @@ export function StatusBar() {
       <span className="tabular">
         {t('shell.status.items', { count: fmtCount(s.total) })}
         {s.photos > s.total && t('shell.status.inStacks', { count: fmtCount(s.photos - s.total) })}
-        {count > 0 && t('shell.status.selected', { count: fmtCount(count) })}
+        {s.count > 0 && t('shell.status.selected', { count: fmtCount(s.count) })}
       </span>
       <CatalogStatus />
       <div className="flex-1" />
@@ -71,8 +83,8 @@ export function StatusBar() {
         </button>
       )}
       <SafetyIndicator />
-      {s.nav.view === 'browse' && <StacksMenuButton />}
-      {s.nav.view === 'browse' && <TileStyleSegment />}
+      {s.browse && <StacksMenuButton />}
+      {s.browse && <TileStyleSegment />}
       <input
         type="range"
         min={96}

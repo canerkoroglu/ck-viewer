@@ -1,25 +1,27 @@
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { copyFile, readdir, rename, stat, unlink } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { RpcError } from '@shared/rpc'
 import { t } from '@shared/i18n'
-import type { ModelFileInstallDTO, ModelStatusDTO, ModelTask } from '@shared/contract/ai'
+import type { ModelFileInstallDTO, ModelFolderCheckDTO, ModelStatusDTO, ModelTask } from '@shared/contract/ai'
 import { core } from './ctx'
 import { setSetting, setting } from './settings'
+import { sourceUrls } from './model-source'
 import { log } from '../node/log'
 
 /**
  * Model manager (AI_ARCHITECTURE §7, PRD AI-01). Only commercially licensed open-source weights are listed;
- * every file is pinned by SHA-256. Bundled models ship in resources/models; catalog models download via the
- * NetGateway (resumable, verified) into userData/models/<id>/, or are copied from a local file / folder (offline
- * install, verified against the same SHA-256). Installed models are mirrored into the catalog's `ai_models` table so
- * outputs can be stamped with the model version (AI-08).
+ * every file is pinned by SHA-256. Bundled models ship in resources/models; catalog models, and bundled ones that a
+ * build came without, download via the NetGateway (resumable, verified) into userData/models/<id>/, or are copied
+ * from a local file / folder (offline install, verified against the same SHA-256). When the source cannot be reached,
+ * the user can enter another address (model-source.ts) or put the files into that folder (`checkFolder`). Installed
+ * models are mirrored into the catalog's `ai_models` table so outputs can be stamped with the model version (AI-08).
  */
 
 export interface ModelFile {
   name: string
-  url?: string
+  url: string
   sha256: string
   bytes: number
 }
@@ -39,8 +41,11 @@ export interface ModelSpec {
   files: ModelFile[]
 }
 
-const HF_SIGLIP = 'https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/main'
-const HF_FLORENCE = 'https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/main'
+// Fixed revisions, not `main`: a file replaced there would no longer match its SHA-256 and could not be installed.
+const ZOO = 'https://github.com/opencv/opencv_zoo/raw/26cc381e4d2594bb9f47a26eb8fd96c94a13660d/models'
+const HF_AURAFACE = 'https://huggingface.co/fal/AuraFace-v1/resolve/af6d057c9b0ec4071d4c49c80e3539258798b609'
+const HF_SIGLIP = 'https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad'
+const HF_FLORENCE = 'https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f'
 
 export const MODELS: ModelSpec[] = [
   {
@@ -58,7 +63,14 @@ export const MODELS: ModelSpec[] = [
     },
     distribution: 'bundled',
     // 2023mar weights re-exported with dynamic H/W: inputs keep the photo's aspect ratio (ai/faces/yunet.ts).
-    files: [{ name: 'face_detection_yunet_2026may.onnx', sha256: 'ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0', bytes: 229738 }]
+    files: [
+      {
+        name: 'face_detection_yunet_2026may.onnx',
+        url: `${ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx`,
+        sha256: 'ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0',
+        bytes: 229738
+      }
+    ]
   },
   {
     id: 'sface-2021dec',
@@ -75,7 +87,14 @@ export const MODELS: ModelSpec[] = [
     },
     dim: 128,
     distribution: 'bundled',
-    files: [{ name: 'face_recognition_sface_2021dec.onnx', sha256: '0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79', bytes: 38696353 }]
+    files: [
+      {
+        name: 'face_recognition_sface_2021dec.onnx',
+        url: `${ZOO}/face_recognition_sface/face_recognition_sface_2021dec.onnx`,
+        sha256: '0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79',
+        bytes: 38696353
+      }
+    ]
   },
   {
     id: 'auraface-v1',
@@ -95,7 +114,7 @@ export const MODELS: ModelSpec[] = [
     files: [
       {
         name: 'glintr100.onnx',
-        url: 'https://huggingface.co/fal/AuraFace-v1/resolve/main/glintr100.onnx',
+        url: `${HF_AURAFACE}/glintr100.onnx`,
         sha256: 'a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60',
         bytes: 260694151
       }
@@ -199,26 +218,37 @@ export function modelSpec(id: string): ModelSpec {
   return m
 }
 
-function fileDir(m: ModelSpec): string {
-  return m.distribution === 'bundled' ? join(core.env.resources, 'models') : join(core.env.modelsDir, m.id)
+/** Where a model is installed to. */
+const installDir = (m: ModelSpec): string => join(core.env.modelsDir, m.id)
+
+/** A complete file of the model: the one shipped with the app, or an installed one. */
+function locate(m: ModelSpec, f: ModelFile): string | null {
+  const dirs = m.distribution === 'bundled' ? [join(core.env.resources, 'models'), installDir(m)] : [installDir(m)]
+  return dirs.map((d) => join(d, f.name)).find((p) => existsSync(p) && statSync(p).size === f.bytes) ?? null
 }
 
 /** Absolute path of an installed model file, or null. */
 export function modelPath(id: string, file?: string): string | null {
   const m = modelSpec(id)
-  const f = file ?? m.files[0].name
-  const p = join(fileDir(m), f)
-  return existsSync(p) ? p : null
+  const f = file === undefined ? m.files[0] : m.files.find((x) => x.name === file)
+  return f ? locate(m, f) : null
 }
 
-const fileOk = (m: ModelSpec, f: ModelFile): boolean => {
-  const p = join(fileDir(m), f.name)
-  return existsSync(p) && statSync(p).size === f.bytes
-}
+const fileOk = (m: ModelSpec, f: ModelFile): boolean => locate(m, f) !== null
+
+/** Models found complete, and when: the scheduler asks before every batch, which would check the files each time. */
+const seenInstalled = new Map<string, number>()
+/** Files removed by hand are noticed after this long (installing and removing in the app takes effect at once). */
+const RECHECK_MS = 5000
 
 export function isInstalled(id: string): boolean {
+  const seen = seenInstalled.get(id)
+  if (seen !== undefined && Date.now() - seen < RECHECK_MS) return true
   const m = modelSpec(id)
-  return m.files.every((f) => fileOk(m, f))
+  const ok = m.files.every((f) => fileOk(m, f))
+  if (ok) seenInstalled.set(id, Date.now())
+  else seenInstalled.delete(id)
+  return ok
 }
 
 /** High-accuracy face embedder; chosen over SFace with `faces.highAccuracy` (faces/state.ts phases it in). */
@@ -269,7 +299,9 @@ export function syncModelRegistry(): void {
         continue
       }
       const sha = m.files.map((f) => f.sha256).join(',')
-      up.run(m.id, m.task, m.version, m.family, m.dim ?? null, m.license, sha, fileDir(m), activeModelId(m.task) === m.id ? 1 : 0, now)
+      const first = locate(m, m.files[0])
+      const dir = first ? dirname(first) : installDir(m)
+      up.run(m.id, m.task, m.version, m.family, m.dim ?? null, m.license, sha, dir, activeModelId(m.task) === m.id ? 1 : 0, now)
     }
     core.sql
       .q(
@@ -284,7 +316,7 @@ export function syncModelRegistry(): void {
   })
 }
 
-export function modelStatus(): ModelStatusDTO[] {
+export function modelStatus(): Omit<ModelStatusDTO, 'needed'>[] {
   return MODELS.map((m) => {
     const p = progress.get(m.id)
     const installed = isInstalled(m.id)
@@ -302,6 +334,9 @@ export function modelStatus(): ModelStatusDTO[] {
       installed,
       installing: installing.has(m.id),
       progress: p && p.total ? p.done / p.total : null,
+      error: failures.get(m.id) ?? null,
+      folder: installDir(m),
+      sources: m.files.map((f) => ({ name: f.name, url: f.url, bytes: f.bytes, present: fileOk(m, f) })),
       active: installed && activeModelId(m.task) === m.id,
       selectable: installed && MODELS.filter((o) => o.task === m.task && isInstalled(o.id)).length > 1
     }
@@ -309,44 +344,67 @@ export function modelStatus(): ModelStatusDTO[] {
 }
 
 function changed(): void {
+  seenInstalled.clear()
   syncModelRegistry()
   core.emit('ai.models.changed', {})
 }
 
-/** Download + verify all files of a catalog model. Idempotent; concurrent calls share one download. */
-export function installModel(id: string): Promise<void> {
+/** Why the last download of a model failed; cleared by the next attempt. */
+const failures = new Map<string, string>()
+
+/**
+ * Download + verify all files of a model that is not installed. Idempotent; concurrent calls share one download.
+ * `address`: take the files from there instead of the catalog's source (see sourceUrls; throws when it is unusable).
+ */
+export function installModel(id: string, address?: string): Promise<void> {
   const m = modelSpec(id)
-  if (m.distribution === 'bundled' || isInstalled(id)) return Promise.resolve()
+  const other = address === undefined ? null : sourceUrls(m.files, address)
+  if (isInstalled(id)) return Promise.resolve()
   const running = installing.get(id)
   if (running) return running
+  failures.delete(id)
   const total = m.files.reduce((s, f) => s + f.bytes, 0)
+  const fetchFile = async (f: ModelFile, url: string, base: number): Promise<void> => {
+    const off = core.main.on<{ url: string; done: number }>('download.progress', (e) => {
+      if (e.url !== url) return
+      progress.set(id, { done: base + e.done, total })
+      core.emit('ai.models.progress', { id, done: base + e.done, total })
+    })
+    try {
+      const args = { url, dest: join(installDir(m), f.name), purpose: `model:${id}`, sha256: f.sha256, bytes: f.bytes, userUrl: other !== null }
+      await core.main.call('main.download', args, { timeoutMs: 6 * 3600_000 })
+    } finally {
+      off()
+    }
+  }
   const p = (async () => {
-    mkdirSync(fileDir(m), { recursive: true })
+    mkdirSync(installDir(m), { recursive: true })
     let base = 0
     for (const f of m.files) {
-      const dest = join(fileDir(m), f.name)
-      if (existsSync(dest) && statSync(dest).size === f.bytes) {
-        base += f.bytes
-        continue
-      }
-      const off = core.main.on<{ url: string; done: number }>('download.progress', (e) => {
-        if (e.url !== f.url) return
-        progress.set(id, { done: base + e.done, total })
-        core.emit('ai.models.progress', { id, done: base + e.done, total })
-      })
-      try {
-        await core.main.call('main.download', { url: f.url, dest, purpose: `model:${id}`, sha256: f.sha256 }, { timeoutMs: 6 * 3600_000 })
-      } finally {
-        off()
+      if (!fileOk(m, f)) {
+        const urls = other?.get(f.name) ?? [f.url]
+        for (const [i, url] of urls.entries()) {
+          try {
+            await fetchFile(f, url, base)
+            break
+          } catch (err) {
+            if (i === urls.length - 1) throw err
+          }
+        }
       }
       base += f.bytes
     }
     log.info('model installed', { id })
-  })().finally(() => {
-    installing.delete(id)
-    progress.delete(id)
-    changed()
-  })
+  })()
+    .catch((err: unknown) => {
+      failures.set(id, err instanceof Error ? err.message : String(err))
+      throw err
+    })
+    .finally(() => {
+      installing.delete(id)
+      progress.delete(id)
+      changed()
+    })
   installing.set(id, p)
   core.emit('ai.models.changed', {})
   return p
@@ -377,7 +435,7 @@ async function findIn(dir: string, name: string): Promise<string | null> {
  */
 export async function installFromPath(id: string, path: string): Promise<ModelFileInstallDTO> {
   const m = modelSpec(id)
-  if (m.distribution === 'bundled') throw new RpcError('VALIDATION', t('core.models.bundled', { name: m.name }))
+  if (m.distribution === 'bundled' && isInstalled(id)) throw new RpcError('VALIDATION', t('core.models.bundled', { name: m.name }))
   if (installing.has(id)) throw new RpcError('CONFLICT', t('core.models.installing', { name: m.name }))
   const st = await stat(path).catch(() => null)
   if (!st) throw new RpcError('VALIDATION', t('core.models.fileGone'))
@@ -396,10 +454,10 @@ export async function installFromPath(id: string, path: string): Promise<ModelFi
     if (!sources.length && !isInstalled(id)) throw new RpcError('VALIDATION', t('core.models.noneIn', { files: names, folder: basename(path) }))
   }
   const p = (async () => {
-    mkdirSync(fileDir(m), { recursive: true })
+    mkdirSync(installDir(m), { recursive: true })
     const done: string[] = []
     for (const [f, src] of sources) {
-      const dest = join(fileDir(m), f.name)
+      const dest = join(installDir(m), f.name)
       const tmp = `${dest}.partial`
       await copyFile(src, tmp)
       // The copy is what gets verified (the source could change between hashing and copying).
@@ -411,6 +469,7 @@ export async function installFromPath(id: string, path: string): Promise<ModelFi
       await rename(tmp, dest)
       done.push(f.name)
     }
+    failures.delete(id)
     log.info('model installed from file', { id, files: done })
     return done
   })()
@@ -431,9 +490,55 @@ export async function installFromPath(id: string, path: string): Promise<ModelFi
   }
 }
 
+/**
+ * Checks files the user put into the model's folder by hand (also one level down or in `onnx/`). A right one is moved
+ * into place. A wrong one is reported, and set aside as `<name>.invalid` when its size alone would let it pass.
+ */
+export async function checkFolder(id: string): Promise<ModelFolderCheckDTO> {
+  const m = modelSpec(id)
+  if (installing.has(id)) throw new RpcError('CONFLICT', t('core.models.installing', { name: m.name }))
+  const dir = installDir(m)
+  mkdirSync(dir, { recursive: true })
+  const run = (async () => {
+    const wrong: string[] = []
+    for (const f of m.files) {
+      const src = await findIn(dir, f.name)
+      if (!src) continue
+      const dest = join(dir, f.name)
+      const rightSize = (await stat(src)).size === f.bytes
+      if (rightSize && (await sha256File(src)) === f.sha256) {
+        if (src !== dest) await rename(src, dest)
+        continue
+      }
+      wrong.push(f.name)
+      if (rightSize) await rename(src, `${src}.invalid`)
+    }
+    return wrong
+  })()
+  installing.set(
+    id,
+    run.then(
+      () => undefined,
+      () => undefined
+    )
+  )
+  core.emit('ai.models.changed', {})
+  try {
+    const wrong = await run
+    const missing = m.files.filter((f) => !fileOk(m, f) && !wrong.includes(f.name)).map((f) => f.name)
+    const installed = m.files.every((f) => fileOk(m, f))
+    if (installed) failures.delete(id)
+    log.info('model folder checked', { id, installed, wrong, missing })
+    return { installed, wrong, missing }
+  } finally {
+    installing.delete(id)
+    changed()
+  }
+}
+
 export function removeModel(id: string): void {
   const m = modelSpec(id)
   if (m.distribution === 'bundled') throw new RpcError('VALIDATION', t('core.models.bundledNotRemovable'))
-  rmSync(fileDir(m), { recursive: true, force: true })
+  rmSync(installDir(m), { recursive: true, force: true })
   changed()
 }

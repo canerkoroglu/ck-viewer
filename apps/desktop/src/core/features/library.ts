@@ -14,6 +14,7 @@ import { holdRoots, startWatchers, stopWatchers, watchRoot, unwatchRoot } from '
 import { setting } from '../settings'
 import { chunks, qs } from '../util'
 import { log } from '../../node/log'
+import { isInside, relInside } from '../../node/volumes'
 import { insideLibraryBundle, libraryBundleOf } from '../protected'
 import { currentFilter } from '../scan/patterns'
 import { forgetTrash, initTrash, listTrash, photoAt, putBack, trashCount, trashThumb } from '../trash'
@@ -100,9 +101,9 @@ export function init(): void {
 /** CONFLICT unless `path` is disjoint from every other library folder (not equal, inside or containing). */
 function assertNoOverlap(path: string, exceptId: number): void {
   for (const o of core.sql.all<{ id: number; current_path: string }>(`SELECT id, current_path FROM roots WHERE status <> 'removed' AND id <> ?`, exceptId)) {
-    if (o.current_path === path) throw new RpcError('CONFLICT', t('core.library.alreadyRoot', { path }))
-    if (path.startsWith(o.current_path + '/')) throw new RpcError('CONFLICT', t('core.library.insideRoot', { path: o.current_path }))
-    if (o.current_path.startsWith(path + '/')) throw new RpcError('CONFLICT', t('core.library.containsRoot', { path: o.current_path }))
+    if (relInside(o.current_path, path) === '') throw new RpcError('CONFLICT', t('core.library.alreadyRoot', { path }))
+    if (isInside(o.current_path, path)) throw new RpcError('CONFLICT', t('core.library.insideRoot', { path: o.current_path }))
+    if (isInside(path, o.current_path)) throw new RpcError('CONFLICT', t('core.library.containsRoot', { path: o.current_path }))
   }
 }
 
@@ -116,12 +117,12 @@ export async function addRootAt(path: string, opts: { nestedBundle?: boolean } =
   const bundle = insideLibraryBundle(path)
   const overlap = core.sql.all<{ id: number; current_path: string }>(`SELECT id, current_path FROM roots WHERE status <> 'removed'`)
   for (const o of overlap) {
-    if (o.current_path === path) {
+    const rel = relInside(o.current_path, path)
+    if (rel === '') {
       if (bundle) core.sql.q(`UPDATE roots SET read_only = 1, write_policy = 'catalog' WHERE id = ?`).run(o.id)
       return o.id
     }
-    if (path.startsWith(o.current_path + '/') && !(opts.nestedBundle && bundle && skippedBy(path.slice(o.current_path.length + 1))))
-      throw new RpcError('CONFLICT', t('core.library.insideRoot', { path: o.current_path }))
+    if (rel !== null && !(opts.nestedBundle && bundle && skippedBy(rel))) throw new RpcError('CONFLICT', t('core.library.insideRoot', { path: o.current_path }))
   }
   const id = Number(
     core.sql
@@ -132,16 +133,17 @@ export async function addRootAt(path: string, opts: { nestedBundle?: boolean } =
   // ratings, tags, faces, albums kept), then the new root's first scan picks up the rest. Until its scan and
   // subscription are under way, the root check leaves the new root and the merged ones alone. Read-only roots inside
   // a library bundle that the new folder's patterns skip stay separate (merging would sweep them as excluded).
-  const nested = overlap.filter(
-    (o) => o.current_path.startsWith(path + '/') && !(insideLibraryBundle(o.current_path) && skippedBy(o.current_path.slice(path.length + 1)))
-  )
+  const nested = overlap.flatMap((o) => {
+    const rel = relInside(path, o.current_path)
+    return rel === null || (insideLibraryBundle(o.current_path) && skippedBy(rel)) ? [] : [{ id: o.id, rel }]
+  })
   const release = holdRoots([id, ...nested.map((o) => o.id)])
   try {
     const merged: number[] = []
     for (const o of nested) {
       await unwatchRoot(o.id)
       await scanSettled(o.id)
-      merged.push(...mergeNestedRoot(o.id, id, o.current_path.slice(path.length + 1)))
+      merged.push(...mergeNestedRoot(o.id, id, o.rel))
     }
     if (merged.length) await core.hooks.emit('photos.removed', { ids: merged })
     core.emit('library.changed', {})

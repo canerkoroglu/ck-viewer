@@ -323,25 +323,29 @@ function saveViewSettings(memory: ViewMemory, folderDefault: ViewPrefs | null): 
 
 let memoryTimer = 0
 
+let savedPrefs = ''
+
 useApp.subscribe((s, prev) => {
-  localStorage.setItem(
-    UI_PREFS_KEY,
-    JSON.stringify({
-      thumbSize: s.generalView.thumbSize,
-      square: s.square,
-      sidebar: s.sidebar,
-      inspector: s.inspector,
-      layout: s.generalView.layout,
-      tileStyle: s.generalView.tileStyle,
-      tileOverlays: s.tileOverlays,
-      showNames: s.showNames,
-      hoverScrub: s.hoverScrub,
-      previewPane: s.previewPane,
-      previewSize: s.previewSize,
-      stepAll: s.stepAll,
-      general: s.generalView
-    })
-  )
+  // Runs on every state change (selection, focus, job progress …): only write when a preference moved.
+  const prefs = JSON.stringify({
+    thumbSize: s.generalView.thumbSize,
+    square: s.square,
+    sidebar: s.sidebar,
+    inspector: s.inspector,
+    layout: s.generalView.layout,
+    tileStyle: s.generalView.tileStyle,
+    tileOverlays: s.tileOverlays,
+    showNames: s.showNames,
+    hoverScrub: s.hoverScrub,
+    previewPane: s.previewPane,
+    previewSize: s.previewSize,
+    stepAll: s.stepAll,
+    general: s.generalView
+  })
+  if (prefs !== savedPrefs) {
+    savedPrefs = prefs
+    localStorage.setItem(UI_PREFS_KEY, prefs)
+  }
   // A change of layout / sort / tile style / size while staying on a source: remember it for that folder (or generally).
   if (!s.booted || !sameSource(s.nav.source, prev.nav.source)) return
   const p = prefsOf(s)

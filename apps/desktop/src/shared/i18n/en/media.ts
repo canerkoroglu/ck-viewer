@@ -2,6 +2,8 @@
 export const media = {
   errors: {
     unsupportedFormat: 'Unsupported format: {ext}',
+    heicCodec:
+      'Windows needs two extensions from the Microsoft Store to open HEIC photos: “HEIF Image Extensions” and “HEVC Video Extensions”. Install them, then restart CK Viewer.',
     rawNoPreview: 'RAW without usable embedded preview',
     videoNeedsHelper: 'Video conversion needs the ck-imageio helper (macOS)'
   },

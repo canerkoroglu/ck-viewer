@@ -175,7 +175,7 @@ Sections: General · Library (roots, exclusions, watch on/off) · Metadata (writ
 - **Themes**: dark (default for photo apps, neutral #1C1C1E-ish background so photos aren't color-shifted), light, system.
 - **Typography**: system UI font stack (`-apple-system`, `Segoe UI Variable`, `Cantarell/Ubuntu/system-ui`); 13 px base; tabular numerals in metadata.
 - **Motion**: ≤ 150 ms ease-out; disabled under `prefers-reduced-motion`.
-- **Density**: 28 px list rows, 24 px sidebar rows, 8 px grid gap.
+- **Density**: 28 px list rows, 28 px sidebar rows (22 px tinted icon tiles, `--ck-tint-*`), 8 px grid gap.
 
 ## 7. Keyboard shortcuts (defaults; all rebindable)
 

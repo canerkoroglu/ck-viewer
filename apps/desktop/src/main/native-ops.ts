@@ -62,6 +62,8 @@ export const NATIVE_SCHEMAS: { [K in NativeOp]: z.ZodType<NativeOps[K]['args']> 
   'shell.reveal': z.object({ id: photoId }).strict(),
   'shell.openDefault': z.object({ id: photoId }).strict(),
   'shell.trash': z.object({ ids: z.array(photoId).min(1).max(100000) }).strict(),
+  // A plain name: the id becomes a folder name under userData/models.
+  'models.openFolder': z.object({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/) }).strict(),
   'shell.openExternal': z.object({ url: z.string().url().max(2000) }).strict(),
   'menu.popup': z.object({ items: z.array(MenuItemSchema).max(80) }).strict(),
   'drag.start': z.object({ ids: z.array(photoId).min(1).max(2000), resized: z.boolean().optional() }).strict(),

@@ -85,7 +85,11 @@ export function manifest(dir: string): Map<string, FileFingerprint> {
       if (ent.isDirectory()) walk(p)
       else if (ent.isFile()) {
         const st = statSync(p, { bigint: true })
-        out.set(relative(dir, p), { sha256: createHash('sha256').update(readFileSync(p)).digest('hex'), size: Number(st.size), mtimeNs: st.mtimeNs })
+        out.set(relative(dir, p).replaceAll('\\', '/'), {
+          sha256: createHash('sha256').update(readFileSync(p)).digest('hex'),
+          size: Number(st.size),
+          mtimeNs: st.mtimeNs
+        })
       }
     }
   }

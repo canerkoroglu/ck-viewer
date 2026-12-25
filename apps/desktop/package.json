@@ -9,8 +9,8 @@
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
-    "dev": "node scripts/build-imageio.mjs --optional && electron-vite dev",
-    "build": "node scripts/build-imageio.mjs && electron-vite build",
+    "dev": "node scripts/build-imageio.mjs --optional && node scripts/build-wic.mjs --optional && electron-vite dev",
+    "build": "node scripts/build-imageio.mjs && node scripts/build-wic.mjs && electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p bench/tsconfig.json",
     "test": "vitest run",
@@ -24,6 +24,7 @@
     "fetch:models": "node scripts/fetch-models.mjs",
     "build:geonames": "node scripts/build-geonames.mjs",
     "build:imageio": "node scripts/build-imageio.mjs",
+    "build:wic": "node scripts/build-wic.mjs",
     "fixtures:media": "node scripts/make-media-fixtures.mjs",
     "dist:mac": "node scripts/dist-mac.mjs",
     "dist:win": "node scripts/dist-win.mjs",

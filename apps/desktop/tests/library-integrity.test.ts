@@ -40,11 +40,11 @@ interface FileRow {
 }
 
 const all = <T>(sql: string, ...params: unknown[]): T[] => core.sql.q(sql).all(...params) as T[]
-const files = () =>
-  all<FileRow>(
-    `SELECT r.current_path || '/' || CASE d.rel_path WHEN '' THEN f.name ELSE d.rel_path || '/' || f.name END AS path, f.status, f.photo_id
-     FROM files f JOIN folders d ON d.id = f.folder_id JOIN roots r ON r.id = d.root_id WHERE f.role = 'primary' ORDER BY path`
-  )
+const files = (): FileRow[] =>
+  all<Omit<FileRow, 'path'> & { root: string; rel: string }>(
+    `SELECT r.current_path AS root, CASE d.rel_path WHEN '' THEN f.name ELSE d.rel_path || '/' || f.name END AS rel, f.status, f.photo_id
+     FROM files f JOIN folders d ON d.id = f.folder_id JOIN roots r ON r.id = d.root_id WHERE f.role = 'primary' ORDER BY root, rel`
+  ).map(({ root, rel, ...f }) => ({ ...f, path: join(root, rel) }))
 const fileAt = (path: string) => files().find((f) => f.path === path)
 const photoIdAt = (path: string): number => {
   const id = fileAt(path)?.photo_id
@@ -142,6 +142,13 @@ describe('library integrity (steps run in order)', () => {
       { rel_path: 'trip', parent: '' },
       { rel_path: 'trip/day1', parent: 'trip' }
     ])
+  })
+
+  it('the go-to bar finds a folder by its path, exact or in another case', async () => {
+    const at = async (path: string) =>
+      (await library['library.resolvePath']!({ path }, {} as never)) as { status: string; exact?: boolean; rest?: string; target?: { path: string } }
+    expect(await at(join(lib(), 'trip/day1'))).toMatchObject({ status: 'inside', exact: true, target: { path: join(lib(), 'trip/day1') } })
+    expect(await at(join(lib(), 'TRIP/new/deep'))).toMatchObject({ status: 'inside', exact: false, rest: 'new/deep', target: { path: join(lib(), 'trip') } })
   })
 
   it('a file that reappears after it was already marked missing re-links onto the same photo', async () => {

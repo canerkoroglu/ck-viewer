@@ -17,6 +17,7 @@ import { scanRoot } from '../scanner'
 import { addRootAt } from '../features/library'
 import type { MetadataRecord } from '../../media/metadata'
 import { log } from '../../node/log'
+import { isInside } from '../../node/volumes'
 import { localWall, planIngest, type PlannedCopy, type SourceFile } from './plan'
 
 /**
@@ -65,7 +66,7 @@ interface RootRow {
 /** The library root containing `path` (or equal to it). */
 function rootOf(path: string): RootRow | null {
   const roots = core.sql.all<RootRow>(`SELECT id, current_path FROM roots WHERE status <> 'removed'`)
-  return roots.find((r) => path === r.current_path || path.startsWith(r.current_path + '/')) ?? null
+  return roots.find((r) => isInside(r.current_path, path)) ?? null
 }
 
 function dto(s: Session): IngestSessionDTO {
@@ -81,7 +82,7 @@ function dto(s: Session): IngestSessionDTO {
 
 /** Destination must be a writable folder outside the source and outside Apple Photos / Aperture library bundles. */
 function checkTarget(source: string, dir: string): void {
-  if (dir === source || dir.startsWith(source + '/') || source.startsWith(dir + '/')) throw new RpcError('VALIDATION', t('core.ingest.destOverlapsSource'))
+  if (isInside(source, dir) || isInside(dir, source)) throw new RpcError('VALIDATION', t('core.ingest.destOverlapsSource'))
   if (insideLibraryBundle(dir)) throw new RpcError('PERMISSION', t('core.ingest.destProtected'))
 }
 
@@ -117,7 +118,7 @@ export async function setBackup(id: string, token: string | null): Promise<Inges
   else {
     const dir = await resolveToken(token)
     checkTarget(s.source, dir)
-    if (s.dest && (dir === s.dest || dir.startsWith(s.dest + '/') || s.dest.startsWith(dir + '/'))) {
+    if (s.dest && (isInside(s.dest, dir) || isInside(dir, s.dest))) {
       throw new RpcError('VALIDATION', t('core.ingest.backupOverlapsDest'))
     }
     s.backup = dir

@@ -1,4 +1,5 @@
 import { utilityProcess, MessageChannelMain, type UtilityProcess, type WebContents } from 'electron'
+import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { RpcPeer, type Endpoint, type Handler } from '@shared/rpc'
@@ -39,11 +40,17 @@ function childEndpoint(p: UtilityProcess): Endpoint {
   return { post: (m) => p.postMessage(m), listen: (cb) => p.on('message', cb) }
 }
 
+/**
+ * libuv threads of the media process = photos it can decode at the same time (sharp runs each pipeline on one). The
+ * default of 4 would cap it whatever `perf.workers` allows; two cores stay free for the UI and Core.
+ */
+const mediaThreads = (): string => process.env.UV_THREADPOOL_SIZE ?? String(Math.min(12, Math.max(4, availableParallelism() - 2)))
+
 function spawn(name: Name): void {
   const c = children[name]
   const proc = utilityProcess.fork(join(opts.outDir, `${name}.js`), [], {
     serviceName: `CK Viewer ${name[0].toUpperCase()}${name.slice(1)}`,
-    env: { ...process.env, ...opts.env, CK_PROC: name },
+    env: { ...process.env, ...opts.env, CK_PROC: name, ...(name === 'media' ? { UV_THREADPOOL_SIZE: mediaThreads() } : {}) },
     stdio: 'pipe',
     execArgv: name === 'ai' ? ['--max-old-space-size=4096'] : ['--max-old-space-size=2048']
   })

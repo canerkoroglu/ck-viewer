@@ -26,7 +26,9 @@ export const dialogs = {
   },
   offline: 'Offline mode is on',
   download: {
-    checksumMismatch: 'Checksum mismatch for {url}'
+    wrongFile: 'The file at {url} is not the expected one (SHA-256 check failed)',
+    noAnswer: '{host} did not answer',
+    unreachable: '{host} cannot be reached ({code})'
   },
   consent: {
     sendTextCloud: 'Send text to {provider}?',

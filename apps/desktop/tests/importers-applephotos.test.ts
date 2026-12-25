@@ -337,7 +337,8 @@ describe.each(VARIANTS)('Apple Photos importer — $name', (v) => {
 })
 
 describe('Full Disk Access', () => {
-  it('reports EACCES/EPERM reading the source as a PERMISSION error the UI can offer System Settings for', () => {
+  // Windows has no permission bits: chmod 000 leaves a file readable there.
+  it.skipIf(process.platform === 'win32')('reports EACCES/EPERM reading the source as a PERMISSION error the UI can offer System Settings for', () => {
     const file = join(work, 'Photos.sqlite')
     new Database(file).close()
     chmodSync(file, 0o000)
